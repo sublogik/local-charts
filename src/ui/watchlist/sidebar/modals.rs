@@ -53,7 +53,8 @@ pub(super) fn prompt_window(
     let field_id = Id::unique("watchlist-prompt-name");
     let valid = Watchlist::validated(&state.prompt_text).is_ok();
     let fresh = ctx.data_mut(|data| data.get_temp::<bool>(field_id).is_none());
-    sheet::show(ctx, Id::unique("watchlist-prompt"), PROMPT_WIDTH, |ui| {
+    let sheet_id = Id::unique("watchlist-prompt");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, PROMPT_WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
             sheet::header(ui, Icon::List, kind.title(), &message, theme::accent());
@@ -112,7 +113,7 @@ pub(super) fn prompt_window(
         });
     });
     ctx.data_mut(|data| data.insert_temp(field_id, true));
-    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if escaped {
         cancel = true;
     } else if valid && ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
         commit = true;
@@ -227,7 +228,8 @@ pub(super) fn import_window(
     };
     let mut close = false;
     let mut submit = false;
-    sheet::show(ctx, Id::unique("watchlist-import"), 460.0, |ui| {
+    let sheet_id = Id::unique("watchlist-import");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, 460.0, |ui| {
         ui.set_height(380.0);
         ui.add_space(20.0);
         sheet::inset(ui, |ui| {
@@ -324,7 +326,7 @@ pub(super) fn import_window(
             text: text.clone(),
         });
     }
-    if close || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if close || escaped {
         state.import_text = None;
         state.import_picker = None;
         state.import_error = None;

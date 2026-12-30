@@ -541,7 +541,8 @@ impl TradingBackend for PaperBackend {
         let answer = match host.check_order(request) {
             Ok(()) => PreviewResult {
                 accepted: true,
-                total: ticket.notional().map(dec),
+                // Leaving `total` unset lets `figures::order_total` add the estimated commission.
+                total: None,
                 fee: ticket.estimated_fee().map(dec),
                 average_price: ticket.market_price().map(dec),
                 problems: Vec::new(),
@@ -589,5 +590,55 @@ impl TradingBackend for PaperBackend {
             return Task::ready(Err(tr!("That is not a paper order.").to_owned()));
         };
         Task::ready(self.host().cancel(id).map_err(|error| error.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_leaves_total_to_include_commission() {
+        let store = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let mut host = crate::host::paper::PaperHost::load(store);
+        let account = host
+            .create_account(
+                "Fees",
+                crate::model::paper::PaperCurrency::Usd,
+                10_000.0,
+                crate::model::paper::PaperAccountSettings {
+                    commission: crate::model::paper::PaperCommissionConfiguration::Percentage {
+                        value: 1.0,
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        host.process_quote(crate::model::paper::PaperQuote {
+            instrument_key: PaperInstrument::chart("AAPL", "AAPL", DataSource::Yahoo).key,
+            bid: Some(99.5),
+            ask: Some(100.5),
+            last: Some(100.0),
+            timestamp: crate::clock::now_ms(),
+            is_market_open: true,
+        })
+        .unwrap();
+        let backend = PaperBackend::new(Arc::new(Mutex::new(host)));
+        let market = MarketRef {
+            source: DataSource::Yahoo.watchlist_slug().to_owned(),
+            symbol: "AAPL".to_owned(),
+        };
+        let mut draft = TradeDraft::new(Side::Buy);
+        draft.class = OrderClass::Market;
+        draft.size_text = "10".to_owned();
+        let binding = Binding {
+            account: account.to_string(),
+            generation: 0,
+        };
+        let mut task = backend.preview(&market, &draft, &binding);
+        let preview = task.poll().unwrap().as_ref().unwrap();
+        assert!(preview.accepted, "{preview:?}");
+        assert!(preview.fee.is_some());
+        assert_eq!(preview.total, None, "total must not exclude the fee");
     }
 }

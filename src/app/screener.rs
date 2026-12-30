@@ -92,7 +92,9 @@ impl SharedTabs {
                 let Ok(content) = content.lock() else {
                     continue;
                 };
-                if let TabContent::Chart(workspace) = &*content {
+                if let TabContent::Chart(workspace) = &*content
+                    && workspace.takes_charts()
+                {
                     found.push(ChartTab {
                         window: index + 1,
                         here: window.id == here,
@@ -107,14 +109,14 @@ impl SharedTabs {
 
     fn is_chart(&self, tab: u64) -> bool {
         self.content(tab).is_some_and(|content| {
-            content
-                .lock()
-                .is_ok_and(|content| matches!(&*content, TabContent::Chart(_)))
+            content.lock().is_ok_and(
+                |content| matches!(&*content, TabContent::Chart(tab) if tab.takes_charts()),
+            )
         })
     }
 
     /// The chart tab used last that is still open, else the one a window shows, else any.
-    fn last_chart(&self) -> Option<u64> {
+    pub(super) fn last_chart(&self) -> Option<u64> {
         let windows = self.windows().snapshot();
         self.recent_charts()
             .into_iter()
@@ -150,17 +152,18 @@ impl SharedTabs {
         screener.note_last_chart(self.last_chart());
     }
 
-    /// Whether `window` holds the screener and nothing else while other windows are open: its
-    /// close button closes the screener, never the app.
-    pub(super) fn is_screener_window(&self, window: WindowId) -> bool {
+    /// Whether `window` holds only a screener, News or a panel while other windows are open:
+    /// its close button closes that page, never the app.
+    pub(super) fn is_page_window(&self, window: WindowId) -> bool {
         let [tab] = self.windows().tabs_of(window)[..] else {
             return false;
         };
         self.windows().snapshot().len() > 1
             && self.content(tab).is_some_and(|content| {
-                content
-                    .lock()
-                    .is_ok_and(|content| matches!(&*content, TabContent::Screener(_)))
+                content.lock().is_ok_and(|content| {
+                    matches!(&*content, TabContent::Screener(_) | TabContent::News(_))
+                        || matches!(&*content, TabContent::Chart(tab) if !tab.takes_charts())
+                })
             })
     }
 }
@@ -250,7 +253,7 @@ impl TabState {
         self.repaint_windows(ctx);
     }
 
-    fn window_of(&self, tab: u64) -> Option<WindowId> {
+    pub(super) fn window_of(&self, tab: u64) -> Option<WindowId> {
         self.windows()
             .snapshot()
             .into_iter()

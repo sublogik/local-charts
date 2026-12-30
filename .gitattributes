@@ -3,3 +3,7 @@
 # Omit the inherited CI and marketing images from Windows source distributions.
 /.github export-ignore
 /assets/screenshots export-ignore
+# Private planning, design drafts and handoffs are not build inputs.
+/docs/2.0 export-ignore
+# Git Bash reads this launcher directly on Windows.
+/android/lab/lab.sh text eol=lf

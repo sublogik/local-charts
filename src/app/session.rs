@@ -1,8 +1,12 @@
 use super::LocalChartsApp;
+use super::panels;
 use super::tabs::{TabContent, TabState};
 use crate::i18n::{join_list, tr};
+use crate::model::panel::record::{self, TabPanels};
 use crate::model::tab::desktop::{self, Desktop};
-use crate::store::SharedStore;
+use crate::store::revision::Revision;
+use crate::store::{SharedStore, Store};
+use crate::ui::account::Page;
 use crate::workspace::{PersistedWorkspace, UnsavedLayout};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
@@ -14,6 +18,33 @@ pub(super) enum PersistedSpecialTabKind {
     Portfolio,
     Pine,
     Screener,
+    Positions,
+    Orders,
+    Trades,
+    Balances,
+    News,
+}
+
+impl PersistedSpecialTabKind {
+    const fn of(page: Page) -> Self {
+        match page {
+            Page::Positions => Self::Positions,
+            Page::Orders => Self::Orders,
+            Page::Trades => Self::Trades,
+            Page::Balances => Self::Balances,
+        }
+    }
+
+    /// The account page it is, for the kinds that are one.
+    pub(super) const fn account_page(self) -> Option<Page> {
+        match self {
+            Self::Positions => Some(Page::Positions),
+            Self::Orders => Some(Page::Orders),
+            Self::Trades => Some(Page::Trades),
+            Self::Balances => Some(Page::Balances),
+            Self::Portfolio | Self::Pine | Self::Screener | Self::News => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -22,6 +53,19 @@ pub(super) struct PersistedSpecialTab {
     pub(super) kind: PersistedSpecialTabKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) editor: Option<crate::pine_studio::Document>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) news: Option<crate::host::news::Saved>,
+}
+
+impl PersistedSpecialTab {
+    const fn new(id: u64, kind: PersistedSpecialTabKind) -> Self {
+        Self {
+            id,
+            kind,
+            editor: None,
+            news: None,
+        }
+    }
 }
 
 /// Untagged keeps every existing chart-tab row byte-compatible. Special tabs have a required
@@ -31,8 +75,100 @@ pub(super) struct PersistedSpecialTab {
 pub(super) enum PersistedTab {
     Chart(Box<PersistedWorkspace>),
     Special(PersistedSpecialTab),
+    /// A tab with panels, stacked contents or linked slots. Versions without them read it as
+    /// `Unknown`, and so keep it.
+    Panels(PanelTab),
     /// Last, so a row this version reads never lands here.
     Unknown(UnknownTab),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(super) enum PanelTabKind {
+    #[serde(rename = "panels")]
+    Panels,
+}
+
+/// The charts are under `workspace`, not beside the id: a row with `charts` of its own would be
+/// read, and written back without its panels, by versions that know charts alone.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub(super) struct PanelTab {
+    id: u64,
+    kind: PanelTabKind,
+    #[serde(deserialize_with = "known_version")]
+    version: u32,
+    workspace: Box<PersistedWorkspace>,
+    #[serde(flatten)]
+    panels: TabPanels,
+}
+
+/// A row of a newer version is not half read: it stays as it is.
+fn known_version<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let version = u32::deserialize(deserializer)?;
+    if version > record::VERSION {
+        return Err(serde::de::Error::custom("written by a newer version"));
+    }
+    Ok(version)
+}
+
+/// A row as it goes to the table: as this version writes it, or with what a newer version of the
+/// app said in it that this one does not know.
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum Row {
+    Known(PersistedTab),
+    // Only an output representation. Stored rows must decode as real tabs.
+    #[serde(skip_deserializing)]
+    Carried(serde_json::Value),
+}
+
+impl crate::store::Document for Row {
+    fn document_id(&self) -> String {
+        match self {
+            Self::Known(tab) => tab.document_id(),
+            Self::Carried(row) => row["id"].to_string(),
+        }
+    }
+}
+
+/// Check under the write lock, even when the last panel has just closed. An
+/// unreadable tab is safe to write back only if we kept exactly that row.
+fn check_stored_tabs(store: &Store, kept: &[PersistedTab]) -> rusqlite::Result<()> {
+    for (key, old) in store.stored_tabs::<PersistedTab>()? {
+        let retained = kept.iter().find(|tab| tab.id() == old.id());
+        if key != old.id().to_string()
+            || ((matches!(old, PersistedTab::Unknown(_)) || retained.is_some())
+                && retained != Some(&old))
+        {
+            return Err(rusqlite::Error::ToSqlConversionFailure(
+                tr!("{name} changed outside the app", name = tr!("Tabs")).into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The rows of `tabs`, with the unknown parts of those `stored` holds kept.
+fn rows(tabs: &[PersistedTab], stored: &[serde_json::Value]) -> Vec<Row> {
+    tabs.iter()
+        .map(|tab| {
+            let PersistedTab::Panels(panels) = tab else {
+                return Row::Known(tab.clone());
+            };
+            let old = stored
+                .iter()
+                .find(|row| row.get("id").and_then(serde_json::Value::as_u64) == Some(panels.id));
+            let known = old
+                .and_then(|row| PanelTab::deserialize(row).ok())
+                .and_then(|row| serde_json::to_value(row).ok());
+            match (old, known, serde_json::to_value(tab)) {
+                (Some(old), Some(known), Ok(mut new)) => {
+                    record::carry_unknown(old, &known, &mut new);
+                    Row::Carried(new)
+                }
+                _ => Row::Known(tab.clone()),
+            }
+        })
+        .collect()
 }
 
 /// A row another (newer) DegenView version wrote that this one cannot read. Kept verbatim, so
@@ -45,10 +181,25 @@ pub(super) struct UnknownTab {
 }
 
 impl PersistedTab {
+    /// The row of a chart tab: the one there always was, unless there is more to it than charts.
+    pub(super) fn of(mut workspace: PersistedWorkspace) -> Self {
+        match workspace.panels.take() {
+            None => Self::Chart(Box::new(workspace)),
+            Some(panels) => Self::Panels(PanelTab {
+                id: workspace.id,
+                kind: PanelTabKind::Panels,
+                version: record::VERSION,
+                workspace: Box::new(workspace),
+                panels,
+            }),
+        }
+    }
+
     pub(super) fn id(&self) -> u64 {
         match self {
             Self::Chart(workspace) => workspace.id,
             Self::Special(tab) => tab.id,
+            Self::Panels(tab) => tab.id,
             Self::Unknown(tab) => tab.id,
         }
     }
@@ -74,6 +225,16 @@ pub(super) fn next_tab_id(saved_next_id: u64, kept: &[PersistedTab]) -> u64 {
         .fold(saved_next_id.max(2), u64::max)
 }
 
+impl PanelTab {
+    pub(super) fn into_workspace(self) -> PersistedWorkspace {
+        PersistedWorkspace {
+            id: self.id,
+            panels: Some(self.panels),
+            ..*self.workspace
+        }
+    }
+}
+
 impl crate::store::Document for PersistedTab {
     fn document_id(&self) -> String {
         self.id().to_string()
@@ -86,6 +247,14 @@ pub(super) struct PersistedSession {
     pub(super) tabs: Vec<PersistedTab>,
     #[serde(default)]
     pub(super) desktop: Desktop,
+}
+
+impl PersistedSession {
+    fn has_panels(&self) -> bool {
+        self.tabs
+            .iter()
+            .any(|tab| matches!(tab, PersistedTab::Panels(_)))
+    }
 }
 
 #[derive(Default)]
@@ -182,6 +351,7 @@ pub(super) struct SessionState {
     error: SessionSaveError,
     last_saved_at: Instant,
     last_saved: Option<PersistedSession>,
+    tab_revision: Option<Revision>,
     /// The rows found at launch that this version cannot read, written back after the open tabs.
     kept: Vec<PersistedTab>,
 }
@@ -192,6 +362,7 @@ impl SessionState {
             error: SessionSaveError::default(),
             last_saved_at: Instant::now(),
             last_saved: None,
+            tab_revision: None,
             kept,
         }
     }
@@ -218,28 +389,48 @@ impl SessionState {
             if self.last_saved.as_ref() == Some(&session) {
                 return Ok(session);
             }
-            store
-                .lock()
-                .map_err(|error| error.to_string())
-                .and_then(|store| {
-                    // A failed write must leave the previous tabs, order and
-                    // positions together. Focus changes need no chart rewrites.
-                    let previous = self.last_saved.as_ref();
-                    store
-                        .in_transaction(|| -> rusqlite::Result<()> {
-                            if previous.is_none_or(|last| last.tabs != session.tabs) {
-                                store.replace_documents("tab", &session.tabs)?;
-                            }
-                            if previous.is_none_or(|last| last.next_id != session.next_id) {
-                                store.set_setting("session.next_id", &session.next_id)?;
-                            }
-                            if previous.is_none_or(|last| last.desktop != session.desktop) {
-                                store.set_setting(desktop::KEY, &session.desktop)?;
-                            }
-                            Ok(())
-                        })
-                        .map_err(|error| error.to_string())
-                })?;
+            let revision = self.tab_revision;
+            self.tab_revision =
+                store
+                    .lock()
+                    .map_err(|error| error.to_string())
+                    .and_then(|store| {
+                        // A failed write must leave the previous tabs, order and
+                        // positions together. Focus changes need no chart rewrites.
+                        let previous = self.last_saved.as_ref();
+                        store
+                            .in_transaction(|| -> rusqlite::Result<Option<Revision>> {
+                                if revision.is_none() || revision != store.tab_revision() {
+                                    check_stored_tabs(&store, kept)?;
+                                }
+                                if previous.is_none_or(|last| last.tabs != session.tabs) {
+                                    if session.has_panels() {
+                                        let stored = store.documents_strict("tab")?;
+                                        let rows = rows(&session.tabs, &stored);
+                                        store.replace_documents("tab", &rows)?;
+                                    } else {
+                                        store.replace_documents("tab", &session.tabs)?;
+                                    }
+                                }
+                                if previous.is_none_or(|last| last.next_id != session.next_id) {
+                                    store.set_setting("session.next_id", &session.next_id)?;
+                                }
+                                let moved =
+                                    previous.is_none_or(|last| last.desktop != session.desktop);
+                                if moved {
+                                    store.set_setting(desktop::KEY, &session.desktop)?;
+                                }
+                                // Whenever a tab may have become one with panels.
+                                if session.has_panels()
+                                    && (moved
+                                        || previous.is_none_or(|last| last.tabs != session.tabs))
+                                {
+                                    panels::save_desktop(&store, &session.desktop, kept)?;
+                                }
+                                Ok(store.tab_revision())
+                            })
+                            .map_err(|error| error.to_string())
+                    })?;
             Ok(session)
         });
         self.error.set(result.as_ref().err().cloned());
@@ -261,23 +452,25 @@ fn persisted_session(tabs: &TabState) -> Result<PersistedSession, String> {
         .map(|tab| {
             let content = tab.content.lock().map_err(|error| error.to_string())?;
             Ok(match &*content {
-                TabContent::Chart(workspace) => {
-                    PersistedTab::Chart(Box::new(workspace.persisted()))
-                }
-                TabContent::Portfolio(portfolio) => PersistedTab::Special(PersistedSpecialTab {
-                    id: portfolio.id(),
-                    kind: PersistedSpecialTabKind::Portfolio,
-                    editor: None,
-                }),
-                TabContent::Screener(tab) => PersistedTab::Special(PersistedSpecialTab {
-                    id: tab.id(),
-                    kind: PersistedSpecialTabKind::Screener,
-                    editor: None,
+                TabContent::Chart(workspace) => PersistedTab::of(workspace.persisted()),
+                TabContent::Portfolio(portfolio) => PersistedTab::Special(
+                    PersistedSpecialTab::new(portfolio.id(), PersistedSpecialTabKind::Portfolio),
+                ),
+                TabContent::Screener(tab) => PersistedTab::Special(PersistedSpecialTab::new(
+                    tab.id(),
+                    PersistedSpecialTabKind::Screener,
+                )),
+                TabContent::Account(tab) => PersistedTab::Special(PersistedSpecialTab::new(
+                    tab.id(),
+                    PersistedSpecialTabKind::of(tab.page()),
+                )),
+                TabContent::News(tab) => PersistedTab::Special(PersistedSpecialTab {
+                    news: Some(tab.saved()),
+                    ..PersistedSpecialTab::new(tab.id(), PersistedSpecialTabKind::News)
                 }),
                 TabContent::Pine(pine) => PersistedTab::Special(PersistedSpecialTab {
-                    id: pine.id(),
                     editor: Some(pine.document()),
-                    kind: PersistedSpecialTabKind::Pine,
+                    ..PersistedSpecialTab::new(pine.id(), PersistedSpecialTabKind::Pine)
                 }),
             })
         })
@@ -301,6 +494,10 @@ impl LocalChartsApp {
 mod desktop_tests;
 
 #[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::store::Store;
@@ -317,11 +514,10 @@ mod tests {
     }
 
     fn portfolio(id: u64) -> PersistedTab {
-        PersistedTab::Special(PersistedSpecialTab {
+        PersistedTab::Special(PersistedSpecialTab::new(
             id,
-            kind: PersistedSpecialTabKind::Portfolio,
-            editor: None,
-        })
+            PersistedSpecialTabKind::Portfolio,
+        ))
     }
 
     #[test]
@@ -333,6 +529,17 @@ mod tests {
             let tab = unknown(row.clone());
             assert_eq!(serde_json::to_value(&tab).unwrap(), row);
         }
+    }
+
+    #[test]
+    fn each_account_page_comes_back_as_itself() {
+        for page in Page::ALL {
+            let kind = PersistedSpecialTabKind::of(page);
+            let row = serde_json::to_value(kind).unwrap();
+            let read: PersistedSpecialTabKind = serde_json::from_value(row).unwrap();
+            assert_eq!(read.account_page(), Some(page));
+        }
+        assert_eq!(PersistedSpecialTabKind::Portfolio.account_page(), None);
     }
 
     #[test]
@@ -348,12 +555,37 @@ mod tests {
         );
         assert_eq!(
             decode(json!({ "id": 3, "kind": "pine" })),
-            PersistedTab::Special(PersistedSpecialTab {
-                id: 3,
-                editor: None,
-                kind: PersistedSpecialTabKind::Pine,
-            })
+            PersistedTab::Special(PersistedSpecialTab::new(3, PersistedSpecialTabKind::Pine))
         );
+    }
+
+    /// What version 1.10 meets in a session saved with News open. It has no name for the kind, so
+    /// the row is one from a newer version: it needs a number in `id` and nothing else.
+    #[test]
+    fn a_news_tab_is_a_row_an_older_version_keeps() {
+        let news = PersistedTab::Special(PersistedSpecialTab {
+            news: Some(Default::default()),
+            ..PersistedSpecialTab::new(12, PersistedSpecialTabKind::News)
+        });
+        let row = serde_json::to_value(&news).unwrap();
+        assert_eq!(row["kind"], "news");
+        let kept: UnknownTab = serde_json::from_value(row.clone()).unwrap();
+        assert_eq!(kept.id, 12);
+        assert!(
+            serde_json::from_value::<PersistedWorkspace>(row.clone()).is_err(),
+            "never read as a chart tab"
+        );
+        let written = serde_json::to_value(&kept).unwrap();
+        assert_eq!(written, row);
+        assert_eq!(decode(written), news, "and this version finds it again");
+        // Without its choices, or with one from a later version, it is still a News tab.
+        for row in [
+            json!({ "id": 3, "kind": "news" }),
+            json!({ "id": 3, "kind": "news", "news": { "scope": "market", "later": 1 } }),
+        ] {
+            assert!(matches!(decode(row), PersistedTab::Special(tab)
+                if tab.kind == PersistedSpecialTabKind::News));
+        }
     }
 
     #[test]
@@ -362,6 +594,63 @@ mod tests {
         assert_eq!(next_tab_id(3, &kept), 5);
         assert_eq!(next_tab_id(9, &kept), 9);
         assert_eq!(next_tab_id(0, &[]), 2);
+    }
+
+    #[test]
+    fn an_unchanged_tab_keeps_its_unrestricted_studies_when_its_layout_gains_filters() {
+        use crate::model::indicators::intervals::{Intervals, Rule};
+        use crate::model::pine::instance::PineInstance;
+        use crate::model::{BuiltIn, IndicatorConfig, SavedView};
+        use local_charts_market_core::{DataSource, Timeframe};
+
+        let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+        let mut config = IndicatorConfig::default();
+        BuiltIn::Ema.set_applied(&mut config, true);
+        let copy = PineInstance::new(1, None, "Example", "plot(close)");
+        let mut layout: SavedView = serde_json::from_value(json!({
+            "id": 1, "name": "Base", "created_at_ms": 1, "timeframe": Timeframe::HOUR_1,
+            "charts": [{"id": 3, "source": DataSource::Binance, "symbol": "BTCUSDT",
+                "y_zoom": 1.0, "indicators": config, "pine_instances": [copy]}]
+        }))
+        .unwrap();
+        let write = |view| store.lock().unwrap().replace_saved_views(&[view]).unwrap();
+        write(layout.clone());
+        let tab = decode(json!({
+            "id": 2, "active_view": 1, "timeframe": Timeframe::HOUR_1,
+            "watchlist_visible": false, "charts": layout.charts, "columns": []
+        }));
+        assert!(matches!(tab, PersistedTab::Chart(_)));
+        let session = PersistedSession {
+            next_id: 3,
+            tabs: vec![tab],
+            desktop: Desktop::default(),
+        };
+        let mut state = SessionState::new(Vec::new());
+        assert!(state.save(&store, Ok(session.clone())));
+
+        let rule = Rule {
+            intervals: Intervals::Only([Timeframe::MINUTE_15].into()),
+            link: None,
+        };
+        let chart = &mut layout.charts[0];
+        BuiltIn::Ema.set_rule(&mut chart.indicators, rule.clone());
+        chart.pine_instances[0].set_rule(rule);
+        write(layout);
+        let stamp = store.lock().unwrap().change_stamp();
+        assert!(state.save(&store, Ok(session)));
+        let store = store.lock().unwrap();
+        assert_eq!(store.change_stamp(), stamp, "an idle session stays idle");
+        let rows = store.documents_strict::<PersistedTab>("tab").unwrap();
+        let PersistedTab::Chart(tab) = &rows[0] else {
+            panic!("missing chart tab");
+        };
+        let daily = Some(Timeframe::DAY_1);
+        let original = &tab.charts[0];
+        assert!(BuiltIn::Ema.shows(&original.indicators, daily));
+        assert!(original.pine_instances[0].shows_on(daily));
+        let named = store.saved_view(1).unwrap();
+        assert!(!BuiltIn::Ema.shows(&named.charts[0].indicators, daily));
+        assert!(!named.charts[0].pine_instances[0].shows_on(daily));
     }
 
     #[test]
@@ -427,6 +716,7 @@ mod tests {
             id: 10,
             kind: PersistedSpecialTabKind::Screener,
             editor: None,
+            news: None,
         });
         let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
         let mut state = SessionState::new(vec![journal.clone()]);

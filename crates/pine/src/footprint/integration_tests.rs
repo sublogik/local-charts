@@ -452,7 +452,7 @@ fn total_after(
 ) -> Option<f64> {
     let update = controller.update(bars, None, now_ms);
     assert!(update.error.is_none(), "{:?}", update.error);
-    update.output.plots[0].values.last().copied().flatten()
+    update.output.plots[0].values.iter().next_back().flatten()
 }
 
 fn controller(
@@ -610,11 +610,14 @@ fn older_history_loaded_later_gets_footprints_too() {
     let closed = i64::MAX / 2;
     let bars = chart(3, 5);
     let update = controller.update(&bars[1..], None, closed);
-    assert_eq!(update.output.plots[0].values, [Some(50.0), Some(50.0)]);
+    assert_eq!(
+        update.output.plots[0].values.to_vec(),
+        [Some(50.0), Some(50.0)]
+    );
     *candles.lock().unwrap() = intrabars(3);
     let update = controller.update(&bars, None, closed);
     assert_eq!(
-        update.output.plots[0].values,
+        update.output.plots[0].values.to_vec(),
         [Some(50.0), Some(50.0), Some(50.0)]
     );
 }
@@ -669,7 +672,7 @@ fn forming_bar_close_within_live_refresh_refetches_complete_footprint() {
         let bars3 = chart(3, 5);
         let u = ctrl.update(&bars3, None, closed);
         assert_eq!(
-            u.output.plots[0].values.last().copied().flatten(),
+            u.output.plots[0].values.iter().next_back().flatten(),
             Some(50.0)
         );
 
@@ -679,7 +682,7 @@ fn forming_bar_close_within_live_refresh_refetches_complete_footprint() {
         let pre_close = bars4[3].close_time - 10_000;
         let u = ctrl.update(&bars4, None, pre_close);
         assert_eq!(
-            u.output.plots[0].values.last().copied().flatten(),
+            u.output.plots[0].values.iter().next_back().flatten(),
             Some(40.0),
             "forming bar should read partial 40.0"
         );
@@ -692,7 +695,7 @@ fn forming_bar_close_within_live_refresh_refetches_complete_footprint() {
         let at_close = bars4[3].close_time + 1;
         let u = ctrl.update(&bars4, None, at_close);
         assert_eq!(
-            u.output.plots[0].values.last().copied().flatten(),
+            u.output.plots[0].values.iter().next_back().flatten(),
             Some(50.0),
             "confirmed close must refetch complete 50.0 (same_ohlcv={same_ohlcv_on_close})"
         );
@@ -702,7 +705,7 @@ fn forming_bar_close_within_live_refresh_refetches_complete_footprint() {
         let bars5 = chart(5, 5);
         let u = ctrl.update(&bars5, None, closed);
         assert_eq!(
-            u.output.plots[1].values.last().copied().flatten(),
+            u.output.plots[1].values.iter().next_back().flatten(),
             Some(50.0),
             "fp[1] after close must hold 50.0 (same_ohlcv={same_ohlcv_on_close})"
         );
@@ -792,7 +795,7 @@ fn us_extended_days_daily_footprint_uses_session_bounds() {
     let update = ctrl.update(&bars, None, i64::MAX / 2);
     assert!(update.error.is_none(), "{:?}", update.error);
     assert_eq!(
-        update.output.plots[0].values,
+        update.output.plots[0].values.to_vec(),
         vec![Some(17.0), Some(24.0)],
         "Dec 7 must include Dec 8 00:00Z (10+7=17) and Dec 8 must include Dec 9 00:00Z (11+13=24)"
     );

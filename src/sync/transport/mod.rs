@@ -5,6 +5,7 @@
 #[cfg(test)]
 pub mod mock;
 pub mod native;
+pub(crate) mod portable;
 
 use super::record::{RecordName, SyncRecord};
 use crate::store::sync::CloudVersion;
@@ -114,7 +115,9 @@ pub enum StagedOp {
         record: SyncRecord,
         system_fields: Option<Vec<u8>>,
     },
-    Delete,
+    Delete {
+        system_fields: Option<Vec<u8>>,
+    },
 }
 
 /// One outbox entry handed to the engine. `outbox_seq` comes back in the result so only the
@@ -226,6 +229,10 @@ pub enum TransportEvent {
         kind: ErrorKind,
         message: String,
     },
+    /// How much of the shared storage's room is used.
+    StorageUse {
+        percent: u8,
+    },
     /// The engine could not carry out a send at all, so no per-record result will follow for what
     /// was staged. (A send that runs reports each record in `Sent`.)
     SendFailed {
@@ -236,12 +243,32 @@ pub enum TransportEvent {
 
 /// Implemented by the Swift bridge and by the test cloud. Must not block.
 pub trait SyncTransport {
+    /// A partial folder mirror can lack files without anyone having removed an item.
+    /// Only a transport with an authoritative full listing may infer deletions.
+    fn explicit_deletions_only(&self) -> bool {
+        false
+    }
+
+    /// How long after an upload the next changes are gathered before they go. A storage that
+    /// keeps every upload for good must not get one for each autosave.
+    fn upload_interval_ms(&self) -> i64 {
+        0
+    }
+
     fn send(&mut self, command: TransportCommand);
     /// When iCloud saved the version these system fields tag, by its own clock.
     fn server_modified(&self, system_fields: &[u8]) -> Option<i64>;
 }
 
 impl SyncTransport for Box<dyn SyncTransport + Send> {
+    fn explicit_deletions_only(&self) -> bool {
+        (**self).explicit_deletions_only()
+    }
+
+    fn upload_interval_ms(&self) -> i64 {
+        (**self).upload_interval_ms()
+    }
+
     fn send(&mut self, command: TransportCommand) {
         (**self).send(command);
     }

@@ -26,7 +26,8 @@ fn press_footer(name: &str, button: &str, mut show: impl FnMut(&egui::Context) -
     let mut screen = crate::ui::render_tests::Clicker::new(size);
     let mut pressed = false;
     let mut body = |ui: &mut egui::Ui| pressed |= show(ui.ctx());
-    for _ in 0..4 {
+    // The sheet centres on the size it had a frame ago.
+    for _ in 0..8 {
         screen.frame(vec![], &mut body);
     }
     screen.save(name, &mut body);
@@ -63,7 +64,13 @@ fn the_short_window_can_retry_an_import_with_warnings() {
     );
 }
 
-fn holding(ticker: &str, name: &str, value: f64, cost: f64, allocation: f64) -> PortfolioHolding {
+pub(super) fn holding(
+    ticker: &str,
+    name: &str,
+    value: f64,
+    cost: f64,
+    allocation: f64,
+) -> PortfolioHolding {
     PortfolioHolding {
         asset: PortfolioAsset {
             key: format!("coinmarketcap:{ticker}"),
@@ -187,23 +194,28 @@ fn overview(
     } else {
         history()
     };
-    let total: f64 = holdings.iter().filter_map(|h| h.current_value).sum();
     let subtitle = |asset: &PortfolioAsset| asset.name.clone();
     overview::show_overview(
         ui,
         state,
         &OverviewInput {
-            portfolio_name: Some("Main"),
+            revision: 0,
+            balance: overview::Balance {
+                stats: &crate::model::portfolio::statistics::PortfolioStatistics::new(
+                    &holdings,
+                    &history,
+                    &[],
+                ),
+                formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                caption: "Live market value",
+                status: PriceStatus::Live,
+                loading: false,
+            },
             holdings: &holdings,
             history: &history,
-            unpriced,
-            total_value: total,
-            net_contributions: 0.0,
-            formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+            unpriced: unpriced,
+            net_contributions: 0.,
             subtitle: &subtitle,
-            market_value_caption: "Live market value",
-            price_status: PriceStatus::Live,
-            is_loading_initial: false,
             is_loading_history: false,
             now_ms: NOW,
             utc_offset_secs: 0,
@@ -258,17 +270,23 @@ fn portfolio_gallery_overview() {
                 ui,
                 &mut state,
                 &OverviewInput {
-                    portfolio_name: Some("Main"),
+                    revision: 0,
+                    balance: overview::Balance {
+                        stats: &crate::model::portfolio::statistics::PortfolioStatistics::new(
+                            &holdings,
+                            &[],
+                            &[],
+                        ),
+                        formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                        caption: "Live market value",
+                        status: PriceStatus::Live,
+                        loading: true,
+                    },
                     holdings: &holdings,
                     history: &[],
                     unpriced: &[],
-                    total_value: 0.0,
-                    net_contributions: 0.0,
-                    formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                    net_contributions: 0.,
                     subtitle: &subtitle,
-                    market_value_caption: "Live market value",
-                    price_status: PriceStatus::Live,
-                    is_loading_initial: true,
                     is_loading_history: true,
                     now_ms: NOW,
                     utc_offset_secs: 0,
@@ -379,14 +397,19 @@ fn portfolio_gallery_statistics() {
             let holdings = if empty { Vec::new() } else { holdings() };
             let history = if empty { Vec::new() } else { history() };
             let unpriced = unpriced(incomplete);
+            let stats = crate::model::portfolio::statistics::PortfolioStatistics::new(
+                &holdings,
+                &history,
+                &[],
+            );
             statistics::show_statistics(
                 ui,
                 &StatisticsInput {
-                    holdings: &holdings,
-                    closed: &[],
-                    history: &history,
+                    status: PriceStatus::Live,
+                    caption: "",
+                    stats: &stats,
+                    bars: &crate::model::portfolio::statistics::pnl_bars(&stats.asset_results),
                     unpriced: &unpriced,
-                    transactions: &[],
                     formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
                     now_ms: NOW,
                     utc_offset_secs: 0,
@@ -488,10 +511,22 @@ fn portfolio_gallery_holdings() {
                 ui,
                 &mut state,
                 &HoldingsInput {
+                    portfolio: None,
+                    pages: crate::model::pages::PageSettings::default(),
                     holdings: list,
                     saved_sort: crate::model::portfolio::PortfolioHoldingsSort::CurrentValue,
-                    formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
-                    is_loading: loading,
+                    revision: 0,
+                    balance: overview::Balance {
+                        stats: &crate::model::portfolio::statistics::PortfolioStatistics::new(
+                            list,
+                            &[],
+                            &[],
+                        ),
+                        formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                        caption: "Live market value",
+                        status: PriceStatus::Live,
+                        loading: loading,
+                    },
                     subtitle: &subtitle,
                 },
             );
@@ -663,6 +698,7 @@ fn portfolio_gallery_transactions() {
                 ui,
                 &mut state,
                 &TransactionsInput {
+                    revision: 0,
                     ledger: list,
                     projection: &projection,
                     subtitle: &subtitle,
@@ -672,6 +708,15 @@ fn portfolio_gallery_transactions() {
             );
         });
     }
+}
+
+#[test]
+fn a_covered_transaction_keeps_its_draft() {
+    use crate::ui::portfolio::transaction_editor::{EditorMode, TransactionEditorState, show};
+    let mut state = TransactionEditorState::new(EditorMode::Edit, ledger()[0].clone(), 0);
+    crate::ui::kit::sheet::under_another_sheet("min-transaction", vec2(960.0, 620.0), |ctx| {
+        assert!(show(ctx, &mut state).is_none());
+    });
 }
 
 #[test]
@@ -701,6 +746,7 @@ fn portfolio_gallery_editor() {
 #[test]
 #[ignore = "writes PNGs for a person to look at"]
 fn portfolio_gallery_asset_picker() {
+    super::asset_picker::offline_artwork();
     use crate::ui::portfolio::asset_picker::{AssetPickerState, PickerTab, show};
     if crate::ui::render_tests::gallery_dir().is_none() {
         return;
@@ -750,7 +796,7 @@ fn portfolio_gallery_asset_picker() {
     }
 }
 
-const CMC_FILE: &str = "Date (UTC),Token,Type,Price,Amount,Total value,Fee,Fee currency,Notes\n\
+pub(super) const CMC_FILE: &str = "Date (UTC),Token,Type,Price,Amount,Total value,Fee,Fee currency,Notes\n\
     2024-03-05 14:30:00,BTC,Buy,60000,0.5,30000,--,,\n\
     2024-03-06 10:00:00,ETH,Buy,3000,2,6000,1.5,EUR,\n\
     2024-03-07 10:00:00,ETH,Sell,3000,1,3000,0,,\n\
@@ -1128,12 +1174,15 @@ fn portfolio_gallery_asset_detail() {
     let all = holdings();
     let holding = all[0].clone();
     let ledger = ledger();
-    let mine: Vec<&crate::model::portfolio::PortfolioTransaction> = ledger
+    let mine: Vec<usize> = ledger
         .iter()
-        .filter(|tx| tx.asset.display_ticker() == "BTC" || tx.asset.display_ticker() == "ETH")
+        .enumerate()
+        .filter_map(|(i, tx)| {
+            matches!(tx.asset.display_ticker().as_str(), "BTC" | "ETH").then_some(i)
+        })
         .collect();
     let price_of = |tx: &crate::model::portfolio::PortfolioTransaction| tx.price;
-    let none: Vec<&crate::model::portfolio::PortfolioTransaction> = Vec::new();
+    let none = Vec::new();
     for (name, with_holding, rows) in [
         ("portfolio-detail", true, &mine),
         ("portfolio-detail-closed", false, &mine),
@@ -1149,6 +1198,8 @@ fn portfolio_gallery_asset_detail() {
                     asset: Some(&holding.asset),
                     subtitle: &holding.asset.name,
                     transactions: rows,
+                    ledger: &ledger,
+                    valuation_note: None,
                     price_of: &price_of,
                     formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
                     utc_offset_secs: 0,
@@ -1281,14 +1332,19 @@ fn the_pages_draw_in_the_pseudo_locale() {
         vec2(420.0, 1500.0),
         &data,
         |ui| {
+            let stats = crate::model::portfolio::statistics::PortfolioStatistics::new(
+                &holdings(),
+                &history(),
+                &[],
+            );
             statistics::show_statistics(
                 ui,
                 &StatisticsInput {
-                    holdings: &holdings(),
-                    closed: &[],
-                    history: &history(),
+                    status: PriceStatus::Live,
+                    caption: "",
+                    stats: &stats,
+                    bars: &crate::model::portfolio::statistics::pnl_bars(&stats.asset_results),
                     unpriced: &unpriced(true),
-                    transactions: &[],
                     formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
                     now_ms: NOW,
                     utc_offset_secs: 0,
@@ -1302,10 +1358,22 @@ fn the_pages_draw_in_the_pseudo_locale() {
             ui,
             &mut HoldingsState::default(),
             &HoldingsInput {
+                portfolio: None,
+                pages: crate::model::pages::PageSettings::default(),
                 holdings: &holdings(),
                 saved_sort: crate::model::portfolio::PortfolioHoldingsSort::CurrentValue,
-                formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
-                is_loading: false,
+                revision: 0,
+                balance: overview::Balance {
+                    stats: &crate::model::portfolio::statistics::PortfolioStatistics::new(
+                        &holdings(),
+                        &[],
+                        &[],
+                    ),
+                    formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                    caption: "Live market value",
+                    status: PriceStatus::Live,
+                    loading: false,
+                },
                 subtitle: &subtitle,
             },
         );
@@ -1313,13 +1381,12 @@ fn the_pages_draw_in_the_pseudo_locale() {
 }
 
 #[test]
-fn the_short_window_can_finish_reviewing_an_asset() {
+fn the_short_window_can_finish_reviewing_an_asset_and_ignore_escape_under_a_sheet() {
     use super::asset_detail::*;
     let holding = &holdings()[0];
     let ledger = ledger();
-    let rows: Vec<_> = ledger
-        .iter()
-        .filter(|tx| tx.asset.display_ticker() == "BTC")
+    let rows: Vec<_> = (0..ledger.len())
+        .filter(|at| ledger[*at].asset.display_ticker() == "BTC")
         .collect();
     let mut state = AssetDetailState::default();
     let input = AssetDetailInput {
@@ -1327,10 +1394,15 @@ fn the_short_window_can_finish_reviewing_an_asset() {
         asset: Some(&holding.asset),
         subtitle: &holding.asset.name,
         transactions: &rows,
+        ledger: &ledger,
+        valuation_note: None,
         price_of: &|tx| tx.price,
         formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
         utc_offset_secs: 0,
     };
+    crate::ui::kit::sheet::under_another_sheet("min-detail", vec2(960.0, 620.0), |ctx| {
+        assert!(show(ctx, &mut state, &input).is_empty());
+    });
     press_footer("min-detail", "Done", |ctx| {
         matches!(
             show(ctx, &mut state, &input).as_slice(),
@@ -1340,7 +1412,7 @@ fn the_short_window_can_finish_reviewing_an_asset() {
 }
 
 #[test]
-fn the_short_window_can_continue_to_preview() {
+fn the_short_window_can_continue_to_preview_and_ignore_escape_under_a_sheet() {
     use super::cmc_import::*;
     let preview = crate::model::portfolio::csv::preview_coinmarketcap(CMC_SMALL);
     let mut state = CmcImportState {
@@ -1358,6 +1430,9 @@ fn the_short_window_can_continue_to_preview() {
         preview: &preview,
         portfolio_currency: PortfolioCurrency::Usd,
     };
+    crate::ui::kit::sheet::under_another_sheet("min-cmc", vec2(960.0, 620.0), |ctx| {
+        assert!(show(ctx, &mut state, &input).is_empty());
+    });
     press_footer("min-cmc", "Continue to Preview", |ctx| {
         matches!(
             show(ctx, &mut state, &input).as_slice(),
@@ -1367,7 +1442,7 @@ fn the_short_window_can_continue_to_preview() {
 }
 
 #[test]
-fn the_short_window_can_import_transactions() {
+fn the_short_window_can_import_transactions_and_ignore_escape_under_a_sheet() {
     use super::import_preview::*;
     let preview = crate::model::portfolio::csv::CsvPreview {
         transactions: ledger(),
@@ -1378,6 +1453,9 @@ fn the_short_window_can_import_transactions() {
         preview: &preview,
         utc_offset_secs: 0,
     };
+    crate::ui::kit::sheet::under_another_sheet("min-preview", vec2(960.0, 620.0), |ctx| {
+        assert!(show(ctx, &mut state, &input).is_none());
+    });
     press_footer(
         "min-preview",
         &import_button_title(preview.transactions.len()),

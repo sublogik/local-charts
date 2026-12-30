@@ -30,7 +30,7 @@
 //! the bars on every frame: the stretches where each plot has no value, and the runs of one fill
 //! colour, both by the bars' age (0 is the newest).
 
-use super::series_value;
+use super::Column;
 use std::cell::OnceCell;
 
 /// Where each plot of a fill has no value and where its colour holds, as ages: the newest bar is
@@ -46,7 +46,7 @@ pub struct GapIndex {
 impl GapIndex {
     /// `keys` is the run of the segment that ends on each bar, oldest first: its fill colour, or
     /// just that it has one for a gradient. `None` where nothing is filled.
-    pub fn new(top: &[Option<f64>], bottom: &[Option<f64>], keys: &[Option<u64>]) -> Self {
+    pub fn new(top: &Column<f64>, bottom: &Column<f64>, keys: &[Option<u64>]) -> Self {
         Self {
             top: Gaps::new(top),
             bottom: Gaps::new(bottom),
@@ -63,7 +63,7 @@ struct Gaps {
 }
 
 impl Gaps {
-    fn new(series: &[Option<f64>]) -> Self {
+    fn new(series: &Column<f64>) -> Self {
         let mut na = Vec::new();
         let mut open = None;
         for (age, value) in series.iter().rev().enumerate() {
@@ -150,8 +150,8 @@ pub struct Fill<'a> {
     /// scrolled past on its right.
     pub span: usize,
     /// The plots' values per bar, the last being the newest bar.
-    pub top: &'a [Option<f64>],
-    pub bottom: &'a [Option<f64>],
+    pub top: &'a Column<f64>,
+    pub bottom: &'a Column<f64>,
     pub index: &'a GapIndex,
     /// The coordinate the values are bridged in, and returned in: a price is on a straight scale,
     /// the screen position of a price on any scale.
@@ -170,8 +170,10 @@ impl Fill<'_> {
         self.span as isize - 1 - bar
     }
 
-    fn value(&self, plot: &[Option<f64>], bar: isize) -> Option<f64> {
-        series_value(plot, self.span, bar)
+    fn value(&self, plot: &Column<f64>, bar: isize) -> Option<f64> {
+        usize::try_from(plot.len() as isize - self.span as isize + bar)
+            .ok()
+            .and_then(|i| plot.at(i))
             .map(self.axis)
             .filter(|value| value.is_finite())
     }
@@ -320,6 +322,8 @@ mod tests {
         count: usize,
     ) -> Vec<Option<(f64, f64)>> {
         assert_eq!(top.len(), before + count);
+        let top = &top.to_vec().into();
+        let bottom = &bottom.to_vec().into();
         bridge(&Fill {
             count,
             span: count,
@@ -458,6 +462,8 @@ mod tests {
         top[len - 10] = Some(200.0);
         let bottom = vec![Some(0.0); len];
         let runs = vec![Some(1); len];
+        let top = top.into();
+        let bottom = bottom.into();
         let index = GapIndex::new(&top, &bottom, &runs);
         // 100 bars in view, 20 scrolled past on their right.
         let bars = bridge(&Fill {
@@ -496,6 +502,8 @@ mod tests {
         // 100 then 10 000: halfway, on a logarithmic axis, is 1 000.
         let top = [Some(100.0), NA, Some(10_000.0)];
         let bottom = [Some(1.0); 3];
+        let top = top.into_iter().collect();
+        let bottom = bottom.into_iter().collect();
         let index = GapIndex::new(&top, &bottom, &one_colour(3));
         let bars = bridge(&Fill {
             count: 3,
@@ -512,7 +520,7 @@ mod tests {
     #[test]
     fn the_index_tells_stretches_without_a_value_and_runs_of_one_colour() {
         let series = [Some(1.0), NA, NA, Some(2.0), NA];
-        let gaps = Gaps::new(&series);
+        let gaps = Gaps::new(&series.into_iter().collect());
         // Ages count back from the newest bar: 0 is the last element. Newest first the series is
         // `na`, 2, `na`, `na`, 1.
         assert_eq!(gaps.na, [(0, 0), (2, 3)]);

@@ -86,6 +86,9 @@ pub struct QuoteSummary {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum AlertCenterAction {
+    Test,
+    #[cfg(windows)]
+    KeepRunning(bool),
     Edit(AlertId),
     /// Pause an active alert, resume a paused one, re-enable a triggered one.
     Toggle(AlertId),
@@ -125,8 +128,19 @@ pub struct AlertCenterInput<'a> {
     pub utc_offset_secs: i64,
 }
 
+/// The chart panel may navigate or start an edit, never perform a manager write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Destination {
+    All,
+    Search,
+    History,
+    CreateScript,
+    EditScript(u64),
+}
+
 #[derive(Default)]
 pub struct AlertCenterState {
+    destination: Option<Destination>,
     pub tab: AlertTab,
     pub search: String,
     pending_delete: Vec<SelectedRule>,
@@ -139,6 +153,16 @@ pub struct AlertCenterState {
 }
 
 impl AlertCenterState {
+    pub(crate) fn navigate(&mut self, target: Destination) {
+        if self.pending_delete.is_empty() && !self.confirming_clear {
+            self.destination = Some(target);
+        }
+    }
+
+    pub(crate) fn cancel_navigation(&mut self) {
+        self.destination = None;
+    }
+
     fn clear_rows(&mut self) {
         self.cursor = None;
         self.selection.clear();
@@ -439,7 +463,7 @@ pub fn runtime_badge(
     owner: crate::model::alert::AlertRuntimeOwner,
     service_state: AlertServiceState,
 ) -> (&'static str, Tone, &'static str) {
-    if cfg!(target_os = "macos") && service_state == AlertServiceState::Enabled {
+    if cfg!(any(windows, target_os = "macos")) && service_state == AlertServiceState::Enabled {
         let label = if owner == crate::model::alert::AlertRuntimeOwner::Agent {
             tr!("Background agent active")
         } else {
@@ -452,7 +476,7 @@ pub fn runtime_badge(
         )
     } else {
         (
-            tr!("Foreground evaluation only"),
+            tr!("Alerts run while the app is open"),
             Tone::Warning,
             tr!("Alerts are only checked while Local Charts is open."),
         )
@@ -552,6 +576,18 @@ pub fn show(
         return actions;
     }
 
+    if let Some(target) = state.destination.take() {
+        state.clear_rows();
+        state.search.clear();
+        state.tab = AlertTab::All;
+        match target {
+            Destination::All => {}
+            Destination::History => state.tab = AlertTab::History,
+            Destination::Search => ui.memory_mut(|m| m.request_focus(Id::unique(SEARCH_ID))),
+            Destination::CreateScript => actions.push(AlertCenterAction::CreateScript),
+            Destination::EditScript(id) => actions.push(AlertCenterAction::EditScript(id)),
+        }
+    }
     let tab = state.tab;
     let query = state.search.clone();
     header(ui, state, input, &mut actions);
@@ -677,6 +713,8 @@ fn header(
         );
 
         ui.add_space(14.0);
+        super::monitor::line(ui, input, actions);
+        ui.add_space(10.);
         let items: Vec<kit::TabItem<AlertTab>> = AlertTab::ALL
             .into_iter()
             .map(|tab| kit::TabItem {
@@ -1172,7 +1210,7 @@ fn rule_menu(
             ui.close();
         }
     }
-    if kit::menu_item(ui, Icon::CopyDoc, tr!("Duplicate"), true, false) {
+    if kit::menu_item(ui, Icon::Duplicate, tr!("Duplicate"), true, false) {
         actions.push(AlertCenterAction::Duplicate(alert.id));
         ui.close();
     }
@@ -1195,12 +1233,19 @@ fn rule_row(
     state.select_card(ui, &response);
     let hovered = ui.rect_contains_pointer(rect);
     let quote = (input.quote)(&alert.asset.key());
-    let live = live_price(alert, quote);
-    let (status_text, tone, status_help) = status_here(
-        alert,
-        quote.is_some_and(|q| q.fresh),
-        input.muted.contains(&alert.id),
-    );
+    let group = alert.watch.list.is_some();
+    let volume = alert.watch.measure == crate::model::alert::watch::Measure::Volume;
+    let live = if group || volume {
+        None
+    } else {
+        live_price(alert, quote)
+    };
+    let muted = input.muted.contains(&alert.id);
+    let (status_text, tone, status_help) = if alert.state == AlertState::Active && !muted {
+        super::monitor::status(input.health.coverage(alert, input.now_ms))
+    } else {
+        status_here(alert, quote.is_some_and(|q| q.fresh), muted)
+    };
     let center_y = rect.center().y;
 
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -1210,8 +1255,12 @@ fn rule_row(
     let ui = &mut row;
 
     let icon = icon_rect(rect);
-    alert_icon(ui, icon, &alert.asset);
-    kit::source_badge(ui, icon, alert.asset.source());
+    if group {
+        icons::paint(ui.painter(), icon, Icon::Watchlist, theme::text_secondary());
+    } else {
+        alert_icon(ui, icon, &alert.asset);
+        kit::source_badge(ui, icon, alert.asset.source());
+    }
 
     // Right to left: actions, status, target, condition.
     let mut right = rect.right() - 14.0;
@@ -1283,10 +1332,24 @@ fn rule_row(
         .on_hover_text(status_help);
     right -= 136.0 + 12.0;
 
-    let target = alert
-        .condition
-        .target()
-        .map_or_else(|| "—".to_owned(), |target| alert.format_price(target));
+    let target = if group
+        && matches!(
+            alert.condition,
+            AlertCondition::RisesBy { .. } | AlertCondition::FallsBy { .. }
+        ) {
+        tr_n!(alert.members.len(), "{count} market", "{count} markets")
+    } else {
+        alert.level_at(input.now_ms).map_or_else(
+            || "—".to_owned(),
+            |target| {
+                if volume || group {
+                    target.to_string()
+                } else {
+                    alert.format_price(target)
+                }
+            },
+        )
+    };
     let secondary = secondary_text(alert, last_fired, live, input.now_ms);
     value_column(
         ui,
@@ -1311,11 +1374,32 @@ fn rule_row(
     }
     right -= 132.0 + 12.0;
 
-    let chip = condition_chip(&alert.condition);
+    let mut chip = condition_chip(&alert.condition);
+    use crate::model::alert::watch::Measure;
+    if let Some(label) = match alert.watch.measure {
+        Measure::Volume => Some(tr!("Volume")),
+        Measure::Trend(_) => Some(tr!("Trend line")),
+        Measure::Channel(_) => Some(tr!("Channel")),
+        Measure::Fibonacci { .. } => Some(tr!("Fibonacci level")),
+        Measure::Price => None,
+    } {
+        chip.1 = label.to_owned();
+    }
     let (chip_icon, tint) = condition_chip_parts(&chip);
     let chip_rect = kit::paint_chip(ui, right, center_y, chip_icon, &chip.1, tint);
 
-    let caption = if alert.note.is_empty() {
+    let title = if group {
+        if alert.list_name.is_empty() {
+            tr!("Watchlist")
+        } else {
+            &alert.list_name
+        }
+    } else {
+        &alert.asset.symbol
+    };
+    let caption = if group && alert.note.is_empty() {
+        tr_n!(alert.members.len(), "{count} market", "{count} markets")
+    } else if alert.note.is_empty() {
         format!(
             "{} · {}",
             alert.asset.name,
@@ -1333,7 +1417,7 @@ fn rule_row(
         rect,
         icon.right() + 3.0 + 12.0,
         chip_rect.left() - 8.0,
-        &alert.asset.symbol,
+        title,
         &caption,
         |ui, at, _| {
             let (frequency, tip) = if alert.frequency == AlertFrequency::Once {
@@ -1350,7 +1434,7 @@ fn rule_row(
                 width += mark(
                     ui,
                     at + Vec2::new(width, 0.0),
-                    Icon::ArrowUpRightSquare,
+                    Icon::Webhook,
                     Id::unique(("alert-webhooks", id)),
                     &tr_n!(
                         count,
@@ -1368,7 +1452,7 @@ fn rule_row(
     }
     let spoken = tr!(
         "{symbol} alert: {condition} {target}, {status}",
-        symbol = alert.asset.symbol,
+        symbol = title,
         condition = chip.1,
         target = target,
         status = status_text
@@ -1535,10 +1619,16 @@ fn history_row(
     );
     right -= 132.0 + 12.0;
 
-    let chip = match rule {
+    let mut chip = match rule {
         Some(rule) => condition_chip(&rule.condition),
         None => crossed_chip(event.observed_value, event.target),
     };
+    if event.delivery.volume {
+        chip.1 = tr!("Volume").to_owned();
+    }
+    if event.delivery.test {
+        chip.1 = tr!("Test alert").to_owned();
+    }
     let (chip_icon, tint) = condition_chip_parts(&chip);
     let mut left = kit::paint_chip(ui, right, center_y, chip_icon, &chip.1, tint).left();
 
@@ -1584,21 +1674,28 @@ fn history_row(
         left = warning.left();
     }
 
-    let caption = format!(
-        "{} · {}",
-        event.asset.name,
-        event
-            .asset
-            .source()
-            .name_beside(&event.asset.instrument.symbol)
-    );
+    let caption = crate::model::alert::notification::timing(event).unwrap_or_else(|| {
+        format!(
+            "{} · {}",
+            event.asset.name,
+            event
+                .asset
+                .source()
+                .name_beside(&event.asset.instrument.symbol)
+        )
+    });
+    let _ = response.on_hover_text(format!("{}\n{}", caption, event.delivery.note));
     let event_id = event.id;
     identity(
         ui,
         rect,
         icon.right() + 3.0 + 12.0,
         left - 8.0,
-        &event.asset.symbol,
+        if event.delivery.test {
+            tr!("Test alert")
+        } else {
+            &event.asset.symbol
+        },
         &caption,
         |ui, at, _| {
             if event.origin != AlertEventOrigin::CatchUp {
@@ -1993,6 +2090,103 @@ mod tests {
                 println!("{count:>5}  {tab:<8?} {cpu:>13.3}");
             }
         }
+    }
+
+    #[test]
+    fn alert_dock_targets_the_existing_manager_once_and_respects_confirmations() {
+        use crate::ui::render_tests::Screen;
+        let mut screen = Screen::new(egui::vec2(880., 600.));
+        let health = AlertRuntimeHealth::default();
+        let input = input(&[], &[], &health);
+        let mut state = AlertCenterState {
+            tab: AlertTab::Paused,
+            search: "old filter".into(),
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        state.navigate(Destination::History);
+        let output = screen.run(vec![], |ui| actions.extend(show(ui, &mut state, &input)));
+        assert_eq!(state.tab, AlertTab::History);
+        assert!(state.search.is_empty());
+        assert!(
+            Screen::words(&output)
+                .iter()
+                .any(|w| w == "No Trigger History")
+        );
+        // A trigger arriving after navigation belongs to the same history view.
+        let rule = alert("LYNX", "Lynx", AlertState::Triggered, 9_900_000);
+        let history = [event(&rule, 9_980_000)];
+        let input = AlertCenterInput {
+            alerts: std::slice::from_ref(&rule),
+            history: &history,
+            ..input
+        };
+        egui_extras::install_image_loaders(&screen.ctx);
+        let output = screen.run(vec![], |ui| actions.extend(show(ui, &mut state, &input)));
+        assert!(
+            Screen::words(&output)
+                .iter()
+                .any(|word| word.contains("LYNX"))
+        );
+        screen.save("alerts-dock-open-history", output);
+        state.navigate(Destination::Search);
+        screen.run(vec![], |ui| actions.extend(show(ui, &mut state, &input)));
+        assert_eq!(state.tab, AlertTab::All);
+        assert!(screen.ctx.memory(|m| m.has_focus(Id::unique(SEARCH_ID))));
+        for destination in [Destination::CreateScript, Destination::EditScript(42)] {
+            state.navigate(destination);
+            for _ in 0..2 {
+                screen.run(vec![], |ui| actions.extend(show(ui, &mut state, &input)));
+            }
+        }
+        assert_eq!(
+            actions,
+            [
+                AlertCenterAction::CreateScript,
+                AlertCenterAction::EditScript(42)
+            ]
+        );
+        state.confirming_clear = true;
+        state.navigate(Destination::History);
+        assert!(state.destination.is_none());
+    }
+
+    #[test]
+    fn the_monitor_distinguishes_a_live_trade_from_a_poll_and_queues_one_test() {
+        let mut state = AlertCenterState::default();
+        let mut rules = [
+            alert("AAA", "Alpha", AlertState::Active, 10),
+            alert("BBB", "Beta", AlertState::Active, 20),
+            alert("CCC", "Cup", AlertState::Active, 30),
+            alert("DDD", "Delta", AlertState::Active, 40),
+        ];
+        for r in &mut rules[..2] {
+            r.previous_value = Some(100.);
+            r.previous_at_ms = Some(10_000_000);
+        }
+        rules[3].watch.list = Some(123);
+        let health = AlertRuntimeHealth {
+            owner: crate::model::alert::AlertRuntimeOwner::App,
+            heartbeat_ms: Some(10_000_000),
+            live_trades: [(rules[0].asset.key(), 10_000_000)].into(),
+            ..Default::default()
+        };
+        let input = input(&rules, &[], &health);
+        let mut screen = crate::ui::render_tests::Clicker::new(egui::vec2(880., 600.));
+        let mut actions = vec![];
+        let mut body = |ui: &mut egui::Ui| actions.extend(show(ui, &mut state, &input));
+        screen.frame(vec![], &mut body);
+        screen.frame(vec![], &mut body);
+        screen.save("alerts-health", &mut body);
+        let words = screen.words();
+        assert!(
+            words
+                .iter()
+                .any(|text| text.contains("Live 1 · In turn 1 · Waiting 1 · Not watched 1")),
+            "{words:?}"
+        );
+        screen.click_text("Test alert", &mut body);
+        assert_eq!(actions, [AlertCenterAction::Test]);
     }
 
     #[test]
@@ -2458,13 +2652,13 @@ mod tests {
         let mut health = AlertRuntimeHealth::default();
         assert_eq!(
             runtime_badge(health.owner, health.service_state).0,
-            "Foreground evaluation only"
+            "Alerts run while the app is open"
         );
         health.service_state = AlertServiceState::Enabled;
         health.owner = crate::model::alert::AlertRuntimeOwner::Agent;
         assert_eq!(
             runtime_badge(health.owner, health.service_state).1,
-            if cfg!(target_os = "macos") {
+            if cfg!(any(windows, target_os = "macos")) {
                 Tone::Good
             } else {
                 Tone::Warning

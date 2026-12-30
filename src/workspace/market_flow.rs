@@ -157,18 +157,8 @@ impl ChartWorkspace {
 /// Draws the panel at the right of the window; whether it was closed.
 fn dock(ui: &mut egui::Ui, id: egui::Id, view: &mut MarketFlowState, body: &Body<'_>) -> bool {
     let mut closed = false;
-    egui::Panel::right(id)
-        .resizable(true)
-        .default_size(340.0)
-        .min_size(280.0)
-        .max_size(560.0)
-        .frame(
-            egui::Frame::new()
-                .fill(crate::ui::theme::chrome())
-                .inner_margin(egui::Margin::ZERO),
-        )
-        .show(ui, |ui| {
-            closed = market_flow::show(ui, view, body) == Some(Action::Close);
-        });
+    crate::ui::watchlist::frame::dock(id, [340., 280., 560.]).show(ui, |ui| {
+        closed = market_flow::show(ui, view, body) == Some(Action::Close);
+    });
     closed
 }

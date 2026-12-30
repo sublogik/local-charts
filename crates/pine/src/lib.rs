@@ -3,8 +3,8 @@
 //! no drawing, no I/O and no words for a person; the app's hosts run it and its views draw what it
 //! returns.
 
-#[cfg(test)]
-mod alloc_count;
+#[cfg(any(test, all(feature = "test-support", feature = "alloc-count")))]
+pub mod alloc_count;
 pub mod builtins;
 pub mod check;
 pub mod compiler;

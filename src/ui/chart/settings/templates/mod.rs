@@ -6,6 +6,9 @@
 //! The saved templates are read when the sheet opens and again before every change (see
 //! [`ChartTemplateStore`]); there is no database access in the paint path.
 
+mod manager;
+mod preview;
+
 use crate::i18n::tr;
 use crate::model::ChartAppearance;
 use crate::model::chart::template::{
@@ -22,10 +25,11 @@ use crate::ui::kit::{self, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
 use eframe::egui::{self, Align, Id, Layout, Rect, Sense, Ui, vec2};
 use local_charts_market_core::lock::lock;
+use manager::manage_dialog;
+pub use preview::Preview;
 use std::time::{Duration, Instant};
 
 const DIALOG_WIDTH: f32 = 460.0;
-const MANAGE_WIDTH: f32 = 600.0;
 const NOTICE_LIFETIME: Duration = Duration::from_secs(7);
 
 /// What the template dialogs ask the workspace to do beyond the one chart.
@@ -53,6 +57,8 @@ enum Dialog {
 
 #[derive(Clone, Debug, Default)]
 struct Manage {
+    selected: Option<TemplateId>,
+    reveal: bool,
     renaming: Option<Renaming>,
     error: Option<String>,
 }
@@ -299,7 +305,7 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
         }
         if kit::menu_item(
             ui,
-            Icon::Undo,
+            Icon::ResetView,
             tr!("Reset chart appearance to defaults…"),
             true,
             false,
@@ -355,6 +361,7 @@ pub fn dialogs(
     state: &mut TemplateState,
     store: &SharedStore,
     card: &mut ChartCard,
+    preview: Preview<'_>,
 ) -> Option<TemplateAction> {
     let dialog = state.dialog.take()?;
     let mut keep = None;
@@ -375,6 +382,8 @@ pub fn dialogs(
                 &mut description,
                 &mut focus,
                 error.as_deref(),
+                preview,
+                &card.appearance(),
             ) {
                 Some(Outcome::Confirm) => {
                     let result =
@@ -405,11 +414,13 @@ pub fn dialogs(
                 }
             }
         }
-        Dialog::Manage(mut manage) => match manage_dialog(ctx, state, store, card, &mut manage) {
-            ManageOutcome::Close => {}
-            ManageOutcome::Stay => keep = Some(Dialog::Manage(manage)),
-            ManageOutcome::Open(next) => keep = Some(next),
-        },
+        Dialog::Manage(mut manage) => {
+            match manage_dialog(ctx, state, store, card, preview, &mut manage) {
+                ManageOutcome::Close => {}
+                ManageOutcome::Stay => keep = Some(Dialog::Manage(manage)),
+                ManageOutcome::Open(next) => keep = Some(next),
+            }
+        }
         Dialog::Update(id) => {
             let name = state
                 .templates(store)
@@ -421,7 +432,7 @@ pub fn dialogs(
                 Some(name) => match confirm(
                     ctx,
                     "chart-template-update",
-                    Icon::Download,
+                    Icon::Save,
                     &tr!("Update “{name}”?", name = name),
                     tr!(
                         "Replaces the template's look with this chart's current look. Charts that already use it keep theirs."
@@ -438,9 +449,19 @@ pub fn dialogs(
                             }
                             Err(message) => state.complain(message),
                         }
-                        keep = Some(Dialog::Manage(Manage::default()));
+                        keep = Some(Dialog::Manage(Manage {
+                            selected: Some(id),
+                            reveal: true,
+                            ..Default::default()
+                        }));
                     }
-                    Some(Outcome::Cancel) => keep = Some(Dialog::Manage(Manage::default())),
+                    Some(Outcome::Cancel) => {
+                        keep = Some(Dialog::Manage(Manage {
+                            selected: Some(id),
+                            reveal: true,
+                            ..Default::default()
+                        }))
+                    }
                     None => keep = Some(Dialog::Update(id)),
                 },
             }
@@ -468,10 +489,18 @@ pub fn dialogs(
                             Ok(()) => state.say(tr!("Deleted “{name}”.", name = name)),
                             Err(message) => state.complain(message),
                         }
-                        keep = Some(Dialog::Manage(Manage::default()));
+                        keep = Some(Dialog::Manage(Manage {
+                            selected: Some(id),
+                            reveal: true,
+                            ..Default::default()
+                        }));
                     }
                     Some(kit::ConfirmOutcome::Cancelled) => {
-                        keep = Some(Dialog::Manage(Manage::default()));
+                        keep = Some(Dialog::Manage(Manage {
+                            selected: Some(id),
+                            reveal: true,
+                            ..Default::default()
+                        }));
                     }
                     None => keep = Some(Dialog::Delete(id)),
                 }
@@ -533,7 +562,7 @@ pub fn dialogs(
         Dialog::ResetAppearance => match confirm(
             ctx,
             "chart-template-reset",
-            Icon::Undo,
+            Icon::ResetView,
             tr!("Reset chart appearance?"),
             tr!(
                 "Puts the chart type and its settings, the colors and the whole canvas back to the defaults. Indicators, scripts, drawings and alerts stay. The price axis' decimals stay too."
@@ -618,48 +647,103 @@ fn save_dialog(
     description: &mut String,
     focus: &mut bool,
     error: Option<&str>,
+    preview: Preview<'_>,
+    look: &ChartAppearance,
 ) -> Option<Outcome> {
     let mut outcome = None;
-    let valid = clean_name(name).is_ok();
-    sheet::show(ctx, Id::unique("chart-template-save"), DIALOG_WIDTH, |ui| {
-        ui.add_space(24.0);
+    let mut valid = false;
+    let sheet_id = Id::unique("chart-template-save");
+    let width = DIALOG_WIDTH.min((ctx.content_rect().width() - 32.).max(272.));
+    let height = (ctx.content_rect().height() - 160.).clamp(100., 510.);
+    let note = tr!(
+        "Saves this chart's type, colors and canvas, so any chart can wear them. Nothing about its market, indicators or drawings is saved."
+    );
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, width, |ui| {
         sheet::inset(ui, |ui| {
-            sheet::header(
-                ui,
-                Icon::Palette,
-                tr!("Save as Template"),
-                tr!(
-                    "Saves this chart's type, colors and canvas, so any chart can wear them. Nothing about its market, indicators or drawings is saved."
-                ),
-                theme::accent(),
-            );
-            ui.add_space(20.0);
-            text_field(
-                ui,
-                Id::unique("chart-template-name"),
-                Icon::Tag,
-                name,
-                tr!("Template name"),
-                focus,
-                MAX_NAME_CHARS,
-            );
-            ui.add_space(8.0);
-            let mut no_focus = false;
-            text_field(
-                ui,
-                Id::unique("chart-template-description"),
-                Icon::DocText,
-                description,
-                tr!("Description (optional)"),
-                &mut no_focus,
-                MAX_DESCRIPTION_CHARS,
-            );
-            if let Some(error) = error {
-                ui.add_space(8.0);
-                ui.label(kit::text(error, size::SUBHEADLINE, REGULAR, kit::ORANGE));
-            }
-            ui.add_space(22.0);
+            ui.add_space(14.);
+            ui.horizontal(|ui| {
+                ui.label(kit::text(
+                    tr!("Save as Template"),
+                    size::TITLE2,
+                    SEMIBOLD,
+                    theme::text_primary(),
+                ));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if icon_button(ui, Icon::Xmark, tr!("Close"), true) {
+                        outcome = Some(Outcome::Cancel);
+                    }
+                });
+            });
+            ui.add_space(14.);
+            egui::ScrollArea::vertical()
+                .id_salt("save-look")
+                .max_height(height)
+                .min_scrolled_height(0.)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    preview.show(ui, look, (height - 262.).clamp(88., 188.));
+                    ui.add_space(20.);
+                    ui.horizontal(|ui| {
+                        ui.label(kit::text(
+                            tr!("Template name"),
+                            size::SUBHEADLINE,
+                            REGULAR,
+                            theme::text_secondary(),
+                        ));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(kit::text(
+                                format!("{} / {}", name.chars().count(), MAX_NAME_CHARS),
+                                size::CAPTION,
+                                REGULAR,
+                                theme::text_secondary(),
+                            ));
+                        });
+                    });
+                    ui.add_space(7.);
+                    text_field(
+                        ui,
+                        Id::unique("chart-template-name"),
+                        Icon::Tag,
+                        name,
+                        tr!("Template name"),
+                        focus,
+                        MAX_NAME_CHARS,
+                    );
+                    ui.add_space(14.);
+                    let label = ui.label(kit::text(
+                        tr!("Description (optional)"),
+                        size::SUBHEADLINE,
+                        REGULAR,
+                        theme::text_secondary(),
+                    ));
+                    ui.add_space(7.);
+                    let id = Id::unique("chart-template-description");
+                    let focused = ui.memory(|memory| memory.has_focus(id));
+                    kit::field_frame(focused).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let field = kit::TextEdit::singleline(description)
+                            .id(id)
+                            .frame(egui::Frame::NONE)
+                            .font(egui::FontId::proportional(size::BODY))
+                            .desired_width(ui.available_width())
+                            .char_limit(MAX_DESCRIPTION_CHARS);
+                        ui.add(field).labelled_by(label.id);
+                    });
+                    ui.add_space(16.);
+                    ui.label(kit::text(
+                        note,
+                        size::SUBHEADLINE,
+                        REGULAR,
+                        theme::text_secondary(),
+                    ));
+                    if let Some(error) = error {
+                        ui.add_space(8.);
+                        ui.label(kit::text(error, size::SUBHEADLINE, REGULAR, kit::ORANGE));
+                    }
+                    ui.add_space(16.);
+                });
         });
+        valid = clean_name(name).is_ok();
         sheet::footer(ui, |ui| {
             if kit::sheet_button(ui, tr!("Save"), true, valid).clicked() {
                 outcome = Some(Outcome::Confirm);
@@ -669,9 +753,13 @@ fn save_dialog(
             }
         });
     });
-    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if escaped {
         outcome = Some(Outcome::Cancel);
-    } else if outcome.is_none() && valid && ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
+    } else if outcome.is_none()
+        && valid
+        && kit::focus::modal_keys(ctx, sheet_id)
+        && kit::focus::return_applies(ctx, sheet_id)
+    {
         outcome = Some(Outcome::Confirm);
     }
     outcome
@@ -683,16 +771,6 @@ enum ManageOutcome {
     Close,
     Stay,
     Open(Dialog),
-}
-
-/// What the rows of the manager asked for this frame, applied once they are all drawn.
-struct RowActions {
-    apply: Option<TemplateEntry>,
-    /// `Some(Some(id))` starts new charts from `id`, `Some(None)` stops using a template.
-    new_charts: Option<Option<TemplateId>>,
-    duplicate: Option<TemplateId>,
-    rename_commit: Option<Renaming>,
-    outcome: ManageOutcome,
 }
 
 /// A small square icon button with a tooltip, always drawn.
@@ -723,277 +801,6 @@ fn icon_button(ui: &mut Ui, icon: Icon, tooltip: &str, enabled: bool) -> bool {
         && response
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked()
-}
-
-fn manage_dialog(
-    ctx: &egui::Context,
-    state: &mut TemplateState,
-    store: &SharedStore,
-    card: &mut ChartCard,
-    manage: &mut Manage,
-) -> ManageOutcome {
-    let entries = state.templates(store).book().entries();
-    let load_error = state.templates(store).load_error().map(str::to_owned);
-    let scope = state.scope;
-    let new_charts = lock(store).default_chart_template_cached().id;
-    let mut actions = RowActions {
-        apply: None,
-        new_charts: None,
-        duplicate: None,
-        rename_commit: None,
-        outcome: ManageOutcome::Stay,
-    };
-    sheet::show(
-        ctx,
-        Id::unique("chart-template-manage"),
-        MANAGE_WIDTH,
-        |ui| {
-            ui.add_space(24.0);
-            sheet::inset(ui, |ui| {
-                sheet::header(
-                    ui,
-                    Icon::Sliders,
-                    tr!("Manage Templates"),
-                    tr!(
-                        "Saved looks for charts. Star one to start new charts with it. Presets are fixed; duplicate one to make it your own."
-                    ),
-                    theme::accent(),
-                );
-                ui.add_space(16.0);
-                if let Some(error) = load_error.as_deref() {
-                    ui.label(kit::text(
-                    tr!(
-                        "Saved templates could not be read ({error}). They have been left as they are; presets still work.",
-                        error = error
-                    ),
-                    size::SUBHEADLINE,
-                    REGULAR,
-                    kit::ORANGE,
-                ));
-                    ui.add_space(8.0);
-                }
-                if let Some(error) = &manage.error {
-                    ui.label(kit::text(error, size::SUBHEADLINE, REGULAR, kit::ORANGE));
-                    ui.add_space(8.0);
-                }
-                egui::ScrollArea::vertical()
-                    .max_height(340.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 6.0;
-                        for entry in &entries {
-                            template_row(
-                                ui,
-                                entry,
-                                new_charts == Some(entry.id),
-                                manage,
-                                &mut actions,
-                            );
-                        }
-                    });
-                ui.add_space(14.0);
-                ui.label(kit::text(
-                    format!("{} · {}", scope.label(), scope.hint()),
-                    size::CAPTION + 0.5,
-                    REGULAR,
-                    theme::text_tertiary(),
-                ));
-                ui.add_space(14.0);
-            });
-            sheet::footer(ui, |ui| {
-                if kit::sheet_button(ui, tr!("Done"), true, true).clicked() {
-                    actions.outcome = ManageOutcome::Close;
-                }
-            });
-        },
-    );
-    if let Some(entry) = actions.apply.take() {
-        card.apply_template(&entry.appearance, scope);
-        state.applied = Some(scope);
-        state.say(tr!("Applied “{name}”.", name = entry.name));
-    }
-    if let Some(choice) = actions.new_charts {
-        match state.templates(store).set_default(choice) {
-            Ok(()) => manage.error = None,
-            Err(message) => manage.error = Some(message),
-        }
-    }
-    if let Some(id) = actions.duplicate {
-        match state.templates(store).duplicate(id) {
-            Ok(_) => manage.error = None,
-            Err(message) => manage.error = Some(message),
-        }
-    }
-    if let Some(done) = actions.rename_commit.take() {
-        match state
-            .templates(store)
-            .rename(done.id, &done.name, &done.description)
-        {
-            Ok(()) => {
-                manage.renaming = None;
-                manage.error = None;
-            }
-            Err(message) => manage.error = Some(message),
-        }
-    }
-    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-        if manage.renaming.is_some() {
-            manage.renaming = None;
-        } else {
-            actions.outcome = ManageOutcome::Close;
-        }
-    }
-    actions.outcome
-}
-
-fn template_row(
-    ui: &mut Ui,
-    entry: &TemplateEntry,
-    for_new_charts: bool,
-    manage: &mut Manage,
-    actions: &mut RowActions,
-) {
-    let width = ui.available_width();
-    kit::card_frame(false)
-        .inner_margin(egui::Margin::symmetric(12, 9))
-        .show(ui, |ui| {
-            ui.set_width(width - 24.0 - 2.0);
-            let renaming = manage
-                .renaming
-                .as_mut()
-                .filter(|renaming| renaming.id == entry.id);
-            if let Some(renaming) = renaming {
-                text_field(
-                    ui,
-                    Id::unique(("template-rename", entry.id)),
-                    Icon::Tag,
-                    &mut renaming.name,
-                    tr!("Template name"),
-                    &mut renaming.focus,
-                    MAX_NAME_CHARS,
-                );
-                ui.add_space(6.0);
-                let mut no_focus = false;
-                text_field(
-                    ui,
-                    Id::unique(("template-rename-description", entry.id)),
-                    Icon::DocText,
-                    &mut renaming.description,
-                    tr!("Description (optional)"),
-                    &mut no_focus,
-                    MAX_DESCRIPTION_CHARS,
-                );
-                ui.add_space(8.0);
-                let candidate = renaming.clone();
-                let valid = clean_name(&candidate.name).is_ok();
-                let mut cancelled = false;
-                ui.horizontal(|ui| {
-                    if kit::push_button(ui, None, tr!("Save"), valid).clicked()
-                        || (valid && ui.input(|input| input.key_pressed(egui::Key::Enter)))
-                    {
-                        actions.rename_commit = Some(candidate.clone());
-                    }
-                    cancelled = kit::push_button(ui, None, tr!("Cancel"), true).clicked();
-                });
-                if cancelled {
-                    manage.renaming = None;
-                }
-                return;
-            }
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_max_width((ui.available_width() - 220.0).max(120.0));
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.add(
-                            egui::Label::new(kit::text(
-                                &entry.name,
-                                size::BODY,
-                                SEMIBOLD,
-                                theme::text_primary(),
-                            ))
-                            .truncate(),
-                        );
-                        if entry.built_in {
-                            kit::status_badge(ui, tr!("Built-in"), kit::Tone::Neutral);
-                        }
-                        if for_new_charts {
-                            kit::status_badge(ui, tr!("New charts"), kit::Tone::Neutral);
-                        }
-                    });
-                    let detail = match (&entry.description, entry.built_in) {
-                        (Some(text), _) => text.clone(),
-                        (None, _) => String::new(),
-                    };
-                    if !detail.is_empty() {
-                        ui.add(
-                            egui::Label::new(kit::text(
-                                detail,
-                                size::CAPTION + 0.5,
-                                REGULAR,
-                                theme::text_secondary(),
-                            ))
-                            .truncate(),
-                        );
-                    }
-                    if !entry.built_in {
-                        let when = if entry.updated_at > entry.created_at {
-                            tr!(
-                                "Updated {time}",
-                                time = crate::format::timestamp(entry.updated_at)
-                            )
-                        } else {
-                            tr!(
-                                "Created {time}",
-                                time = crate::format::timestamp(entry.created_at)
-                            )
-                        };
-                        ui.label(kit::text(
-                            when,
-                            size::CAPTION,
-                            REGULAR,
-                            theme::text_tertiary(),
-                        ));
-                    }
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let saved = !entry.built_in;
-                    if icon_button(ui, Icon::Trash, tr!("Delete template"), saved) {
-                        actions.outcome = ManageOutcome::Open(Dialog::Delete(entry.id));
-                    }
-                    if icon_button(ui, Icon::Download, tr!("Update from this chart"), saved) {
-                        actions.outcome = ManageOutcome::Open(Dialog::Update(entry.id));
-                    }
-                    if icon_button(ui, Icon::Pencil, tr!("Rename template"), saved) {
-                        manage.renaming = Some(Renaming {
-                            id: entry.id,
-                            name: entry.name.clone(),
-                            description: entry.description.clone().unwrap_or_default(),
-                            focus: true,
-                        });
-                    }
-                    if icon_button(ui, Icon::CopyDoc, tr!("Duplicate template"), true) {
-                        actions.duplicate = Some(entry.id);
-                    }
-                    if icon_button(ui, Icon::Check, tr!("Apply"), true) {
-                        actions.apply = Some(entry.clone());
-                    }
-                    let (icon, tooltip) = if for_new_charts {
-                        (
-                            Icon::StarFill,
-                            tr!("New charts start with this template. Click to stop."),
-                        )
-                    } else {
-                        (Icon::Star, tr!("Start new charts with this template"))
-                    };
-                    if icon_button(ui, icon, tooltip, true) {
-                        actions.new_charts = Some((!for_new_charts).then_some(entry.id));
-                    }
-                });
-            });
-        });
 }
 
 #[cfg(test)]

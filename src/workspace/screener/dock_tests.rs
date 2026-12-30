@@ -173,7 +173,7 @@ pub(super) fn ctrl() -> Modifiers {
 fn the_sidebar_icon_docks_it_here_and_puts_it_away_with_its_scan_running() {
     let mut rig = Rig::new(vec2(1400.0, 800.0));
     rig.settle();
-    rig.tab.dock_or_hide_screener();
+    rig.press("Stock screener");
     rig.settle();
     let (scan, job) = FakeScan::start();
     scan.report(rows(&TICKERS), 50);
@@ -184,7 +184,7 @@ fn the_sidebar_icon_docks_it_here_and_puts_it_away_with_its_scan_running() {
     assert!(!rig.tab.screener.docked_in(1));
     assert!(!scan.is_stopped(), "putting it away does not end a scan");
     scan.finish();
-    rig.tab.dock_or_hide_screener();
+    rig.press("Stock screener");
     crate::service::work_queue::wait_until("the scan ended while it was away", || {
         rig.settle();
         rig.panel().job.is_none()
@@ -211,7 +211,7 @@ fn a_row_changes_the_active_chart_and_leaves_the_screener_as_it_was() {
     rig.tab.focus_chart(second);
     rig.tab.set_link(Some(LinkColor::Orange));
     rig.scanned(&TICKERS);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     let (scan, job) = FakeScan::start();
     scan.report(rows(&TICKERS), 50);
     rig.panel().job = Some(job);
@@ -237,7 +237,7 @@ fn a_move_keeps_everything_on_screen_and_the_scan() {
     let many: Vec<String> = (0..60).map(|n| format!("AA{n:02}")).collect();
     let tickers: Vec<&str> = many.iter().map(String::as_str).collect();
     rig.scanned(&tickers);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     let (scan, job) = FakeScan::start();
     scan.report(rows(&tickers), 90);
     rig.panel().job = Some(job);
@@ -340,7 +340,7 @@ fn a_move_keeps_everything_on_screen_and_the_scan() {
 fn a_row_of_a_blank_tab_opens_its_first_chart() {
     let mut rig = Rig::with(empty_workspace(1), vec2(1400.0, 800.0));
     rig.scanned(&TICKERS);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     rig.click(rig.row("AMD").center());
     assert_eq!(rig.symbol(), "AMD");
@@ -351,7 +351,7 @@ fn a_row_of_a_blank_tab_opens_its_first_chart() {
 fn a_row_menu_adds_a_chart_or_asks_for_a_tab() {
     let mut rig = Rig::new(vec2(1400.0, 800.0));
     rig.scanned(&TICKERS);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     let menu = |rig: &mut Rig, row: &str, item: &str| {
         let at = rig.row(row).center();
@@ -386,7 +386,7 @@ fn a_row_menu_adds_a_chart_or_asks_for_a_tab() {
 fn keys_go_to_the_side_pressed_last_and_never_to_both() {
     let mut rig = Rig::new(vec2(1500.0, 850.0));
     rig.scanned(&TICKERS);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     let chart = rig.tab.charts[0].id;
     let plot = pos2(300.0, 400.0);
@@ -433,8 +433,9 @@ fn keys_go_to_the_side_pressed_last_and_never_to_both() {
     assert_eq!(rig.symbol(), after);
     rig.text("T");
     assert!(rig.tab.symbol_picker.is_open());
+    // The picker names markets of its own, TSLA among them.
     assert!(
-        !rig.screen.words().contains(&"TSLA".to_owned()),
+        rig.screen.words().contains(&"NV".to_owned()),
         "the search in the screener is still NV"
     );
 }
@@ -446,7 +447,7 @@ fn a_window_over_the_dock_has_its_own_presses_and_typing() {
         let mut rig = Rig::new(vec2(1500.0, 850.0));
         rig.scanned(&TICKERS);
         rig.tab.screener.set_fit(fit);
-        rig.tab.dock_or_hide_screener();
+        rig.tab.toggle_screener(false);
         rig.settle();
         let chart = rig.tab.charts[0].id;
         rig.tab.open_drawing_properties(chart, 1);
@@ -597,7 +598,7 @@ fn over_the_charts_it_takes_the_pointer_and_the_wheel() {
     wheel(&mut rig, at);
     let bare = view(&rig);
     assert_ne!(before, bare, "the chart zooms where nothing lies over it");
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     assert!(rig.dock().contains(at));
     let before = view(&rig);
@@ -624,7 +625,7 @@ fn over_the_charts_it_takes_the_pointer_and_the_wheel() {
 #[test]
 fn its_edge_resizes_it_in_both_modes_and_the_width_is_kept() {
     let mut rig = Rig::new(vec2(1600.0, 850.0));
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     for fit in [Fit::Beside, Fit::Over] {
         rig.tab.screener.set_fit(fit);
         rig.tab.screener.set_width(place::DEFAULT);
@@ -691,7 +692,7 @@ fn beside_the_charts_it_is_one_of_the_side_panels() {
     let mut rig = Rig::new(vec2(1600.0, 850.0));
     rig.settle();
     let without = rig.tab.snapshot.sidebar.map(|side| side.left());
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     let side = rig.tab.snapshot.sidebar.unwrap();
     assert_eq!(side.left(), rig.dock().left());
@@ -704,7 +705,7 @@ fn beside_the_charts_it_is_one_of_the_side_panels() {
 #[test]
 fn a_window_too_narrow_covers_the_charts_and_keeps_the_choice() {
     let mut rig = Rig::new(vec2(1500.0, 800.0));
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     let plot = |rig: &Rig| rig.tab.lay_out_screener(Rect::EVERYTHING).unwrap().1.fit;
     assert_eq!(plot(&rig), Fit::Beside);
@@ -761,7 +762,7 @@ fn screener_dock_gallery() {
             rig.scanned(&TICKERS);
             rig.tab.screener.set_fit(fit);
             rig.tab.screener.set_width(width);
-            rig.tab.dock_or_hide_screener();
+            rig.tab.toggle_screener(false);
             for _ in 0..4 {
                 rig.settle();
             }
@@ -834,4 +835,21 @@ fn screener_dock_gallery() {
             });
         }
     }
+}
+
+#[test]
+fn asleep_it_keeps_the_rows_in_view_in_their_order_and_no_others() {
+    let mut rig = Rig::new(vec2(1400.0, 700.0));
+    let names: Vec<String> = (0..400).map(|n| format!("T{n:03}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    rig.tab.dock_screener(false);
+    rig.scanned(&names);
+    rig.settle();
+    let kept = rig.tab.screener.give_up_results();
+    assert!((3..60).contains(&kept.rows.len()), "{}", kept.rows.len());
+    let shown: Vec<&str> = kept.rows.iter().map(|row| row[0].as_str()).collect();
+    let mut tops: Vec<f32> = shown.iter().map(|name| rig.row(name).top()).collect();
+    assert!(tops.is_sorted(), "{shown:?}");
+    tops.dedup();
+    assert_eq!(tops.len(), shown.len());
 }

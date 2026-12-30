@@ -1,7 +1,7 @@
 # Setup Assistant
 
 A sheet that walks a person through the keys, accounts and permissions that unlock more of the app:
-Alpaca, Oanda, Tiingo, dxFeed, CoinMarketCap, MetaTrader 5, SEC EDGAR, iCloud Sync and the TradingView import. Each page says why the thing is asked for, what it gives and whether it is free, and takes
+Alpaca, Oanda, Tiingo, dxFeed, CoinMarketCap, MetaTrader 5, IBKR trade history, SEC EDGAR, the phone link, iCloud Sync and the TradingView import. Each page says why the thing is asked for, what it gives and whether it is free, and takes
 the key right there. Nothing is required: every step can be skipped and every page can be reached
 again.
 
@@ -69,7 +69,9 @@ over, which is best done once the rest is ready.
 | Massive (Polygon) | `massive` | Massive (Polygon) | Everywhere | An API key has been saved |
 | IBKR Desktop | `ibkr-desktop` | Interactive Brokers | Everywhere, but held back (below) | An access token has been saved |
 | MetaTrader 5 | `metatrader` | MetaTrader 5 | Only where a terminal is running (Windows) | The switch is on |
+| IBKR trade history | `ibkr-flex` | Interactive Brokers | Only once an IBKR account has been called live or paper | A Flex query number and token are saved |
 | SEC EDGAR | `sec-edgar` | SEC EDGAR | Everywhere | A contact address is saved, or the environment gives one |
+| Phone | `phone-link` | Phone | Only builds that can serve it (`platform::has_phone_link`, Windows) | The link is on and a phone is paired |
 | iCloud Sync | `icloud-sync` | iCloud Sync | Only builds with iCloud Sync (`platform::has_icloud_sync`) | The switch is on and no consent prompt waits |
 | TradingView | `tradingview` | none | Only when the TradingView app is on this computer (`tradingview::installed`: its data folder exists; nothing in it is read) | Never (an action) |
 
@@ -106,7 +108,9 @@ on screen turns its progress capsule green on the next frame.
 | --- | --- | --- | --- |
 | Alpaca, Oanda, Tiingo, CoinMarketCap | `api_keys::sample_key(source)`, which may ask the Keychain | `api_keys::key_stamp(source)`, an atomic | `api_keys::from_environment(source)`; the step is in `from_env` and stays done |
 | dxFeed | The `dxfeed` setting | `FormInputs::dxfeed`, the settings as the forms read them | none |
+| IBKR trade history | The `ibkr.flex` setting, which says whether a token is kept | `FormInputs::account`, the same as the forms read it | none |
 | SEC EDGAR | The `sec.contact` setting | `FormInputs::sec_contact`, the saved address as the forms read it | `fundamentals::contact_in_environment()` |
+| Phone | `LinkHost::has_phone` | The same: what the link knows already | none |
 | iCloud Sync | `store.sync_enabled()` and no pending prompt | `store.sync_enabled()` kept in a `ChangeCached` until the database changes, and `SyncView::prompt` | none |
 | TradingView | `tradingview::installed()`: the data folder exists, nothing read (decides availability, not done) | never done | none |
 
@@ -184,8 +188,8 @@ A page arrives with a 0.18 s fade and a 12 point slide in the direction of trave
 - **Step page** (`step_page`), top to bottom:
   1. the logo, title and subtitle: a provider's line mark (`Icon::AlpacaMark`, `OandaMark`,
      `TiingoMark`, `CoinMarketCapMark`, `SecEdgarMark`, the same marks as Settings' sidebar), drawn
-     large and bare in a 56 point rounded square with a faint fill and a hairline. iCloud Sync keeps
-     its Settings art;
+     large and bare in a 56 point rounded square with a faint fill and a hairline. The phone link and iCloud
+     Sync keep their Settings art;
   2. neutral **cost chips** ("Free account", "Free, no account") and a green "Set up" badge once done;
   3. **why** the key is needed. SEC EDGAR uses a valid contact address, sent directly to the SEC with each request.
   4. **What you get**, a card of two or three rows with a bare check icon;
@@ -196,7 +200,8 @@ A page arrives with a 0.18 s fade and a 12 point slide in the direction of trave
      EU or OANDA Global Markets, practice accounts included) and points to Tiingo otherwise, so the
      person knows before signing up. SEC EDGAR has none: there is nothing to get;
   6. **the Settings page's own form piece**, drawn from the shared forms (`api_keys::credentials`,
-     `dxfeed::body`, `sec_edgar::contact_section`, `sync::setup`). The link to get a key is the button under the
+     `dxfeed::body`, `sec_edgar::contact_section`, `link::setup`, `sync::setup`). `LinkHost::page` starts reading
+     the networks and keeps a pairing code alive, so it is asked for on the phone's step only. The link to get a key is the button under the
      steps, so the form has no "Get API Key" of its own.
 - **TradingView step**: the import welcome's moving picture, a card of the three kinds that come
   over with no counts (nothing has been read), a line saying the data is read only when the person

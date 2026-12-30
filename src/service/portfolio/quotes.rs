@@ -218,6 +218,11 @@ impl PortfolioQuoteFeed {
         Arc::clone(&self.inner.fx)
     }
 
+    /// Drawing a quiet selection keeps it subscribed without another ledger replay.
+    pub(crate) fn renew(&self, owner: u64) {
+        self.inner.coordinator.renew_sidebar(owner);
+    }
+
     pub fn update(
         &self,
         owner: u64,
@@ -230,7 +235,7 @@ impl PortfolioQuoteFeed {
         let instruments = self.demand(ledger, portfolio_ids);
         self.inner
             .coordinator
-            .set_demand(owner, instruments, visible);
+            .set_sidebar_demand(owner, instruments, visible);
         if !visible {
             return;
         }

@@ -873,6 +873,31 @@ fn a_share_with_no_data_has_no_price_and_no_error() {
     assert!(prices.is_empty());
 }
 
+/// Only the markets the program had no line for are waiting. One it refuses for want of a
+/// subscription has no price, however many lines are free.
+#[test]
+fn a_share_waits_for_a_line_only_when_the_lines_are_taken() {
+    let (fake, gateway) = rig();
+    fake.options().not_subscribed = std::collections::HashSet::from(["MSFT"]);
+    let free = gateway.priced(&["AAPL", "MSFT", "SPY"]).expect("prices");
+    assert_eq!(free.prices.len(), 2);
+    assert_eq!(free.waiting, Vec::<String>::new());
+
+    // Two lines for three shares, one without a subscription: nothing says MSFT is waiting.
+    fake.options().lines_left = Some(2);
+    let taken = gateway.priced(&["MSFT", "SPY", "BRK B"]).expect("some");
+    assert_eq!(taken.waiting, ["BRK B"]);
+    // The market that did get a line is read to the end.
+    assert_eq!(taken.prices.len(), 1, "{taken:?}");
+
+    // With none at all the round fails as a whole.
+    fake.options().lines_left = Some(0);
+    assert!(matches!(
+        gateway.priced(&["AAPL", "SPY"]),
+        Err(Error::Refused { code: 101, .. })
+    ));
+}
+
 #[test]
 fn an_unknown_share_is_refused_with_the_programs_code() {
     let (_fake, gateway) = rig();
@@ -1514,7 +1539,7 @@ fn weekly_desk_over_simulated_gateway() {
                         output
                             .plots
                             .iter()
-                            .map(|p| p.values.last().copied().flatten())
+                            .map(|p| p.values.iter().next_back().flatten())
                             .collect::<Vec<_>>()
                     );
                 }
@@ -1552,7 +1577,7 @@ fn weekly_desk_over_simulated_gateway() {
             assert!(
                 plots
                     .iter()
-                    .all(|p| p.values.last().copied().flatten().is_some())
+                    .all(|p| p.values.iter().next_back().flatten().is_some())
             );
         }
     };
@@ -1731,6 +1756,68 @@ fn every_chart_of_a_market_shares_one_live_price_and_a_continuous_future_follows
 }
 
 #[test]
+fn alert_health_does_not_claim_live_trades_for_untimed_gateway_prices() {
+    use crate::model::alert::{
+        AlertAsset, AlertCondition, AlertRuntimeHealth, AlertRuntimeOwner, PriceAlert,
+        health::Coverage,
+    };
+    use crate::service::{notify::Notify, watchlist_quotes::WatchlistQuoteBook};
+    use local_charts_market_core::{DataSource, InstrumentId};
+
+    let (fake, mut gateway) = rig();
+    let now = MIDSESSION * 1_000;
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let gateway = std::sync::Arc::new(gateway);
+    gateway.check().expect("connected to the fake TWS");
+    let markets = [
+        "EUR.USD@IDEALPRO.USD.CASH.12087792",
+        "BTC@PAXOS.USD.CRYPTO.479624278",
+        "SPX@CBOE.USD.IND.416904",
+    ]
+    .map(|ticker| InstrumentId::new(DataSource::Ibkr, ticker));
+    let book = WatchlistQuoteBook::default();
+    let updates = book.alerts().listen(
+        markets.iter().map(InstrumentId::key).collect(),
+        Notify::new(|| {}),
+    );
+    gateway.alert_prices.replace(&book, &markets);
+    let health = AlertRuntimeHealth {
+        owner: AlertRuntimeOwner::App,
+        heartbeat_ms: Some(now),
+        ..Default::default()
+    };
+    for market in &markets {
+        let start = Instant::now();
+        loop {
+            let feed = gateway.live_feed(&market.symbol, 1, || Notify::new(|| {}));
+            if feed.price.is_some() {
+                assert!(!feed.delayed);
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "no chart price for {}",
+                market.symbol
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // A price and a separate clock on the wire are not a timed trade.
+        assert!(updates.try_recv().is_err());
+        let mut alert = PriceAlert::new(
+            AlertAsset::new(market.clone(), "sample", "sample"),
+            AlertCondition::Crosses { target: 2. },
+            now - 120_000,
+        );
+        assert!(alert.history_supported(), "{}", market.symbol);
+        assert_eq!(health.coverage(&alert, now), Coverage::Waiting);
+        alert.progress.through_ms = Some(now - 30_000);
+        assert_eq!(health.coverage(&alert, now), Coverage::CompletedBars);
+    }
+    assert_eq!(fake.requests_of("market-data").len(), 3);
+    gateway.stop_live();
+}
+
+#[test]
 fn a_market_without_live_data_is_said_to_be_late_and_gives_no_live_price() {
     use crate::service::notify::Notify;
     let (fake, gateway) = rig();
@@ -1819,7 +1906,7 @@ impl Gateway for PageByPage {
     fn search(&self, _: &str) -> Result<Vec<local_charts_market::ports::gateway::Share>, Error> {
         unreachable!()
     }
-    fn prices(&self, _: &[&str]) -> Result<Vec<local_charts_market::ports::gateway::Price>, Error> {
+    fn priced(&self, _: &[&str]) -> Result<local_charts_market::ports::gateway::Priced, Error> {
         unreachable!()
     }
     fn option_expiries(&self, _: &str) -> Result<Vec<i64>, Error> {

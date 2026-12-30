@@ -11,6 +11,7 @@ pub mod words;
 mod gallery_tests;
 
 pub use detail::LISTED;
+pub(super) use kinds::search_terms;
 pub use push::{Preset, PushSheet};
 pub use sheet::{From, Sheet, Step};
 
@@ -19,7 +20,7 @@ use crate::model::custom::Draft;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, size, time_text};
 use crate::ui::settings::card::StatusMessage;
-use crate::ui::settings::window::{card, status_message, status_message_height};
+use crate::ui::settings::window::{card, reveal, status_message, status_message_height};
 use crate::ui::theme;
 use eframe::egui::{self, Id};
 use kinds::Kind;
@@ -213,13 +214,18 @@ pub fn body(ui: &mut egui::Ui, state: &mut State, input: &Input, actions: &mut V
     {
         detail::body(ui, state, shown);
     } else if input.rows.is_empty() {
+        reveal(ui, tr!("Add a source"));
+        reveal(ui, tr!("Details"));
         kinds::choices(ui, state, actions);
     } else {
+        // Details belongs to a source. A search doesn't choose one for the user.
+        reveal(ui, tr!("Details"));
         for row in &input.rows {
             source_card(ui, state, row, input.now_ms, actions);
             ui.add_space(10.0);
         }
         ui.add_space(2.0);
+        reveal(ui, tr!("Add a source"));
         add_button(ui, state, actions);
     }
     if let Some(message) = &state.message {
@@ -443,8 +449,8 @@ fn more_menu(
     if push {
         rows.push((More::NewToken, Icon::Key, tr!("New token…")));
     } else {
-        rows.push((More::Duplicate, Icon::CopyDoc, tr!("Duplicate…")));
-        rows.push((More::Export, Icon::ArrowUpRightSquare, tr!("Export setup…")));
+        rows.push((More::Duplicate, Icon::Duplicate, tr!("Duplicate…")));
+        rows.push((More::Export, Icon::ShareUp, tr!("Export setup…")));
     }
     rows.push((More::Clear, Icon::CursorEraser, tr!("Clear data…")));
     rows.push((More::Remove, Icon::Trash, tr!("Remove…")));

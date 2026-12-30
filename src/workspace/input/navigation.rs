@@ -1,6 +1,7 @@
 //! Chart navigation needs the focused chart's own candles, time frame and replay cutoff.
 //! It never changes the saved grid just to show a larger chart.
 use super::*;
+use crate::model::panel::slot::Content;
 use crate::model::{ReplayCommand, ReplayStatus};
 use crate::ui::{KeyNavigation, kit};
 use local_charts_market_core::market::session::SessionMode;
@@ -38,8 +39,7 @@ impl ChartWorkspace {
                 self.cycle_chart(next);
                 return true;
             }
-            if !(self.watchlist_pane.list_keys() && ui.input(|i| FLAG_ROWS.peek(i)))
-                && once(MAXIMIZE_CHART)
+            if !(self.lists_have_keys() && ui.input(|i| FLAG_ROWS.peek(i))) && once(MAXIMIZE_CHART)
             {
                 self.solo_chart = !self.solo_chart;
                 self.grid_resize = None;
@@ -100,7 +100,7 @@ impl ChartWorkspace {
             return true;
         }
         if self.replay.is_active() {
-            let command = if !(self.watchlist_pane.list_keys() && ui.input(|i| EXTEND_DOWN.peek(i)))
+            let command = if !(self.lists_have_keys() && ui.input(|i| EXTEND_DOWN.peek(i)))
                 && once(PLAY_PAUSE)
             {
                 Some(if self.replay.status() == ReplayStatus::Playing {
@@ -147,7 +147,11 @@ impl ChartWorkspace {
         let ids: Vec<_> = self
             .columns
             .iter()
-            .flat_map(|column| column.chart_ids().iter().copied())
+            .flat_map(|column| column.chart_ids())
+            .filter_map(|place| match self.panels.slots.shown_at(*place) {
+                Content::Chart(id) => Some(id),
+                Content::Panel(_) => None,
+            })
             .collect();
         let n = ids.len();
         if n < 2 {

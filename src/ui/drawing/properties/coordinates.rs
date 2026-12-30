@@ -220,7 +220,7 @@ impl DrawingProperties {
                         price_id,
                         anchor.price,
                         step,
-                        -1e12..=1e12,
+                        -1e18..=1e18,
                         decimals,
                         PRICE_FIELD_WIDTH,
                     )

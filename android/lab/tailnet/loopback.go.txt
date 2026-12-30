@@ -1,0 +1,23 @@
+package magicsock
+
+import (
+	"context"
+	"net"
+)
+
+// LoopbackOnly says that this copy of Tailscale opens its sockets on 127.0.0.1 and nowhere else. On all
+// interfaces Windows would add firewall rules for the lab, which the user then has to remove.
+const LoopbackOnly = true
+
+type loopback struct{}
+
+func (loopback) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	if network == "udp6" {
+		return new(net.ListenConfig).ListenPacket(ctx, network, net.JoinHostPort("::1", port))
+	}
+	return new(net.ListenConfig).ListenPacket(ctx, network, net.JoinHostPort("127.0.0.1", port))
+}

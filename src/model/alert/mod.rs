@@ -7,14 +7,19 @@ pub mod batch;
 pub mod draft;
 pub mod engine;
 pub mod feed;
+pub mod health;
 pub mod line;
 pub mod message;
 pub mod notification;
 pub mod pine;
 pub mod preset;
+#[cfg(test)]
+mod replay_tests;
 pub mod schedule;
 pub mod unit;
 pub mod unsaved;
+pub mod watch;
+pub mod watchlist;
 
 pub use unit::{FxRates, PriceUnit};
 
@@ -192,19 +197,20 @@ impl AlertCondition {
         }
     }
 
-    /// Whether `current` went through the target from `previous`, in the way this condition
-    /// watches. Standing exactly on the level counts as reached, so touching it fires.
-    pub fn crossed(&self, previous: f64, current: f64) -> bool {
-        let (Some(target), Some(way)) = (self.target(), self.way()) else {
-            return false;
-        };
-        let up = previous < target && current >= target;
-        let down = previous > target && current <= target;
-        match way {
-            Way::Up => up,
-            Way::Down => down,
-            Way::Both => up || down,
-        }
+    fn direction_matches(&self, side: local_charts_alert_core::price::Side) -> bool {
+        use local_charts_alert_core::price::Side;
+        matches!(
+            (self.way(), side),
+            (Some(Way::Both), _) | (Some(Way::Up), Side::Up) | (Some(Way::Down), Side::Down)
+        )
+    }
+
+    #[cfg(test)]
+    fn crossed(&self, previous: f64, current: f64) -> bool {
+        use local_charts_alert_core::price::Side;
+        self.target()
+            .and_then(|level| Side::between(previous, level, current, level))
+            .is_some_and(|side| self.direction_matches(side))
     }
 
     /// Whether a price standing at `price` is on the side of `target` the alert has yet
@@ -454,6 +460,13 @@ pub struct AlertAsset {
 }
 
 impl AlertAsset {
+    /// Charts and the editor's picker use the same ticker, including a contract's suffix.
+    pub fn from_instrument(instrument: InstrumentId) -> Self {
+        let base = instrument.source.base_asset(&instrument.symbol);
+        let ticker = instrument.short_name(&base);
+        Self::new(instrument, ticker.clone(), ticker)
+    }
+
     /// Whether an alert on this market can have `level`: a price is above zero, a value of the
     /// user's own series is any number.
     pub fn accepts_level(&self, level: f64) -> bool {
@@ -497,6 +510,20 @@ pub struct PriceAlert {
     pub unit: PriceUnit,
     #[serde(default)]
     pub frequency: AlertFrequency,
+    #[serde(default, skip_serializing_if = "watch::Watch::is_default")]
+    pub watch: watch::Watch,
+    #[serde(default)]
+    pub progress: local_charts_alert_core::price::Progress,
+    /// Local evaluation state only. Sync the list id, never the contents or
+    /// the other computer's baselines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<watchlist::Member>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub list_name: String,
+    #[serde(default)]
+    pub awaiting_reference: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until_ms: Option<i64>,
     #[serde(default)]
     pub state: AlertState,
     #[serde(default)]
@@ -548,6 +575,12 @@ impl PriceAlert {
             condition,
             unit: PriceUnit::Quote,
             frequency: AlertFrequency::Once,
+            watch: Default::default(),
+            progress: Default::default(),
+            members: Vec::new(),
+            list_name: String::new(),
+            awaiting_reference: false,
+            snoozed_until_ms: None,
             state: AlertState::Active,
             note: String::new(),
             armed: true,
@@ -571,6 +604,7 @@ impl PriceAlert {
         let mut copy = Self::new(self.asset.clone(), self.condition.clone(), now_ms);
         copy.unit = self.unit;
         copy.frequency = self.frequency;
+        copy.watch = self.watch.clone();
         copy.note = self.note.clone();
         copy.webhook_endpoint_ids = self.webhook_endpoint_ids.clone();
         copy.webhook_message = self.webhook_message.clone();
@@ -594,6 +628,7 @@ impl PriceAlert {
             && self.condition == other.condition
             && self.unit == other.unit
             && self.frequency == other.frequency
+            && self.watch == other.watch
             && self.state == other.state
             && self.note == other.note
             && self.webhook_endpoint_ids == other.webhook_endpoint_ids
@@ -602,23 +637,34 @@ impl PriceAlert {
             && self.schedule == other.schedule
     }
 
-    /// Whether this alert, judged against any quote it has not seen, would do what `other` does.
-    /// A crossing asks only which side of the level the last price was on, not how far away; so
-    /// of two alerts that differ in nothing else, an older copy is as good as the latest. The
-    /// user's own series also ask when the last value was from and what it was made of, to know
-    /// a correction from a move.
+    /// Changes that require rewriting the whole rule. For a plain same-side move,
+    /// the quote checkpoint still saves the exact timestamp, price and fingerprint.
+    pub(super) fn judgment(&self) -> impl Eq + use<> {
+        let time_sensitive = self.asset.source() == DataSource::Custom
+            || self.watch.scheduled
+            || self.watch.session.is_some()
+            || self.watch.measure != watch::Measure::Price;
+        (
+            self.state,
+            self.armed,
+            self.awaiting_reference,
+            self.previous_value.is_some(),
+            self.previous_value
+                .and_then(|last| last.partial_cmp(&self.condition.target()?)),
+            time_sensitive.then_some(self.previous_at_ms),
+            self.progress.claims.len(),
+        )
+    }
+
+    /// The restored rule, including any local quote checkpoint, must preserve the
+    /// ordering check, corrections, claims and completed candles.
+    #[cfg(test)]
     pub fn judges_like(&self, other: &Self) -> bool {
-        let side = |alert: &Self| {
-            let target = alert.condition.target()?;
-            Some(alert.previous_value?.partial_cmp(&target))
-        };
-        self.state == other.state
-            && self.armed == other.armed
-            && self.previous_value.is_some() == other.previous_value.is_some()
-            && side(self) == side(other)
+        self.judgment() == other.judgment()
+            && self.previous_at_ms == other.previous_at_ms
+            && self.last_fingerprint == other.last_fingerprint
             && self.previous_own == other.previous_own
-            && (self.asset.source() != DataSource::Custom
-                || self.previous_at_ms == other.previous_at_ms)
+            && self.progress == other.progress
     }
 }
 
@@ -642,6 +688,22 @@ pub enum AlertDeliveryState {
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct AlertDeliveryRecord {
+    /// Set in the same commit as the crossing. An older row has already been dispatched.
+    #[serde(default)]
+    pub pending_dispatch: bool,
+    /// The trade time, or the opening of the smallest candle proving the crossing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossed_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossed_by_ms: Option<i64>,
+    #[serde(default)]
+    pub volume: bool,
+    #[serde(default)]
+    pub test: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<local_charts_alert_core::price::Side>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
     pub state: AlertDeliveryState,
     /// Fixed at the trigger. Never consult a subsequently edited or deleted alert on retry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -681,11 +743,18 @@ pub struct AlertTriggerEvent {
 impl AlertTriggerEvent {
     pub fn may_notify(&self, now_ms: i64) -> bool {
         schedule::may_notify(self.delivery.schedule.as_ref(), self.timestamp_ms, now_ms)
+            && self.delivery.schedule.is_none_or(|hours| {
+                hours.allows(self.delivery.crossed_at_ms.unwrap_or(self.timestamp_ms))
+            })
     }
 
     /// `value` as the alert that fired stated a price.
     pub fn format_price(&self, value: f64) -> String {
-        self.unit.format_price(&self.asset, value)
+        if self.delivery.volume {
+            value.to_string()
+        } else {
+            self.unit.format_price(&self.asset, value)
+        }
     }
 }
 
@@ -706,7 +775,11 @@ pub struct MarketQuote {
 impl MarketQuote {
     /// A quote older than its window must not trigger an alert.
     pub fn is_fresh(&self) -> bool {
-        (self.received_at_ms - self.source_timestamp_ms) as f64 / 1_000.0 <= self.maximum_age_secs
+        self.price.is_finite()
+            && self.maximum_age_secs.is_finite()
+            && self.source_timestamp_ms <= self.received_at_ms
+            && self.received_at_ms.saturating_sub(self.source_timestamp_ms) as f64 / 1_000.0
+                <= self.maximum_age_secs
     }
 }
 
@@ -818,6 +891,9 @@ pub struct AlertRuntimeHealth {
     pub notification_permission: AlertNotificationPermission,
     pub providers: Vec<AlertProviderHealth>,
     pub unreconciled_gaps: Vec<String>,
+    /// Source timestamps of verified individual trades, never snapshots.
+    #[serde(skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub live_trades: std::collections::HashMap<String, i64>,
     /// `build_info::BUILD_ID` of the process that wrote this. The login-item agent outlives an
     /// update of the app (it is a separate process, still running from the bundle that was
     /// replaced), so the app compares it with its own to see an agent it must restart. Empty
@@ -895,6 +971,12 @@ pub enum AlertRuntimeCommandPayload {
         state: AlertState,
         baseline: Option<f64>,
     },
+    /// Operate on the definition that produced the card, never a later edit.
+    FromCard {
+        event_id: u64,
+        snooze_until_ms: Option<i64>,
+    },
+    Test,
     Delete(AlertId),
     ClearHistory,
     UpdateSettings(AlertNotificationSettings),

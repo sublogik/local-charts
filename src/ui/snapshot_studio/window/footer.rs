@@ -1,4 +1,4 @@
-//! Under the preview: the Width and Height rulers with Reset view, and the footer line with the
+//! The time and price zoom rulers with Reset view, and the footer line with the
 //! image's summary and the two ways to export it.
 
 use super::{Action, Export, Input, Output, PAD};
@@ -10,39 +10,65 @@ use crate::ui::kit::{self, REGULAR, Tone, size};
 use crate::ui::theme;
 use eframe::egui::{self, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
-/// The height of the rulers' row, and of the footer with its hairline.
-pub(super) const FRAMING_HEIGHT: f32 = 46.0;
+/// The footer stays visible when the picture controls scroll.
 pub(super) const BAR_HEIGHT: f32 = 62.0;
-const RULER_WIDTH: f32 = 42.0 + 8.0 + 128.0 + 8.0 + 46.0;
-const RULER_GAP: f32 = 36.0;
 const BUTTON_HEIGHT: f32 = 32.0;
 
-/// Width and Height, centred; Reset view at the right while the framing is not the capture's own.
-pub(super) fn framing(ui: &mut Ui, input: &Input<'_>, width: f32, output: &mut Output) {
-    let (row, _) = ui.allocate_exact_size(vec2(width, FRAMING_HEIGHT), Sense::hover());
-    let config = input.config;
-    let framing = config.framing;
-    let at = pos2(
-        row.center().x - (2.0 * RULER_WIDTH + RULER_GAP) / 2.0,
-        row.center().y - 11.0,
+/// Framing is about the camera, never a request to change the output pixel dimensions.
+pub(super) fn framing(ui: &mut Ui, input: &Input<'_>, output: &mut Output) {
+    let framing = input.config.framing;
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.), Sense::hover());
+    let title = kit::galley(
+        ui,
+        tr!("Framing"),
+        size::BODY,
+        kit::SEMIBOLD,
+        theme::text_primary(),
+        f32::INFINITY,
     );
-    for (index, (dial, label)) in [(Dial::Width, tr!("Width")), (Dial::Height, tr!("Height"))]
-        .into_iter()
-        .enumerate()
+    ui.painter().galley(
+        pos2(row.left(), row.center().y - title.size().y * 0.5),
+        title,
+        theme::text_primary(),
+    );
+    if input.reframable && !framing.is_default() && reset_button(ui, row).clicked() {
+        output.actions.push(Action::ResetView);
+    }
+    for (index, (dial, label)) in [
+        (Dial::Width, tr!("Time zoom")),
+        (Dial::Height, tr!("Price zoom")),
+    ]
+    .into_iter()
+    .enumerate()
     {
-        let rect = Rect::from_min_size(
-            pos2(at.x + index as f32 * (RULER_WIDTH + RULER_GAP), at.y),
-            vec2(RULER_WIDTH, 22.0),
-        );
+        let width = kit::galley(
+            ui,
+            label,
+            size::SUBHEADLINE + 0.5,
+            REGULAR,
+            theme::text_secondary(),
+            f32::INFINITY,
+        )
+        .size()
+        .x;
+        // The shared ruler needs 128 points for the track, two gaps and a readout.
+        let above = width.ceil() + 190. > ui.available_width();
+        if above {
+            ui.label(kit::text(
+                label,
+                size::SUBHEADLINE,
+                REGULAR,
+                theme::text_secondary(),
+            ));
+        }
         let value = framing.dial(dial);
         let readout = multiplier_text(value);
         let id = Id::unique(("studio-dial", index));
-        let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         let result = ruler(
-            &mut sub,
+            ui,
             &Ruler {
                 id,
-                label,
+                label: if above { "" } else { label },
                 name: label,
                 value,
                 range: (MIN, MAX),
@@ -67,12 +93,6 @@ pub(super) fn framing(ui: &mut Ui, input: &Input<'_>, width: f32, output: &mut O
                 ),
                 RulerEvent::Reset => Action::ResetDial(dial),
             });
-        }
-    }
-    if input.reframable && !framing.is_default() {
-        let button = reset_button(ui, row);
-        if button.clicked() {
-            output.actions.push(Action::ResetView);
         }
     }
 }
@@ -104,7 +124,7 @@ fn reset_button(ui: &mut Ui, row: Rect) -> egui::Response {
     );
     let size = vec2(11.0 + 14.0 + 6.0 + label.size().x + 11.0, 26.0);
     let rect = Rect::from_min_size(
-        pos2(row.right() - PAD - size.x, row.center().y - size.y / 2.0),
+        pos2(row.right() - size.x, row.center().y - size.y / 2.0),
         size,
     );
     let response = ui
@@ -189,10 +209,39 @@ pub(super) fn bar(ui: &mut Ui, input: &Input<'_>, width: f32, output: &mut Outpu
         Ok(text) => (text, theme::text_secondary()),
         Err(problem) => (problem, Tone::Warning.text()),
     };
-    let galley = kit::galley_words(ui, text, size::CALLOUT, REGULAR, color, room);
-    ui.painter().galley(
-        pos2(row.left() + PAD, centre - galley.size().y / 2.0),
-        galley,
-        color,
+    let galley = kit::paragraph(ui, text, size::CALLOUT, REGULAR, color, room);
+    let left = row.left() + PAD;
+    let top = centre - galley.size().y / 2.;
+    let stamp = tr!(
+        "Frozen at {time} UTC",
+        time = kit::time_text::time_text(input.frozen_at)
     );
+    let frozen = kit::galley(
+        ui,
+        &stamp,
+        size::SUBHEADLINE,
+        REGULAR,
+        theme::text_secondary(),
+        room,
+    );
+    let stamp_space = frozen.size().y + 3.;
+    let mut summary_top = top;
+    if input.summary.is_ok() {
+        let beside = galley.size().x + 20. + frozen.size().x <= room;
+        if beside {
+            ui.painter().galley(
+                pos2(left + galley.size().x + 20., centre - frozen.size().y * 0.5),
+                frozen,
+                theme::text_secondary(),
+            );
+        } else if stamp_space + galley.size().y <= row.height() - 8. {
+            summary_top -= stamp_space * 0.5;
+            ui.painter().galley(
+                pos2(left, summary_top + galley.size().y + 3.),
+                frozen,
+                theme::text_secondary(),
+            );
+        }
+    }
+    ui.painter().galley(pos2(left, summary_top), galley, color);
 }

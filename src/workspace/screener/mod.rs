@@ -7,10 +7,12 @@
 //! are never written down, and nothing starts a scan but the person.
 use super::{ChartWorkspace, WorkspaceAction};
 use crate::i18n::{tr, tr_n};
+use crate::model::panel::sleep::Kept;
 use crate::model::screener::place::{self, Destination, Fit, Place, Placement, Target};
 use crate::model::screener::{
     Preferences, Problem, SOURCES, Screen as SavedScreen, WatchlistPreview,
 };
+use crate::model::watchlist::quote::MISSING;
 use crate::model::watchlist::{Watchlist, WatchlistInstrument};
 use crate::service::provider_message;
 use crate::service::screener::local;
@@ -46,6 +48,11 @@ enum TemplateResult {
 
 #[derive(Default)]
 struct Panel {
+    /// It belongs to a panel of a layout, which keeps its choices: the app's own are neither read
+    /// nor written.
+    own_choices: bool,
+    /// What the layout kept, until it is first shown.
+    kept_choices: Option<Preferences>,
     placement: Placement,
     /// The saved choices were read. Until then only the moving averages may have been, for the
     /// watchlist's card.
@@ -320,8 +327,12 @@ impl Panel {
     /// screens is read again.
     fn load(&mut self, store: &SharedStore, hint: Option<DataSource>) {
         if !self.loaded {
-            self.prefs = lock(store)
-                .setting::<Preferences>(KEY)
+            let stored = if self.own_choices {
+                self.kept_choices.take()
+            } else {
+                lock(store).setting::<Preferences>(KEY)
+            };
+            self.prefs = stored
                 .filter(|p| SOURCES.contains(&p.source))
                 .unwrap_or_else(|| {
                     let first = Preferences::default();
@@ -358,10 +369,17 @@ impl Panel {
             }
         }
         if self.prefs != before
-            && let Err(err) = lock(store).set_setting(KEY, &self.prefs)
+            && let Err(err) = self.write_choices(store)
         {
             self.error = Some(err.to_string());
         }
+    }
+
+    fn write_choices(&self, store: &SharedStore) -> rusqlite::Result<()> {
+        if self.own_choices {
+            return Ok(());
+        }
+        lock(store).set_setting(KEY, &self.prefs)
     }
 
     fn poll_template(&mut self, store: &SharedStore) {
@@ -512,7 +530,7 @@ impl Panel {
                     self.reset();
                     self.view
                         .open_imported_screen(&mut self.prefs, &name, &screen);
-                    if let Err(error) = lock(store).set_setting(KEY, &self.prefs) {
+                    if let Err(error) = self.write_choices(store) {
                         self.error = Some(tr!("Could not save it: {error}", error = error));
                         return;
                     }
@@ -557,7 +575,7 @@ pub enum How {
 /// What the screener asks of the app, wherever it is shown.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
-    /// The toolbar's button and the shortcut: show it where it was last, or put it away.
+    /// The toolbar, Quick Access and the keyboard shortcut share the last placement.
     /// `keys` says the keyboard asked, and gets it.
     Toggle {
         keys: bool,
@@ -602,6 +620,22 @@ pub struct Screener {
 }
 
 impl Screener {
+    /// Borrow a completed scan. Status items cannot start a job or present
+    /// a partial, cancelled or failed result as the whole table.
+    pub(in crate::workspace) fn completed_rows<T>(
+        &self,
+        read: impl FnOnce(DataSource, i64, &[local_charts_market_core::screener::Row]) -> T,
+    ) -> Option<T> {
+        let panel = self.panel.try_lock().ok()?;
+        let progress = &panel.progress;
+        (panel.job.is_none()
+            && panel.file_job.is_none()
+            && progress.completed
+            && progress.error.is_none()
+            && progress.stamp > 0)
+            .then(|| read(panel.prefs.source, progress.stamp, &progress.rows))
+    }
+
     /// One that has not been opened.
     pub fn new(store: SharedStore, watchlist: Arc<Mutex<WatchlistStore>>) -> Self {
         Self {
@@ -609,6 +643,81 @@ impl Screener {
             store,
             watchlist,
         }
+    }
+
+    /// One of a panel's own: `choices` are what its layout kept of it. A first screen starts on the
+    /// feed of what it is linked to.
+    pub(super) fn for_panel(
+        store: SharedStore,
+        watchlist: Arc<Mutex<WatchlistStore>>,
+        choices: Option<Preferences>,
+    ) -> Self {
+        let screener = Self::new(store, watchlist);
+        {
+            let mut panel = lock(&screener.panel);
+            panel.own_choices = true;
+            panel.kept_choices = choices.filter(|choices| SOURCES.contains(&choices.source));
+        }
+        screener
+    }
+
+    /// What the person chose in it. The library of saved screens is not part of it.
+    pub(super) fn choices(&self) -> Preferences {
+        let mut choices = lock(&self.panel).prefs.clone();
+        choices.saved = Default::default();
+        choices
+    }
+
+    /// Ends whatever it is fetching.
+    pub(super) fn stop(&self) {
+        let mut panel = lock(&self.panel);
+        panel.job = None;
+        panel.active_scan_key = None;
+    }
+
+    pub(super) fn run(&self, ctx: &egui::Context) {
+        lock(&self.panel).run(ctx);
+    }
+
+    /// Lets go of its results, and says what was in view of them.
+    pub(super) fn give_up_results(&self) -> Kept {
+        let mut panel = lock(&self.panel);
+        let panel = &mut *panel;
+        let seen = panel.view.give_up_rows();
+        let places: HashMap<&str, usize> = seen
+            .iter()
+            .enumerate()
+            .map(|(place, ticker)| (ticker.as_str(), place))
+            .collect();
+        let mut rows = vec![Vec::new(); seen.len()];
+        for row in &panel.progress.rows {
+            if let Some(&place) = places.get(row.stock.ticker.as_str()) {
+                rows[place] = vec![
+                    row.stock.ticker.clone(),
+                    crate::model::PriceFormat::default().format(row.data.price),
+                    row.data
+                        .change
+                        .map_or_else(|| MISSING.to_owned(), |change| format!("{change:+.2}%")),
+                ];
+            }
+        }
+        // A list on show from a file is not among the results.
+        rows.retain(|row| !row.is_empty());
+        let kept = Kept {
+            at_ms: panel.progress.stamp,
+            columns: vec![
+                tr!("Symbol").to_owned(),
+                tr!("Last").to_owned(),
+                tr!("Change").to_owned(),
+            ],
+            rows,
+            ..Kept::default()
+        };
+        panel.progress = Progress::default();
+        panel.previous_scans.clear();
+        panel.last_diff = None;
+        panel.cache = Cache::default();
+        kept
     }
 
     /// The one the last session left, in the place it was. `own_tab` says a tab of its own is
@@ -822,7 +931,7 @@ impl Screener {
 }
 
 /// A result as the watchlist's rows are written, for the feed it was found on.
-fn instrument(source: DataSource, ticker: &str) -> WatchlistInstrument {
+pub(in crate::workspace) fn instrument(source: DataSource, ticker: &str) -> WatchlistInstrument {
     let written = if source == DataSource::Yahoo {
         DataSource::Ibkr
     } else {
@@ -961,7 +1070,7 @@ mod tests {
         // Nothing was edited, so nothing is written down yet, and a scan is running.
         let (scan, job) = crate::service::screener::FakeScan::start();
         lock(&tab.screener.panel).job = Some(job);
-        tab.dock_or_hide_screener();
+        tab.toggle_screener(false);
         assert!(!tab.screener.docked_in(1));
         tab.select_stock_feed(DataSource::Ibkr, &ctx);
         assert_eq!(tab.charts[0].source, DataSource::Ibkr);

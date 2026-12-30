@@ -44,6 +44,16 @@ pub struct InputSetup {
 impl InputSetup {
     /// The setup a script being added goes through; `None` when nothing is marked `confirm`.
     pub fn adding(schema: &InputSchema) -> Option<Self> {
+        schema
+            .inputs
+            .iter()
+            .any(|input| input.confirm)
+            .then(|| Self::begin_add(schema))
+    }
+
+    /// When a revision changes the inputs during setup, start with its own
+    /// questions. If it asks for none, the setup is already done.
+    pub(crate) fn begin_add(schema: &InputSchema) -> Self {
         let asked: Vec<PointInput> = points::points(schema)
             .into_iter()
             .filter(|point| point.confirm)
@@ -57,14 +67,14 @@ impl InputSetup {
             .inputs
             .iter()
             .any(|input| input.confirm && !in_a_point(&input.id));
-        (dialog || !asked.is_empty()).then(|| Self {
+        Self {
             purpose: Purpose::Add,
             schema: schema.clone(),
             asked,
             picked: 0,
             dialog,
             changes: Vec::new(),
-        })
+        }
     }
 
     /// The setup that asks for every point again; `None` for a script with none.

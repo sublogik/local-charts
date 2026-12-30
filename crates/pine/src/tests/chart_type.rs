@@ -106,7 +106,7 @@ fn run(
 }
 
 fn last(output: &VisualOutput, plot: usize) -> Option<f64> {
-    output.plots[plot].values.last().copied().flatten()
+    output.plots[plot].values.iter().next_back().flatten()
 }
 
 #[test]
@@ -254,7 +254,10 @@ fn the_controller_keeps_the_source_bar_length_for_constructed_bars() {
     .expect("compiles")
     .with_bar_seconds(3_600.0);
     let update = controller.update(&bricks, None, i64::MAX / 2);
-    assert_eq!(update.output.plots[0].values.last(), Some(&Some(3_600.0)));
+    assert_eq!(
+        update.output.plots[0].values.iter().next_back(),
+        Some(Some(3_600.0))
+    );
 }
 
 #[test]

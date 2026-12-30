@@ -54,6 +54,8 @@ fn projection<'a>(data: &'a [Kline], scale: &'a PriceScale) -> Projection<'a> {
         scale,
         times: TimeIndex::new(data, None),
         market: data,
+        drawn_revision: 0,
+        market_revision: 0,
         start: 0,
         slot_width: 100.0,
         widths: None,
@@ -517,17 +519,50 @@ fn dragging_a_handle_moves_only_that_anchor() {
 fn box_handles_resize_one_edge_and_flip_past_the_opposite_one() {
     let (a, b) = (anchor(100, 20.0), anchor(200, 10.0));
     // The top edge only changes the higher price.
-    let (a2, b2) = edit::resize_box(a, b, BoxHandle::Top, anchor(0, 30.0));
+    let (a2, b2) = edit::resize_box(a, b, BoxHandle::Top, anchor(0, 30.0), false);
     assert_eq!((a2.price, b2.price), (30.0, 10.0));
     assert_eq!((a2.time_ms, b2.time_ms), (100, 200));
     // The left edge only changes the earlier time.
-    let (a3, b3) = edit::resize_box(a, b, BoxHandle::Left, anchor(50, 0.0));
+    let (a3, b3) = edit::resize_box(a, b, BoxHandle::Left, anchor(50, 0.0), false);
     assert_eq!((a3.time_ms, b3.time_ms), (50, 200));
     assert_eq!((a3.price, b3.price), (20.0, 10.0));
     // A corner moves both axes; dragging past the opposite corner flips the box.
-    let (a4, b4) = edit::resize_box(a, b, BoxHandle::BottomRight, anchor(60, 40.0));
+    let (a4, b4) = edit::resize_box(a, b, BoxHandle::BottomRight, anchor(60, 40.0), false);
     assert_eq!((a4.time_ms, b4.time_ms), (100, 60));
     assert_eq!((a4.price, b4.price), (20.0, 40.0));
+}
+
+#[test]
+fn inverted_resize_moves_the_rectangle_edge_under_the_pointer() {
+    check_inverted_resize(Tool::Rectangle, pos2(350.0, POINTS[1].y));
+}
+
+#[test]
+fn inverted_resize_moves_the_ellipse_corner_under_the_pointer() {
+    check_inverted_resize(Tool::Ellipse, POINTS[1]);
+}
+
+#[test]
+fn inverted_resize_preserves_the_rulers_opposite_corner() {
+    check_inverted_resize(Tool::Ruler, POINTS[1]);
+}
+
+fn check_inverted_resize(tool: Tool, from: Pos2) {
+    let mut rig = Rig::new();
+    rig.scale.inverted = true;
+    rig.place(tool);
+    rig.tool = Tool::Cursor;
+    rig.selected = vec![rig.last().id()];
+    rig.settle();
+
+    // The second anchor is at the top right, at the lower of the two prices.
+    let before = rig.last().anchors();
+    let to = pos2(from.x, rig.scale.y(86.0));
+    rig.drag(from, to);
+    let after = rig.last().anchors();
+    assert_eq!(after[0], before[0], "{tool:?} moved the bottom edge");
+    assert_eq!(after[1].time_ms, before[1].time_ms);
+    assert!((after[1].price - 86.0).abs() < 1e-3, "{tool:?} {after:?}");
 }
 
 #[test]
@@ -2687,7 +2722,7 @@ fn text_that_scrolled_out_of_the_plot_is_not_clickable_where_it_was() {
 }
 
 #[test]
-fn a_line_at_one_price_offers_an_alert_there_and_a_sloped_line_none() {
+fn the_bell_preserves_a_fixed_price_or_offers_the_drawings_levels_for_review() {
     for tool in [Tool::HorizontalLine, Tool::HorizontalRay, Tool::Crossline] {
         let mut rig = Rig::with_tool(tool);
         rig.click(POINTS[0]);
@@ -2710,12 +2745,28 @@ fn a_line_at_one_price_offers_an_alert_there_and_a_sloped_line_none() {
     for tool in [
         Tool::TrendLine,
         Tool::Ray,
-        Tool::VerticalLine,
-        Tool::Pitchfork,
+        Tool::FibRetracement,
+        Tool::ParallelChannel,
     ] {
         let mut rig = Rig::new();
         rig.place(tool);
-        assert!(!menu::is_price_line(rig.last()), "{tool:?}");
+        assert!(menu::offers_alert(rig.last()), "{tool:?}");
+        let drawing = rig.last().clone();
+        let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 10);
+        let proj = projection(&rig.data, &rig.scale);
+        rig.layer
+            .run(Action::Alert, &[drawing.id()], None, &mut frame, &proj);
+        assert_eq!(frame.alert_price, None);
+        assert!(!frame.alert_levels.as_ref().unwrap().is_empty());
+        assert!(frame.commands.is_empty());
+        let mut pane = drawing;
+        pane.set_pane(Some(1));
+        assert!(!menu::offers_alert(&pane));
+    }
+    for tool in [Tool::VerticalLine, Tool::Pitchfork] {
+        let mut rig = Rig::new();
+        rig.place(tool);
+        assert!(!menu::offers_alert(rig.last()), "{tool:?}");
     }
 }
 
@@ -3013,4 +3064,103 @@ fn a_shape_held_square_on_a_wide_slot_keeps_a_bar_of_width() {
             "{toward}: {held:?}"
         );
     }
+}
+
+#[test]
+fn projection_key_changes_with_price_format_and_dpi() {
+    let data = candles();
+    let scale = scale(false);
+    let base = projection(&data, &scale);
+    let base_key = base.key();
+    let next_decimals = Some(base.format.decimals.unwrap_or(2) + 2);
+    let next_ppp = base.pixels_per_point * 2.0;
+    let mut formatted = projection(&data, &scale);
+    formatted.format.decimals = next_decimals;
+    assert!(base_key != formatted.key());
+    let mut scaled = projection(&data, &scale);
+    scaled.pixels_per_point = next_ppp;
+    assert!(base_key != scaled.key());
+
+    // Bumping the owner revision invalidates both drawn and market series keys in O(1) even
+    // when length, first/last times, and newest OHLCV are unchanged.
+    let mut revised_drawn = projection(&data, &scale);
+    revised_drawn.drawn_revision = 1;
+    assert!(base_key != revised_drawn.key());
+    let mut revised_market = projection(&data, &scale);
+    revised_market.market_revision = 1;
+    assert!(base_key != revised_market.key());
+}
+
+#[test]
+fn inverted_bars_pattern_keeps_rising_candle_hollow_and_post_picks_top_wick() {
+    use crate::model::annotation::link_card::{Link, LinkCard};
+    use crate::model::pattern::bars::{BarsMode, BarsPattern};
+    use crate::ui::drawing::layer::shape::CandleLook;
+
+    let data = candles();
+    let inv_scale = PriceScale {
+        inverted: true,
+        ..PriceScale::linear(80.0, 120.0, 0.0, 400.0)
+    };
+    let proj = projection(&data, &inv_scale);
+    // Rising candle (close > open).
+    let pattern = BarsPattern {
+        at: Anchor {
+            time_ms: data[1].open_time,
+            price: 100.0,
+        },
+        from_ms: data[1].open_time,
+        to_ms: data[2].open_time,
+        mode: BarsMode::Candles,
+        bars: vec![[0.0, 6.0, -1.0, 5.0]],
+        flipped: false,
+        mirrored: false,
+    };
+    let screen = super::forecast_shapes::project(
+        &crate::model::Geometry::Bars(pattern),
+        &DrawingStyle::default(),
+        &proj,
+        vec![pos2(proj.x_at_index(1.0), proj.scale.y(100.0))],
+    )
+    .expect("bars pattern screen");
+    assert_eq!(screen.candles.len(), 1);
+    match screen.candles[0].look {
+        CandleLook::Body { fill, .. } => {
+            assert_eq!(fill[3], 255 / 3, "rising candle must be hollow-ish")
+        }
+        _ => panic!("expected candle body"),
+    }
+
+    // Post card centered above the candle (smaller screen Y than midpoint) must attach to the
+    // visually top wick (min screen Y), which on an inverted scale is `low`.
+    let base_ms: i64 = 1_700_000_000_000;
+    let post_data: Vec<Kline> = candles()
+        .into_iter()
+        .map(|mut bar| {
+            bar.open_time += base_ms;
+            bar.close_time += base_ms;
+            bar
+        })
+        .collect();
+    let post_proj = projection(&post_data, &inv_scale);
+    let epoch: i64 = 1_288_834_974_657;
+    let id = u64::try_from(post_data[1].open_time - epoch).unwrap() << 22;
+    let card = LinkCard::new(Link { id, handle: None });
+    let card_rect = Rect::from_center_size(
+        pos2(
+            post_proj.x_at_index(1.0),
+            post_proj.scale.y(post_data[1].low) - 40.0,
+        ),
+        vec2(80.0, 40.0),
+    );
+    let hook =
+        super::note_shapes::post_candle(&card, card_rect, &post_proj).expect("connector point");
+    let expected_top = post_proj
+        .scale
+        .y(post_data[1].high)
+        .min(post_proj.scale.y(post_data[1].low));
+    assert!(
+        (hook.y - expected_top).abs() < 1e-3,
+        "{hook:?} vs {expected_top}"
+    );
 }

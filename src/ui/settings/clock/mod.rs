@@ -1,35 +1,19 @@
 //! One time-zone picker for the chart clock and Settings ▸ Appearance.
 
 use crate::i18n::tr;
+#[cfg(test)]
 use crate::model::chart::moment_format;
 use crate::model::timezone::{self, ChartTimezone};
-use crate::store::SharedStore;
-use crate::ui::{kit, theme};
+use crate::ui::kit;
+#[cfg(test)]
+use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, Response, Ui};
-use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::Grid;
-use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
 
-/// The clock follows the focused chart in exchange mode. The other charts each keep
-/// their own exchange. No settings reads, zone lists or provider requests on a tick.
-pub(crate) fn chart_clock(ui: &mut Ui, store: &SharedStore, grid: Grid) -> Response {
-    let now = crate::clock::now_ms();
-    let current = timezone::active_timezone();
-    let response = trigger(ui, current, grid, now);
-    if let Some(zone) = popup(ui, &response, current, Some(grid), now) {
-        crate::host::settings::apply_chart_timezone(&lock(store), zone);
-        ui.ctx().request_repaint();
-    }
-    if ui.is_rect_visible(response.rect) {
-        ui.ctx()
-            .request_repaint_after(Duration::from_millis(1000 - now.rem_euclid(1000) as u64));
-    }
-    response
-}
-
+#[cfg(test)]
 fn trigger(ui: &mut Ui, current: ChartTimezone, grid: Grid, now: i64) -> Response {
     let offset = current.chart_offset_secs(grid, now);
     let seconds = (now.div_euclid(1_000) + offset).rem_euclid(86_400) as u32;
@@ -190,9 +174,23 @@ fn choices(grid: Option<Grid>, now: i64) -> Vec<Choice> {
     rows
 }
 
+pub(in crate::ui) fn matching(
+    grid: Grid,
+    now: i64,
+    query: &str,
+) -> Vec<(ChartTimezone, String, String)> {
+    let query = normalize(query);
+    choices(Some(grid), now)
+        .into_iter()
+        .filter(|row| row.matches(&query))
+        .map(|row| (row.zone, row.label, row.offset.unwrap_or_default()))
+        .collect()
+}
+
 #[derive(Clone, Default)]
 struct Picker {
     rows: Vec<Choice>,
+    pinned: usize,
     minute: i64,
     grid: Option<Grid>,
     width: f32,
@@ -259,6 +257,7 @@ fn zone_menu(
         if fixed {
             state.rows.retain(|r| r.zone.iana_name().is_some());
         }
+        state.pinned = if fixed { 1 } else { 3 };
         let labels: Vec<_> = state
             .rows
             .iter()
@@ -354,8 +353,8 @@ impl Picker {
         if enter && !opening {
             return Some(matches[self.highlight.unwrap_or(index)].zone);
         }
-        // Keep the three modes reachable when the selected city is halfway down the list.
-        let pinned = if query.is_empty() { 3 } else { 0 };
+        // Keep the pinned modes reachable when the selected city is halfway down the list.
+        let pinned = if query.is_empty() { self.pinned } else { 0 };
         for (index, choice) in matches.iter().take(pinned).enumerate() {
             if choice.row(ui, current, self.highlight == Some(index)) {
                 return Some(choice.zone);

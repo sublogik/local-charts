@@ -7,9 +7,7 @@ use crate::store::Store;
 use crate::sync::record::policy::{
     EntityKind, SettingPolicy, TablePolicy, category_of, setting_policy, table_policy,
 };
-use crate::sync::record::project::{
-    Projected, project_row_in, project_setting, project_transaction,
-};
+use crate::sync::record::project::{Projected, project_row_in, project_transaction};
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -93,15 +91,15 @@ impl Store {
         if !matches!(setting_policy(key), SettingPolicy::Portable(_)) {
             return Ok(());
         }
-        let single = |value: Option<&str>| {
+        let single = |value: Option<&str>| -> rusqlite::Result<_> {
             let mut map: HashMap<EntityKey, Projected> = HashMap::new();
-            if let Some(entity) = value.and_then(|value| project_setting(key, value)) {
+            if let Some(entity) = self.project_local_setting(key, value)? {
                 map.insert((entity.kind, entity.sync_id.clone()), entity);
             }
-            map
+            Ok(map)
         };
         let totals = HashMap::from([(EntityKind::Setting, usize::from(old.is_some()))]);
-        self.queue_differences(&single(old), &single(new), &totals)
+        self.queue_differences(&single(old)?, &single(new)?, &totals)
     }
 
     fn queue_differences(

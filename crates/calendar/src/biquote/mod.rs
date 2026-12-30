@@ -9,7 +9,7 @@
 mod tests;
 
 use crate::{Country, EconomicEvent, Error, Importance, Sector, Unit};
-use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::calendar::civil_from_days;
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 use serde::de::value::{Error as NameError, StrDeserializer};
@@ -204,11 +204,5 @@ fn date(day: i64) -> String {
 
 /// The epoch milliseconds of `2026-12-16T13:30:00Z`, the one form the provider writes.
 fn instant(text: &str) -> Option<i64> {
-    let (date, time) = text.strip_suffix('Z')?.split_once('T')?;
-    let mut date = date.split('-').map(|part| part.parse::<i64>().ok());
-    let (year, month, day) = (date.next()??, date.next()??, date.next()??);
-    let mut time = time.split(':').map(|part| part.parse::<f64>().ok());
-    let (hour, minute, second) = (time.next()??, time.next()??, time.next()??);
-    let of_day = ((hour * 3600.0 + minute * 60.0 + second) * 1000.0) as i64;
-    Some(days_from_civil(year, month, day) * DAY_MS + of_day)
+    local_charts_market_core::calendar::parse_iso8601(text)
 }

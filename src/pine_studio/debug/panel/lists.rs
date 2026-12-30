@@ -490,6 +490,18 @@ fn breakpoint_row(
             ui.painter()
                 .add(egui::Shape::closed_line(points, Stroke::new(1.4, color)));
         }
+    } else if spec.condition.is_some() {
+        let glyph = if live {
+            Icon::ConditionalBreakpoint
+        } else {
+            Icon::ConditionalBreakpointOff
+        };
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(dot, vec2(16., 16.)),
+            glyph,
+            color,
+        );
     } else if live {
         ui.painter().circle_filled(dot, 4.6, color);
     } else {

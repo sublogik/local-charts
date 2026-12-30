@@ -2,7 +2,7 @@ use super::*;
 use crate::model::changelog::{Change, Group};
 use crate::ui::render_tests::Screen;
 use eframe::egui::collapsing_header::CollapsingState;
-use eframe::egui::{Event, Modifiers, PointerButton, Vec2, pos2};
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Vec2, pos2};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -92,7 +92,13 @@ fn answer(view: &UpdateView, events: Vec<Event>) -> Option<Outcome> {
         });
     }
     let mut outcome = None;
-    screen.run(events, |ui| outcome = show(ui.ctx(), view, INSTALLED));
+    screen.run(events, |ui| {
+        outcome = show(ui.ctx(), view, INSTALLED);
+        assert!(
+            !ui.input(|i| i.key_pressed(Key::Escape)),
+            "leaked to the chart"
+        );
+    });
     outcome
 }
 
@@ -120,6 +126,9 @@ fn nothing_is_drawn_unless_an_update_is_on_offer() {
 #[test]
 fn return_updates_and_escape_or_a_click_outside_cancels() {
     let view = available(true, notes());
+    crate::ui::kit::sheet::under_another_sheet("min-update", Vec2::new(960.0, 620.0), |ctx| {
+        assert_eq!(show(ctx, &view, INSTALLED), None);
+    });
     assert_eq!(answer(&view, vec![]), None);
     assert_eq!(answer(&view, vec![key(Key::Enter)]), Some(Outcome::Update));
     assert_eq!(answer(&view, vec![key(Key::Escape)]), Some(Outcome::Cancel));

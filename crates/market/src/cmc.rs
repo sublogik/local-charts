@@ -8,7 +8,9 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::search::{Found, SymbolSearch};
 use crate::candles::downsample;
 use crate::error::{ErrorKind, ProviderError, Statuses};
+use crate::ports::cache::json_bytes;
 use crate::venue::search::SearchResult;
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::market::cmc::{
     ALTCOIN_HISTORICAL, ALTCOIN_LATEST, CHART_TYPES, Classification, FEAR_GREED_HISTORICAL,
     FEAR_GREED_LATEST, LatestReading,
@@ -73,7 +75,7 @@ impl CoinMarketCap {
             clock: context.clock.clone(),
             credentials: context.credentials.clone(),
             latest: Mutex::default(),
-            responses: Mutex::default(),
+            responses: Mutex::new(ResponseCache::new(context.cache.memory())),
         }
     }
 
@@ -101,10 +103,20 @@ fn base_url(key: Option<&str>) -> String {
 /// Responses by URL, plus recent failures. CMC's rate limit is tight (and the keyless public API
 /// tighter) while these indices move at most daily, so repeat refreshes reuse a response for a
 /// while, and after a failure (HTTP 429 included) the same request isn't repeated straight away.
-#[derive(Default)]
 struct ResponseCache {
-    responses: HashMap<String, (Instant, Value)>,
+    pool: Budget,
+    responses: HashMap<String, (Instant, Resident<Value>)>,
     failures: HashMap<String, (Instant, ProviderError)>,
+}
+
+impl ResponseCache {
+    fn new(pool: Budget) -> Self {
+        Self {
+            pool,
+            responses: HashMap::new(),
+            failures: HashMap::new(),
+        }
+    }
 }
 
 const LATEST_TTL: Duration = Duration::from_secs(3_600);
@@ -115,7 +127,12 @@ const FAILURE_BACKOFF: Duration = Duration::from_secs(120);
 const MAX_CACHED: usize = 32;
 
 impl CoinMarketCap {
-    fn get(&self, path: &str, key: Option<&str>, ttl: Duration) -> Result<Value, ProviderError> {
+    fn get(
+        &self,
+        path: &str,
+        key: Option<&str>,
+        ttl: Duration,
+    ) -> Result<Arc<Value>, ProviderError> {
         let url = format!("{}{path}", base_url(key));
         cached_get(&self.responses, &url, ttl, FAILURE_BACKOFF, || {
             self.fetch(path, key)
@@ -130,12 +147,13 @@ fn cached_get(
     ttl: Duration,
     backoff: Duration,
     fetch: impl FnOnce() -> Result<Value, ProviderError>,
-) -> Result<Value, ProviderError> {
+) -> Result<Arc<Value>, ProviderError> {
     if let Ok(cache) = cache.lock() {
         if let Some((fetched, value)) = cache.responses.get(url)
             && fetched.elapsed() < ttl
+            && let Some(ready) = value.get()
         {
-            return Ok(value.clone());
+            return Ok(ready);
         }
         if let Some((failed, error)) = cache.failures.get(url)
             && failed.elapsed() < backoff
@@ -143,8 +161,10 @@ fn cached_get(
             return Err(error.clone());
         }
     }
-    let result = fetch();
+    let result = fetch().map(Arc::new);
     if let Ok(mut cache) = cache.lock() {
+        cache.failures.retain(|_, (at, _)| at.elapsed() < backoff);
+        cache.responses.retain(|_, (_, value)| value.is_resident());
         match &result {
             Ok(value) => {
                 cache.failures.remove(url);
@@ -152,14 +172,17 @@ fn cached_get(
                     && let Some(oldest) = cache
                         .responses
                         .iter()
+                        .filter(|(_, (_, entry))| !entry.is_pinned())
                         .min_by_key(|(_, (fetched, _))| *fetched)
                         .map(|(url, _)| url.clone())
                 {
                     cache.responses.remove(&oldest);
                 }
+                let bytes = url.len() + size_of::<Value>() + json_bytes(value);
+                let cached = cache.pool.keep(Class::Parsed, bytes, value.clone());
                 cache
                     .responses
-                    .insert(url.to_owned(), (Instant::now(), value.clone()));
+                    .insert(url.to_owned(), (Instant::now(), cached));
             }
             Err(error) => {
                 cache
@@ -373,7 +396,7 @@ impl CoinMarketCap {
         };
         parse_latest(
             symbol,
-            &self.get(path, key, LATEST_TTL)?,
+            self.get(path, key, LATEST_TTL)?.as_ref(),
             self.clock.now_ms(),
         )
         .ok_or_else(|| ProviderError::new(DataSource::CoinMarketCap, ErrorKind::NoData))
@@ -687,19 +710,22 @@ mod tests {
 
     #[test]
     fn a_fresh_response_is_reused_without_a_request() {
-        let cache = Mutex::new(ResponseCache::default());
+        let cache = Mutex::new(ResponseCache::new(Budget::new(1024 * 1024)));
         let calls = std::cell::Cell::new(0);
         let hour = Duration::from_secs(3_600);
         let ok = || Ok(serde_json::json!({"v": 1}));
         let first = cached_get(&cache, "u", hour, hour, counted(&calls, ok()));
         let second = cached_get(&cache, "u", hour, hour, counted(&calls, ok()));
-        assert_eq!(first, second);
+        assert!(Arc::ptr_eq(
+            first.as_ref().unwrap(),
+            second.as_ref().unwrap()
+        ));
         assert_eq!(calls.get(), 1);
     }
 
     #[test]
     fn an_expired_response_is_fetched_again() {
-        let cache = Mutex::new(ResponseCache::default());
+        let cache = Mutex::new(ResponseCache::new(Budget::new(1024 * 1024)));
         let calls = std::cell::Cell::new(0);
         for _ in 0..2 {
             let _ = cached_get(
@@ -715,7 +741,7 @@ mod tests {
 
     #[test]
     fn a_failure_backs_off_instead_of_retrying_at_once() {
-        let cache = Mutex::new(ResponseCache::default());
+        let cache = Mutex::new(ResponseCache::new(Budget::new(1024 * 1024)));
         let calls = std::cell::Cell::new(0);
         let minute = Duration::from_secs(60);
         let limited = ProviderError::new(DataSource::CoinMarketCap, ErrorKind::RateLimited);
@@ -752,7 +778,7 @@ mod tests {
 
     #[test]
     fn the_cache_stays_bounded() {
-        let cache = Mutex::new(ResponseCache::default());
+        let cache = Mutex::new(ResponseCache::new(Budget::new(1024 * 1024)));
         let hour = Duration::from_secs(3_600);
         for index in 0..MAX_CACHED * 2 {
             let _ = cached_get(&cache, &format!("u{index}"), hour, hour, || Ok(Value::Null));
@@ -825,5 +851,27 @@ mod tests {
         assert_eq!(error.kind, ErrorKind::Refused(None));
         let empty = ProviderError::refused_because(DataSource::CoinMarketCap, Some(""));
         assert_eq!(empty, error, "an empty message says nothing either");
+    }
+
+    #[test]
+    fn a_reader_pins_a_nested_response_until_it_has_finished_parsing() {
+        let pool = Budget::new(0);
+        let cache = Mutex::new(ResponseCache::new(pool.clone()));
+        let ttl = Duration::from_secs(120);
+        let large = || Ok(serde_json::json!({"rows":[{"name":"x".repeat(8192)}]}));
+        let first = cached_get(&cache, "u", ttl, ttl, large).unwrap();
+        pool.trim();
+        assert!(pool.bytes() >= 8192);
+        assert!(Arc::ptr_eq(
+            &first,
+            &cached_get(&cache, "u", ttl, ttl, || panic!("protected answer lost")).unwrap()
+        ));
+        drop(first);
+        pool.trim();
+        assert_eq!(pool.bytes(), 0);
+        assert_eq!(
+            *cached_get(&cache, "u", ttl, ttl, || Ok(Value::Null)).unwrap(),
+            Value::Null
+        );
     }
 }

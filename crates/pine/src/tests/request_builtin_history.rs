@@ -151,7 +151,7 @@ fn builtin_histories_inside_a_request_give_what_tradingview_gives() {
             }
             compared += 1;
             let wanted = wanted[column];
-            let ok = match output.plots[column].values[bar] {
+            let ok = match output.plots[column].values.at(bar) {
                 None => wanted.is_nan(),
                 // TradingView prints eight decimals.
                 Some(got) => (got - wanted).abs() <= 1e-8 * wanted.abs().max(1.0) + 6e-9,
@@ -159,7 +159,7 @@ fn builtin_histories_inside_a_request_give_what_tradingview_gives() {
             if !ok {
                 mismatches.push(format!(
                     "bar {bar} {name}: {:?} against TradingView's {wanted}",
-                    output.plots[column].values[bar]
+                    output.plots[column].values.at(bar)
                 ));
             }
         }
@@ -224,7 +224,7 @@ fn plots_of(
         .output()
         .plots
         .iter()
-        .map(|plot| plot.values.clone())
+        .map(|plot| plot.values.to_vec())
         .collect()
 }
 

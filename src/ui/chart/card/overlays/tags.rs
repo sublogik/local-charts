@@ -93,13 +93,8 @@ impl ChartCard {
                 let Some(index) = line.values.len().checked_sub(tail + 1) else {
                     continue;
                 };
-                let ink = crate::ui::pine::geometry::rgba(
-                    line.colors
-                        .get(index)
-                        .copied()
-                        .flatten()
-                        .unwrap_or(line.color),
-                );
+                let ink =
+                    crate::ui::pine::geometry::rgba(line.colors.at(index).unwrap_or(line.color));
                 add(line.drawn_value(index), ink, &|| {
                     line.title
                         .as_deref()

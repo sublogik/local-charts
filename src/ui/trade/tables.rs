@@ -102,14 +102,14 @@ pub fn status_column_width(ui: &egui::Ui, min: f32, rows: &[OrderRow]) -> f32 {
     grid::badges_width(ui, min, rows.iter().map(|row| row.status.label))
 }
 
-/// The last column: the pencil and the cross, or the Check button where a row has one.
-fn actions_column_width(ui: &egui::Ui, rows: &[OrderRow]) -> f32 {
-    let icons = 76.0;
+/// Reserve the translated button plus the pencil and the table's inter-item gap.
+fn actions_column_width(ui: &egui::Ui, rows: &[OrderRow], allow_edit: bool) -> f32 {
+    let edit = if allow_edit { 20. + 6. } else { 0. };
+    let mut width = kit::push_button_width(ui, None, tr!("Cancel order")) + edit;
     if rows.iter().any(|row| row.unconfirmed) {
-        grid::last_column_width(kit::push_button_width(ui, None, tr!("Check"))).max(icons)
-    } else {
-        icons
+        width = width.max(kit::push_button_width(ui, None, tr!("Check")));
     }
+    grid::last_column_width(width)
 }
 
 /// The columns of a table with a trigger column.
@@ -170,7 +170,7 @@ pub fn orders(
     let trigger = rows.iter().any(|row| row.trigger.is_some());
     let side = side_column_width(ui);
     let status = status_column_width(ui, 120.0, rows);
-    let last = actions_column_width(ui, rows);
+    let last = actions_column_width(ui, rows, allow_edit);
     let with_trigger = with_trigger(side, status, last);
     let without_trigger = without_trigger(side, status, last);
     let cols: &[Col] = if trigger {
@@ -281,12 +281,7 @@ pub fn orders(
                         actions.push(OrderAction::Edit(row.id.clone()));
                     }
                 }
-                let cross = ui
-                    .add_enabled_ui(row.can_cancel, |ui| {
-                        icons::button(ui, Icon::Xmark, 20.0, kit::RED, tr!("Cancel order"))
-                    })
-                    .inner;
-                if cross.clicked() {
+                if kit::push_button(ui, None, tr!("Cancel order"), row.can_cancel).clicked() {
                     actions.push(OrderAction::Cancel(row.id.clone()));
                 }
             }

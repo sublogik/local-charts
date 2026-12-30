@@ -150,6 +150,21 @@ impl Grid {
         (day, forex::day_open_ms(day) + after)
     }
 
+    /// When the trading day that holds `t_ms` opened: a future's the evening before its date, a stock's
+    /// with the session that is shown, a zone's at its midnight. `None` on a grid that names no exchange
+    /// day.
+    pub fn day_start_ms(self, t_ms: i64) -> Option<i64> {
+        if self.is_forex_day() {
+            Some(self.session_at(t_ms).1)
+        } else if self.is_us_session() {
+            Some(self.day_open_ms(self.session_day(t_ms)))
+        } else if let Self::Zoned(_) = self {
+            Some(self.bucket_start_ms(Timeframe::DAY_1, t_ms))
+        } else {
+            None
+        }
+    }
+
     /// On how many days of a week a market on this grid trades.
     pub fn open_days(self) -> i64 {
         match self {

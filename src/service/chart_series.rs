@@ -137,7 +137,7 @@ impl ChartPublisher {
     pub(crate) fn publish(
         &self,
         now: Instant,
-        bars: &[Kline],
+        input: Option<&Arc<Vec<Kline>>>,
         restated: u64,
         error: Option<&ProviderError>,
         freshness: Freshness,
@@ -147,10 +147,17 @@ impl ChartPublisher {
         publication.at = now;
         publication.chart.warmed = warmed;
         let snapshot = &mut publication.chart.snapshot;
-        if !self.has_readers() {
+        if let Some(bars) = input.filter(|_| self.has_readers()) {
+            let start = bars
+                .len()
+                .saturating_sub(history::SCRIPT_DEPTH + history::PAGE);
+            if start == 0 {
+                snapshot.bars = Arc::clone(bars);
+            } else if !same_bars(&snapshot.bars, &bars[start..]) {
+                snapshot.bars = Arc::new(bars[start..].to_vec());
+            }
+        } else if !snapshot.bars.is_empty() {
             snapshot.bars = Arc::default();
-        } else if !same_bars(&snapshot.bars, bars) {
-            snapshot.bars = Arc::new(bars.to_vec());
         }
         snapshot.restated = restated;
         snapshot.error = error.cloned();
@@ -378,7 +385,7 @@ mod tests {
             let market = VenueSymbol::new(DataSource::Ibkr, name);
             let publisher = ChartPublisher::new(market.clone(), Timeframe::MINUTE_1, now);
             let mut reader = Reader::new(&market, Timeframe::MINUTE_1);
-            let mut bars = vec![
+            let mut bars = Arc::new(vec![
                 Kline {
                     open_time: 0,
                     close_time: 59_999,
@@ -388,15 +395,18 @@ mod tests {
                     close: 1.0,
                     volume,
                 };
-                3
-            ];
-            let mut read = |bars: &[Kline]| {
-                publisher.publish(now, bars, 0, None, Freshness::default(), true);
+                history::SCRIPT_DEPTH + history::PAGE + 1
+            ]);
+            let mut read = |bars: &Arc<Vec<Kline>>| {
+                publisher.publish(now, Some(bars), 0, None, Freshness::default(), true);
                 reader.chart(now).expect("a chart").snapshot.bars
             };
+            let short = Arc::new(bars[..3].to_vec());
+            assert!(Arc::ptr_eq(&short, &read(&short)));
             let first = read(&bars);
-            assert!(Arc::ptr_eq(&first, &read(&bars.clone())), "{name}");
-            bars[1].close = 0.5;
+            assert_eq!(first.len(), bars.len() - 1);
+            assert!(Arc::ptr_eq(&first, &read(&bars)), "{name}");
+            Arc::make_mut(&mut bars)[2].close = 0.5;
             let changed = read(&bars);
             assert!(!Arc::ptr_eq(&first, &changed) && changed[1].close == 0.5);
         }

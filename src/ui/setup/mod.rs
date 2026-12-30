@@ -20,6 +20,7 @@ mod gallery_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::host::link::{LinkAction, LinkPage};
 use crate::host::sync::{SyncHost, SyncView};
 use crate::i18n::tr;
 use crate::model::setup::{Occasion, Page, Plan, StepKey, StepSet};
@@ -70,6 +71,8 @@ pub struct SetupView<'a> {
     pub inputs: &'a FormInputs,
     pub sync: &'a SyncHost,
     pub sync_view: &'a SyncView,
+    /// The phone link as Settings ▸ Phone shows it, on its own step.
+    pub link: &'a LinkPage,
     pub now_ms: i64,
     /// When the page last changed, in the frame clock's seconds, for the arrival.
     pub changed_at: f64,
@@ -91,6 +94,8 @@ pub enum SetupAction {
     Import,
     /// A form asks the host to save something.
     Form(FormAction),
+    /// The phone link's page asks for something.
+    Link(LinkAction),
 }
 
 /// Draws the sheet and returns what was asked of it this frame.
@@ -113,10 +118,29 @@ pub fn show(ctx: &egui::Context, view: &SetupView, forms: &mut KeyForms) -> Vec<
     // else answers nothing.
     let ring = focus::start_on(ctx, id, None);
     let mut actions = Vec::new();
-    let ((), escaped) = sheet::show_escapable(ctx, id, geometry.width, |ui| {
-        focus::note_modal(ui, id);
-        sheet_body(ui, id, view, forms, &geometry, ring, &mut actions);
+    // What takes the page away waits one frame, in which the form saves what it still holds.
+    let waiting = id.with("leaving");
+    let leaving = ctx.data_mut(|data| {
+        let leaving = data.get_temp::<SetupAction>(waiting);
+        data.remove::<SetupAction>(waiting);
+        leaving
     });
+    let mut draw = || {
+        sheet::show_escapable(ctx, id, geometry.width, |ui| {
+            focus::note_modal(ui, id);
+            sheet_body(ui, id, view, forms, &geometry, ring, &mut actions);
+        })
+    };
+    let ((), escaped) = if leaving.is_some() {
+        kit::last_look(ctx, draw)
+    } else {
+        draw()
+    };
+    if let Some(leaving) = leaving {
+        actions.retain(|action| !action.leaves_the_page());
+        actions.push(leaving);
+        return actions;
+    }
     if actions.is_empty() {
         if escaped {
             actions.push(SetupAction::Close);
@@ -124,7 +148,23 @@ pub fn show(ctx: &egui::Context, view: &SetupView, forms: &mut KeyForms) -> Vec<
             actions.push(action);
         }
     }
+    if matches!(view.plan.page(), Page::Step(_))
+        && let Some(at) = actions.iter().position(SetupAction::leaves_the_page)
+    {
+        let leaving = actions.remove(at);
+        ctx.data_mut(|data| data.insert_temp(waiting, leaving));
+        ctx.request_repaint();
+    }
     actions
+}
+
+impl SetupAction {
+    fn leaves_the_page(&self) -> bool {
+        match self {
+            Self::Next | Self::Back | Self::Show(_) | Self::Close | Self::Import => true,
+            Self::Form(_) | Self::Link(_) => false,
+        }
+    }
 }
 
 struct Geometry {

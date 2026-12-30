@@ -19,9 +19,40 @@ pub enum Icon {
     RectBottom,
     Star,
     StarFill,
+    Ribbon,
+    RibbonFill,
+    PinFill,
+    Watchlist,
+    WatchlistAdd,
+    WatchlistCheck,
+    Screener,
+    PostTool,
+    Help,
+    Keyboard,
+    Storage,
+    Webhook,
+    Save,
+    Duplicate,
+    StyleRoller,
+    NewWindow,
+    CloseWindow,
+    BringToFront,
+    SendToBack,
+    ChartGrid,
+    Overlay,
+    LineWithMarkers,
+    MagnetWeak,
+    MagnetStrong,
+    LinkOff,
+    #[cfg(test)]
+    PricePick,
+    WholeWord,
+    ConditionalBreakpoint,
+    ConditionalBreakpointOff,
     Plus,
     /// Two candlesticks and a plus: Add Chart.
     /// A plus in a ring: compare or add a symbol.
+    #[cfg(test)]
     PlusCircle,
     Magnifier,
     ZoomIn,
@@ -82,6 +113,8 @@ pub enum Icon {
     Percent,
     Gauge,
     GaugeHigh,
+    /// A phone, upright.
+    Phone,
     GraphicsCard,
     Sparkles,
     /// Doji, the assistant: a doji candle, a wick through a small body.
@@ -103,6 +136,8 @@ pub enum Icon {
     FolderPlus,
     Exchange,
     Banknote,
+    /// A newspaper with its next page behind it.
+    News,
     /// Bitpanda's stand-in mark: a lowercase b.
     BitpandaMark,
     /// Interactive Brokers' stand-in mark: the letters I and B.
@@ -131,8 +166,6 @@ pub enum Icon {
     PlayCircle,
     /// `</>`: the source of something.
     Code,
-    /// `{}`: open the code.
-    Braces,
     /// An arrow into a vertical bar: bring that bar into view.
     ScrollToBar,
     CheckCircle,
@@ -170,6 +203,7 @@ pub enum Icon {
     /// A shield outline: a stop loss protects the position.
     Shield,
     /// A hexagon outline, a stop sign: the Stop order type.
+    #[cfg(test)]
     StopSign,
     /// A globe: the network.
     Globe,
@@ -293,8 +327,10 @@ pub enum Icon {
     Restart,
     Bug,
     /// A zig-zag line: what a chart's indicators draw.
+    #[cfg(test)]
     Indicators,
     /// A frame with a small mark and a line at its foot: the signature on an image.
+    #[cfg(test)]
     Branding,
     /// A circular arrow turning back: Restart's mirror image.
     ResetView,
@@ -311,7 +347,9 @@ pub enum Icon {
 }
 
 /// Stroke width on the 16 grid.
-const W: f32 = 1.35;
+const W: f32 = 1.05;
+/// The other line weights are proportional to the original 1.35-point grid.
+pub(crate) const STROKE_SCALE: f32 = W / 1.35;
 
 /// Fills `outline` with a soft edge one pixel wide. epaint feathers its own shapes but draws a
 /// mesh as it is given, which leaves a small glyph jagged and drops its sharp tips on a 1x display.
@@ -385,7 +423,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let scale = side / 16.0;
     let origin = rect.center() - Vec2::splat(side / 2.0);
     let p = |x: f32, y: f32| origin + vec2(x, y) * scale;
-    let stroke = Stroke::new((W * scale).max(1.0), color);
+    let stroke = Stroke::new((W * scale).max(1.0 / painter.pixels_per_point()), color);
+    // As on the toolbar, draw the counter in the surface colour in both themes.
+    let cutout =
+        |weight: f32| Stroke::new(weight * STROKE_SCALE * scale, crate::ui::theme::chrome());
     let line = |points: &[Pos2]| {
         painter.add(Shape::Path(PathShape::line(points.to_vec(), stroke)));
     };
@@ -488,7 +529,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             'Z' => &[&[(0.0, 0.0), (2.8, 0.0), (0.0, 5.0), (2.8, 5.0)]],
             _ => &[],
         };
-        let thin = Stroke::new((W * 0.8 * scale).max(1.0), color);
+        let thin = Stroke::new(stroke.width * 0.8, color);
         for points in strokes {
             let path: Vec<Pos2> = points
                 .iter()
@@ -565,6 +606,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             circle(p(8.0, 8.0), 2.5, false);
             line(&[p(3.0, 6.0), p(4.0, 6.0)]);
             line(&[p(12.0, 10.0), p(13.0, 10.0)]);
+        }
+        Icon::News => {
+            closed(&[p(1.6, 2.6), p(11.8, 2.6), p(11.8, 13.4), p(1.6, 13.4)]);
+            line(&[p(11.8, 5.6), p(14.4, 5.6), p(14.4, 13.4), p(11.8, 13.4)]);
+            line(&[p(4.2, 5.4), p(9.2, 5.4)]);
+            line(&[p(4.2, 8.2), p(9.2, 8.2)]);
+            line(&[p(4.2, 10.8), p(9.2, 10.8)]);
         }
         Icon::TwelveDataMark => {
             line(&[p(2.2, 5.8), p(4.4, 4.0), p(4.4, 12.0)]);
@@ -728,7 +776,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[p(8.0, 3.0), p(8.0, 13.0)]);
             line(&[p(3.0, 8.0), p(13.0, 8.0)]);
         }
-        Icon::CursorCross => {
+        Icon::CursorCross | Icon::LineCross => {
             line(&[p(8.0, 1.8), p(8.0, 6.0)]);
             line(&[p(8.0, 10.0), p(8.0, 14.2)]);
             line(&[p(1.8, 8.0), p(6.0, 8.0)]);
@@ -761,6 +809,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             fill_poly(vec![p(5.4, 6.6), p(10.0, 11.2), p(7.0, 14.0), p(2.4, 9.4)]);
             line(&[p(8.4, 14.2), p(14.4, 14.2)]);
         }
+        #[cfg(test)]
         Icon::PlusCircle => {
             circle(p(8.0, 8.0), 6.4, false);
             line(&[p(8.0, 5.0), p(8.0, 11.0)]);
@@ -828,7 +877,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Check => line(&[p(3.0, 8.5), p(6.5, 12.0), p(13.0, 4.5)]),
         Icon::CheckCircleFill => {
             circle(p(8.0, 8.0), 7.0, true);
-            let knock = Stroke::new((1.6 * scale).max(1.0), Color32::from_black_alpha(200));
+            let knock = cutout(1.6);
             painter.add(Shape::Path(PathShape::line(
                 vec![p(4.8, 8.2), p(7.1, 10.5), p(11.3, 5.8)],
                 knock,
@@ -842,20 +891,20 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 })
                 .collect();
             fill_poly(pts);
-            let knock = Stroke::new((1.6 * scale).max(1.0), Color32::from_black_alpha(200));
+            let knock = cutout(1.6);
             painter.line_segment([p(5.5, 5.5), p(10.5, 10.5)], knock);
             painter.line_segment([p(10.5, 5.5), p(5.5, 10.5)], knock);
         }
         Icon::Triangle => closed(&[p(8.0, 2.0), p(14.5, 13.5), p(1.5, 13.5)]),
         Icon::TriangleFill => {
             fill_poly(vec![p(8.0, 1.6), p(14.8, 13.8), p(1.2, 13.8)]);
-            let knock = Stroke::new((1.5 * scale).max(1.0), Color32::from_black_alpha(200));
+            let knock = cutout(1.5);
             painter.line_segment([p(8.0, 6.0), p(8.0, 9.6)], knock);
-            painter.circle_filled(p(8.0, 11.6), 0.85 * scale, Color32::from_black_alpha(200));
+            painter.circle_filled(p(8.0, 11.6), 0.85 * scale, knock.color);
         }
         Icon::XmarkCircleFill => {
             circle(p(8.0, 8.0), 7.0, true);
-            let knock = Stroke::new((1.5 * scale).max(1.0), Color32::from_black_alpha(200));
+            let knock = cutout(1.5);
             painter.line_segment([p(5.6, 5.6), p(10.4, 10.4)], knock);
             painter.line_segment([p(10.4, 5.6), p(5.6, 10.4)], knock);
         }
@@ -863,15 +912,20 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[p(3.5, 3.5), p(12.5, 12.5)]);
             line(&[p(12.5, 3.5), p(3.5, 12.5)]);
         }
-        Icon::Pin => {
-            closed(&[
+        Icon::Pin | Icon::PinFill => {
+            let head = [
                 p(5.6, 2.2),
                 p(10.4, 2.2),
                 p(10.4, 6.4),
                 p(12.2, 8.4),
                 p(3.8, 8.4),
                 p(5.6, 6.4),
-            ]);
+            ];
+            if icon == Icon::PinFill {
+                fill_poly(head.to_vec());
+            } else {
+                closed(&head);
+            }
             line(&[p(8.0, 8.4), p(8.0, 13.8)]);
         }
         Icon::Sliders => {
@@ -909,22 +963,280 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[p(7.2, 8.3), p(13.5, 2.0)]);
             line(&[p(11.5, 4.0), p(13.5, 6.0)]);
         }
-        Icon::Books => {
-            for (x0, x1) in [(2.0, 5.0), (6.0, 9.0)] {
-                painter.rect_stroke(
-                    rect_of(p(x0, 2.5), p(x1, 13.5)),
-                    round(0.8),
-                    stroke,
-                    StrokeKind::Middle,
-                );
+        Icon::Ribbon | Icon::RibbonFill => {
+            let ribbon = [p(3.5, 2.), p(13., 2.), p(9.8, 8.), p(13., 14.), p(3.5, 14.)];
+            if icon == Icon::RibbonFill {
+                fill_poly(ribbon.to_vec());
+            } else {
+                closed(&ribbon);
             }
-            line(&[
-                p(10.3, 3.5),
-                p(13.2, 2.8),
-                p(14.6, 12.3),
-                p(11.5, 13.0),
-                p(10.3, 3.5),
+        }
+        Icon::Watchlist => {
+            closed(&[
+                p(3.5, 2.),
+                p(12.5, 2.),
+                p(12.5, 14.),
+                p(8., 11.),
+                p(3.5, 14.),
             ]);
+            line(&[p(5.8, 5.1), p(10.2, 5.1)]);
+            line(&[p(5.8, 7.5), p(9., 7.5)]);
+        }
+        Icon::WatchlistAdd => {
+            for (y, x) in [(3.5, 10.), (8., 8.), (12.5, 7.)] {
+                line(&[p(2., y), p(x, y)]);
+            }
+            line(&[p(11.5, 7.), p(11.5, 14.)]);
+            line(&[p(8., 10.5), p(15., 10.5)]);
+        }
+        Icon::WatchlistCheck => {
+            for (y, x) in [(3.5, 12.5), (8., 7.5), (12.5, 6.)] {
+                line(&[p(1.5, y), p(x, y)]);
+            }
+            line(&[p(8., 11.), p(10.3, 13.3), p(14.7, 8.)]);
+        }
+        Icon::Screener => {
+            for (y, x) in [(3., 14.), (7., 7.), (11., 5.)] {
+                line(&[p(2., y), p(x, y)]);
+            }
+            circle(p(10.1, 9.3), 3.1, false);
+            line(&[p(12.3, 11.5), p(15., 14.2)]);
+        }
+        Icon::PostTool => {
+            painter.rect_stroke(
+                rect_of(p(2., 2.5), p(14., 13.5)),
+                round(1.8),
+                stroke,
+                StrokeKind::Middle,
+            );
+            line(&[p(4.5, 5.2), p(11.5, 5.2)]);
+            line(&[p(4.5, 8.), p(8., 8.)]);
+            line(&[p(5., 11.), p(8., 11.)]);
+            line(&[p(10.5, 11.), p(13., 8.5)]);
+        }
+        Icon::Help => {
+            circle(p(8., 8.), 6.5, false);
+            let mut hook = vec![p(5.8, 5.7)];
+            for (control, end) in [
+                (p(6., 3.8), p(8., 3.8)),
+                (p(10.3, 3.8), p(10.3, 5.8)),
+                (p(10.3, 7.), p(9., 7.8)),
+                (p(8., 8.5), p(8., 9.7)),
+            ] {
+                let start = hook[hook.len() - 1];
+                hook.extend((1..=5).map(|i| {
+                    let t = i as f32 / 5.;
+                    start.lerp(control, t).lerp(control.lerp(end, t), t)
+                }));
+            }
+            line(&hook);
+            circle(p(8., 12.), 0.85, true);
+        }
+        Icon::Keyboard => {
+            painter.rect_stroke(
+                rect_of(p(1.3, 3.), p(14.7, 13.)),
+                round(1.7),
+                stroke,
+                StrokeKind::Middle,
+            );
+            for x in [3.5, 6.5, 9.5, 12.] {
+                for y in [6., 8.3] {
+                    line(&[p(x, y), p(x + 1., y)]);
+                }
+            }
+            line(&[p(5., 10.7), p(11., 10.7)]);
+        }
+        Icon::Storage => {
+            closed(&[p(2., 8.5), p(14., 8.5), p(14., 13.5), p(2., 13.5)]);
+            line(&[p(2., 8.5), p(4.3, 2.5), p(11.7, 2.5), p(14., 8.5)]);
+            line(&[p(4.3, 11.), p(6., 11.)]);
+            circle(p(11.6, 11.), 0.75, true);
+        }
+        Icon::Webhook => {
+            line(&[p(5.1, 4.8), p(8.3, 9.8)]);
+            line(&[p(5.2, 11.8), p(10.6, 11.8)]);
+            line(&[p(11.8, 9.1), p(9.5, 5.)]);
+            for c in [p(8., 3.4), p(3.6, 11.7), p(12.4, 11.7)] {
+                circle(c, 2., false);
+            }
+        }
+        Icon::Save => {
+            closed(&[
+                p(2.5, 2.),
+                p(10.8, 2.),
+                p(13.5, 4.7),
+                p(13.5, 14.),
+                p(2.5, 14.),
+            ]);
+            line(&[p(5., 2.), p(5., 6.), p(10., 6.), p(10., 2.)]);
+            line(&[p(5., 14.), p(5., 9.), p(11., 9.), p(11., 14.)]);
+        }
+        Icon::Duplicate => {
+            line(&[
+                p(3.2, 10.5),
+                p(2., 10.5),
+                p(2., 2.),
+                p(10., 2.),
+                p(10., 3.3),
+            ]);
+            painter.rect_stroke(
+                rect_of(p(5.3, 5.3), p(14., 14.)),
+                round(1.3),
+                stroke,
+                StrokeKind::Middle,
+            );
+            line(&[p(9.65, 7.4), p(9.65, 11.9)]);
+            line(&[p(7.4, 9.65), p(11.9, 9.65)]);
+        }
+        Icon::StyleRoller => {
+            closed(&[p(2., 2.5), p(11., 2.5), p(11., 6.5), p(2., 6.5)]);
+            line(&[p(11., 4.5), p(14., 4.5), p(14., 9.), p(7., 9.), p(7., 11.)]);
+            painter.rect_filled(rect_of(p(5.8, 10.), p(8.2, 14.5)), round(1.), color);
+        }
+        Icon::NewWindow | Icon::CloseWindow => {
+            line(&[
+                p(8.8, 13.5),
+                p(1.5, 13.5),
+                p(1.5, 2.5),
+                p(14.5, 2.5),
+                p(14.5, 7.),
+            ]);
+            line(&[p(1.5, 5.5), p(14.5, 5.5)]);
+            if icon == Icon::NewWindow {
+                line(&[p(12., 8.5), p(12., 14.5)]);
+                line(&[p(9., 11.5), p(15., 11.5)]);
+            } else {
+                line(&[p(9.6, 9.), p(14.4, 13.8)]);
+                line(&[p(14.4, 9.), p(9.6, 13.8)]);
+            }
+        }
+        Icon::BringToFront => {
+            line(&[p(2., 2.), p(14., 2.)]);
+            line(&[p(7.8, 4.5), p(2., 4.5), p(2., 10.3), p(5., 10.3)]);
+            painter.rect_filled(rect_of(p(6., 6.), p(14., 14.)), round(1.), color);
+        }
+        Icon::SendToBack => {
+            line(&[p(2., 14.), p(14., 14.)]);
+            line(&[p(8.2, 11.5), p(14., 11.5), p(14., 5.7), p(11., 5.7)]);
+            painter.rect_filled(rect_of(p(2., 2.), p(10., 10.)), round(1.), color);
+        }
+        Icon::ChartGrid => {
+            painter.rect_stroke(
+                rect_of(p(1.5, 2.5), p(14.5, 13.5)),
+                round(1.6),
+                stroke,
+                StrokeKind::Middle,
+            );
+            line(&[p(7.6, 2.5), p(7.6, 13.5)]);
+            line(&[p(7.6, 8.), p(14.5, 8.)]);
+        }
+        Icon::Overlay => {
+            line(&[p(10., 2.6), p(1.5, 2.6), p(1.5, 13.4), p(5.5, 13.4)]);
+            painter.rect_stroke(
+                rect_of(p(7., 5.5), p(14.5, 13.5)),
+                round(1.),
+                stroke,
+                StrokeKind::Middle,
+            );
+        }
+        Icon::LineWithMarkers => {
+            let points = [p(2.2, 11.5), p(6., 6.3), p(9.8, 9.3), p(13.8, 3.7)];
+            line(&points);
+            for center in points {
+                circle(center, 1.45, true);
+            }
+        }
+        Icon::MagnetWeak | Icon::MagnetStrong => {
+            let magnet = Rect::from_min_size(p(0.2, 0.1), Vec2::splat(side * 0.84));
+            paint(painter, magnet, Icon::Magnet, color);
+            painter.rect_filled(rect_of(p(12.8, 10.), p(14., 15.)), 0., color);
+            if icon == Icon::MagnetStrong {
+                painter.rect_filled(rect_of(p(14.8, 7.5), p(16., 15.)), 0., color);
+            }
+        }
+        Icon::LinkOff => {
+            line(&[p(2., 2.), p(14., 14.)]);
+            line(&[
+                p(6.6, 4.7),
+                p(8.3, 3.),
+                p(12., 3.),
+                p(13.3, 4.3),
+                p(13.3, 7.),
+                p(11.6, 8.7),
+            ]);
+            line(&[
+                p(9.4, 11.3),
+                p(7.7, 13.),
+                p(4., 13.),
+                p(2.7, 11.7),
+                p(2.7, 9.),
+                p(4.4, 7.3),
+            ]);
+        }
+        #[cfg(test)]
+        Icon::PricePick => {
+            for (a, b) in [(1.5, 5.), (11., 14.5)] {
+                line(&[p(8., a), p(8., b)]);
+                line(&[p(a, 8.), p(b, 8.)]);
+            }
+            circle(p(8., 8.), 4.5, false);
+            circle(p(8., 8.), 1.15, true);
+        }
+        Icon::WholeWord => {
+            painter.text(
+                p(8., 6.9),
+                eframe::egui::Align2::CENTER_CENTER,
+                "ab",
+                eframe::egui::FontId::proportional(10.5 * scale),
+                color,
+            );
+            painter.add(Shape::line(
+                vec![p(1.8, 10.5), p(1.8, 13.3), p(14.2, 13.3), p(14.2, 10.5)],
+                Stroke::new(1.2 * STROKE_SCALE * scale, color),
+            ));
+        }
+        Icon::ConditionalBreakpoint | Icon::ConditionalBreakpointOff => {
+            let active = icon == Icon::ConditionalBreakpoint;
+            circle(p(8., 8.), if active { 5. } else { 4.4 }, active);
+            let mark = if active {
+                cutout(1.3)
+            } else {
+                Stroke::new(1.3 * STROKE_SCALE * scale, color)
+            };
+            for y in [6.6, 9.4] {
+                painter.line_segment([p(5.6, y), p(10.4, y)], mark);
+            }
+        }
+        Icon::Books => {
+            // Keep the same corner radius on the upright and the tilted spines.
+            for (x, height, tilt) in [
+                (2.65, 11.0, 0.0_f32),
+                (7.05, 11.0, 0.0),
+                (12.45, 10.5, -9.0),
+            ] {
+                let center = p(x, 8.0);
+                let (sin, cos) = tilt.to_radians().sin_cos();
+                let mut points = Vec::new();
+                for (dx, dy, angle) in [
+                    (1., -1., -90.),
+                    (1., 1., 0.),
+                    (-1., 1., 90.),
+                    (-1., -1., 180.),
+                ] {
+                    let corner = arc(
+                        x + dx * (1.25 - 0.7),
+                        8.0 + dy * (height * 0.5 - 0.7),
+                        0.7,
+                        angle,
+                        angle + 90.0,
+                    );
+                    points.extend(corner.into_iter().map(|point| {
+                        let v = point - center;
+                        center + vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos)
+                    }));
+                }
+                closed(&points);
+            }
         }
         Icon::ArrowUpRightSquare => {
             line(&[
@@ -1125,7 +1437,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Circle => circle(p(8.0, 8.0), 6.6, false),
         Icon::BitcoinCircle => {
             circle(p(8.0, 8.0), 6.9, false);
-            let thin = Stroke::new((1.15 * scale).max(1.0), color);
+            let thin = Stroke::new(1.15 * STROKE_SCALE * scale, color);
             let mut b = vec![p(6.3, 8.0), p(6.3, 4.7), p(8.9, 4.7)];
             b.extend(arc(8.9, 6.35, 1.65, -90.0, 90.0));
             b.push(p(6.3, 8.0));
@@ -1156,6 +1468,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             let a = angle.to_radians();
             line(&[p(8.0, 9.0), p(8.0 + 4.3 * a.cos(), 9.0 + 4.3 * a.sin())]);
             circle(p(8.0, 9.0), 1.3, true);
+        }
+        Icon::Phone => {
+            closed(&[p(4.2, 1.6), p(11.8, 1.6), p(11.8, 14.4), p(4.2, 14.4)]);
+            line(&[p(7.0, 12.2), p(9.0, 12.2)]);
         }
         // A processor die with its pins, and a core inside it.
         Icon::GraphicsCard => {
@@ -1339,26 +1655,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[p(5.6, 3.8), p(1.8, 8.0), p(5.6, 12.2)]);
             line(&[p(10.4, 3.8), p(14.2, 8.0), p(10.4, 12.2)]);
             line(&[p(9.2, 2.8), p(6.8, 13.2)]);
-        }
-        Icon::Braces => {
-            line(&[
-                p(6.4, 2.6),
-                p(4.8, 3.4),
-                p(4.8, 6.6),
-                p(3.0, 8.0),
-                p(4.8, 9.4),
-                p(4.8, 12.6),
-                p(6.4, 13.4),
-            ]);
-            line(&[
-                p(9.6, 2.6),
-                p(11.2, 3.4),
-                p(11.2, 6.6),
-                p(13.0, 8.0),
-                p(11.2, 9.4),
-                p(11.2, 12.6),
-                p(9.6, 13.4),
-            ]);
         }
         Icon::ScrollToBar => {
             line(&[p(13.2, 2.6), p(13.2, 13.4)]);
@@ -1742,17 +2038,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             closed(&[p(8.0, 2.6), p(14.0, 13.0), p(2.0, 13.0)]);
         }
         Icon::ShapeArc => {
-            line(&arc(8.0, 13.5, 8.6, -152.0, -28.0));
-            let start = p(
-                8.0 + 8.6 * (-152.0f32).to_radians().cos(),
-                13.5 + 8.6 * (-152.0f32).to_radians().sin(),
-            );
-            let end = p(
-                8.0 + 8.6 * (-28.0f32).to_radians().cos(),
-                13.5 + 8.6 * (-28.0f32).to_radians().sin(),
-            );
-            painter.circle_filled(start, 1.3 * scale, color);
-            painter.circle_filled(end, 1.3 * scale, color);
+            let points = arc(8.0, 13.5, 7.35, -152.0, -28.0);
+            line(&points);
+            circle(points[0], 1.3, true);
+            circle(points[points.len() - 1], 1.3, true);
         }
         Icon::ShapeCurve => {
             let points: Vec<Pos2> = (0..=18)
@@ -1795,17 +2084,17 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             circle(p(2.8, 13.2), 1.5, true);
         }
         Icon::LineInfo => {
-            line(&[p(2.4, 13.6), p(9.6, 6.4)]);
+            line(&[p(2.4, 13.6), p(7.2, 8.8)]);
             circle(p(2.4, 13.6), 1.3, true);
-            circle(p(9.6, 6.4), 1.3, true);
+            circle(p(7.2, 8.8), 1.3, true);
             painter.rect_stroke(
-                rect_of(p(7.4, 1.8), p(14.6, 6.6)),
+                rect_of(p(7.4, 1.4), p(14.6, 6.2)),
                 round(1.2),
                 stroke,
                 StrokeKind::Middle,
             );
-            line(&[p(9.0, 3.4), p(13.0, 3.4)]);
-            line(&[p(9.0, 5.0), p(12.0, 5.0)]);
+            line(&[p(9.2, 3.0), p(12.8, 3.0)]);
+            line(&[p(9.2, 4.6), p(11.8, 4.6)]);
         }
         Icon::LineExtended => {
             line(&[p(1.6, 14.4), p(14.4, 1.6)]);
@@ -1830,11 +2119,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             circle(p(2.8, 8.0), 1.6, true);
         }
         Icon::LineVertical => {
-            line(&[p(8.0, 1.4), p(8.0, 14.6)]);
-            circle(p(8.0, 8.0), 1.6, true);
-        }
-        Icon::LineCross => {
-            line(&[p(1.4, 8.0), p(14.6, 8.0)]);
             line(&[p(8.0, 1.4), p(8.0, 14.6)]);
             circle(p(8.0, 8.0), 1.6, true);
         }
@@ -2276,9 +2560,8 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[p(7.2, 8.0), p(12.0, 8.0)]);
         }
         Icon::SignpostTool => {
-            // A star in a circle: the marker on the pole.
-            circle(p(8.0, 8.0), 6.3, false);
-            fill_poly(star_points(3.7, 1.6));
+            line(&[p(7.5, 1.5), p(7.5, 14.5)]);
+            closed(&[p(2., 3.), p(11.5, 3.), p(14.5, 6.), p(11.5, 9.), p(2., 9.)]);
         }
         Icon::FlagTool => {
             line(&[p(4.0, 1.8), p(4.0, 14.6)]);
@@ -2328,6 +2611,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&arc(8.0, 8.0, 5.4, 30.0, 330.0));
             line(&[p(13.5, 1.9), p(13.2, 5.0), p(10.0, 4.7)]);
         }
+        #[cfg(test)]
         Icon::Indicators => line(&[
             p(1.5, 11.5),
             p(5.0, 5.0),
@@ -2335,6 +2619,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             p(11.0, 4.2),
             p(14.5, 8.5),
         ]),
+        #[cfg(test)]
         Icon::Branding => {
             painter.rect_stroke(
                 rect_of(p(1.6, 2.8), p(14.4, 13.2)),
@@ -2395,13 +2680,14 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         }
         Icon::LockOpen => {
             painter.rect_stroke(
-                rect_of(p(3.0, 7.4), p(13.0, 14.0)),
-                round(1.6),
+                rect_of(p(2.0, 7.3), p(11.5, 14.0)),
+                round(1.5),
                 stroke,
                 StrokeKind::Middle,
             );
-            let mut shackle = arc(8.0, 6.6, 3.2, 180.0, 360.0);
-            shackle.push(p(11.2, 3.4));
+            let mut shackle = vec![p(5.0, 7.3)];
+            shackle.extend(arc(8.8, 5.6, 3.8, 180.0, 360.0));
+            shackle.push(p(12.6, 6.0));
             line(&shackle);
         }
         Icon::BringForward => {
@@ -2484,9 +2770,9 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         }
         Icon::InfoCircle => {
             circle(p(8.0, 8.0), 7.0, true);
-            let knock = Stroke::new((1.6 * scale).max(1.0), Color32::from_black_alpha(200));
+            let knock = cutout(1.6);
             painter.line_segment([p(8.0, 7.2), p(8.0, 11.6)], knock);
-            painter.circle_filled(p(8.0, 4.9), 0.95 * scale, Color32::from_black_alpha(200));
+            painter.circle_filled(p(8.0, 4.9), 0.95 * scale, knock.color);
         }
         Icon::LockFill => {
             painter.rect_filled(rect_of(p(3.0, 7.2), p(13.0, 14.2)), round(1.6), color);
@@ -2655,6 +2941,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 .collect();
             closed(&meridian);
         }
+        #[cfg(test)]
         Icon::StopSign => {
             let hexagon: Vec<Pos2> = (0..6)
                 .map(|k| {
@@ -2820,6 +3107,35 @@ mod tests {
             RectBottom,
             Star,
             StarFill,
+            Ribbon,
+            RibbonFill,
+            PinFill,
+            Watchlist,
+            WatchlistAdd,
+            WatchlistCheck,
+            Screener,
+            PostTool,
+            Help,
+            Keyboard,
+            Storage,
+            Webhook,
+            Save,
+            Duplicate,
+            StyleRoller,
+            NewWindow,
+            CloseWindow,
+            BringToFront,
+            SendToBack,
+            ChartGrid,
+            Overlay,
+            LineWithMarkers,
+            MagnetWeak,
+            MagnetStrong,
+            LinkOff,
+            PricePick,
+            WholeWord,
+            ConditionalBreakpoint,
+            ConditionalBreakpointOff,
             Plus,
             PlusCircle,
             Magnifier,
@@ -2874,6 +3190,7 @@ mod tests {
             Percent,
             Gauge,
             GaugeHigh,
+            Phone,
             GraphicsCard,
             Sparkles,
             Doji,
@@ -2947,6 +3264,7 @@ mod tests {
             XLogo,
             ChainLinked,
             DocText,
+            News,
             Paperclip,
             ShareUp,
             Minus,
@@ -3058,6 +3376,174 @@ mod tests {
             });
             output.textures_delta.clear();
             assert!(!output.shapes.is_empty(), "{icon:?} drew nothing");
+        }
+    }
+
+    /// Actual 16-point icons at 100%, without a second scaling pass.
+    #[test]
+    #[ignore = "writes images for a person to look at"]
+    fn gallery_of_desktop_icons_at_100_percent() {
+        use crate::ui::{
+            render_tests::{Screen, gallery_dir},
+            theme,
+        };
+        use Icon::*;
+        if gallery_dir().is_none() {
+            return;
+        }
+        let _restore = theme::RestoreDefaultTheme;
+        let groups: &[(&str, &[Icon])] = &[
+            (
+                "Order controls",
+                &[
+                    ArrowLeftRight,
+                    PricePick,
+                    Filter,
+                    SplitColumns,
+                    Pin,
+                    PinFill,
+                    TriangleFill,
+                ],
+            ),
+            (
+                "Watchlists",
+                &[
+                    Ribbon,
+                    RibbonFill,
+                    Pin,
+                    PinFill,
+                    WatchlistAdd,
+                    WatchlistCheck,
+                    Watchlist,
+                    Star,
+                    StarFill,
+                    Screener,
+                    StopFill,
+                    PlayFill,
+                ],
+            ),
+            ("Alerts", &[BellPlus, Clock, Bell, Webhook]),
+            (
+                "Chart",
+                &[
+                    Compare,
+                    Books,
+                    Waveform,
+                    Sliders,
+                    ResetView,
+                    Bands,
+                    Cycle,
+                    TableTool,
+                    LineWithMarkers,
+                ],
+            ),
+            (
+                "Tools",
+                &[
+                    LockOpen,
+                    MagnetWeak,
+                    MagnetStrong,
+                    LinkOff,
+                    Link,
+                    Globe,
+                    ShapeArc,
+                    SignpostTool,
+                    PostTool,
+                ],
+            ),
+            (
+                "Drawing actions",
+                &[
+                    StyleRoller,
+                    CopyDoc,
+                    BringForward,
+                    SendBackward,
+                    BringToFront,
+                    SendToBack,
+                ],
+            ),
+            (
+                "Windows",
+                &[Save, Duplicate, NewWindow, CloseWindow, ChartGrid, Overlay],
+            ),
+            (
+                "Pine Studio",
+                &[
+                    Star,
+                    CheckCircle,
+                    Code,
+                    Folder,
+                    WholeWord,
+                    ConditionalBreakpoint,
+                    ConditionalBreakpointOff,
+                    AngleBrackets,
+                ],
+            ),
+            (
+                "Settings",
+                &[
+                    ResetView, ShareUp, Help, Keyboard, Storage, Webhook, Palette,
+                ],
+            ),
+            (
+                "Status",
+                &[
+                    InfoCircle,
+                    CheckCircleFill,
+                    XmarkOctagonFill,
+                    TriangleFill,
+                    XmarkCircleFill,
+                ],
+            ),
+            (
+                "Picker",
+                &[
+                    Magnifier,
+                    Check,
+                    LineInfo,
+                    LineAngle,
+                    LineHorizontalRay,
+                    LineCross,
+                    CursorCross,
+                ],
+            ),
+        ];
+        for (name, mode) in [
+            ("icons-100-dark", theme::AppTheme::Dark),
+            ("icons-100-light", theme::AppTheme::Light),
+        ] {
+            let mut screen = Screen::new(vec2(700., groups.len() as f32 * 44. + 20.));
+            screen.run(Vec::new(), |_| {});
+            screen.ctx.set_pixels_per_point(1.);
+            theme::apply(&screen.ctx, mode);
+            let draw = |ui: &mut egui::Ui| {
+                theme::sync(ui.ctx());
+                let painter = ui.painter();
+                for (i, (title, icons)) in groups.iter().enumerate() {
+                    let y = 32. + i as f32 * 44.;
+                    painter.text(
+                        pos2(16., y),
+                        egui::Align2::LEFT_CENTER,
+                        *title,
+                        egui::FontId::proportional(13.),
+                        theme::text_secondary(),
+                    );
+                    for (j, icon) in icons.iter().enumerate() {
+                        let center = pos2(174. + j as f32 * 44., y);
+                        paint(
+                            painter,
+                            Rect::from_center_size(center, Vec2::splat(16.)),
+                            *icon,
+                            theme::text_primary(),
+                        );
+                    }
+                }
+            };
+            for _ in 0..3 {
+                screen.run(Vec::new(), draw);
+            }
+            let output = screen.run(Vec::new(), draw);
+            screen.save(name, output);
         }
     }
 

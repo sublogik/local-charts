@@ -67,7 +67,10 @@ impl IndicatorPicker {
                             );
                             let is_selected = shown.selected == Some(index);
                             let look = host.look(entry);
-                            let preview = self.previews.get(ui.ctx(), entry);
+                            let preview = ui
+                                .is_rect_visible(card)
+                                .then(|| self.previews.get(ui.ctx(), entry))
+                                .flatten();
                             let missing = self.previews.is_missing(entry);
                             let outcome = card_ui(
                                 ui,

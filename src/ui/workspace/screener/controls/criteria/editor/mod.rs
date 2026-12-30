@@ -563,7 +563,13 @@ fn action(ui: &Ui, rect: Rect, key: &str, label: &str, primary: bool, enabled: b
         .galley(rect.center() - text.size() * 0.5, text, ink);
     enabled && button.clicked()
 }
-pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Draft) -> bool {
+pub(super) fn show(
+    ui: &mut Ui,
+    prefs: &mut Preferences,
+    daily: bool,
+    rect: Rect,
+    d: &mut Draft,
+) -> bool {
     let id = d.id;
     let fg = theme::text_primary();
     let gray = theme::text_secondary();
@@ -627,7 +633,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
     let main = ui.available_rect_before_wrap();
     let foot = main.with_min_y(main.bottom() - 66.);
     let body = main.with_max_y(foot.top()).shrink2(vec2(18., 0.));
-    let floor = id == MarketCap && !prefs.using_list();
+    let floor = id == MarketCap && !prefs.using_list() && !daily;
     let content = &mut ui.new_child(egui::UiBuilder::new().max_rect(body));
     content.set_clip_rect(ui.clip_rect().intersect(body));
     let rule = egui::ScrollArea::vertical()
@@ -694,6 +700,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
     {
         apply_with_proximity(
             prefs,
+            daily,
             id,
             d.original,
             Some(r),
@@ -727,7 +734,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
             );
         }
         if remove.clicked() {
-            apply(prefs, id, d.original, None);
+            apply(prefs, daily, id, d.original, None);
             return true;
         }
     }

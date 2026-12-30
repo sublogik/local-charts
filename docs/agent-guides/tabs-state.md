@@ -35,13 +35,11 @@
   Shared drawings are stored as they are made and count only on a tab with no saved layout, which
   alone holds its layout-shared ones. It decides "(unsaved)", the "save changes?" question and what
   Autosave writes. `store::chart::saved_view` owns the library, the workspace the active layout. Named
-  layouts autosave after two seconds and flush before switch, close and quit; Unnamed never autosaves.
-  A tab that draws no frames (behind another, in a minimized window) is looked at once a second from
-  the app's own loop (`TabState::tick_autosave`). Every close of a chart tab goes through
-  `TabState::request_close`, never straight to `TabWindowHost::close_tab`: a layout that cannot be
-  written keeps the tab open and in front with a question (`ChartWorkspace::begin_close`). A quit asks
-  through the session's exit question (`ExitQuestion`), which names the layouts and the reason when
-  the tabs themselves were saved.
+  layouts with Autosave on save after two seconds without edits. The app checks every tab, including
+  background tabs, in `TabState::tick_layouts`. Layout switches, closing tabs or windows and quitting
+  flush pending saves first. A failed save keeps the tab open and brings it to the front. Unnamed
+  layouts never autosave. Close chart tabs through `TabState::request_close_tabs` so a failed save
+  can be retried or explicitly discarded before the tab goes away.
 - A tab saves its layout id (`PersistedWorkspace::active_view`). On restore, `Store::saved_view`
   loads just that row once for the name, studies and drawing merge. A deleted or unreadable
   layout restores as Unnamed. Saving one layout writes its row alone (`Store::edit_saved_view`, see
@@ -98,6 +96,13 @@
   control or the accent. The right-click menu ends, after a separator, with Link Tabs (swatches,
   plus the group's four switches once a colour is chosen; `TabBarEvent::SetLink` /
   `SetLinkToggles`); re-picking the chosen colour unlinks. No toolbar button.
+
+## Panels
+
+A tab with a panel, a stack or a slot link is another row of the `tab` table, and its layout one of
+`panel_layout`; go through `Store::layouts`, `put_layout`, `edit_layout` and `delete_layout`, never
+`saved_view` directly. `ChartWorkspace::charts` has every chart, `charts_by_place` their order in the
+grid, and `panels.slots.shown_at(place)` what a place shows. Rules: [Panels](../panels.md).
 
 ## Windows and tabs
 
@@ -204,7 +209,7 @@
 - A failed session save shows one dismissible notice in the focused window (raw error as
   selectable detail); the 10 s save keeps retrying silently, and only a different error, or one
   after a successful save, shows again.
-- New/first-launch tabs are empty (`ChartWorkspace::empty`); opening a market on an empty unnamed tab or via Watchlist ▸ Open in New Tab (`ChartWorkspace::new_for_watchlist`) loads it into the most recently opened saved layout (`open_in_last_layout`, clean baseline so Autosave never clobbers the saved symbol), or a bare chart when no layouts exist. The Layout menu’s **New layout** resets to a fresh Unnamed chart on the focused market. Cache empty-page database/Keychain reads per visit, not per frame.
+- New/first-launch tabs are empty (`ChartWorkspace::empty`); opening a market on an empty unnamed tab or via Watchlist ▸ Open in New Tab (`ChartWorkspace::new_for_watchlist`) loads it into the most recently opened saved layout (`open_in_last_layout`, clean baseline so Autosave never clobbers the saved symbol), or a bare chart when no layouts exist. The [layout switcher](../workspace-toolbar.md#saved-layout-switcher) action **New layout** resets to a fresh Unnamed chart on the focused market. Cache empty-page database/Keychain reads per visit, not per frame.
 - Snapshot choices (`snapshot.prefs` in the `setting` table: host, trading overlays, scale, the
   Screenshot Studio's look, approved hosts) are app-wide in `host::snapshot::SnapshotHost`, shared by all windows and Settings. An
   in-flight snapshot belongs to its workspace; closing the tab drops its result (a sent upload

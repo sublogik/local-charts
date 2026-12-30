@@ -37,7 +37,8 @@ pub struct ImageSheet<'a> {
 /// Shows the sheet.
 pub fn show_image(ctx: &egui::Context, view: &ImageSheet) -> ImageSheetAction {
     let mut action = ImageSheetAction::None;
-    sheet::show(ctx, Id::unique("image-sheet"), WIDTH, |ui| {
+    let sheet_id = Id::unique("image-sheet");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, WIDTH, |ui| {
         ui.add_space(f32::from(sheet::INSET));
         sheet::inset(ui, |ui| {
             sheet::header(
@@ -90,7 +91,7 @@ pub fn show_image(ctx: &egui::Context, view: &ImageSheet) -> ImageSheetAction {
             }
         });
     });
-    if !view.working && ctx.input(|input| input.key_pressed(Key::Escape)) {
+    if !view.working && escaped {
         action = ImageSheetAction::Close;
     }
     action
@@ -138,7 +139,8 @@ pub fn show_link(ctx: &egui::Context, view: LinkSheet) -> LinkSheetAction {
     };
     let hint = "https://x.com/name/status/…";
     let checked = check_link(view.text);
-    sheet::show(ctx, Id::unique("link-sheet"), WIDTH, |ui| {
+    let sheet_id = Id::unique("link-sheet");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, WIDTH, |ui| {
         ui.add_space(f32::from(sheet::INSET));
         sheet::inset(ui, |ui| {
             sheet::header(ui, Icon::XLogo, title, subtitle, kit::ACCENT);
@@ -154,9 +156,11 @@ pub fn show_link(ctx: &egui::Context, view: LinkSheet) -> LinkSheetAction {
                         .char_limit(crate::model::annotation::link_card::MAX_URL_BYTES)
                         .desired_width(f32::INFINITY),
                 );
-                if !response.has_focus() && !ui.memory(|memory| memory.has_focus(field)) {
-                    response.request_focus();
-                }
+                kit::focus::start_on(
+                    ui.ctx(),
+                    sheet::window_id(ui.ctx(), sheet_id),
+                    Some(response.id),
+                );
             });
             ui.add_space(10.0);
             let (text, color) = match &checked {
@@ -194,7 +198,7 @@ pub fn show_link(ctx: &egui::Context, view: LinkSheet) -> LinkSheetAction {
     {
         action = LinkSheetAction::Confirm(link.clone());
     }
-    if ctx.input(|input| input.key_pressed(Key::Escape)) {
+    if escaped {
         action = LinkSheetAction::Close;
     }
     action
@@ -212,7 +216,8 @@ pub enum ConsentAction {
 /// Asks once whether links may be sent to X to fetch a preview.
 pub fn show_consent(ctx: &egui::Context) -> ConsentAction {
     let mut action = ConsentAction::None;
-    sheet::show(ctx, Id::unique("link-consent-sheet"), WIDTH, |ui| {
+    let sheet_id = Id::unique("link-consent-sheet");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, WIDTH, |ui| {
         ui.add_space(f32::from(sheet::INSET));
         sheet::inset(ui, |ui| {
             sheet::header(
@@ -266,7 +271,7 @@ pub fn show_consent(ctx: &egui::Context) -> ConsentAction {
             }
         });
     });
-    if ctx.input(|input| input.key_pressed(Key::Escape)) {
+    if escaped {
         action = ConsentAction::Cancel;
     }
     action
@@ -323,6 +328,35 @@ fn drop_zone(ui: &mut egui::Ui, view: &ImageSheet) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_covered_content_sheet_waits_for_its_own_escape() {
+        let size = egui::vec2(960.0, 620.0);
+        sheet::under_another_sheet("min-image", size, |ctx| {
+            let image = ImageSheet {
+                working: false,
+                error: None,
+                dragging: false,
+            };
+            assert_eq!(show_image(ctx, &image), ImageSheetAction::None);
+        });
+        sheet::under_another_sheet("min-post", size, |ctx| {
+            let mut text = String::new();
+            assert_eq!(
+                show_link(
+                    ctx,
+                    LinkSheet {
+                        text: &mut text,
+                        replacing: false
+                    }
+                ),
+                LinkSheetAction::None
+            );
+        });
+        sheet::under_another_sheet("min-consent", size, |ctx| {
+            assert_eq!(show_consent(ctx), ConsentAction::None);
+        });
+    }
 
     #[test]
     fn the_sheet_accepts_only_the_link_of_a_post() {
@@ -403,20 +437,28 @@ mod tests {
         };
         let mut text = String::new();
         let mut action = LinkSheetAction::None;
-        frame(&ctx, escape(), |ctx| {
-            action = show_link(
-                ctx,
-                LinkSheet {
-                    text: &mut text,
-                    replacing: false,
-                },
-            );
-        });
-        assert_eq!(action, LinkSheetAction::Close);
+        let mut link = |events| {
+            frame(&ctx, events, |ctx| {
+                action = show_link(
+                    ctx,
+                    LinkSheet {
+                        text: &mut text,
+                        replacing: false,
+                    },
+                );
+            });
+            action.clone()
+        };
+        for _ in 0..4 {
+            link(Vec::new());
+        }
+        assert!(ctx.text_edit_focused());
+        assert_eq!(link(escape()), LinkSheetAction::None);
+        assert_eq!(link(escape()), LinkSheetAction::Close);
         let mut answer = ConsentAction::None;
-        frame(&ctx, escape(), |ctx| {
-            answer = show_consent(ctx);
-        });
+        for events in [vec![], vec![], escape()] {
+            frame(&ctx, events, |ctx| answer = show_consent(ctx));
+        }
         assert_eq!(answer, ConsentAction::Cancel);
         frame(&ctx, Vec::new(), |ctx| {
             answer = show_consent(ctx);

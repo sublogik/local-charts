@@ -76,7 +76,6 @@ pub struct Setup {
 pub enum PanelAction {
     Send,
     Stop,
-    Accept,
     Discard,
     Clear,
     OpenSettings,
@@ -86,7 +85,7 @@ pub enum PanelAction {
     Implement,
     /// Carry out the plan the assistant submitted in Plan mode.
     ApprovePlan,
-    /// Manual (false) or Auto (true): whether a clean change is applied without a review.
+    /// Manual (false) or Auto (true): whether a clean proposal opens its review.
     SetAuto(bool),
     /// Change the plan: the box takes the keyboard, ready for what to change.
     RevisePlan,
@@ -924,17 +923,6 @@ fn proposal_card(ui: &mut Ui, proposal: &Proposal, actions: &mut Vec<PanelAction
                 if kit::sheet_button(ui, tr!("Review changes"), true, true).clicked() {
                     actions.push(PanelAction::Review);
                 }
-                let label = if proposal.errors > 0 {
-                    tr!("Apply anyway")
-                } else {
-                    tr!("Apply all")
-                };
-                if kit::sheet_button(ui, label, false, true)
-                    .on_hover_text(tr!("Applies every change as one undo step"))
-                    .clicked()
-                {
-                    actions.push(PanelAction::Accept);
-                }
                 if kit::sheet_button(ui, tr!("Discard"), false, true).clicked() {
                     actions.push(PanelAction::Discard);
                 }
@@ -959,7 +947,7 @@ fn compile_summary(proposal: &Proposal) -> (String, Color32) {
                 "Compiles · {count} warning",
                 "Compiles · {count} warnings"
             ),
-            Color32::from_rgb(255, 159, 10),
+            kit::ORANGE,
         )
     } else {
         (tr!("Compiles").to_owned(), kit::GREEN)
@@ -1084,7 +1072,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                 if mode != ai.mode {
                     actions.push(PanelAction::SetMode(mode));
                 }
-                // Only Edit proposes changes, so only Edit has something to apply by itself. One chip
+                // Only Edit proposes changes. One chip
                 // that names the current choice and flips it: a two-part switch beside the mode
                 // switch and Send does not fit the narrow panel.
                 if ai.mode == Mode::Edit {
@@ -1096,11 +1084,11 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                         .inner
                         .on_hover_text(if auto {
                             tr!(
-                                "Auto: a change that compiles is applied when Doji finishes, as one undo step. Click to review each change yourself."
+                                "Auto opens the review when a change compiles. You choose what to apply."
                             )
                         } else {
                             tr!(
-                                "Manual: you review and apply each change. Click to apply changes that compile automatically."
+                                "Manual lets you open the review when you are ready."
                             )
                         })
                         .on_disabled_hover_text(tr!("Wait for Doji to finish."));
@@ -1127,7 +1115,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                     context = setup.context
                 ),
                 Mode::Edit if ai.prefs.auto_apply => tr!(
-                    "Sent to {provider}  ·  Auto-applies clean changes  ·  {context}",
+                    "Sent to {provider}  ·  Opens review automatically  ·  {context}",
                     provider = setup.provider,
                     context = setup.context
                 ),

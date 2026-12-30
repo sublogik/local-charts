@@ -264,7 +264,7 @@ fn chart_with_bars(workspace: &mut ChartWorkspace, chart: u64) {
         .iter_mut()
         .find(|candidate| candidate.id == chart)
         .expect("chart")
-        .candles = hourly(400);
+        .candles = hourly(400).into();
 }
 
 #[test]

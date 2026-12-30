@@ -96,7 +96,7 @@ fn plotted_at(
     .with_bar_seconds(seconds);
     let update = chart.update(bars, None, now);
     assert!(update.error.is_none(), "{:?}", update.error);
-    update.output.plots[0].values.clone()
+    update.output.plots[0].values.to_vec()
 }
 
 fn indices(values: &[Option<f64>]) -> Vec<usize> {

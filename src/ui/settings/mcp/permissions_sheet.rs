@@ -42,7 +42,8 @@ pub(super) fn permissions_sheet(
     };
     let mut close = false;
 
-    sheet::show(ctx, Id::unique("mcp-permissions"), SHEET_WIDTH, |ui| {
+    let sheet_id = Id::unique("mcp-permissions");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, SHEET_WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| match client {
             Some(client) => {
@@ -127,7 +128,7 @@ pub(super) fn permissions_sheet(
     });
 
     // Escape backs out of the revoke question first, then closes.
-    if !egui::Popup::is_any_open(ctx) && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if escaped {
         if state.confirm_revoke {
             state.confirm_revoke = false;
         } else {

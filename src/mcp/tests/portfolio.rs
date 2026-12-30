@@ -177,11 +177,117 @@ fn holdings_are_valued_per_currency_and_a_foreign_cost_gets_no_profit() {
     // The bought-and-sold-out asset has no row but its profit still counts.
     assert!(holdings.iter().all(|h| h["asset"] != "BINANCE:OLDUSDT"));
     assert_eq!(out["closed_positions_realized_pnl"], 5.0);
+    assert_eq!(totals[0]["realized_pnl"], 15_000.0);
+    assert_eq!(totals[0]["closed_positions_realized_pnl"], 5.0);
     assert_eq!(
         out["unpriced"], 1,
         "ethereum has no quote from the recorded provider"
     );
     assert_eq!(out["portfolio"]["name"], "Main");
+}
+
+/// Use the real in-memory portfolio host and serialize the same reply as the tool.
+fn closed_result(host: &crate::host::portfolio::PortfolioHost, scope: Option<u64>) -> Value {
+    let base = crate::host::mcp::portfolio::portfolio_holdings_base(host, scope, 9_000).unwrap();
+    let result = crate::mcp::portfolio::value_holdings(
+        &base,
+        &|_| panic!("closed positions never request a quote"),
+        true,
+    );
+    let out = serde_json::to_value(result).unwrap();
+    assert_eq!(out["holdings"], json!([]));
+    assert_eq!(out["unpriced"], 0);
+    out
+}
+
+#[test]
+fn closed_only_profit_is_grouped_by_transaction_currency_with_or_without_a_portfolio_id() {
+    use PortfolioCurrency::{Eur, Usd, Vnd};
+    use PortfolioTransactionType::{Buy, Sell};
+    let mut host = super::StubPortfolio::default().0.into_inner().unwrap();
+    let first = host.create_portfolio("Main", Eur).unwrap();
+    let second = host.create_portfolio("Other", Usd).unwrap();
+    for (portfolio, key, currency, sale) in [
+        (first, "BINANCE:BTCUSDT", Usd, 110.0),
+        (first, "BINANCE:ETHUSDT", Vnd, 2_500_010.0),
+        (first, "BINANCE:SOLUSDT", Usd, 7.0),
+        (second, "BINANCE:BTCUSDT", Vnd, 12.0),
+    ] {
+        for (kind, price, time) in [(Buy, 10.0, 1_000), (Sell, sale, 2_000)] {
+            host.add_transaction(transaction(
+                portfolio, key, kind, 1.0, price, currency, time,
+            ))
+            .unwrap();
+        }
+    }
+    for (scope, vnd) in [(Some(first), 2_500_000.0), (None, 2_500_002.0)] {
+        let out = closed_result(&host, scope);
+        assert_eq!(
+            out.get("closed_positions_realized_pnl"),
+            Some(&Value::Null),
+            "{out}"
+        );
+        let totals = out["totals"].as_array().unwrap();
+        assert_eq!(totals.len(), 2);
+        for (currency, profit) in [("usd", 97.0), ("vnd", vnd)] {
+            let row = totals
+                .iter()
+                .find(|row| row["currency"] == currency)
+                .unwrap();
+            assert_eq!(row["closed_positions_realized_pnl"], profit, "{row}");
+            assert_eq!(row["realized_pnl"], 0.0);
+            assert_eq!(row["holdings"], 0);
+            assert_eq!(row["value"], 0.0);
+            assert_eq!(row["cost_basis"], 0.0);
+        }
+    }
+    let out = closed_result(&host, Some(second));
+    assert_eq!(out["closed_positions_realized_pnl"], 2.0);
+    assert_eq!(out["totals"][0]["currency"], "vnd");
+    assert_eq!(out["totals"][0]["closed_positions_realized_pnl"], 2.0);
+}
+
+#[test]
+fn a_closed_position_with_mixed_trade_currencies_never_reports_a_raw_profit() {
+    use PortfolioCurrency::{Eur, Usd};
+    use PortfolioTransactionType::{Buy, Sell};
+    let mut host = super::StubPortfolio::default().0.into_inner().unwrap();
+    let id = host.create_portfolio("Main", Usd).unwrap();
+    for tx in [
+        transaction(id, "BINANCE:BTCUSDT", Buy, 1.0, 100.0, Usd, 1_000),
+        transaction(id, "BINANCE:BTCUSDT", Sell, 1.0, 150.0, Eur, 2_000),
+        transaction(id, "BINANCE:ETHUSDT", Buy, 1.0, 10.0, Usd, 1_000),
+        transaction(id, "BINANCE:ETHUSDT", Sell, 1.0, 20.0, Usd, 2_000),
+    ] {
+        host.add_transaction(tx).unwrap();
+    }
+    let out = closed_result(&host, None);
+    assert_eq!(
+        out.get("closed_positions_realized_pnl"),
+        Some(&Value::Null),
+        "{out}"
+    );
+    assert_eq!(out["totals"].as_array().unwrap().len(), 1);
+    assert_eq!(out["totals"][0]["closed_positions_realized_pnl"], 10.0);
+    assert!(!out["notes"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn closed_profit_schema_includes_null_and_the_per_currency_number() {
+    use crate::mcp::portfolio::{CurrencyTotals, HoldingsResult};
+    let schema = serde_json::to_value(schemars::schema_for!(HoldingsResult)).unwrap();
+    let total = serde_json::to_value(schemars::schema_for!(CurrencyTotals)).unwrap();
+    let field = "closed_positions_realized_pnl";
+    let types = &schema["properties"][field]["type"];
+    for kind in ["number", "null"] {
+        assert!(
+            types
+                .as_array()
+                .is_some_and(|types| types.iter().any(|ty| ty == kind)),
+            "{types}"
+        );
+    }
+    assert_eq!(total["properties"][field]["type"], "number");
 }
 
 #[test]
@@ -211,6 +317,48 @@ fn prices_can_be_skipped_and_need_no_quote_feed() {
         json!({"wait_seconds": 0}),
     );
     assert_eq!(error_code(&unfed), "APP_UNAVAILABLE");
+}
+
+#[test]
+fn live_open_holdings_keep_their_price_without_adding_unlike_costs() {
+    use PortfolioCurrency::{Eur, Usd};
+    use PortfolioTransactionType::{Buy, Sell};
+    let mut host = super::StubPortfolio::default().0.into_inner().unwrap();
+    let id = host.create_portfolio("Main", Usd).unwrap();
+    for tx in [
+        transaction(id, "BINANCE:BTCUSDT", Buy, 2.0, 100.0, Usd, 1_000),
+        transaction(id, "BINANCE:BTCUSDT", Sell, 1.0, 130.0, Eur, 2_000),
+        transaction(id, "BINANCE:ETHUSDT", Buy, 1.0, 10.0, Eur, 1_000),
+        transaction(id, "BINANCE:ETHUSDT", Sell, 1.0, 24.0, Eur, 2_000),
+    ] {
+        host.add_transaction(tx).unwrap();
+    }
+    let base = crate::host::mcp::portfolio::portfolio_holdings_base(&host, None, 9_000).unwrap();
+    let quote = |_: &local_charts_market_core::InstrumentId| {
+        Some(crate::model::watchlist::quote::WatchlistQuote {
+            last: Some(120.0),
+            freshness: crate::model::watchlist::quote::Freshness::Live,
+            ..Default::default()
+        })
+    };
+    let out =
+        serde_json::to_value(crate::mcp::portfolio::value_holdings(&base, &quote, true)).unwrap();
+    let row = &out["holdings"][0];
+    assert_eq!(row["asset"], "BINANCE:BTCUSDT");
+    assert_eq!(row["price_status"], "live");
+    assert_eq!(row["value"], 120.0);
+    assert_eq!(row["currency_mismatch"], true);
+    for field in [
+        "cost_currency",
+        "cost_basis",
+        "average_cost",
+        "realized_pnl",
+    ] {
+        assert_eq!(row.get(field), Some(&Value::Null), "{field}: {row}");
+    }
+    assert_eq!(out["totals"][0]["currency"], "eur");
+    assert_eq!(out["totals"][0]["closed_positions_realized_pnl"], 14.0);
+    assert_eq!(out["closed_positions_realized_pnl"], 14.0);
 }
 
 #[test]

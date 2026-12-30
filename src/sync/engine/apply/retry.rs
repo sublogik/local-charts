@@ -2,9 +2,9 @@
 //! those whose table can now be rewritten, and those whose category was switched back on.
 
 use super::{
-    DELETE_PENDING, EntityKind, INVALID, INVALID_SEEN_BY, InboxRecord, LOCAL_UNREADABLE,
-    NEWER_SCHEMA, RecordName, RemoteRecord, UNKNOWN_TYPE, Work, category_of, remote_from_inbox,
-    table_of,
+    CATEGORY_OFF, DELETE_PENDING, EntityKind, INVALID, INVALID_SEEN_BY, InboxRecord,
+    LOCAL_UNREADABLE, NEWER_SCHEMA, RecordName, RemoteRecord, UNKNOWN_TYPE, Work, category_of,
+    remote_from_inbox, table_of,
 };
 use crate::sync::engine::SyncError;
 use crate::sync::record::validate::{Verdict, validate};
@@ -64,28 +64,41 @@ impl Work<'_> {
         Ok(())
     }
 
-    /// Deletions kept because their table could not be rewritten are applied once it can be.
-    pub(super) fn retry_pending_deletions(&mut self) -> Result<(), SyncError> {
+    /// Deletions kept because their table could not be rewritten that can now be applied, plus
+    /// every `DELETE_PENDING` entry's original arrival `(modified_ms, event_seq)` for O(1)
+    /// duplicate-delete lookup.
+    pub(super) fn ready_pending_deletions(
+        &mut self,
+    ) -> Result<
+        (
+            Vec<(RecordName, i64, Option<i64>)>,
+            std::collections::HashMap<String, (i64, Option<i64>)>,
+        ),
+        SyncError,
+    > {
         let waiting: Vec<InboxRecord> = self
             .store
             .inbox()?
             .into_iter()
             .filter(|entry| entry.reason == DELETE_PENDING)
             .collect();
+        let mut ready = Vec::new();
+        let mut pending = std::collections::HashMap::with_capacity(waiting.len());
         for entry in waiting {
+            // Pre-upgrade `delete_pending` rows had no `event_seq`; treat them as sequence 0 so
+            // any post-upgrade upload acknowledgement (`ack_seq >= 1`) is strictly newer.
+            let event_seq = entry.event_seq.or(Some(0));
+            pending.insert(entry.record_name.clone(), (entry.modified_ms, event_seq));
             let Some(name) = RecordName::parse(&entry.record_name) else {
                 continue;
             };
-            let writable = match table_of(name.kind) {
-                Some(table) => self.table_writable(table)?,
-                None => true,
-            };
-            if writable {
-                // Removes the inbox row first, then deletes as a fresh delete would.
-                self.apply_deletion(&name)?;
+            if !self.disabled.contains(&category_of(name.kind, &name.id))
+                && self.deletion_writable(name.kind, &name.id)?
+            {
+                ready.push((name, entry.modified_ms, event_seq));
             }
         }
-        Ok(())
+        Ok((ready, pending))
     }
 
     /// Records kept because their table held a row this version could not read are applied once
@@ -103,6 +116,10 @@ impl Work<'_> {
             };
             let writable = match table_of(record.record.name.kind) {
                 Some(table) => self.table_writable(table)?,
+                None if record.record.name.kind == EntityKind::PaperAccount => {
+                    let local_id = self.ids.to_local_string(&record.record.name.id);
+                    self.paper_writable(&local_id)?
+                }
                 None => true,
             };
             if writable {
@@ -119,7 +136,7 @@ impl Work<'_> {
             .store
             .inbox()?
             .into_iter()
-            .filter(|r| r.reason == "category_off")
+            .filter(|r| r.reason == CATEGORY_OFF)
             .filter(|r| {
                 let id = RecordName::parse(&r.record_name).map(|name| name.id);
                 EntityKind::from_prefix(&r.entity_type).is_some_and(|kind| {

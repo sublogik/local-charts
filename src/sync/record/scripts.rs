@@ -21,6 +21,10 @@ pub struct NamedScript {
 pub trait ScriptSink {
     /// Every script that syncs: all of them except unmodified bundled examples.
     fn all(&mut self) -> Result<Vec<ScriptSnapshot>, String>;
+    /// Whether an id missing from the listing is known to have gone away.
+    fn can_confirm_deletion(&self, _id: &str) -> bool {
+        true
+    }
     fn get(&mut self, id: &str) -> Result<Option<ScriptSnapshot>, String>;
     /// A script with this name, ignoring case.
     fn find_by_name(&mut self, name: &str) -> Result<Option<NamedScript>, String>;

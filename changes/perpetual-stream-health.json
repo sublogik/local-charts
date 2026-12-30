@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Live updates from perpetual futures streams now clear the perpetual market's own error and retry wait instead of the spot market's.",
+      "de": "Live-Updates aus Perpetual-Futures-Streams beheben jetzt den Fehler und die Wartezeit des Perpetual-Marktes selbst statt des Spot-Marktes.",
+      "es": "Las actualizaciones en vivo de futuros perpetuos ahora borran el error y la espera del propio mercado perpetuo en lugar del mercado spot.",
+      "hi": "परपेचुअल फ्यूचर्स स्ट्रीम के लाइव अपडेट अब स्पॉट बाज़ार के बजाय परपेचुअल बाज़ार की अपनी त्रुटि और प्रतीक्षा को साफ़ करते हैं।",
+      "pl": "Aktualizacje na żywo ze strumieni kontraktów perpetual usuwają teraz błąd i czas oczekiwania samego rynku perpetual zamiast rynku spot.",
+      "ru": "Обновления в реальном времени из потоков бессрочных фьючерсов теперь сбрасывают ошибку и задержку именно бессрочного рынка, а не спотового.",
+      "zh": "永续合约数据流的实时更新现在会清除永续市场自身的错误和重试等待，而不是清除现货市场的。",
+      "zh-Hant": "永續合約資料流的即時更新現在會清除永續市場本身的錯誤與重試等待，而不是清除現貨市場的。"
+    }
+  }
+]

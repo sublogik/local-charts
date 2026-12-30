@@ -1,5 +1,5 @@
 //! Painter-drawn table primitives for the portfolio tabs: proportional column widths, the
-//! rounded container, a sortable header cell and aligned cell text. Rows are painted at
+//! scrolled container, a sortable header cell and aligned cell text. Rows are painted at
 //! measured positions, so columns line up with their headers whatever the content.
 
 use crate::ui::accessibility;
@@ -57,8 +57,8 @@ impl Col {
 }
 
 /// Column widths for `available` points: each column takes its share of `ideal`, none goes
-/// under its `min`, and the others give up the difference. Narrower than every `min` and the
-/// columns keep their minimums (the overflow is clipped).
+/// under its `min`, and the others give up the difference. The whole grid scrolls horizontally
+/// when even the minimums would put the final columns beyond the window.
 pub fn widths(columns: &[Col], available: f32) -> Vec<f32> {
     let mut fixed = vec![false; columns.len()];
     let mut result = vec![0.0; columns.len()];
@@ -131,42 +131,18 @@ pub fn paint_frame(ui: &Ui, rect: Rect) {
     );
 }
 
-/// A page-level table's card: rounded at the top, and open at the bottom where it meets the
-/// window's edge, so it fills the tab down to the bottom.
+/// A page table runs to the edge. Only the header and selected row are filled.
 pub fn paint_page_frame(ui: &Ui, rect: Rect) {
-    const RADIUS: f32 = 8.0;
     ui.painter().rect_filled(
-        rect,
-        egui::CornerRadius {
-            nw: RADIUS as u8,
-            ne: RADIUS as u8,
-            sw: 0,
-            se: 0,
-        },
+        rect.with_max_y(rect.top() + HEADER_HEIGHT),
+        0.,
         theme::surface(),
     );
-    // The outline: up the left side, round the top corners, down the right side.
-    let edge = rect.shrink(0.5);
-    let arc = |center: Pos2, from: f32| -> Vec<Pos2> {
-        (0..=8)
-            .map(|step| {
-                let angle = from + std::f32::consts::FRAC_PI_2 * step as f32 / 8.0;
-                center + Vec2::angled(angle) * (RADIUS - 0.5)
-            })
-            .collect()
-    };
-    let mut outline = vec![pos2(edge.left(), edge.bottom())];
-    outline.extend(arc(
-        pos2(edge.left() + RADIUS - 0.5, edge.top() + RADIUS - 0.5),
-        std::f32::consts::PI,
-    ));
-    outline.extend(arc(
-        pos2(edge.right() - RADIUS + 0.5, edge.top() + RADIUS - 0.5),
-        std::f32::consts::PI * 1.5,
-    ));
-    outline.push(pos2(edge.right(), edge.bottom()));
-    ui.painter()
-        .add(Shape::line(outline, Stroke::new(1.0, theme::separator())));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.top(),
+        Stroke::new(1., theme::separator()),
+    );
 }
 
 /// A small filled triangle for a sort direction.
@@ -223,13 +199,13 @@ pub fn header_cell(
         theme::text_secondary()
     };
     let text_rect = text_span(rect, column);
-    let galley = kit::galley(
+    let galley = kit::galley_fitted(
         ui,
         title,
         kit::size::SUBHEADLINE,
         SEMIBOLD,
         color,
-        text_rect.width(),
+        (text_rect.width() - if sorted.is_some() { 11. } else { 0. }).max(1.),
     );
     let x = if column.right {
         text_rect.right() - galley.size().x
@@ -249,6 +225,7 @@ pub fn header_cell(
         };
         paint_sort_arrow(ui, pos2(arrow_x, rect.center().y), ascending, color);
     }
+    let response = accessibility::label(response.on_hover_text(title), title);
     column.sortable && response.clicked()
 }
 
@@ -326,6 +303,10 @@ pub struct Navigation {
 }
 
 impl Navigation {
+    pub fn first_row(&mut self) {
+        self.scroll_to = Some(0.);
+    }
+
     /// Scrolls just far enough that row `index` is fully visible.
     fn reveal(&mut self, index: usize, row_height: f32) {
         let top = index as f32 * row_height;
@@ -381,6 +362,46 @@ pub fn show_table(
     outer: Rect,
     spec: &TableSpec,
     navigation: &mut Navigation,
+    paint_row: impl FnMut(&mut Ui, &RowContext),
+) -> TableOutput {
+    let minimum = spec.columns.iter().map(|column| column.min).sum::<f32>() + 2. * ROW_INSET;
+    if outer.width() >= minimum {
+        return paint_table(ui, outer, spec, navigation, paint_row);
+    }
+    // One horizontal offset for the sticky header and its virtual rows.
+    // Leave the footer, including the page controls, fixed in the viewport.
+    let frame = if spec.has_footer {
+        body_rect(outer)
+    } else {
+        outer
+    };
+    let mut viewport = ui.new_child(egui::UiBuilder::new().max_rect(frame));
+    viewport.set_clip_rect(frame.intersect(ui.clip_rect()));
+    kit::scroll::keep_bars_visible(&mut viewport);
+    egui::ScrollArea::horizontal()
+        .id_salt((spec.id, "columns"))
+        .auto_shrink([false, false])
+        .show(&mut viewport, |ui| {
+            ui.set_min_size(vec2(minimum, frame.height()));
+            let rect = Rect::from_min_size(ui.max_rect().min, vec2(minimum, outer.height() - 6.));
+            paint_table(ui, rect, spec, navigation, paint_row)
+        })
+        .inner
+}
+
+// Keyboard events are read from the entire viewport. A page underneath a
+// modal still draws, but the sheet owns its Enter, Delete and page keys.
+pub(super) fn accepts_keys(ui: &Ui) -> bool {
+    ui.is_enabled()
+        && !egui::Popup::is_any_open(ui.ctx())
+        && ui.memory(|m| m.focused().is_none() && m.allows_interaction(ui.layer_id()))
+}
+
+fn paint_table(
+    ui: &mut Ui,
+    outer: Rect,
+    spec: &TableSpec,
+    navigation: &mut Navigation,
     mut paint_row: impl FnMut(&mut Ui, &RowContext),
 ) -> TableOutput {
     let (count, sorted, selected) = (spec.count, spec.sorted, spec.selected);
@@ -400,7 +421,7 @@ pub fn show_table(
             sorted.and_then(|(column, ascending)| (column == index).then_some(ascending));
         if header_cell(
             ui,
-            Id::unique((spec.id, "header", index)),
+            ui.scope_id().with((spec.id, "header", index)),
             *rect,
             column,
             &spec.headers[index],
@@ -416,7 +437,7 @@ pub fn show_table(
     );
 
     // Keyboard: arrows move the selection, Return activates, Delete removes.
-    if navigation.focused && ui.memory(|memory| memory.focused().is_none()) && count > 0 {
+    if navigation.focused && accepts_keys(ui) && count > 0 {
         let step = ui.input_mut(|input| {
             i32::from(input.consume_key(Modifiers::NONE, Key::ArrowDown))
                 - i32::from(input.consume_key(Modifiers::NONE, Key::ArrowUp))
@@ -464,12 +485,20 @@ pub fn show_table(
             );
             if selected == Some(index) {
                 ui.painter()
-                    .rect_filled(row, 7.0, theme::selected_tint(false));
-            } else if response.hovered() {
-                ui.painter().rect_filled(row, 7.0, theme::ink(12));
-            } else if index % 2 == 1 {
-                ui.painter().rect_filled(row, 7.0, theme::ink(6));
+                    .rect_filled(slot, 0., theme::selected_tint(response.hovered()));
+                ui.painter().rect_filled(
+                    slot.with_max_x(slot.left() + 3.),
+                    0.,
+                    theme::text_primary(),
+                );
+            } else if response.hovered() || response.has_focus() {
+                ui.painter().rect_filled(slot, 0., theme::ink(14));
             }
+            ui.painter().hline(
+                row.x_range().shrink(CELL_PAD),
+                slot.bottom() - 0.5,
+                Stroke::new(1., theme::ink(20)),
+            );
             let cells = column_rects(
                 spec.columns,
                 row.left(),
@@ -497,7 +526,7 @@ pub fn show_table(
 }
 
 /// Space between the header rule and the first row, and under the last.
-const BODY_PADDING: f32 = 4.0;
+const BODY_PADDING: f32 = 1.0;
 
 // MARK: Row furniture
 
@@ -557,9 +586,9 @@ pub const MENU_RESERVE: f32 = MENU_BUTTON + 6.0;
 /// A bordered drop-down button; `items` fills its menu. Highlighted while a filter is set.
 pub fn dropdown(
     ui: &mut Ui,
-    id: Id,
     label: &str,
     active: bool,
+    max_width: f32,
     choices: &[impl AsRef<str>],
     items: impl FnOnce(&mut Ui),
 ) -> Response {
@@ -568,11 +597,18 @@ pub fn dropdown(
     } else {
         theme::text_secondary()
     };
-    let text = kit::galley(ui, label, kit::size::BODY, REGULAR, color, 220.0);
+    let text = kit::galley_fitted(
+        ui,
+        label,
+        kit::size::BODY,
+        REGULAR,
+        color,
+        (max_width - 44.).max(1.),
+    );
     let size = vec2(text.size().x + 8.0 + 14.0 + 22.0, 26.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
-    let open = egui::Popup::is_id_open(ui.ctx(), id);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
     let fill = if open {
         theme::quaternary(1.0)
     } else if response.hovered() {
@@ -601,58 +637,50 @@ pub fn dropdown(
         Icon::ChevronUpDown,
         theme::text_secondary(),
     );
-    choice_menu(ui, &response, id, rect.width(), choices, items);
+    let response = accessibility::label(response.on_hover_text(label), label);
+    choice_menu(ui, &response, choices, items);
     response
 }
 
-/// The menu under a dropdown's trigger: as wide as its widest choice (and the trigger), not the
-/// width a menu would otherwise take, and scrolling when tall.
+/// Measure the choices when the popup opens. Keep tall lists scrollable.
 fn choice_menu(
     ui: &Ui,
     trigger: &Response,
-    id: Id,
-    trigger_width: f32,
     choices: &[impl AsRef<str>],
     items: impl FnOnce(&mut Ui),
 ) {
-    let menu_width = kit::menu_width_for(ui, choices, trigger_width);
-    egui::Popup::menu(trigger)
-        .id(id)
-        .frame(kit::menu_frame())
-        .width(menu_width)
-        .gap(4.0)
-        .show(|ui| {
-            ui.set_min_width(menu_width - kit::MENU_FRAME_MARGIN);
-            ui.set_max_width(menu_width - kit::MENU_FRAME_MARGIN);
-            ui.spacing_mut().item_spacing.y = 0.0;
+    if trigger.clicked()
+        || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(trigger))
+    {
+        kit::fitted_menu(ui, trigger, egui::RectAlign::BOTTOM_START, choices, |ui| {
             egui::ScrollArea::vertical()
-                .max_height(kit::MENU_MAX_HEIGHT)
+                .max_height(kit::MENU_MAX_HEIGHT.min(ui.ctx().viewport_rect().height() * 0.65))
                 .auto_shrink([false, true])
                 .show(ui, items);
         });
+    }
 }
 
 /// A dropdown for a table's footer strip: caption-sized text and a small chevron with no box,
 /// lit on hover, so it sits in the strip like the text beside it.
 pub fn dropdown_inline(
     ui: &mut Ui,
-    id: Id,
     label: &str,
     choices: &[impl AsRef<str>],
     items: impl FnOnce(&mut Ui),
 ) -> Response {
-    let open = egui::Popup::is_id_open(ui.ctx(), id);
     let text = kit::galley(
         ui,
         label,
         kit::size::CAPTION,
         REGULAR,
         theme::text_secondary(),
-        200.0,
+        (ui.available_width() - 34.).max(1.),
     );
     let size = vec2(text.size().x + 10.0 + 6.0 + 10.0 + 8.0, 22.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
     if open || response.hovered() {
         ui.painter()
             .rect_filled(rect, 6.0, theme::quaternary(if open { 1.0 } else { 0.75 }));
@@ -673,19 +701,17 @@ pub fn dropdown_inline(
         Icon::ChevronUpDown,
         color,
     );
-    choice_menu(ui, &response, id, rect.width(), choices, items);
+    let response = accessibility::label(response.on_hover_text(label), label);
+    choice_menu(ui, &response, choices, items);
     response
 }
 
-/// A text link in the accent colour; returns whether it was clicked.
+/// A secondary action in a page or a sheet.
 pub fn link(ui: &mut Ui, text: &str) -> bool {
     ui.add(
-        egui::Label::new(kit::text(
-            text,
-            kit::size::BODY,
-            REGULAR,
-            theme::SYSTEM_ACCENT,
-        ))
+        egui::Label::new(
+            kit::text(text, kit::size::BODY, REGULAR, theme::text_secondary()).underline(),
+        )
         .sense(Sense::click()),
     )
     .on_hover_cursor(CursorIcon::PointingHand)
@@ -715,32 +741,43 @@ pub fn footer(ui: &mut Ui, outer: Rect, count: &str, note: &str) {
     );
     let middle = strip.center().y;
     let secondary = theme::text_secondary();
-    let left = kit::galley(ui, count, kit::size::CAPTION, REGULAR, secondary, 400.0);
+    let room = (strip.width() - 32.).max(1.);
+    let left = kit::galley(ui, count, kit::size::SUBHEADLINE, REGULAR, secondary, room);
+    let free = (room - left.size().x - 14.).max(0.);
     ui.painter().galley(
-        pos2(strip.left() + 14.0, middle - left.size().y / 2.0),
+        pos2(strip.left() + 16., middle - left.size().y / 2.),
         left,
-        Color32::PLACEHOLDER,
+        secondary,
     );
-    let right = kit::galley(ui, note, kit::size::CAPTION, REGULAR, secondary, 600.0);
-    ui.painter().galley(
-        pos2(
-            strip.right() - 14.0 - right.size().x,
-            middle - right.size().y / 2.0,
-        ),
-        right,
-        Color32::PLACEHOLDER,
-    );
+    if free > 70. && !note.is_empty() {
+        let right = kit::galley(ui, note, kit::size::SUBHEADLINE, REGULAR, secondary, free);
+        ui.painter().galley(
+            pos2(
+                strip.right() - 16. - right.size().x,
+                middle - right.size().y / 2.,
+            ),
+            right,
+            secondary,
+        );
+    }
+    if !note.is_empty() {
+        ui.interact(strip, ui.scope_id().with("table-note"), Sense::hover())
+            .on_hover_text(note);
+    }
 }
 
-/// The table's outer rect: inset from the sides and filling the height down to the bottom of
-/// the tab. Advances the cursor past it.
+pub const MIN_TABLE_HEIGHT: f32 = 135.;
+
+/// Fill the remaining space. The caller supplies a minimum height on short windows.
 pub fn allocate_table(ui: &mut Ui) -> Rect {
-    let height = ui.available_height().max(140.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    Rect::from_min_max(
-        pos2(rect.left() + INSET, rect.top()),
-        pos2(rect.right() - INSET, rect.bottom()),
+    ui.allocate_exact_size(
+        vec2(
+            ui.available_width(),
+            ui.available_height().max(MIN_TABLE_HEIGHT),
+        ),
+        Sense::hover(),
     )
+    .0
 }
 
 /// The loading indicator and `message` in the middle of `area`.

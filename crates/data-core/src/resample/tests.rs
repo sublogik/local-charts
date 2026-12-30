@@ -531,3 +531,64 @@ fn no_calendar_makes_two_candles_of_one_open() {
         }
     }
 }
+
+#[test]
+fn extreme_finite_quotes_and_volumes_do_not_overflow_to_infinity() {
+    let quotes = definition(DataKind::Quotes);
+    let mid_obs = [Observation::at(
+        0,
+        Values::Quote {
+            bid: Some(1e308),
+            ask: Some(1e308),
+            bid_size: None,
+            ask_size: None,
+        },
+    )];
+    let mid = resample(&mid_obs, &quotes, Some(&field("MID")), Timeframe::MINUTE_1);
+    assert_eq!(mid.len(), 1);
+    assert_eq!(mid[0].close, 1e308);
+
+    let spread_obs = [Observation::at(
+        0,
+        Values::Quote {
+            bid: Some(-1e308),
+            ask: Some(1e308),
+            bid_size: None,
+            ask_size: None,
+        },
+    )];
+    assert!(
+        resample(
+            &spread_obs,
+            &quotes,
+            Some(&field("SPREAD")),
+            Timeframe::MINUTE_1
+        )
+        .is_empty()
+    );
+    let store = store_of(&quotes, &spread_obs);
+    assert_eq!(
+        latest_value(&store, &quotes, Some(&field("SPREAD")), None),
+        Ok(None)
+    );
+
+    let trades = definition(DataKind::Trades);
+    let huge = [
+        Observation::at(
+            0,
+            Values::Trade {
+                price: 10.0,
+                size: Some(1e308),
+            },
+        ),
+        Observation::at(
+            1,
+            Values::Trade {
+                price: 10.0,
+                size: Some(1e308),
+            },
+        ),
+    ];
+    let bars = resample(&huge, &trades, None, Timeframe::MINUTE_1);
+    assert_eq!(bars[0].volume, f64::MAX);
+}

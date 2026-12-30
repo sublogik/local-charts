@@ -279,6 +279,7 @@ fn candidates() -> impl Iterator<Item = DataSource> {
 impl SymbolPicker {
     /// Drop transient choices, never the chart, recents, or the query being edited.
     pub(super) fn feeds_changed(&mut self) {
+        self.home = Default::default();
         self.cancel_selection();
         if self.venue.is_some_and(|venue| !self.feeds.contains(venue)) {
             self.venue = None;

@@ -407,18 +407,7 @@ pub fn side_tabs(ui: &mut Ui, side: &mut Side) {
     }
 }
 
-/// The glyph of an order type.
-pub fn class_icon(class: OrderClass) -> Icon {
-    match class {
-        OrderClass::Market => Icon::ChartUptrend,
-        OrderClass::Limit => Icon::List,
-        OrderClass::Stop => Icon::StopSign,
-        OrderClass::StopLimit => Icon::Link,
-    }
-}
-
-/// The order types as tiles side by side: glyph above name, the chosen one outlined in the
-/// side's colour.
+/// Each available order type has its own name, in one row.
 pub fn class_tiles(
     ui: &mut Ui,
     classes: &[(OrderClass, &str)],
@@ -469,25 +458,16 @@ pub fn class_tiles(
         } else {
             theme::text_secondary()
         };
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(tile.center().x, tile.top() + 15.0), Vec2::splat(16.0)),
-            class_icon(*value),
-            color,
-        );
-        let galley = kit::galley(
+        let galley = kit::galley_fitted(
             ui,
             label,
             kit::size::CAPTION + 1.0,
             kit::MEDIUM,
             color,
-            tile.width() - 6.0,
+            (tile.width() - 6.0).max(1.),
         );
-        ui.painter().galley(
-            pos2(tile.center().x - galley.size().x / 2.0, tile.top() + 26.0),
-            galley,
-            color,
-        );
+        ui.painter()
+            .galley(tile.center() - galley.size() / 2., galley, color);
         if response.clicked() {
             *class = *value;
         }

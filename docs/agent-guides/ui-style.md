@@ -93,6 +93,8 @@ content they act on.
   and save. Plain fields save when typing pauses (700 ms) or the field is left; secrets (key, token)
   only on leaving, so half a key is never stored. Choices (switch, segment, picked provider) save at
   once with `touch()`.
+- A page, card or window with such fields that goes away is drawn once more inside
+  `kit::last_look`, or a key that was just typed is lost: its field never says that it was left.
 - A value that cannot be saved yet (half a key pair, invalid URL) is not saved; say why inline under
   the field with `status_message` (its model is `settings::card::StatusMessage`), never behind a
   button.

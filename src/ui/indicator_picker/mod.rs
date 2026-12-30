@@ -126,6 +126,8 @@ impl IndicatorPicker {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.previews.finish_frame(false);
+        self.searched = None;
     }
 
     /// Shows the picker on the section it was left on in this place, here or in another tab.
@@ -235,7 +237,12 @@ impl IndicatorPicker {
 
         let search_id = self.search_id();
         let search_focused = ctx.memory(|memory| memory.has_focus(search_id));
-        let keys = read_keys(ctx, search_focused, self.query.is_empty());
+        let modal_id = kit::sheet::window_id(ctx, self.salt.with("modal"));
+        let keys = if kit::focus::modal_keys(ctx, modal_id) {
+            read_keys(ctx, search_focused, self.query.is_empty())
+        } else {
+            Keys::default()
+        };
 
         let screen = ctx.content_rect().size();
         let size = SIZE
@@ -248,7 +255,6 @@ impl IndicatorPicker {
         let mut asked = Asked::default();
         let mut query_changed = false;
 
-        let modal_id = crate::ui::kit::sheet::window_id(ctx, self.salt.with("modal"));
         let response = egui::Modal::new(modal_id)
             .backdrop_color(Color32::from_black_alpha(110))
             .frame(
@@ -328,8 +334,10 @@ impl IndicatorPicker {
         if !response.any_popup_open && response.should_close() {
             asked.close = true;
         }
-        // Nothing under the picker may act on the same Escape (the editor's find bar).
-        ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
+        // A card menu's Escape cannot reach the editor's find bar.
+        if response.is_top_modal && response.any_popup_open {
+            kit::focus::take_escape(ctx);
+        }
         // A key acts on what was selected when the frame was drawn.
         if let Some(key) = response.inner {
             if keys.favorite {
@@ -362,9 +370,11 @@ impl IndicatorPicker {
             asked.close = true;
         }
         if asked.close {
-            self.open = false;
+            self.close();
             // The frame that follows is the one without the modal.
             ctx.request_repaint();
+        } else {
+            self.previews.finish_frame(true);
         }
         if state_before != (self.selected.clone(), self.section) {
             ctx.request_repaint();

@@ -4,6 +4,7 @@
 use super::{Link, RETRY_AFTER, TwsGateway};
 use ibapi::client::blocking::Client;
 use ibapi::notices::TwsLink;
+use local_charts_market::ports::gateway::Error;
 use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -75,6 +76,20 @@ pub(crate) struct ChartLink {
     pub(crate) restored: Option<Instant>,
     /// When it was last seen up.
     pub(crate) up: Option<Instant>,
+}
+
+/// How the program stands, as last found. Nothing is asked to find out.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum GatewayState {
+    /// Not asked yet: nothing has needed it since the app started.
+    #[default]
+    Unknown,
+    /// Running, and connected to Interactive Brokers.
+    Connected,
+    /// Nothing answers where it is expected.
+    Closed,
+    /// Running, but not connected to Interactive Brokers: signed out, restarting or its link is down.
+    SignedOut,
 }
 
 #[derive(Default)]
@@ -150,6 +165,28 @@ impl TwsGateway {
         }
         pulse.queued = probe;
         (pulse.link, probe)
+    }
+
+    /// `None` while a connection is being made: what was known before still stands.
+    pub(crate) fn state(&self) -> Option<GatewayState> {
+        let link = self.link.try_lock().ok()?;
+        Some(match link.as_ref() {
+            None => GatewayState::Unknown,
+            Some(Link::Idle) => GatewayState::Closed,
+            Some(Link::Down { why, .. }) => match why {
+                Error::NotRunning(_) => GatewayState::Closed,
+                _ => GatewayState::SignedOut,
+            },
+            Some(Link::Up { client, .. }) => {
+                if !client.is_connected() {
+                    GatewayState::Closed
+                } else if Stamp::read(client).lost {
+                    GatewayState::SignedOut
+                } else {
+                    GatewayState::Connected
+                }
+            }
+        })
     }
 
     /// Join normal reconnect pacing on a worker, even if all charts are

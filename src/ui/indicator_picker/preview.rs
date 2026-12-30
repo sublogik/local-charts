@@ -1,16 +1,17 @@
 //! The little chart on a card: a fixed synthetic candle series with the indicator drawn over or
-//! under it. Native indicators are computed on the spot; Pine ones run once in the background
-//! (`host::pine::batch`, the first time the picker opens) and are cached, so a frame never waits
-//! for a script.
+//! under it. Native indicators are computed on the spot. Bundled scripts
+//! run in the background when visible. A frame never waits for a script.
 
 use crate::host::pine::batch::{BatchRun, Finished};
 use crate::model::indicators::catalog::{CatalogEntry, EntryKey};
 use crate::model::pine::bundled;
 use crate::model::{BuiltIn, bollinger, ema, supertrend_flips};
+use crate::service::cache::{display, memory};
 use crate::ui::pine::geometry::rgba;
 use crate::ui::theme;
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
 use local_charts_market_core::Kline;
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_pine::compiler::program::{SymbolInfo, VisualOutput};
 use local_charts_pine::outputs::{DISPLAY_PANE, MarkerLocation, PlotStyle};
 use local_charts_pine::syntax::token::Diagnostic;
@@ -200,63 +201,118 @@ fn pine(output: &VisualOutput, failure: Option<&Diagnostic>) -> Option<Preview> 
     (!preview.lines.is_empty() || !preview.marks.is_empty()).then_some(preview)
 }
 
-/// The cache the picker draws from.
-#[derive(Default)]
+impl Preview {
+    fn bytes(&self) -> usize {
+        use crate::model::forecast::volume_profile::Row;
+        size_of::<Self>()
+            + self.lines.capacity() * size_of::<Line>()
+            + self
+                .lines
+                .iter()
+                .map(|line| line.values.capacity() * size_of::<Option<f64>>())
+                .sum::<usize>()
+            + self.levels.capacity() * size_of::<f64>()
+            + self.marks.capacity() * size_of::<Mark>()
+            + self
+                .profile
+                .as_ref()
+                .map_or(0, |p| p.rows.capacity() * size_of::<Row>())
+    }
+}
+
+enum Card {
+    Running {
+        job: BatchRun<EntryKey>,
+        visible: bool,
+    },
+    Ready(Resident<Preview>),
+    Failed,
+}
+
+/// Only a visible card or the detail pane can start a job. Both share
+/// its result. A closed picker must not retain a queue of script outputs.
 pub struct Previews {
-    ready: HashMap<EntryKey, Option<Arc<Preview>>>,
-    runs: Option<BatchRun<EntryKey>>,
+    pool: Budget,
+    cards: HashMap<EntryKey, Card>,
+}
+
+impl Default for Previews {
+    fn default() -> Self {
+        Self {
+            pool: memory().clone(),
+            cards: HashMap::new(),
+        }
+    }
 }
 
 impl Previews {
-    /// Starts running every bundled script, once.
-    fn start(&mut self, ctx: &egui::Context) {
-        if self.runs.is_some() {
-            return;
-        }
-        let scripts = bundled::ALL
-            .iter()
-            .map(|indicator| (EntryKey::Bundled(indicator.id), indicator.source.to_owned()))
-            .collect();
-        self.runs = Some(BatchRun::start(
-            scripts,
-            Arc::clone(bars()),
-            symbol(),
-            ctx.clone(),
-        ));
-    }
-
-    /// The preview of `entry` if it is ready; starts the work the first time it is asked for.
     pub fn get(&mut self, ctx: &egui::Context, entry: &CatalogEntry) -> Option<Arc<Preview>> {
-        self.start(ctx);
-        if let Some(runs) = &self.runs {
-            for Finished {
-                key,
-                output,
-                failure,
-            } in runs.finished()
-            {
-                let preview = pine(&output, failure.as_ref());
-                self.ready.insert(key, preview.map(Arc::new));
+        let key = &entry.key;
+        let preview = match self.cards.get_mut(key) {
+            Some(Card::Running { job, visible }) => {
+                *visible = true;
+                let Finished {
+                    key: completed,
+                    output,
+                    failure,
+                } = job.finished().next()?;
+                debug_assert!(&completed == key, "preview came from a different entry");
+                let Some(preview) = pine(&output, failure.as_ref()) else {
+                    self.cards.insert(key.clone(), Card::Failed);
+                    return None;
+                };
+                preview
             }
-        }
-        match &entry.key {
-            EntryKey::Native(kind) => self
-                .ready
-                .entry(entry.key.clone())
-                .or_insert_with(|| Some(Arc::new(native(*kind))))
-                .clone(),
-            EntryKey::Bundled(_) => self.ready.get(&entry.key).cloned().flatten(),
-            EntryKey::Script(_) => None,
-        }
+            Some(Card::Failed) => return None,
+            held => {
+                if let Some(Card::Ready(held)) = held
+                    && let Some(preview) = held.get()
+                {
+                    display::show(&preview);
+                    return Some(preview);
+                }
+                match key {
+                    EntryKey::Native(kind) => native(*kind),
+                    EntryKey::Bundled(id) => {
+                        let script = bundled::find(id)?;
+                        let job = BatchRun::start(
+                            vec![(key.clone(), script.source.to_owned())],
+                            Arc::clone(bars()),
+                            symbol(),
+                            ctx.clone(),
+                        );
+                        self.cards
+                            .insert(key.clone(), Card::Running { job, visible: true });
+                        return None;
+                    }
+                    EntryKey::Script(_) => return None,
+                }
+            }
+        };
+        let preview = Arc::new(preview);
+        display::show(&preview);
+        self.cards.insert(
+            key.clone(),
+            Card::Ready(
+                self.pool
+                    .keep(Class::Parsed, preview.bytes(), preview.clone()),
+            ),
+        );
+        Some(preview)
     }
 
-    /// Whether `entry` has no preview and will not get one (a script, or one that failed).
+    /// Drop the receiver and the queued work when a card disappears.
+    pub(super) fn finish_frame(&mut self, open: bool) {
+        self.cards.retain(|_, card| match card {
+            Card::Running { visible, .. } => open && std::mem::take(visible),
+            Card::Ready(held) => held.is_resident(),
+            Card::Failed => true,
+        });
+    }
+
     pub fn is_missing(&self, entry: &CatalogEntry) -> bool {
-        match &entry.key {
-            EntryKey::Script(_) => true,
-            EntryKey::Native(_) => false,
-            EntryKey::Bundled(_) => matches!(self.ready.get(&entry.key), Some(None)),
-        }
+        matches!(entry.key, EntryKey::Script(_))
+            || matches!(self.cards.get(&entry.key), Some(Card::Failed))
     }
 }
 
@@ -495,5 +551,81 @@ mod tests {
             previews.get(&ctx, macd).is_some()
         });
         assert!(!previews.is_missing(macd));
+    }
+
+    #[test]
+    fn visible_cards_keep_one_answer_and_an_evicted_card_runs_again() {
+        let ctx = egui::Context::default();
+        let pool = Budget::new(0);
+        let mut previews = Previews {
+            pool: pool.clone(),
+            ..Default::default()
+        };
+        let catalog = crate::model::indicators::catalog::all(&[]);
+        let macd = catalog
+            .iter()
+            .find(|e| e.key == EntryKey::Bundled("macd"))
+            .unwrap();
+        let mut window = display::Window::default();
+        let (wake, _) = crate::service::notify::counting::counter();
+        window.begin(wake.clone());
+        let mut first = None;
+        wait_until("a visible preview never arrived", || {
+            first = previews.get(&ctx, macd);
+            first.is_some()
+        });
+        previews.finish_frame(true);
+        window.end();
+        let first = first.unwrap();
+        let weak = Arc::downgrade(&first);
+        let expected = (*first).clone();
+        drop(first);
+        pool.trim();
+        assert!(pool.bytes() >= BARS * size_of::<Option<f64>>());
+        window.begin(wake.clone());
+        let same = previews
+            .get(&ctx, macd)
+            .expect("visible preview was dropped");
+        assert!(Arc::ptr_eq(&same, &weak.upgrade().unwrap()));
+        drop(same);
+        previews.finish_frame(true);
+        window.end();
+        pool.trim();
+        assert!(weak.upgrade().is_some());
+        window.begin(wake);
+        previews.finish_frame(true);
+        window.end();
+        pool.trim();
+        assert!(weak.upgrade().is_none());
+        assert!(previews.get(&ctx, macd).is_none());
+        assert!(!previews.is_missing(macd));
+        let mut next = None;
+        wait_until("an evicted preview never returned", || {
+            next = previews.get(&ctx, macd);
+            next.is_some()
+        });
+        assert_eq!(*next.unwrap(), expected);
+    }
+
+    #[test]
+    fn a_closed_or_scrolled_out_card_releases_its_job_and_a_failed_one_stays_missing() {
+        let ctx = egui::Context::default();
+        let mut previews = Previews::default();
+        let catalog = crate::model::indicators::catalog::all(&[]);
+        let macd = catalog
+            .iter()
+            .find(|e| e.key == EntryKey::Bundled("macd"))
+            .unwrap();
+        assert!(previews.get(&ctx, macd).is_none());
+        previews.finish_frame(false);
+        assert!(previews.cards.is_empty());
+        assert!(previews.get(&ctx, macd).is_none());
+        previews.finish_frame(true);
+        assert_eq!(previews.cards.len(), 1);
+        previews.finish_frame(true);
+        assert!(previews.cards.is_empty());
+        previews.cards.insert(macd.key.clone(), Card::Failed);
+        assert!(previews.get(&ctx, macd).is_none());
+        assert!(previews.is_missing(macd));
     }
 }

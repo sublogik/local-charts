@@ -1,5 +1,5 @@
 //! Click an action, then press a chord. A conflict never changes the existing action silently.
-use super::window::{SettingsAction, SettingsSection, page_shell};
+use super::window::{SettingsAction, SettingsSection, page_contents};
 use crate::i18n::tr;
 use crate::ui::{
     icons::Icon,
@@ -19,6 +19,15 @@ pub struct State {
     pub failed: bool,
 }
 impl State {
+    pub(super) fn capturing(&self) -> bool {
+        self.listening.is_some() || self.reset_all
+    }
+
+    pub(super) fn find(&mut self, title: &str) {
+        self.cancel();
+        self.query = title.to_owned();
+    }
+
     pub fn cancel(&mut self) {
         self.listening = None;
         self.conflict = None;
@@ -79,7 +88,14 @@ impl State {
                 if self.conflict.is_none()
                     && let Some(entry) = self.listening =>
             {
-                self.propose(entry, entry.record(key, m), out);
+                // Delete is an editing action only while listening. A modified key is
+                // still a proposed chord, and a pending conflict always needs a decision.
+                if key == Key::Delete && m.is_none() {
+                    self.cancel();
+                    out.push(SettingsAction::SetShortcuts(entry.clear()));
+                } else {
+                    self.propose(entry, entry.record(key, m), out);
+                }
             }
             _ => {}
         }
@@ -87,103 +103,128 @@ impl State {
 }
 pub fn page(ui: &mut Ui, state: &mut State, out: &mut Vec<SettingsAction>) {
     state.handle_keys(ui, out);
-    page_shell(
-        ui,
-        SettingsSection::Shortcuts,
-        tr!("Select an action and press its new shortcut. Press Esc to cancel."),
-        |ui| {
-            let search = ui.scope_id().with("find shortcut");
-            ui.horizontal(|ui| {
-                let label = tr!("Restore defaults");
-                let width = (ui.available_width() - kit::sheet_button_width(ui, label, false) - 8.)
-                    .max(95.);
-                if kit::search_field(ui, search, &mut state.query, tr!("Search shortcuts"), width)
-                    .clicked()
-                {
-                    state.cancel();
-                }
+    let section = SettingsSection::Shortcuts;
+    page_contents(ui, section.key(), |ui| {
+        super::window::reveal(ui, section.title());
+        let label = tr!("Restore defaults");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(kit::text(
+                section.title(),
+                kit::size::TITLE2 + 3.,
+                kit::SEMIBOLD,
+                theme::text_primary(),
+            ));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if kit::sheet_button(ui, label, false, !custom::current().is_empty()).clicked() {
                     state.cancel();
                     state.reset_all = true;
                 }
             });
-            if state.failed {
-                super::window::status_message(ui, tr!("Could not save your shortcuts."), true);
+        });
+        ui.add_space(14.);
+        let search = ui.scope_id().with("find shortcut");
+        if kit::search_field(
+            ui,
+            search,
+            &mut state.query,
+            tr!("Search shortcuts"),
+            ui.available_width(),
+        )
+        .clicked()
+        {
+            state.cancel();
+        }
+        ui.add_space(10.);
+        ui.add(
+            egui::Label::new(kit::text(
+                tr!(
+                    "Select a command and press new keys. Esc cancels. Delete clears the shortcut."
+                ),
+                kit::size::CALLOUT,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+        if state.failed {
+            super::window::status_message(ui, tr!("Could not save your shortcuts."), true);
+        }
+        if state.reset_all {
+            ui.add_space(10.);
+            confirm(
+                ui,
+                tr!("Restore all keyboard shortcuts?"),
+                tr!("Restore defaults"),
+                state,
+                out,
+            );
+        }
+        let query = super::search::words(&state.query);
+        let entries = custom::entries();
+        let mut shown = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        for group in entries
+            .iter()
+            .map(|item| item.group)
+            .filter(|group| seen.insert(*group))
+        {
+            let mut rows = entries
+                .iter()
+                .copied()
+                .filter(|e| {
+                    e.group == group
+                        && (query.is_empty()
+                            || super::search::words(e.title).contains(&query)
+                            || super::search::words(group).contains(&query)
+                            || super::search::words(&e.shortcut.label()).contains(&query))
+                })
+                .peekable();
+            if rows.peek().is_none() {
+                continue;
             }
-            if state.reset_all {
-                ui.add_space(10.);
-                confirm(
-                    ui,
-                    tr!("Restore all keyboard shortcuts?"),
-                    tr!("Restore defaults"),
-                    state,
-                    out,
+            ui.add_space(18.);
+            ui.label(kit::text(
+                group,
+                13.,
+                kit::SEMIBOLD,
+                theme::text_secondary(),
+            ));
+            ui.add_space(7.);
+            kit::card_frame(false)
+                .inner_margin(egui::Margin::symmetric(10, 4))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for (index, entry) in rows.enumerate() {
+                        if index != 0 {
+                            kit::divider(ui);
+                        }
+                        shown += 1;
+                        ui.push_id(entry.id(), |ui| row(ui, entry, state, out));
+                    }
+                });
+            if group == tr!("Snapshots") {
+                ui.add_space(6.);
+                ui.add(
+                    egui::Label::new(kit::text(
+                        tr!("Copy window uses the Include sidebar setting in the camera menu."),
+                        12.,
+                        kit::REGULAR,
+                        theme::text_secondary(),
+                    ))
+                    .wrap(),
                 );
             }
-            let query = state.query.trim().to_lowercase();
-            let entries = custom::entries();
-            let mut shown = 0;
-            let mut seen = std::collections::BTreeSet::new();
-            for group in entries
-                .iter()
-                .map(|item| item.group)
-                .filter(|group| seen.insert(*group))
-            {
-                let mut rows = entries
-                    .iter()
-                    .copied()
-                    .filter(|e| {
-                        e.group == group
-                            && (query.is_empty()
-                                || e.title.to_lowercase().contains(&query)
-                                || group.to_lowercase().contains(&query)
-                                || e.shortcut.label().to_lowercase().contains(&query))
-                    })
-                    .peekable();
-                if rows.peek().is_none() {
-                    continue;
-                }
-                ui.add_space(18.);
-                ui.label(kit::text(
-                    group,
-                    13.,
-                    kit::SEMIBOLD,
-                    theme::text_secondary(),
-                ));
-                ui.add_space(7.);
-                kit::card_frame(false)
-                    .inner_margin(egui::Margin::symmetric(10, 4))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        for entry in rows {
-                            shown += 1;
-                            ui.push_id(entry.id(), |ui| row(ui, entry, state, out));
-                        }
-                    });
-                if group == tr!("Snapshots") {
-                    ui.add_space(6.);
-                    ui.add(
-                        egui::Label::new(kit::text(
-                            tr!("Copy window uses the Include sidebar setting in the camera menu."),
-                            12.,
-                            kit::REGULAR,
-                            theme::text_secondary(),
-                        ))
-                        .wrap(),
-                    );
-                }
-            }
-            if shown == 0 {
-                ui.add_space(18.);
-                ui.label(kit::text(
-                    tr!("No results"),
-                    13.,
-                    kit::REGULAR,
-                    theme::text_secondary(),
-                ));
-            }
-        },
-    );
+        }
+        if shown == 0 {
+            ui.add_space(18.);
+            ui.label(kit::text(
+                tr!("No results"),
+                13.,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ));
+        }
+    });
 }
 
 fn row(ui: &mut Ui, entry: Entry, state: &mut State, out: &mut Vec<SettingsAction>) {
@@ -199,55 +240,106 @@ fn row(ui: &mut Ui, entry: Entry, state: &mut State, out: &mut Vec<SettingsActio
     } else {
         label.as_str()
     };
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 34.), egui::Sense::click());
+    let width = ui.available_width();
+    let bound = !active && !label.is_empty();
+    // A macOS chord is already set as a compact run of symbols. Elsewhere split
+    // modifiers into keycaps, keeping the plus key itself intact.
+    let keys = if crate::ui::shortcut::is_mac() || value.ends_with('+') {
+        vec![value]
+    } else {
+        value.split('+').collect()
+    };
+    let key_width = if bound {
+        keys.iter()
+            .map(|k| kit::keycap::keycap_width(ui, k) + 3.)
+            .sum::<f32>()
+            - 3.
+    } else {
+        kit::galley(
+            ui,
+            value,
+            kit::size::CALLOUT,
+            kit::MEDIUM,
+            theme::text_secondary(),
+            f32::INFINITY,
+        )
+        .size()
+        .x
+    };
+    let stacked = width - key_width - 70. < 100.;
+    let title = kit::paragraph(
+        ui,
+        entry.title,
+        kit::size::BODY,
+        kit::REGULAR,
+        theme::text_primary(),
+        if stacked {
+            width - 12.
+        } else {
+            width - key_width - 70.
+        },
+    );
+    let height = if stacked {
+        title.size().y + 38.
+    } else {
+        (title.size().y + 12.).max(36.)
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), egui::Sense::click());
     let response = crate::ui::accessibility::label(response, entry.title)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if active || response.hovered() || response.has_focus() {
         ui.painter().rect_filled(rect, 5., theme::quaternary(0.6));
     }
-    let center = rect.center().y;
+    let center = if stacked {
+        rect.bottom() - 16.
+    } else {
+        rect.center().y
+    };
     let hovering = ui.rect_contains_pointer(rect);
-    let key = kit::galley(
-        ui,
-        value,
-        12.5,
-        kit::MEDIUM,
-        if active || !label.is_empty() {
-            theme::text_primary()
-        } else {
-            theme::text_secondary()
-        },
-        f32::INFINITY,
-    );
-    let left = rect.left() + 6.;
-    let right = rect.right() - 56.;
-    let key_left = right - key.size().x;
-    let title = kit::galley(
-        ui,
-        entry.title,
-        13.,
-        kit::REGULAR,
-        theme::text_primary(),
-        f32::INFINITY,
-    );
-    let clip = egui::Rect::from_min_max(
-        rect.min,
-        egui::pos2((key_left - 8.).max(left), rect.bottom()),
-    );
-    if title.size().x > clip.right() - left {
-        response.clone().on_hover_text(entry.title);
-    }
-    ui.painter().with_clip_rect(clip).galley(
-        egui::pos2(left, center - title.size().y / 2.),
+    let top = if stacked {
+        rect.top() + 6.
+    } else {
+        center - title.size().y / 2.
+    };
+    ui.painter().galley(
+        egui::pos2(rect.left() + 6., top),
         title,
         theme::text_primary(),
     );
-    ui.painter().galley(
-        egui::pos2(key_left, center - key.size().y / 2.),
-        key,
-        theme::text_secondary(),
-    );
+    let right = rect.right() - 56.;
+    if bound {
+        let mut caps = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(egui::Rect::from_min_size(
+                    egui::pos2(right - key_width, center - 10.),
+                    vec2(key_width, 20.),
+                ))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        caps.spacing_mut().item_spacing.x = 3.;
+        for key in keys {
+            kit::keycap::keycap(&mut caps, key);
+        }
+    } else {
+        let color = if active {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        };
+        let hint = kit::galley(
+            ui,
+            value,
+            kit::size::CALLOUT,
+            kit::MEDIUM,
+            color,
+            width - 62.,
+        );
+        ui.painter().galley(
+            egui::pos2(right - hint.size().x, center - hint.size().y / 2.),
+            hint,
+            color,
+        );
+    }
     let slot = |offset: f32| {
         egui::Rect::from_center_size(egui::pos2(rect.right() - offset, center), vec2(22., 22.))
     };
@@ -258,7 +350,7 @@ fn row(ui: &mut Ui, entry: Entry, state: &mut State, out: &mut Vec<SettingsActio
             ui,
             slot(37.),
             ui.scope_id().with("reset"),
-            Icon::Undo,
+            Icon::ResetView,
             &format!("{}  {}", tr!("Restore default"), entry.default_label()),
             true,
             true,
@@ -302,7 +394,10 @@ fn row(ui: &mut Ui, entry: Entry, state: &mut State, out: &mut Vec<SettingsActio
             key = c.label,
             action = other.title
         );
-        confirm(ui, &message, tr!("Move shortcut"), state, out);
+        kit::card_frame(true).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            confirm(ui, &message, tr!("Move shortcut"), state, out);
+        });
     } else if active && state.reserved {
         ui.add(
             egui::Label::new(kit::text(
@@ -361,6 +456,24 @@ mod tests {
         }
     }
     #[test]
+    fn delete_clears_only_the_command_being_recorded() {
+        let mut screen = Clicker::new(vec2(470., 400.));
+        let mut state = State::default();
+        let mut out = Vec::new();
+        let mut draw = |ui: &mut Ui| page(ui, &mut state, &mut out);
+        screen.frame(vec![], &mut draw);
+        screen.press_key(Key::Delete, &mut draw);
+        screen.click_text("Copy selected chart", &mut draw);
+        screen.press_key(Key::Delete, &mut draw);
+        let entry = custom::entries()
+            .into_iter()
+            .find(|e| e.title == "Copy selected chart")
+            .unwrap();
+        assert_eq!(out, [SettingsAction::SetShortcuts(entry.clear())]);
+        assert!(state.listening.is_none());
+    }
+
+    #[test]
     fn recording_a_conflict_requires_confirmation_and_can_be_cancelled() {
         let _theme = theme::RestoreDefaultTheme;
         for (look, mode) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
@@ -403,6 +516,9 @@ mod tests {
             screen.frame(vec![press(), release], &mut draw);
             screen.save(&format!("keyboard-conflict-{look}"), &mut draw);
             assert!(screen.words().iter().any(|s| s == "Move shortcut"));
+            screen.press_key(Key::Delete, &mut draw);
+            assert!(screen.words().iter().any(|s| s == "Move shortcut"));
+            assert!(custom::current().is_empty());
             screen.frame(vec![key(Key::Escape, egui::Modifiers::NONE)], &mut draw);
             assert!(custom::current().is_empty());
             screen.click_text("Copy window", &mut draw);

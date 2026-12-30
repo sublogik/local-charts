@@ -24,13 +24,13 @@ $exeReader = [LocalCharts.PayloadReader]::new([string[]]($markers + @(':\Users\'
 foreach ($item in @($Binary) + $AdditionalFiles) {
     $stream = [IO.File]::OpenRead((Resolve-Path -LiteralPath $item).Path)
     try {
-        $scan = if ($item -eq $Binary) { $exeReader } else { $reader }
+        $scan = if ($item -eq $Binary -or [IO.Path]::GetFileName($item) -eq 'Local Charts Alerts.exe') { $exeReader } else { $reader }
         if ($scan.Matches($stream)) { throw ('Build machine identifier found in ' + [IO.Path]::GetFileName($item)) }
     } finally { $stream.Dispose() }
 }
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $SourceArchive).Path)
 try {
-    $required = @('Cargo.toml','Cargo.lock','src/main.rs','src/lib.rs','LICENSE.md','Build-LocalCharts.ps1',
+    $required = @('Cargo.toml','Cargo.lock','src/main.rs','src/lib.rs','src/bin/degenview-alert-agent.rs','LICENSE.md','Build-LocalCharts.ps1',
         'Build-Installer.ps1','packaging/windows/local-charts.iss','packaging/windows/Test-LocalPayload.ps1',
         'packaging/windows/PrivateText.ps1')
     foreach ($name in $required) {
@@ -39,7 +39,7 @@ try {
     $count = 0
     foreach ($entry in $zip.Entries) {
         $name = $entry.FullName
-        if ($name -match '(^/|\\|:|(^|/)(\.git|\.\.|\.env(\..*)?|target(-[^/]*)?|dist|node_modules|__pycache__)(/|$)|^local/)' -or
+        if ($name -match '(^/|\\|:|(^|/)(\.git|\.\.|\.env(\..*)?|target(-[^/]*)?|dist|node_modules|__pycache__)(/|$)|^local/|^docs/2\.0/)' -or
             $name -match '(^|/)(credentials?|secrets?|tokens?)\.(json|toml|txt|ini|ya?ml)$' -or
             $name -match '\.(sqlite3?(-.*)?|db|pem|key|pfx|p12|pdb|exe|lnk|dmp|zip|dll|bak|secret|token)$' -or
             ($name -match '\.log$' -and $name -notmatch '^crates/pine/src/tests/data/tradingview-[a-z0-9-]+\.log$')) {

@@ -358,11 +358,14 @@ into the next.
   frame in `render_grid`, so every way of arming is covered). Replay start picking waits.
 - **Interaction.** A primary press inside any market chart's body (header strip included) begins the
   rectangle; it follows the pointer in any direction and is kept inside the union of the charts'
-  snapshot frames (`selection::dragged`). **One press and release is the whole mode**: a release of
-  at least 24 pt a side (`selection::released`) captures, a smaller one or a plain click ends the mode
-  and captures nothing, silently.
-- **Cancel.** Escape (spent on the selection: the workspace's own Escape chain does not also act),
-  a second mouse button, the window losing focus, or a skipped frame (another tab was shown) end it.
+  bodies (`selection::dragged`). Releasing a crop of at least 24 pt per side keeps it on screen for
+  review. A smaller drag or a click ends selection without capturing. Drag a handle to resize, drag
+  inside to move, or drag outside to replace the crop. The readout measures screen pixels at the
+  current display scale. **Open in Studio** freezes the reviewed crop. The export has its
+  own dimensions in the Studio.
+- **Cancel.** Cancel, Escape, a second mouse button, loss of focus or a skipped frame end selection.
+  A changed plot arrangement cancels a pending selection so a stale rectangle cannot capture another
+  chart. Escape is spent here before the workspace can act on it.
 - **What stands back.** A layer above the grid and below menus and sheets
   (`ui/workspace/portion_overlay.rs`) takes the pointer from everything under it, so headers, alert
   pills, context menus, axes and overlays do not answer. The cards also stand down
@@ -374,7 +377,7 @@ into the next.
   snapped to the pixel grid. Flat: no animation, no shadow, nothing blue.
 - **Nothing is written.** No undo step, no layout save or dirty flag, no drawing, no change of any
   chart's view; the freeze below only reads. Tests pin each.
-- **What a release freezes** (`capture_portion`, on the UI thread). The charts' data is read as
+- **What confirmation freezes** (`capture_portion`, on the UI thread). The charts' data is read as
   `capture_scene` reads it (`ChartParts`, shared: candles cut at the replay, drawings, indicators, open
   notes, pictures, paper markers per the Settings, and the market's logo if the icon cache has it);
   drawings are left out while all are hidden. The result is `SnapshotState::studio`, a `StudioSession`
@@ -396,14 +399,10 @@ into the next.
 
 ### The Studio window
 
-A modal sheet (`kit::sheet`) over the workspace: as wide as the screen allows up to 1120 pt and 92% of
-it, as tall as 92% of the screen up to 900 pt; the preview takes what the rest leaves (a chart
-window's smallest size, 960 × 620, leaves it about 280 pt). The window is immediate mode
-(`window::show(ctx, id, &Input) -> Output`): it is given the configuration, the latest picture and
-a few flags, keeps no state of its own (egui remembers focus and a drag in progress), and answers
-with `Action`s, which the workspace applies (`StudioSession`, `apply_studio_action`). Layout, top
-to bottom: the title and the close button; the **control groups**; the preview in a rounded well;
-the **Width** and **Height** rulers with **Reset view**; the footer.
+The modal sheet uses up to 92% of the screen with a maximum size of 1120 × 900 pt. Its title
+shows the captured symbol for a single chart and the selected area. Options scroll beside the
+preview, or below it on narrow screens. The footer stays in view. The window reports actions
+to the workspace, which owns the session and its frozen picture.
 
 - **Area**: *Full chart* | *Portion*, and *Entire layout* between them when the workspace has more
   than one market chart. *Portion* goes back to the charts to select again and keeps the look
@@ -413,15 +412,15 @@ the **Width** and **Height** rulers with **Reset view**; the footer.
 - **Style**: *Chart* | *Styled*. The first Studio opens **Styled at 3:2** (Vela's documented images
   show Styled; `StudioPrefs::default`), every later one in the look it was last left in. Switching
   to Styled sets 3:2.
-- **Size**: Original, 16:9, 3:2, 1:1, 9:16; disabled in Chart (the control shows Original, dimmed,
-  with the tooltip "Size applies to the Styled look").
-- **Background**: six swatches painted from `background::swatch`, the composer's own definitions
-  (None a slashed circle, Dots a dotted disc, four gradient discs); the selected one has a ring;
-  hover says the name.
-- **Include**: three icon toggles. Indicators (disabled, "No indicators on this chart", when the
-  capture has none), Drawings (disabled, "No visible drawings") and the DegenView mark (only in
-  Styled, a toggle we added). Where a group row does not fit the window the groups wrap to a
-  second line (`toolbar::lines`).
+- **Aspect ratio** offers Original, 16:9, 3:2, 1:1 and 9:16. The selected orientation appears
+  beside the label. Chart keeps the original proportions and explains why on hover.
+- **Background** shows the current name and six swatches painted from the same definitions
+  as the exported image. An outline marks the selected background. Larger windows show
+  each name below its sample.
+- **Include** has named controls for indicators, drawings and the Local Charts mark. Each
+  unavailable control explains why on hover. The mark applies only to Styled images.
+- **Framing** keeps Time zoom and Price zoom separate from output size. **Reset view**
+  restores the original framing without changing the image options.
 - **Rulers** (`kit::ruler`, generic): a pill of evenly spaced ticks that slides under a fixed
   centre marker, the value written beside it (`1.28×`, `1×`; `framing::multiplier_text`), from 0.5×
   to 2×. Dragging
@@ -441,7 +440,8 @@ the **Width** and **Height** rulers with **Reset view**; the footer.
   paints; it is within a bar or two.
 - **Reset view**: shown only while the framing is not the default; resets the dials and the
   position and nothing else.
-- **Footer**: the summary (`Selected portion · Styled · 3,884 × 2,557 · PNG`) from the export's
+- **Footer** shows the UTC time of the frozen capture. It changes only when the user takes
+  another picture. The summary (`Selected portion · Styled · 3,884 × 2,557 · PNG`) from the export's
   real dimensions at the Settings' scale, or the reason there is none (`ComposeError::TooLarge`,
   in the warning tone, with both buttons disabled); **Copy image** (our addition, secondary) and
   **Download PNG** (`kit::neutral_button`: a near-white plate in the dark theme, near-black in the

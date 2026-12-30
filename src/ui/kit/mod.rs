@@ -27,11 +27,13 @@ pub mod hints;
 pub mod icon_tabs;
 pub mod keycap;
 pub mod loading;
+pub(crate) mod logo_loader;
 pub mod markdown_view;
 pub mod matching;
 mod menu;
 pub(in crate::ui) mod outline;
 mod page;
+pub mod pages;
 mod palette;
 mod pill;
 pub mod popover;
@@ -57,7 +59,7 @@ pub mod time_text;
 pub mod timeframe_picker;
 pub mod window_text;
 
-pub use autosave::Autosave;
+pub use autosave::{Autosave, last_look};
 pub use button::{
     FooterButton, SHEET_BUTTON_HEIGHT, child_button_id, cta_button, destructive_button,
     destructive_sheet_button, footer_button, hover_button, large_button, large_prominent_button,
@@ -70,6 +72,8 @@ pub use card::{
     panel_divider, toggle_card,
 };
 pub use confirm::{Alert, Confirm, ConfirmOutcome, Notice, alert, confirm, notice, notice_with};
+#[cfg(test)]
+pub(crate) use field::field_id;
 pub use field::{
     FIELD_HEIGHT, field, field_frame, field_hint, field_title, input_frame, plain_field,
     search_field,
@@ -83,8 +87,8 @@ pub use menu::{
     fitted_context_menu_min, fitted_menu, fitted_menu_rows, fitted_picker_width, menu_fill,
     menu_fit, menu_fit_rows, menu_frame, menu_heading, menu_heading_width, menu_item,
     menu_item_marked, menu_item_with_shortcut, menu_picker, menu_picker_field, menu_picker_fitted,
-    menu_picker_hinted, menu_popup, menu_row, menu_scope, menu_separator, menu_submenu,
-    menu_wanted, model_menu, picker_trigger, show_popup,
+    menu_picker_hinted, menu_popup, menu_row, menu_scope, menu_separator, menu_submenu, model_menu,
+    picker_trigger, show_popup,
 };
 pub(crate) use menu::{
     MENU_FRAME_MARGIN, MENU_MAX_HEIGHT, MENU_ROW_HEIGHT, menu_width_for, menu_width_for_rows,

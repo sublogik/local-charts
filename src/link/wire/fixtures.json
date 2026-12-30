@@ -1,0 +1,40 @@
+{
+  "phone": [
+    {"type":"hello","v":[1],"app":"2.0.0"},
+    {"type":"subscribe","sub":1,"feed":"IBKR","symbol":"AAPL","interval":"5m","session":"extended"},
+    {"type":"subscribe","sub":2,"feed":"IBKR","symbol":"MES@CME.USD.CONTFUT.1","interval":"1M","session":"regular","have":{"epoch":"5b1f09c2d47e8a30","rev":4}},
+    {"type":"subscribe","sub":3,"feed":"IBKR","symbol":"AAPL","interval":"5m","session":"23h"},
+    {"type":"unsubscribe","sub":1},
+    {"type":"history","id":7,"sub":1,"before":1798466100000},
+    {"type":"search","id":8,"feed":"IBKR","query":"apple"},
+    {"type":"ping","id":9}
+  ],
+  "pc": [
+    {"type":"welcome","v":1,"now":1798466400000,"limits":{"subs":8,"history":1000,"search":30,"message":4096},"port":31877,"routes":[{"address":"192.168.1.20","kind":"lan"},{"address":"100.101.102.103","kind":"tailscale"}]},
+    {"type":"routes","port":31877,"routes":[]},
+    {"type":"status","gateway":"unknown","since":null,"now":1798466400001},
+    {"type":"status","gateway":"connected","since":1798460000000,"now":1798466400001},
+    {"type":"status","gateway":"closed","since":1798460000000,"now":1798466400001},
+    {"type":"status","gateway":"signed_out","since":1798460000000,"now":1798466400001},
+    {"type":"snapshot","sub":1,"epoch":"5b1f09c2d47e8a30","rev":1,"reset":false,"symbol":"AAPL","interval":"5m","session":"extended","zone":"America/New_York","older":true,"last":null,"candles":[[1798466100000,270.1,270.4,270.0,270.3,18250],[1798466400000,270.3,270.35,270.28,270.31,null]]},
+    {"type":"snapshot","sub":3,"epoch":"5b1f09c2d47e8a31","rev":1,"reset":false,"symbol":"AAPL","ticker":"AAPL","name":"Apple Inc.","exchange":"NASDAQ","currency":"USD","decimals":2,"interval":"5m","session":"23h","zone":"America/New_York","older":true,"last":null,"candles":[[1798466100000,270.1,270.4,270.0,270.3,18250]]},
+    {"type":"snapshot","sub":4,"epoch":"5b1f09c2d47e8a32","rev":1,"reset":false,"symbol":"MESH7@CME.USD.FUT.1","ticker":"MESH7","exchange":"CME","currency":"USD","decimals":2,"interval":"5m","session":"regular","zone":"America/New_York","older":true,"last":null,"day":1798412400000,"candles":[[1798408500000,7480.0,7481.0,7479.5,7480.25,900],[1798466400000,7453.0,7454.0,7452.5,7453.25,120]]},
+    {"type":"update","sub":4,"epoch":"5b1f09c2d47e8a32","from":1,"rev":2,"last":1798498801400,"day":1798498800000,"candles":[[1798498800000,7455.0,7455.5,7454.0,7455.25,310]]},
+    {"type":"update","sub":1,"epoch":"5b1f09c2d47e8a30","from":1,"rev":4,"last":1798466401400,"candles":[[1798466400000,270.3,270.42,270.28,270.4,1500]]},
+    {"type":"update","sub":1,"epoch":"5b1f09c2d47e8a30","from":4,"rev":4,"last":1798466401400,"candles":[]},
+    {"type":"feed","sub":1,"state":"loading","last":null,"open":true,"delay_s":null,"code":null,"retry_ms":null},
+    {"type":"feed","sub":1,"state":"live","last":1798466400900,"open":true,"delay_s":null,"code":null,"retry_ms":null},
+    {"type":"feed","sub":1,"state":"delayed","last":1798466400900,"open":true,"delay_s":900,"code":null,"retry_ms":null},
+    {"type":"feed","sub":1,"state":"quiet","last":1798466400900,"open":false,"delay_s":null,"code":null,"retry_ms":null},
+    {"type":"feed","sub":1,"state":"taken","last":1798466400900,"open":null,"delay_s":null,"code":null,"retry_ms":null},
+    {"type":"feed","sub":1,"state":"gateway","last":null,"open":true,"delay_s":null,"code":null,"retry_ms":null},
+    {"type":"feed","sub":1,"state":"error","last":null,"open":true,"delay_s":null,"code":"busy","retry_ms":60000},
+    {"type":"page","id":7,"sub":1,"candles":[[1798465800000,269.9,270.2,269.8,270.1,21400]],"end":false},
+    {"type":"results","id":8,"done":true,"items":[{"symbol":"AAPL","ticker":"AAPL","name":"Apple Inc.","kind":"stock","exchange":null,"currency":null,"expiry":null},{"symbol":"MESH7@CME.USD.FUT.1","ticker":"MESH7","name":"Micro E-mini S&P 500","kind":"future","exchange":"CME","currency":"USD","expiry":"2027-03-19"}]},
+    {"type":"pong","id":9,"now":1798466400002},
+    {"type":"error","id":7,"code":"rate_limited","retry_ms":5000},
+    {"type":"error","sub":3,"code":"bad_request","retry_ms":null},
+    {"type":"error","code":"unknown_type","retry_ms":null}
+  ],
+  "codes": ["unsupported_feed","unknown_symbol","unsupported_interval","not_subscribed","overnight_unavailable","no_data","gateway_closed","gateway_signed_out","data_taken","rate_limited","busy","too_many","superseded","timeout","bad_request","unknown_type","failed"]
+}

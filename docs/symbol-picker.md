@@ -15,9 +15,10 @@ prediction market, a CoinMarketCap index or a view of the user's portfolios. It 
   add from Chart mode;
 - the toolbar's Compare button: **Compare** mode (below);
 - a watchlist's plus: **Watchlist** mode (below);
-- Pine Studio's market button and a script alert's market field: **Script** mode
-  (`symbol_picker::script`), a pick is the market a script runs on. Both take whatever a chart takes
-  a script on (`DataSource::takes_indicators`), formulas included. Neither keeps a list of its own.
+- Pine Studio's market button, a script alert's market field and a price alert's header use **Script**
+  mode (`symbol_picker::script`). Each picks a single market, formulas included. The price alert
+  editor offers this for price or volume on one market. Drawings and watchlists keep their own
+  subjects. The eligible sources match `DataSource::takes_indicators`.
   The highlighted market is priced as on a workspace (`SymbolPicker::highlighted_quote`); having no
   workspace, these pickers find the feed `install_quotes` left on the egui context.
 

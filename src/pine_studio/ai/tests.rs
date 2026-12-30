@@ -786,6 +786,8 @@ fn plan_mode_never_proposes_even_if_the_model_writes_a_script() {
 fn proposal_for_check(errors: usize, warnings: usize, note: Option<&str>) -> Proposal {
     Proposal {
         base: BASE.to_owned(),
+        paused: None,
+        explanation: None,
         script: format!("{BASE}// x\n"),
         changes: DiffSnapshot::compute(BASE, &format!("{BASE}// x\n")),
         errors,
@@ -795,14 +797,14 @@ fn proposal_for_check(errors: usize, warnings: usize, note: Option<&str>) -> Pro
 }
 
 #[test]
-fn auto_applies_a_clean_result_made_from_the_text_in_the_editor() {
+fn auto_opens_review_for_a_clean_result_made_from_the_text_in_the_editor() {
     assert_eq!(
-        auto_apply_check(&proposal_for_check(0, 0, None), BASE),
+        auto_review_check(&proposal_for_check(0, 0, None), BASE),
         Ok(())
     );
     // Warnings do not hold it.
     assert_eq!(
-        auto_apply_check(&proposal_for_check(0, 3, None), BASE),
+        auto_review_check(&proposal_for_check(0, 3, None), BASE),
         Ok(())
     );
 }
@@ -810,22 +812,22 @@ fn auto_applies_a_clean_result_made_from_the_text_in_the_editor() {
 #[test]
 fn auto_holds_what_is_not_clean_and_says_why() {
     assert_eq!(
-        auto_apply_check(&proposal_for_check(1, 0, None), BASE),
+        auto_review_check(&proposal_for_check(1, 0, None), BASE),
         Err("it has 1 compile error.".to_owned())
     );
     assert_eq!(
-        auto_apply_check(&proposal_for_check(2, 0, None), BASE),
+        auto_review_check(&proposal_for_check(2, 0, None), BASE),
         Err("it has 2 compile errors.".to_owned())
     );
     assert_eq!(
-        auto_apply_check(
+        auto_review_check(
             &proposal_for_check(0, 0, Some("Stopped before it finished.")),
             BASE
         ),
         Err("it did not finish.".to_owned())
     );
     assert_eq!(
-        auto_apply_check(&proposal_for_check(0, 0, None), "typed since"),
+        auto_review_check(&proposal_for_check(0, 0, None), "typed since"),
         Err("the script changed while Doji worked.".to_owned())
     );
 }
@@ -856,7 +858,7 @@ fn a_request_remembers_whether_auto_was_on_when_it_was_sent() {
 }
 
 #[test]
-fn only_edit_requests_can_be_auto_applied() {
+fn only_edit_requests_can_open_an_automatic_review() {
     let mut assistant = Assistant::default();
     assistant.prefs.auto_apply = true;
     start_agent(

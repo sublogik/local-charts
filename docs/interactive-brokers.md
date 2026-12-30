@@ -3,8 +3,9 @@
 `DataSource::Ibkr` connects to Trader Workstation (TWS) or IB Gateway over its API socket.
 The market data connector reads shares, funds, US equity options, futures, indices, currency pairs
 and other supported listings. TWS or Gateway handles sign-in. Local Charts keeps **no IBKR key,
-token or password** for this connection and sends no orders through it. IBKR Desktop is a second road
-with an access token of its own: see [IBKR Desktop](#ibkr-desktop).
+token or password** for this connection and sends no orders through it. A second, read-only
+connection provides the [account pages](account-pages.md). [IBKR Desktop](#ibkr-desktop)
+can supply market data separately using its own access token.
 
 The connection requests `DelayedFrozen`. The quote reader preserves the reported mode, including
 real-time, frozen, delayed and delayed frozen. A listing can have history without a current quote.
@@ -62,7 +63,8 @@ delivery while listed. A missing month never selects another delivery.
   held (`MOST`, 50,000 bars; 500 candles of 12 hours are 12,024 of 30 minutes), up to 64 MB for all
   windows. A chart of one hour to a day first draws 150 candles (`ibkr::first_history`), and gets the
   rest after every other chart has its first. That is one request more for a market and length whose
-  window is not held yet.
+  window is not held yet. An empty chart retry uses the same size through the reload path, so a
+  manual refresh still expires the previous request.
 - **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
   futures and formulas made with one. The app's candle cache never holds a continuous future. It
   holds a formula made with one, so that the older candles the legs lack in common are asked for once
@@ -300,7 +302,7 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   | Bars of 1 minute and longer | [No fixed limit, a soft slowdown, and a disconnect for "too much"](https://interactivebrokers.github.io/tws-api/historical_limitations.html), with no figure | 12 at once, then 10 a second |
   | Bars of 30 seconds and shorter | 60 in 10 minutes, fewer than 6 for a contract in 2 seconds, no identical request within 15 seconds (same page) | Never asked for (`bars::bar_size` refuses them) |
   | Open history requests | 50 (same page) | 46, of which kept streams take 40 at the most, so 4 are left to other programs. Reserving lines for another app lowers both (36 and 30 at 20 lines, 21 and 15 at 50). |
-  | Messages of any kind | [Half the market data lines a second: 50 for the usual 100](https://www.interactivebrokers.com/docs/tws-api/doc/pacing-limitations/introduction), for all programs together | 40 a second |
+  | Messages of any kind | [Half the market data lines a second: 50 for the usual 100](https://www.interactivebrokers.com/docs/tws-api/doc/pacing-limitations/introduction), for all programs together | 35 a second here and 12 for the [account pages](account-pages.md)' own connection (`wiring::message_rate`) |
   | One contract | See small bars | 8 in 2 seconds, 5 of them for one interval. The same window waits 450 ms and another page of an interval 100 ms. |
 
   Before adding a shorter interval, give it the small-bar rules. Checked on December 28, 2026. The
@@ -345,11 +347,17 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   the length of a read answers only readers that want at least as much, any other answers them all.
   A short read that was made longer for another reader and then not answered is made again at its own
   length.
-- While prices load, a chart can paint a labelled preview from the last successful load.
-  Its key includes host, port, contract, session and interval. Up to 64 previews stay in
-  memory. **Keep chart previews on this device** also writes them to the local candle cache
-  with a 72-hour display limit. Off-thread reads check the key, bounds and cache generation.
-  The preview contains no live quote, volume or study inputs. A normal response replaces it.
+- During loading, a timeout, pacing or a Gateway restart, a chart can paint a labelled
+  preview from the last successful load. If a continuous chart has no picture in memory,
+  it can use an existing Gateway window without waiting for the connection. The chart
+  folds those bars on its usual grid. Clearing the cache or changing the endpoint or
+  program makes the old window unavailable for previews.
+- Up to 64 previews stay in memory, keyed by host, port, contract, session and interval.
+  **Keep chart previews on this device** also writes them to the local candle cache.
+  Each shows up to 300 candles for at most 72 hours. A full continuous preview replaces
+  the first screen even within the usual one-minute save interval. Off-thread reads check the key,
+  bounds and cache generation. A preview has no live quote, volume or study inputs.
+  A normal response replaces it, and sign-in or permission errors keep their instructions.
 - Charts with live history share **one `keepUpToDate` request per symbol, feed and bar size**
   (`bars::Live`). The app keeps up to 40 readers by default. Reserving lines for another app
   lowers this cap. A reader expires after 45 seconds without a request. A deeper request can
@@ -378,7 +386,7 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 - **10197, another session has the live data** (`gateway::recovery::Taken`): the price lines stay open, and
   one that hears nothing for 30 seconds is opened again. A new price, or 90 seconds without the notice,
   means the data is back: kept candles are dropped once and every chart reads them again. The chart's
-  title says so meanwhile. A paper login shares the live login's data only on the same computer.
+  title says so meanwhile, and the [phone link](phone-link.md) sends the same `LiveFeed::taken` to the phone. A paper login shares the live login's data only on the same computer.
 - A page that ends now is sent without an end date. A real Gateway answered decades of days that way in
   about a second and took 5 to 17 with an end date (measured 2026-12-29), so a page of days that does
   end at a date gets 45 seconds for its first bars instead of 15.
@@ -497,9 +505,10 @@ gateway uses (`ibapi` 6.2, protobuf frames, server version 228): handshake, clie
 search, contract details, history with `keepUpToDate`, market data with delayed and refused cases,
 the program's error codes, a dropped connection. Its prices are a function of time, so every bar
 size is exactly made of the 1 minute bars it holds, in shares. `fake_tests.rs` runs the real
-`TwsGateway` against it on loopback in `cargo test`; `cargo run --example fake_tws -- 7497` runs
+`TwsGateway` against it on loopback in `cargo test`; `cargo run --example fake_tws` runs
 the same server as a program, for a person or a virtual machine to point Settings ▸ Interactive
-Brokers at (`--delayed`, `--refuse-data`, `--pacing=SECONDS`, `--now=UNIX_SECONDS` change what it
+Brokers at. It listens on 17497, because it answers accounts and orders too and must not stand where
+a real program is looked for; another port can be named (`--delayed`, `--refuse-data`, `--pacing=SECONDS`, `--now=UNIX_SECONDS` change what it
 does; `--start=UNIX_SECONDS` starts the clock there and lets it run, for watching a session go by).
 
 What it proves: the client and the gateway agree on the wire, the pacing and the kept live bars

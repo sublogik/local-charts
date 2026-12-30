@@ -37,6 +37,9 @@ pub(super) struct View {
     pub(super) point_value: f64,
     /// The script bars on screen: what every script value range is fitted to.
     pub(super) visible: VisibleBars,
+    /// O(1) owner revision tokens for the market candles and any constructed chart series.
+    pub(super) market_revision: u64,
+    pub(super) drawn_revision: u64,
 }
 
 /// What frames a view besides the data: the bars and prices the viewer chose, the free slots
@@ -263,6 +266,12 @@ impl View {
             scale,
             times: TimeIndex::new(bars, calendar),
             market,
+            drawn_revision: if std::ptr::eq(bars, market) {
+                self.market_revision
+            } else {
+                self.drawn_revision
+            },
+            market_revision: self.market_revision,
             start: self.start,
             slot_width: self.slot_width,
             lead: self.lead,
@@ -512,6 +521,11 @@ impl ChartCard {
             reserved: framing.reserved,
             point_value: self.money_point_value,
             visible: VisibleBars::from_window(window, candles.len()),
+            market_revision: self.market_revision,
+            drawn_revision: self
+                .constructed
+                .as_ref()
+                .map_or(self.market_revision, |built| built.series_revision),
         })
     }
 
@@ -629,7 +643,6 @@ impl ChartCard {
     }
 
     /// Whether the price axis follows the bars on screen (no range placed by dragging).
-    #[cfg(test)]
     pub(crate) fn prices_are_autoscaled(&self) -> bool {
         self.viewport.vertical.manual.is_none()
     }

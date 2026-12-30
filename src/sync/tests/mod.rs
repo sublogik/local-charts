@@ -1,9 +1,11 @@
 mod app_theme;
 mod apply;
 mod asset;
+mod away;
 mod core;
 mod crash;
 mod delete;
+mod devices;
 mod fuzz;
 mod identity;
 mod initial;

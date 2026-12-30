@@ -1149,9 +1149,15 @@ fn timeframe_picker(ui: &mut Ui, state: &mut PineAlertEditorState) {
 }
 
 /// A caption over a pull-down as tall as the fields beside it, as in the webhook sheet.
-fn choice(ui: &mut Ui, caption: &str, labels: &[String], selected: usize) -> Option<usize> {
+pub(super) fn choice(
+    ui: &mut Ui,
+    caption: &str,
+    labels: &[String],
+    selected: usize,
+) -> Option<usize> {
     title(ui, caption);
-    kit::menu_picker_field(ui, ui.available_width(), labels, selected, true)
+    let width = kit::fitted_picker_width(ui, 0., labels).min(ui.available_width());
+    kit::menu_picker_field(ui, width, labels, selected, true)
 }
 
 fn show_market_picker(
@@ -1839,17 +1845,21 @@ fn delivery(
 }
 
 fn expiration(ui: &mut Ui, snapshot: &mut PineAlertSnapshot, days: &mut Option<u16>) {
+    expiry_choice(ui, &mut snapshot.expires_at_ms, days);
+}
+
+pub(super) fn expiry_choice(ui: &mut Ui, saved: &mut Option<i64>, days: &mut Option<u16>) {
     let mut options = vec![
         tr!("No expiration").to_owned(),
         tr_n!(1, "In {count} day", "In {count} days"),
         tr_n!(7, "In {count} day", "In {count} days"),
         tr_n!(30, "In {count} day", "In {count} days"),
     ];
-    if let Some(time) = snapshot.expires_at_ms {
+    if let Some(time) = *saved {
         options.push(message::timestamp(time));
     }
     let selections = [None, Some(1), Some(7), Some(30)];
-    let selected = if days.is_none() && snapshot.expires_at_ms.is_some() {
+    let selected = if days.is_none() && saved.is_some() {
         4
     } else {
         selections
@@ -1860,7 +1870,7 @@ fn expiration(ui: &mut Ui, snapshot: &mut PineAlertSnapshot, days: &mut Option<u
     if let Some(index) = choice(ui, tr!("Expiration"), &options, selected)
         && let Some(selection) = selections.get(index)
     {
-        snapshot.expires_at_ms = None;
+        *saved = None;
         *days = *selection;
     }
 }

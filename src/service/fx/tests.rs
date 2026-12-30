@@ -120,6 +120,12 @@ fn fixture(directory: Option<PathBuf>) -> Fixture {
     }
 }
 
+impl FxRateService {
+    pub(crate) fn offline() -> Self {
+        fixture(None).service
+    }
+}
+
 fn current_body() -> String {
     r#"[{"quote":"EUR","rate":0.5},{"quote":"GBP","rate":0.8},{"quote":"JPY","rate":150},{"quote":"CHF","rate":0.9},{"quote":"CAD","rate":1.25}]"#.to_owned()
 }
@@ -400,17 +406,25 @@ fn invalid_market_rates_never_become_a_portfolio_price_or_a_cache_hit() {
 #[test]
 fn old_bad_rates_and_overflowing_crosses_are_unavailable() {
     let f = fixture(None);
-    f.service.lock().current = Some(CurrentCache {
-        fetched_at: T0,
-        rates: HashMap::from([("EUR".into(), 0.)]),
-        ..CurrentCache::default()
-    });
+    f.service.lock().current.save(
+        &f.service,
+        &Arc::new(CurrentCache {
+            fetched_at: T0,
+            rates: HashMap::from([("EUR".into(), 0.)]),
+            ..CurrentCache::default()
+        }),
+    );
     f.transport.ok("quotes=EUR", &current_body());
     assert_eq!(f.service.rate(Usd, Eur), Some(0.5));
-    f.service.lock().historical.rates_by_day.insert(
+    let mut history = HistoricalCache::default();
+    history.rates_by_day.insert(
         day_key(DAY),
         HashMap::from([("EUR".into(), -0.9), ("GBP".into(), -0.8)]),
     );
+    f.service
+        .lock()
+        .historical
+        .save(&f.service, &Arc::new(history));
     f.transport.ok(
         "to=2024-03-05",
         &history_body(&[("2024-03-05", "EUR", 0.95), ("2024-03-05", "GBP", 0.8)]),
@@ -655,9 +669,9 @@ fn bitcoin_history_pages_back_when_a_batch_is_full() {
         .service
         .refresh_bitcoin(&mut f.service.lock(), false)
         .unwrap();
-    assert_eq!(history.len(), BITSTAMP_BATCH + 1);
+    assert_eq!(history.closes.len(), BITSTAMP_BATCH + 1);
     assert_eq!(
-        history[0],
+        history.closes[0],
         DailyClose {
             date_ms: 900_000_000,
             close: 50.0
@@ -771,7 +785,8 @@ fn a_stored_day_without_a_currency_is_fetched_again_not_replaced_by_an_older_one
     // The 5th stored without the Canadian dollar, the 1st (fetched since) with it.
     {
         let mut state = f.service.lock();
-        let days = &mut state.historical.rates_by_day;
+        let mut history = HistoricalCache::default();
+        let days = &mut history.rates_by_day;
         days.insert(
             "2024-03-01".to_owned(),
             HashMap::from([("CAD".to_owned(), 1.2)]),
@@ -780,6 +795,7 @@ fn a_stored_day_without_a_currency_is_fetched_again_not_replaced_by_an_older_one
             "2024-03-05".to_owned(),
             HashMap::from([("EUR".to_owned(), 0.93)]),
         );
+        state.historical.save(&f.service, &Arc::new(history));
     }
     f.transport
         .ok("from=", &history_body(&[("2024-03-05", "CAD", 1.3)]));
@@ -795,12 +811,14 @@ fn offline_an_older_day_still_answers_for_a_currency_the_newest_lacks() {
     let f = fixture(None);
     {
         let mut state = f.service.lock();
-        let days = &mut state.historical.rates_by_day;
+        let mut history = HistoricalCache::default();
+        let days = &mut history.rates_by_day;
         days.insert(
             "2024-03-01".to_owned(),
             HashMap::from([("CAD".to_owned(), 1.2)]),
         );
         days.insert("2024-03-05".to_owned(), HashMap::new());
+        state.historical.save(&f.service, &Arc::new(history));
     }
     assert_eq!(f.service.conversion(Usd, Cad, Some(DAY)).unwrap().rate, 1.2);
 }
@@ -845,4 +863,87 @@ fn bitstamp_rows_with_bad_numbers_are_dropped() {
         merged.iter().map(|c| c.close).collect::<Vec<_>>(),
         [0.5, 1.0, 9.0]
     );
+}
+
+#[test]
+fn pressure_keeps_alert_rates_and_reopens_both_saved_histories_without_a_fetch() {
+    let temp = crate::service::cache::disk::testing::TempCache::new();
+    let mut f = fixture(Some(temp.path().to_path_buf()));
+    f.service.pool = Budget::new(0);
+    f.transport.ok("quotes=EUR", &current_body());
+    f.transport.ok(
+        "&from=2024-02-27",
+        &history_body(&[("2024-03-05", "EUR", 0.93)]),
+    );
+    f.transport
+        .ok("bitstamp.net", &bitstamp(&[(DAY / 1000, 62_000.0)]));
+    assert_eq!(f.service.rate(Usd, Eur), Some(0.5));
+    assert_eq!(
+        f.service.conversion(Usd, Eur, Some(DAY)).unwrap().rate,
+        0.93
+    );
+    assert_eq!(
+        f.service.conversion(Btc, Usd, Some(DAY)).unwrap().rate,
+        62_000.
+    );
+    f.service.pool.trim();
+    {
+        let state = f.service.lock();
+        assert!(state.current.held().is_some());
+        assert!(state.historical.held().is_none());
+        assert!(state.bitcoin.held().is_none());
+    }
+    std::fs::remove_file(temp.path().join(cache::CURRENT_FILE)).unwrap();
+    f.transport.replies.lock().unwrap().clear();
+    assert_eq!(f.service.rate(Usd, Eur), Some(0.5));
+    assert_eq!(
+        f.service.conversions(Usd, Eur, &[DAY])[&DAY]
+            .as_ref()
+            .unwrap()
+            .rate,
+        0.93
+    );
+    assert_eq!(
+        f.service.conversion(Btc, Usd, Some(DAY)).unwrap().rate,
+        62_000.
+    );
+    assert_eq!(f.transport.calls().len(), 3);
+}
+
+#[test]
+fn a_failed_fx_write_keeps_all_days_through_the_next_successful_save() {
+    let temp = crate::service::cache::disk::testing::TempCache::new();
+    let mut f = fixture(Some(temp.path().to_path_buf()));
+    f.service.pool = Budget::new(0);
+    let path = temp.path().join(cache::HISTORICAL_FILE);
+    std::fs::create_dir_all(&path).unwrap();
+    f.transport
+        .ok("&from=", &history_body(&[("2024-03-05", "EUR", 0.93)]));
+    f.transport
+        .ok("&from=", &history_body(&[("2024-03-15", "EUR", 0.95)]));
+    assert_eq!(
+        f.service.conversion(Usd, Eur, Some(DAY)).unwrap().rate,
+        0.93
+    );
+    f.service.pool.trim();
+    assert!(f.service.lock().historical.held().is_some());
+    std::fs::remove_dir(&path).unwrap();
+    f.clock.fetch_add(10 * DAY_MS, Ordering::SeqCst);
+    assert_eq!(
+        f.service
+            .conversion(Usd, Eur, Some(DAY + 10 * DAY_MS))
+            .unwrap()
+            .rate,
+        0.95
+    );
+    f.service.pool.trim();
+    assert!(f.service.lock().historical.held().is_none());
+    let reopened = fixture(Some(temp.path().to_path_buf()));
+    reopened.clock.fetch_add(10 * DAY_MS, Ordering::SeqCst);
+    let rates = reopened
+        .service
+        .conversions(Usd, Eur, &[DAY, DAY + 10 * DAY_MS]);
+    assert_eq!(rates[&DAY].as_ref().unwrap().rate, 0.93);
+    assert_eq!(rates[&(DAY + 10 * DAY_MS)].as_ref().unwrap().rate, 0.95);
+    assert!(reopened.transport.calls().is_empty());
 }

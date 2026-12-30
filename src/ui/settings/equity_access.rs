@@ -12,6 +12,7 @@ use local_charts_market_core::DataSource;
 pub(in crate::ui) struct Form {
     app: String,
     secret: String,
+    autosave: kit::Autosave,
     callback: String,
     challenge: Option<Challenge>,
     reconnecting: Option<Pending<Result<Challenge, Failure>>>,
@@ -146,7 +147,7 @@ impl Form {
         }
         if self.work.is_some() || self.reconnecting.is_some() {
             ui.horizontal(|ui| {
-                ui.spinner();
+                ui.add(kit::loading::LoadingIndicator::new().size(14.0));
                 ui.label(tr!("Loading…"));
             });
             return;
@@ -155,8 +156,8 @@ impl Form {
         ui.add_space(12.0);
         if source == DataSource::Schwab {
             self.schwab(ui, saved == Some(true));
-        } else {
-            self.massive(ui);
+        } else if let Some(key) = self.massive(ui) {
+            self.start(ui, Request::SaveMassive(key), Some(tr!("Saved")));
         }
         if saved == Some(true)
             && self.challenge.is_none()
@@ -199,8 +200,8 @@ impl Form {
         }
     }
 
-    fn massive(&mut self, ui: &mut egui::Ui) {
-        kit::field(
+    fn massive(&mut self, ui: &mut egui::Ui) -> Option<String> {
+        let response = kit::field(
             ui,
             "massive-api-key",
             tr!("API key"),
@@ -209,13 +210,19 @@ impl Form {
             &mut self.secret,
             true,
         );
-        ui.add_space(8.0);
-        let valid = !self.secret.trim().is_empty()
-            && self.secret.trim().bytes().all(|b| b.is_ascii_graphic());
-        if kit::sheet_button(ui, tr!("Save"), true, valid).clicked() {
-            let key = std::mem::take(&mut self.secret);
-            self.start(ui, Request::SaveMassive(key), Some(tr!("Saved")));
+        self.autosave.watch(&response, true);
+        if response.changed() {
+            self.status = None;
+            self.removing = false;
         }
+        if self.autosave.due(ui.ctx()) && !self.secret.trim().is_empty() {
+            if self.secret.trim().bytes().all(|c| c.is_ascii_graphic()) {
+                return Some(std::mem::take(&mut self.secret));
+            } else {
+                self.status = Some((tr!("Not saved").into(), false));
+            }
+        }
+        None
     }
 
     fn schwab(&mut self, ui: &mut egui::Ui, saved: bool) {
@@ -301,6 +308,74 @@ impl Form {
                     self.status = None;
                 }
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::render_tests::Screen;
+
+    #[test]
+    fn massive_submits_a_complete_key_only_once_when_the_field_is_left() {
+        let mut screen = Screen::new(egui::vec2(360.0, 180.0));
+        let mut form = Form::default();
+        let id = kit::field_id("massive-api-key");
+        for value in ["", "invalid key", "sample-key"] {
+            form.secret.clear();
+            screen.ctx.memory_mut(|m| m.request_focus(id));
+            let mut submitted = Vec::new();
+            let mut draw = |screen: &mut Screen, events| {
+                let output = screen.run(events, |ui| {
+                    submitted.extend(form.massive(ui));
+                });
+                assert!(
+                    !Screen::words(&output)
+                        .iter()
+                        .any(|word| word.contains("sample-key"))
+                );
+            };
+            draw(&mut screen, vec![egui::Event::Paste(value.into())]);
+            draw(&mut screen, vec![]);
+            assert!(submitted.is_empty());
+            let enter = egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            for events in [vec![enter], vec![]] {
+                screen.run(events, |ui| submitted.extend(form.massive(ui)));
+            }
+            if value == "sample-key" {
+                assert!(submitted == [value]);
+                assert!(form.secret.is_empty());
+            } else {
+                assert!(submitted.is_empty());
+            }
+        }
+    }
+
+    /// Leaving the page or closing the window at once never lets the field lose the focus.
+    #[test]
+    fn massive_submits_a_complete_key_when_its_page_goes_away() {
+        let mut screen = Screen::new(egui::vec2(360.0, 180.0));
+        let mut form = Form::default();
+        let id = kit::field_id("massive-api-key");
+        for (value, saved) in [("invalid key", vec![]), ("sample-key", vec!["sample-key"])] {
+            form.secret.clear();
+            screen.ctx.memory_mut(|memory| memory.request_focus(id));
+            let paste = vec![egui::Event::Paste(value.into())];
+            let mut submitted = Vec::new();
+            screen.run(paste, |ui| submitted.extend(form.massive(ui)));
+            assert!(submitted.is_empty());
+            screen.run(vec![], |ui| {
+                let ctx = ui.ctx().clone();
+                submitted.extend(kit::last_look(&ctx, || form.massive(ui)));
+            });
+            assert_eq!(submitted, saved);
         }
     }
 }

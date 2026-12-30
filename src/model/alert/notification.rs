@@ -1,7 +1,7 @@
 //! What an alert says to the user, and how a macOS notification delivery is retried:
 //! the title and body of the notification and the in-app banner, the user's notification
 //! settings applied, and the delivery state machine (pending → delivered, or failed with
-//! a growing back-off until it is given up on). Pure: the OS call itself is the host's.
+//! a bounded back-off). Pure: the OS call itself is the host's.
 
 use crate::i18n::tr;
 use crate::model::alert::{
@@ -9,8 +9,6 @@ use crate::model::alert::{
     AlertTriggerEvent,
 };
 
-/// A notification attempt is abandoned after this many failures.
-pub const MAXIMUM_ATTEMPTS: u32 = 5;
 /// The longest the back-off between attempts grows to.
 const MAXIMUM_RETRY_DELAY_SECS: f64 = 900.0;
 
@@ -41,6 +39,9 @@ pub fn banners_enabled(settings: &AlertNotificationSettings) -> bool {
 /// which does not say which way it came, is "Reached".
 pub fn crossing(event: &AlertTriggerEvent) -> String {
     let price = event.format_price(event.target);
+    if event.delivery.volume {
+        return tr!("Volume reached {volume}", volume = price);
+    }
     if event.observed_value > event.target {
         tr!("Crossed above {price}", price = price)
     } else if event.observed_value < event.target {
@@ -53,6 +54,12 @@ pub fn crossing(event: &AlertTriggerEvent) -> String {
 /// "BTC crossed above $70,000.00" / "Delayed BTC price alert" for one that was seen late.
 pub fn price_alert_title(event: &AlertTriggerEvent) -> String {
     let symbol = &event.asset.symbol;
+    if event.delivery.test {
+        return tr!("Test alert").to_owned();
+    }
+    if event.delivery.volume {
+        return tr!("{symbol} volume alert", symbol = symbol);
+    }
     if event.origin == AlertEventOrigin::CatchUp {
         tr!("Delayed {symbol} price alert", symbol = symbol)
     } else {
@@ -75,16 +82,58 @@ pub fn price_alert_title(event: &AlertTriggerEvent) -> String {
     }
 }
 
-/// "Now $70,050.00"; a late one says what was crossed, since its price has moved on.
-pub fn price_alert_body(event: &AlertTriggerEvent) -> String {
-    if event.origin == AlertEventOrigin::CatchUp {
-        crossing(event)
+/// Keep the uncertainty of a bar. UTC also disambiguates the two hours
+/// with the same local clock time on the day daylight saving ends.
+pub fn timing(event: &AlertTriggerEvent) -> Option<String> {
+    let start = event.delivery.crossed_at_ms?;
+    let stamp = |ms: i64| {
+        let (year, month, day) =
+            local_charts_market_core::calendar::civil_from_days(ms.div_euclid(86_400_000));
+        let seconds = ms.div_euclid(1_000).rem_euclid(86_400);
+        format!(
+            "{} {:02}:{:02}:{:02}",
+            crate::i18n::datetime::date(year, month, day),
+            seconds / 3600,
+            seconds % 3600 / 60,
+            seconds % 60
+        )
+    };
+    let noticed = stamp(event.timestamp_ms);
+    Some(if let Some(end) = event.delivery.crossed_by_ms {
+        tr!(
+            "Crossed between {start} and {end} UTC · Noticed {noticed} UTC",
+            start = stamp(start),
+            end = stamp(end),
+            noticed = noticed
+        )
     } else {
         tr!(
-            "Now {price}",
-            price = event.format_price(event.observed_value)
+            "Crossed {time} UTC · Noticed {noticed} UTC",
+            time = stamp(start),
+            noticed = noticed
         )
+    })
+}
+
+pub fn price_alert_body(event: &AlertTriggerEvent) -> String {
+    if event.delivery.test {
+        return tr!("Test alert").to_owned();
     }
+    let mut lines = vec![
+        if event.origin == AlertEventOrigin::CatchUp || event.delivery.volume {
+            crossing(event)
+        } else {
+            tr!(
+                "Now {price}",
+                price = event.format_price(event.observed_value)
+            )
+        },
+    ];
+    if !event.delivery.note.is_empty() {
+        lines.push(event.delivery.note.clone());
+    }
+    lines.extend(timing(event));
+    lines.join("\n")
 }
 
 /// The price alert's notification. A trigger that plays its own sound (`event.sound`, decided when
@@ -143,7 +192,10 @@ pub fn retry_delay_secs(attempt_count: u32) -> f64 {
 pub fn needs_delivery(record: &AlertDeliveryRecord, now_ms: i64) -> bool {
     match record.state {
         AlertDeliveryState::Pending => true,
-        AlertDeliveryState::Failed => record.next_retry_at_ms.is_none_or(|due| due <= now_ms),
+        AlertDeliveryState::Failed => {
+            record.last_attempt_at_ms.is_some_and(|last| now_ms < last)
+                || record.next_retry_at_ms.is_none_or(|due| due <= now_ms)
+        }
         AlertDeliveryState::Delivered | AlertDeliveryState::Suppressed => false,
     }
 }
@@ -169,7 +221,7 @@ pub fn suppressed(record: &AlertDeliveryRecord) -> AlertDeliveryRecord {
 /// The record just before an attempt is made.
 pub fn begin_attempt(record: &AlertDeliveryRecord, now_ms: i64) -> AlertDeliveryRecord {
     AlertDeliveryRecord {
-        attempt_count: record.attempt_count + 1,
+        attempt_count: record.attempt_count.saturating_add(1),
         last_attempt_at_ms: Some(now_ms),
         ..record.clone()
     }
@@ -185,18 +237,13 @@ pub fn delivered(attempted: &AlertDeliveryRecord) -> AlertDeliveryRecord {
     }
 }
 
-/// The OS refused it: try again later, or give up after `MAXIMUM_ATTEMPTS`.
+/// Even a long outage leaves the notification owed. Retries use its original id.
 pub fn failed(attempted: &AlertDeliveryRecord, error: &str, now_ms: i64) -> AlertDeliveryRecord {
-    let give_up = attempted.attempt_count >= MAXIMUM_ATTEMPTS;
     AlertDeliveryRecord {
-        state: if give_up {
-            AlertDeliveryState::Suppressed
-        } else {
-            AlertDeliveryState::Failed
-        },
+        state: AlertDeliveryState::Failed,
         error: Some(error.to_owned()),
         next_retry_at_ms: Some(
-            now_ms + (retry_delay_secs(attempted.attempt_count) * 1_000.0) as i64,
+            now_ms.saturating_add((retry_delay_secs(attempted.attempt_count) * 1_000.0) as i64),
         ),
         ..attempted.clone()
     }
@@ -258,6 +305,17 @@ mod tests {
         );
         assert_eq!(content.title, "Delayed BTC price alert");
         assert_eq!(content.body, "Crossed above $70,000.00");
+        let mut delayed = event(AlertEventOrigin::CatchUp);
+        delayed.timestamp_ms = 1_700_000_100_000;
+        delayed.delivery.crossed_at_ms = Some(1_700_000_000_000);
+        delayed.delivery.crossed_by_ms = Some(1_700_000_059_999);
+        delayed.delivery.note = "My level".into();
+        let body = price_alert_body(&delayed);
+        for text in ["My level", "22:13:20", "22:14:19", "22:15:00", "UTC"] {
+            assert!(body.contains(text), "{text} in {body}");
+        }
+        delayed.delivery.volume = true;
+        assert!(!price_alert_body(&delayed).contains('$'));
     }
 
     /// A trigger that carries its own sound replaces the notification's chime; one without keeps
@@ -353,6 +411,7 @@ mod tests {
         assert_eq!(record.state, AlertDeliveryState::Failed);
         assert_eq!(record.error.as_deref(), Some("boom"));
         assert_eq!(record.next_retry_at_ms, Some(31_000));
+        assert!(needs_delivery(&record, 900), "clock went back");
         assert!(!needs_delivery(&record, 30_999));
         assert!(needs_delivery(&record, 31_000));
         // A failure with no retry time is due at once rather than stranded.
@@ -379,19 +438,21 @@ mod tests {
     }
 
     #[test]
-    fn five_failures_give_up() {
+    fn refusals_survive_long_outages_and_a_clock_rollback() {
         let mut record = AlertDeliveryRecord::default();
-        for attempt in 1..=MAXIMUM_ATTEMPTS {
-            record = failed(&begin_attempt(&record, 0), "no", 0);
-            let expected = if attempt < MAXIMUM_ATTEMPTS {
-                AlertDeliveryState::Failed
-            } else {
-                AlertDeliveryState::Suppressed
-            };
-            assert_eq!(record.state, expected, "attempt {attempt}");
+        let mut now = 100;
+        for attempt in 1..=80 {
+            record = failed(&begin_attempt(&record, now), "no", now);
+            assert_eq!(record.state, AlertDeliveryState::Failed);
+            assert_eq!(record.attempt_count, attempt);
+            assert!(needs_delivery(&record, now - 1));
+            let due = record.next_retry_at_ms.unwrap();
+            assert!(due - now <= 900_000);
+            assert!(!needs_delivery(&record, due - 1));
+            assert!(needs_delivery(&record, due));
+            now = due;
         }
-        assert!(!needs_delivery(&record, i64::MAX), "given up for good");
-        assert_eq!(record.attempt_count, 5);
+        assert!(!needs_delivery(&delivered(&record), i64::MAX));
     }
 
     #[test]

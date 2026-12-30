@@ -147,6 +147,7 @@ struct State {
     file: Option<Pending<FileResult>>,
     review: Option<Box<Backup>>,
     status: Task,
+    focused_viewports: std::collections::HashSet<egui::ViewportId>,
 }
 #[derive(Clone, Default)]
 pub struct Desktop(Arc<Mutex<State>>);
@@ -356,8 +357,40 @@ impl Desktop {
         let mut s = lock(&self.0);
         s.dismissed = s.release.as_ref().map(|release| release.version.clone());
     }
+    /// Records live focus reported by a deferred viewport callback so focus tracking does not
+    /// rely solely on the backend forwarding child focus into `ROOT`'s `RawInput`.
+    pub fn note_viewport_focus(&self, viewport: egui::ViewportId, focused: bool) {
+        let mut s = lock(&self.0);
+        if focused {
+            s.focused_viewports.insert(viewport);
+        } else {
+            s.focused_viewports.remove(&viewport);
+        }
+    }
+    /// Drops any recorded focus for viewports that are no longer open.
+    pub fn retain_focused_viewports(&self, mut keep: impl FnMut(egui::ViewportId) -> bool) {
+        lock(&self.0).focused_viewports.retain(|id| keep(*id));
+    }
     pub fn tick(&self, ctx: &egui::Context) {
-        let focused = ctx.input(|input| input.focused);
+        let (raw_focused, viewports_focused) =
+            ctx.input(|input| {
+                let mut s = lock(&self.0);
+                s.focused_viewports.retain(|id| {
+                    !input.raw.viewports.get(id).is_some_and(|info| {
+                        info.minimized == Some(true) || info.focused == Some(false)
+                    })
+                });
+                let any_live = !s.focused_viewports.is_empty();
+                drop(s);
+                let any_raw = (input.focused && input.viewport().minimized != Some(true))
+                    || input
+                        .raw
+                        .viewports
+                        .values()
+                        .any(|info| info.focused == Some(true) && info.minimized != Some(true));
+                (any_live, any_raw)
+            });
+        let focused = raw_focused || viewports_focused;
         let mut repaint = self.save_preferences(ctx);
         let mut s = lock(&self.0);
         // A confirmed restart is tied to exactly the version the user chose.
@@ -472,7 +505,7 @@ impl Desktop {
             if let Some(v) = viewer
                 && v != egui::ViewportId::ROOT
             {
-                ctx.request_repaint_of(v);
+                crate::host::repaint_live(ctx, v);
             }
         }
         if let Some(delay) = later {
@@ -530,12 +563,14 @@ impl Desktop {
         bytes.store(0, Ordering::Relaxed);
         #[cfg(test)]
         let prepare = s.prepare_override;
+        let hold = update::acquire_hold();
         s.download = Some(work_queue::UPDATES.start(Some(ctx.into()), move || {
             #[cfg(test)]
             if let Some(prepare) = prepare {
+                let _hold = hold;
                 return prepare(release);
             }
-            update::prepare(release, &|n| bytes.store(n, Ordering::Relaxed))
+            update::prepare_with_hold(release, hold, &|n| bytes.store(n, Ordering::Relaxed))
         }));
     }
     pub fn arm(&self) -> bool {
@@ -1081,5 +1116,125 @@ mod tests {
 
         lock(&db).set_setting(AUTO, &"unreadable").unwrap();
         assert!(!Plan::read(&lock(&db)).enabled);
+    }
+
+    #[test]
+    fn tick_sees_focus_from_a_child_viewport_when_root_is_unfocused() {
+        let host = Desktop::default();
+        let child = egui::ViewportId::from_hash_of("chart window");
+        lock(&host.0).plan.enabled = false;
+        let past = Instant::now() - Duration::from_secs(130);
+        assert!(!lock(&host.0).returns.due(past, false));
+
+        let ctx = egui::Context::default();
+        let mut raw = egui::RawInput::default();
+        raw.focused = false;
+        raw.viewports.entry(child).or_default().focused = Some(true);
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+
+        assert!(
+            !lock(&host.0).returns.due(Instant::now(), true),
+            "expected tick to consume away_since when child viewport is focused"
+        );
+    }
+
+    #[test]
+    fn lane_d2_36_minimized_child_cannot_consume_return_to_app() {
+        let host = Desktop::default();
+        let child = egui::ViewportId::from_hash_of("minimized chart");
+        let now = Instant::now();
+        {
+            let mut state = lock(&host.0);
+            state.plan.enabled = false; // never start any worker
+            assert!(!state.returns.due(now - Duration::from_secs(130), false));
+            assert!(!state.returns.due(now - Duration::from_secs(5), false));
+        }
+        host.note_viewport_focus(child, true);
+        let mut raw = egui::RawInput::default();
+        raw.focused = false;
+        let info = raw.viewports.entry(child).or_default();
+        info.minimized = Some(true);
+        info.focused = Some(true); // last child callback predates minimization
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+
+        assert!(
+            lock(&host.0).returns.due(Instant::now(), true),
+            "stale focus on a minimized child consumed the return before restoration"
+        );
+    }
+
+    #[test]
+    fn minimized_root_with_focused_flag_cannot_consume_return_to_app() {
+        let host = Desktop::default();
+        let now = Instant::now();
+        {
+            let mut state = lock(&host.0);
+            state.plan.enabled = false;
+            assert!(!state.returns.due(now - Duration::from_secs(130), false));
+        }
+        let mut raw = egui::RawInput::default();
+        raw.focused = true;
+        raw.viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .minimized = Some(true);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+        assert!(
+            lock(&host.0).returns.due(Instant::now(), true),
+            "minimized root viewport with focused=true consumed return_to_app"
+        );
+    }
+
+    #[test]
+    fn tick_sees_live_focus_recorded_by_deferred_viewport_callbacks() {
+        let host = Desktop::default();
+        let child = egui::ViewportId::from_hash_of("settings window");
+        lock(&host.0).plan.enabled = false;
+        let past = Instant::now() - Duration::from_secs(130);
+        assert!(!lock(&host.0).returns.due(past, false));
+
+        host.note_viewport_focus(child, true);
+        let ctx = egui::Context::default();
+        let mut raw = egui::RawInput::default();
+        raw.focused = false;
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+        assert!(
+            !lock(&host.0).returns.due(Instant::now(), true),
+            "expected tick to treat recorded child viewport focus as focused"
+        );
+        host.note_viewport_focus(child, false);
+        let mut raw = egui::RawInput::default();
+        raw.focused = false;
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+        assert!(lock(&host.0).focused_viewports.is_empty());
+
+        host.note_viewport_focus(child, true);
+        host.retain_focused_viewports(|id| id != child);
+        assert!(lock(&host.0).focused_viewports.is_empty());
+
+        // Minimizing or losing focus in raw.viewports clears stale deferred focus even when eframe
+        // stops running the child callback.
+        host.note_viewport_focus(child, true);
+        let mut raw = egui::RawInput::default();
+        raw.focused = false;
+        raw.viewports.entry(child).or_default().minimized = Some(true);
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+        assert!(lock(&host.0).focused_viewports.is_empty());
+
+        host.note_viewport_focus(child, true);
+        let mut raw = egui::RawInput::default();
+        raw.focused = false;
+        raw.viewports.entry(child).or_default().focused = Some(false);
+        let mut out = ctx.run_ui(raw, |_| host.tick(&ctx));
+        out.textures_delta.clear();
+        assert!(lock(&host.0).focused_viewports.is_empty());
     }
 }

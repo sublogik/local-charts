@@ -7,7 +7,7 @@ use crate::model::editor_theme::{SurfaceColor, SyntaxRole};
 use crate::ui::editor_appearance::{Appearance, EditorFont};
 use crate::ui::{shortcut, theme};
 use eframe::egui::{
-    self, Align2, Color32, Event, FontId, Id, Key, Margin, Rect, Sense, Stroke, Ui, Vec2,
+    self, Align2, Color32, Event, FontId, Id, Key, Margin, Sense, Stroke, Ui, Vec2,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
 };
@@ -238,25 +238,8 @@ pub(super) fn update_completion(
                                 } else {
                                     look.surface(SurfaceColor::LineNumber)
                                 };
-                                let badge = Rect::from_center_size(
-                                    egui::pos2(rect.min.x + 14.0, rect.center().y),
-                                    Vec2::splat(16.0),
-                                );
-                                ui.painter().rect_stroke(
-                                    badge,
-                                    3.0,
-                                    Stroke::new(1.0, dim),
-                                    egui::StrokeKind::Inside,
-                                );
                                 ui.painter().text(
-                                    badge.center(),
-                                    Align2::CENTER_CENTER,
-                                    item.kind.badge().to_ascii_uppercase(),
-                                    code.at(ui.ctx(), 10.0 * scale),
-                                    dim,
-                                );
-                                ui.painter().text(
-                                    egui::pos2(rect.min.x + 30.0, rect.center().y),
+                                    egui::pos2(rect.min.x + 8.0, rect.center().y),
                                     Align2::LEFT_CENTER,
                                     &item.label,
                                     code.at(ui.ctx(), 12.0 * scale),

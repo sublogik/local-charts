@@ -206,7 +206,7 @@ impl ChartWorkspace {
             let viewport = copy.viewport;
             ctx.request_screenshot(move |image| {
                 if send.send(image).is_ok() {
-                    repaint.request_repaint_of(viewport);
+                    crate::host::repaint_live(&repaint, viewport);
                 }
             });
             copy.reply = Some(receive);

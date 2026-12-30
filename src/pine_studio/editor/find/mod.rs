@@ -116,13 +116,22 @@ fn toggle(ui: &mut Ui, glyph: &str, flag: &mut bool, hint: &str) -> bool {
     } else {
         theme::text_secondary()
     };
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        glyph,
-        FontId::proportional(12.0),
-        tone,
-    );
+    if glyph == "ab" {
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+            Icon::WholeWord,
+            tone,
+        );
+    } else {
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            glyph,
+            FontId::proportional(12.0),
+            tone,
+        );
+    }
     if response.clicked() {
         *flag = !*flag;
     }

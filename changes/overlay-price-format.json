@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Compared markets now format their prices, tags, and settings summaries using their own decimals and units instead of the main chart's.",
+      "de": "Verglichene Märkte formatieren Preise, Tags und Einstellungszusammenfassungen jetzt mit ihren eigenen Dezimalstellen und Einheiten statt mit denen des Hauptcharts.",
+      "es": "Los mercados comparados ahora muestran sus precios, etiquetas y resúmenes con sus propios decimales y unidades en lugar de los del gráfico principal.",
+      "hi": "तुलना किए गए बाज़ार अब मुख्य चार्ट के बजाय अपने स्वयं के दशमलव और इकाइयों में अपनी कीमतें, टैग और सेटिंग सारांश दिखाते हैं।",
+      "pl": "Porównywane rynki formatują teraz swoje ceny, etykiety i podsumowania ustawień według własnych miejsc po przecinku i jednostek zamiast głównego wykresu.",
+      "ru": "Сравниваемые рынки теперь отображают цены, метки и сводки настроек со своими знаками после запятой и единицами вместо настроек основного графика.",
+      "zh": "叠加对比市场现在会使用各自的小数位数和单位来格式化价格、标签和设置摘要，而不是沿用主图表的格式。",
+      "zh-Hant": "疊加對比市場現在會使用各自的小數位數和單位來格式化價格、標籤和設定摘要，而不是沿用主圖表的格式。"
+    }
+  }
+]

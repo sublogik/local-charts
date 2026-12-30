@@ -5,17 +5,20 @@ use super::{
     futures::{Cache, Family},
     wire_error,
 };
+use crate::service::cache::{display, memory};
 use ibapi::contracts::tick_types::TickType;
 use ibapi::contracts::{Contract, ContractDescription, SecurityType};
 use ibapi::market_data::MarketDataType;
 use ibapi::market_data::realtime::TickTypes;
 use ibapi::subscriptions::SubscriptionItem;
 use local_charts_market::ports::gateway::{
-    BarFeed, Error, MarketDataKind, Price, PriceBasis, Share,
+    BarFeed, Error, MarketDataKind, Price, PriceBasis, Priced, Share,
 };
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::ibkr_listing::{self, Kind as AssetKind};
 use local_charts_market_core::market::{broker_asset, session};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub(in crate::service::wiring) const PAXOS_CRYPTO: &[&str] = &["BTC", "ETH", "LTC", "BCH"];
@@ -29,10 +32,43 @@ pub(super) struct Search {
 }
 /// Confirmed definitions, never prices. Keep completed requests out of
 /// the socket lock so every picker can answer even during another search.
-#[derive(Default)]
 pub(in crate::service::wiring) struct Directory {
+    pool: Budget,
     pub(in crate::service::wiring) last_sent: Option<Instant>,
     responses: std::collections::VecDeque<Symbols>,
+}
+
+impl Default for Directory {
+    fn default() -> Self {
+        Self {
+            pool: memory().clone(),
+            last_sent: None,
+            responses: Default::default(),
+        }
+    }
+}
+
+fn text_bytes(row: &Share) -> usize {
+    row.ticker.capacity()
+        + row.name.capacity()
+        + row.exchange.capacity()
+        + row.currency.capacity()
+        + row
+            .future
+            .as_ref()
+            .map_or(0, |expiry| expiry.root.capacity())
+}
+
+pub(super) fn keep_rows(
+    pool: &Budget,
+    key_bytes: usize,
+    rows: Arc<Vec<Share>>,
+) -> Resident<Vec<Share>> {
+    let bytes = key_bytes
+        + size_of::<Vec<Share>>()
+        + rows.capacity() * size_of::<Share>()
+        + rows.iter().map(text_bytes).sum::<usize>();
+    pool.keep(Class::Parsed, bytes, rows)
 }
 
 struct Symbols {
@@ -40,7 +76,7 @@ struct Symbols {
     generation: u64,
     expires: Instant,
     trading_day: i64,
-    rows: Vec<Share>,
+    rows: Resident<Vec<Share>>,
 }
 
 impl Directory {
@@ -48,7 +84,8 @@ impl Directory {
     const LIFETIME: Duration = Duration::from_secs(15 * 60);
 
     pub(in crate::service::wiring) fn clear(&mut self) {
-        *self = Self::default();
+        self.last_sent = None;
+        self.responses.clear();
     }
 
     pub(in crate::service::wiring) fn remember(
@@ -63,14 +100,21 @@ impl Directory {
             return;
         }
         self.responses.retain(|s| {
-            s.generation == generation && s.expires > now && !s.query.eq_ignore_ascii_case(query)
+            s.generation == generation
+                && s.expires > now
+                && s.rows.is_resident()
+                && !s.query.eq_ignore_ascii_case(query)
         });
         // A chain is also cached by trading date in futures::Cache. Never
         // let this directory hide an expiry or an overnight rollover.
         let chain = rows
             .iter()
             .any(|r| matches!(r.kind, AssetKind::Future | AssetKind::ContinuousFuture));
-        self.responses.truncate(Self::CAPACITY - 1);
+        if self.responses.len() >= Self::CAPACITY
+            && let Some(index) = self.responses.iter().rposition(|s| !s.rows.is_pinned())
+        {
+            self.responses.remove(index);
+        }
         let ttl = if chain || rows.is_empty() {
             Duration::from_secs(15)
         } else {
@@ -81,7 +125,11 @@ impl Directory {
             query: query.to_owned(),
             expires: now + ttl,
             trading_day: session::local_day(now_ms()),
-            rows: rows.to_vec(),
+            rows: keep_rows(
+                &self.pool,
+                size_of::<Symbols>() + query.len(),
+                Arc::new(rows.to_vec()),
+            ),
         });
     }
 
@@ -92,7 +140,8 @@ impl Directory {
         now: Instant,
     ) -> Option<Vec<Share>> {
         let day = session::local_day(now_ms());
-        self.responses
+        let rows = self
+            .responses
             .iter()
             .find(|s| {
                 s.generation == generation
@@ -100,7 +149,9 @@ impl Directory {
                     && s.trading_day == day
                     && s.query.eq_ignore_ascii_case(query.trim())
             })
-            .map(|s| s.rows.clone())
+            .and_then(|s| s.rows.get())?;
+        display::show(&rows);
+        Some((*rows).clone())
     }
 
     pub(in crate::service::wiring) fn lookup(
@@ -120,21 +171,35 @@ impl Directory {
         // whole answer. Never turn a partial result into a negative hit.
         let mut seen = std::collections::HashSet::new();
         let day = session::local_day(now_ms());
-        let rows: Vec<_> = self
-            .responses
-            .iter()
-            .filter(|s| s.generation == generation && s.expires > now && s.trading_day == day)
-            .flat_map(|s| &s.rows)
-            .filter(|r| {
-                !matches!(r.kind, AssetKind::Future | AssetKind::ContinuousFuture)
-                    && r.ticker
-                        .get(..prefix.len())
-                        .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
-                    && seen.insert((r.kind, r.con_id))
-            })
-            .take(32)
-            .cloned()
-            .collect();
+        let mut rows = Vec::new();
+        for answer in &self.responses {
+            if answer.generation != generation || answer.expires <= now || answer.trading_day != day
+            {
+                continue;
+            }
+            let Some(held) = answer.rows.get() else {
+                continue;
+            };
+            let before = rows.len();
+            rows.extend(
+                held.iter()
+                    .filter(|r| {
+                        !matches!(r.kind, AssetKind::Future | AssetKind::ContinuousFuture)
+                            && r.ticker
+                                .get(..prefix.len())
+                                .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
+                            && seen.insert((r.kind, r.con_id))
+                    })
+                    .take(32 - before)
+                    .cloned(),
+            );
+            if rows.len() > before {
+                display::show(&held);
+            }
+            if rows.len() == 32 {
+                break;
+            }
+        }
         (!rows.is_empty()).then_some((rows, false))
     }
 }
@@ -161,11 +226,33 @@ const TIMESTAMP_GRACE: Duration = Duration::from_millis(150);
 /// IBKR data-advisory code indicating delayed market data is being delivered.
 pub(super) const DELAYED_DATA_NOTICE: i32 = 10167;
 
+/// Only definitions for this connection. An answer that arrives while a
+/// gateway is being reset cannot supply a tick size on the next connection.
+pub(super) struct Details {
+    generation: u64,
+    value: Resident<Definition>,
+}
+
+impl Details {
+    fn get(&self, generation: u64) -> Option<Arc<Definition>> {
+        if self.generation != generation {
+            return None;
+        }
+        self.value.get()
+    }
+}
+
 /// What the program says of a contract besides where it trades.
 #[derive(Clone)]
-pub(super) struct Details {
+pub(super) struct Definition {
     pub name: String,
     pub fund: bool,
+    /// Where a share is listed. Empty where the program does not say.
+    pub exchange: String,
+    /// The smallest step between two prices.
+    pub tick: Option<f64>,
+    /// IBKR's number of the contract; 0 where it is not said.
+    pub con_id: i32,
     resolved: Option<(Instant, Share)>,
 }
 
@@ -219,10 +306,10 @@ fn resolve_cached(
     fetch: impl FnOnce() -> Option<Share>,
 ) -> Option<Share> {
     let generation = gateway.generation();
-    if let Some(Details {
-        resolved: Some((at, held)),
-        ..
-    }) = lock(&gateway.details).get(&key)
+    if let Some(details) = lock(&gateway.details)
+        .get(&key)
+        .and_then(|d| d.get(generation))
+        && let Some((at, held)) = &details.resolved
         && now.saturating_duration_since(*at) < DIRECT_TTL
     {
         return Some(held.clone());
@@ -235,10 +322,15 @@ fn resolve_cached(
     }
     cache_details(
         &mut cache,
+        memory(),
+        generation,
         key,
-        Details {
+        Definition {
             name: String::new(),
             fund: false,
+            exchange: String::new(),
+            tick: None,
+            con_id: share.con_id,
             resolved: Some((now, share.clone())),
         },
     );
@@ -532,38 +624,101 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
 /// Inserts `details` into `cache`, evicting one entry when at `MAX_DETAILS`.
 fn cache_details(
     cache: &mut std::collections::HashMap<String, Details>,
+    pool: &Budget,
+    generation: u64,
     key: String,
-    details: Details,
+    details: Definition,
 ) {
     if cache.len() >= MAX_DETAILS
         && !cache.contains_key(&key)
-        && let Some(evicted) = cache.keys().next().cloned()
+        && let Some(evicted) = cache
+            .iter()
+            .filter(|(_, d)| !d.value.is_pinned())
+            .min_by_key(|(_, d)| d.generation == generation && d.value.is_resident())
+            .map(|(key, _)| key.clone())
     {
         cache.remove(&evicted);
     }
-    cache.insert(key, details);
+    let bytes = size_of::<Definition>()
+        + key.capacity()
+        + details.name.capacity()
+        + details.exchange.capacity()
+        + details
+            .resolved
+            .as_ref()
+            .map_or(0, |(_, row)| text_bytes(row));
+    cache.insert(
+        key,
+        Details {
+            generation,
+            value: pool.keep(Class::Parsed, bytes, Arc::new(details)),
+        },
+    );
 }
 
-/// The name and kind of a share, asked once and kept for the session.
-pub(super) fn details(gateway: &TwsGateway, ticker: &str, contract: &Contract) -> Option<Details> {
+/// The name and kind of a share, valid only for the current connection.
+pub(super) fn details(
+    gateway: &TwsGateway,
+    ticker: &str,
+    contract: &Contract,
+) -> Option<Definition> {
+    let generation = gateway.generation();
     let key = format!(
         "{ticker}:{}:{}:{}",
         contract.primary_exchange, contract.currency, contract.contract_id
     );
-    if let Some(held) = lock(&gateway.details).get(&key) {
-        return Some(held.clone());
+    if let Some(held) = lock(&gateway.details)
+        .get(&key)
+        .and_then(|d| d.get(generation))
+    {
+        return Some((*held).clone());
     }
     let found = gateway
         .call(|client| client.contract_details(contract).fetch())
         .ok()?;
     let first = found.first()?;
-    let details = Details {
+    let details = Definition {
         name: first.long_name.clone(),
         fund: first.stock_type.eq_ignore_ascii_case("ETF"),
+        exchange: first.contract.primary_exchange.to_string(),
+        tick: Some(first.min_tick).filter(|tick| tick.is_finite() && *tick > 0.0),
+        con_id: first.contract.contract_id,
         resolved: None,
     };
-    cache_details(&mut lock(&gateway.details), key, details.clone());
+    let mut cache = lock(&gateway.details);
+    if generation != gateway.generation() {
+        return None;
+    }
+    cache_details(&mut cache, memory(), generation, key, details.clone());
     Some(details)
+}
+
+/// What the program says a market is called and where it is listed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Listed {
+    pub name: Option<String>,
+    pub exchange: Option<String>,
+    /// The smallest step between two prices.
+    pub tick: Option<f64>,
+}
+
+impl TwsGateway {
+    /// IBKR's number of `ticker` on this connection. Blocks on a cache miss.
+    pub(crate) fn conid(&self, ticker: &str) -> Option<i32> {
+        let details = details(self, ticker, &super::bars::contract(ticker))?;
+        (details.con_id > 0).then_some(details.con_id)
+    }
+
+    /// Resolves the listing on this connection. Blocks on a cache miss.
+    pub(crate) fn listed(&self, ticker: &str) -> Option<Listed> {
+        let details = details(self, ticker, &super::bars::contract(ticker))?;
+        let said = |text: String| (!text.trim().is_empty()).then_some(text);
+        Some(Listed {
+            name: said(details.name),
+            exchange: said(details.exchange),
+            tick: details.tick,
+        })
+    }
 }
 
 struct QuoteStream<'a> {
@@ -581,6 +736,9 @@ struct QuoteStream<'a> {
     sides_at_ms: Option<i64>,
     priced_at: Option<Instant>,
     done: bool,
+    /// The account had no line for it. One refused for itself (no subscription, not listed) is
+    /// not waiting for a line.
+    starved: bool,
 }
 
 impl QuoteStream<'_> {
@@ -740,7 +898,10 @@ fn apply_quote_tick(
 /// The last trade and the close before it of each share, batched in bounded concurrent groups of
 /// streamed prices (`snapshot = false`): a streamed price is the one a person without a snapshot
 /// allowance is not charged for, and the one delayed data answers.
-pub(super) fn prices(gateway: &TwsGateway, tickers: &[&str]) -> Result<Vec<Price>, Error> {
+///
+/// Where the account's lines run out the round ends, and the markets it did not finish are said to
+/// be waiting.
+pub(super) fn priced(gateway: &TwsGateway, tickers: &[&str]) -> Result<Priced, Error> {
     let mut unique = Vec::with_capacity(tickers.len());
     let mut seen = std::collections::HashSet::with_capacity(tickers.len());
     for &ticker in tickers {
@@ -751,26 +912,55 @@ pub(super) fn prices(gateway: &TwsGateway, tickers: &[&str]) -> Result<Vec<Price
         }
     }
     if unique.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Priced::default());
     }
     let _slot = lock(&gateway.stock_quote);
-    let mut prices = Vec::with_capacity(unique.len());
+    let mut answer = Priced {
+        prices: Vec::with_capacity(unique.len()),
+        waiting: Vec::new(),
+    };
     let batch_size = quote_batch_limit(super::config::current().reserved_lines());
-    for batch in unique.chunks(batch_size) {
-        if read_price_batch(gateway, batch, &mut prices)? {
-            break;
+    let mut rest = unique.as_slice();
+    while !rest.is_empty() {
+        let (batch, later) = rest.split_at(batch_size.min(rest.len()));
+        rest = later;
+        let Some(error) = read_price_batch(gateway, batch, &mut answer)? else {
+            continue;
+        };
+        if is_out_of_lines(&error) {
+            answer
+                .waiting
+                .extend(rest.iter().map(|ticker| (*ticker).to_owned()));
         }
+        // Nothing was priced or refused by name: the round as a whole failed, and backs off.
+        if answer.prices.is_empty()
+            && (answer.waiting.is_empty() || answer.waiting.len() == unique.len())
+        {
+            return Err(error);
+        }
+        break;
     }
-    Ok(prices)
+    Ok(answer)
 }
 
-/// Reads one bounded batch of concurrent quote streams. Returns `Ok(true)` if the connection hit
-/// a line/capacity refusal (`100 | 101`) after already gathering earlier prices.
+/// The account has no message or market data line to spare now.
+fn is_out_of_lines(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Refused {
+            code: 100 | 101,
+            ..
+        }
+    )
+}
+
+/// Reads one bounded batch of concurrent quote streams into `answer`. Returns what stopped it, if
+/// something did, after the prices that had come by then.
 fn read_price_batch(
     gateway: &TwsGateway,
     batch: &[&str],
-    prices: &mut Vec<Price>,
-) -> Result<bool, Error> {
+    answer: &mut Priced,
+) -> Result<Option<Error>, Error> {
     let mut streams = Vec::with_capacity(batch.len());
     let mut refused: Option<Error> = None;
     for &ticker in batch {
@@ -793,9 +983,10 @@ fn read_price_batch(
                 sides_at_ms: None,
                 priced_at: None,
                 done: false,
+                starved: false,
             }),
             Err(error) => {
-                if streams.is_empty() && prices.is_empty() {
+                if streams.is_empty() && answer.prices.is_empty() && !is_out_of_lines(&error) {
                     return Err(error);
                 }
                 refused.get_or_insert(error);
@@ -825,7 +1016,8 @@ fn read_price_batch(
                     }
                     Ok(SubscriptionItem::Notice(notice)) if notice.is_error() => {
                         let error = gateway.meter.refused(notice.code, notice.message);
-                        if matches!(notice.code, 100 | 101) {
+                        if is_out_of_lines(&error) {
+                            stream.starved = true;
                             refused.get_or_insert(error);
                         }
                         cancelled = true;
@@ -834,13 +1026,8 @@ fn read_price_batch(
                     Ok(_) => {}
                     Err(e) => {
                         let error = gateway.meter.record(wire_error(e, || gateway.address()));
-                        if matches!(
-                            error,
-                            Error::Refused {
-                                code: 100 | 101,
-                                ..
-                            }
-                        ) {
+                        if is_out_of_lines(&error) {
+                            stream.starved = true;
                             refused.get_or_insert(error);
                         }
                         cancelled = true;
@@ -858,7 +1045,8 @@ fn read_price_batch(
                 open_indices.push(idx);
             }
         }
-        if open_indices.is_empty() || refused.is_some() {
+        // The markets that did get a line are read to the end when another gets none.
+        if open_indices.is_empty() {
             break;
         }
         let left = gateway.patience.price.saturating_sub(asked.elapsed());
@@ -891,7 +1079,8 @@ fn read_price_batch(
                 }
                 Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
                     let error = gateway.meter.refused(notice.code, notice.message);
-                    if matches!(notice.code, 100 | 101) {
+                    if is_out_of_lines(&error) {
+                        stream.starved = true;
                         refused.get_or_insert(error);
                     }
                     cancelled = true;
@@ -899,13 +1088,8 @@ fn read_price_batch(
                 Some(Ok(_)) => {}
                 Some(Err(e)) => {
                     let error = gateway.meter.record(wire_error(e, || gateway.address()));
-                    if matches!(
-                        error,
-                        Error::Refused {
-                            code: 100 | 101,
-                            ..
-                        }
-                    ) {
+                    if is_out_of_lines(&error) {
+                        stream.starved = true;
                         refused.get_or_insert(error);
                     }
                     cancelled = true;
@@ -923,22 +1107,23 @@ fn read_price_batch(
         }
     }
     let now_ms = (gateway.patience.now_ms)();
+    if refused.as_ref().is_some_and(is_out_of_lines) {
+        let starved = streams.iter().filter(|stream| stream.starved);
+        answer.waiting.extend(
+            starved
+                .map(|stream| stream.ticker)
+                .chain(batch[streams.len()..].iter().copied())
+                .map(str::to_owned),
+        );
+    }
     for mut stream in streams {
         stream.cancel();
-        if let Some(price) = stream.into_price(now_ms) {
-            prices.push(price);
-        }
+        answer.prices.extend(stream.into_price(now_ms));
     }
-    if let Some(error) = refused {
-        if prices.is_empty() {
-            return Err(error);
-        }
-        return Ok(true);
-    }
-    Ok(false)
+    Ok(refused)
 }
 
-fn map_market_data_type(kind: MarketDataType) -> MarketDataKind {
+pub(super) fn map_market_data_type(kind: MarketDataType) -> MarketDataKind {
     match kind {
         MarketDataType::Realtime => MarketDataKind::Realtime,
         MarketDataType::Frozen => MarketDataKind::Frozen,
@@ -948,7 +1133,7 @@ fn map_market_data_type(kind: MarketDataType) -> MarketDataKind {
     }
 }
 
-fn is_delayed_tick(kind: TickType) -> bool {
+pub(super) fn is_delayed_tick(kind: TickType) -> bool {
     matches!(
         kind,
         TickType::DelayedBid
@@ -1015,6 +1200,7 @@ mod tests {
         use ibapi::market_data::realtime::{TickPrice, TickPriceSize};
         let mut stream = QuoteStream {
             ticker,
+            starved: false,
             subscription: None,
             request: None,
             reported_kind: Some(MarketDataKind::Realtime),
@@ -1188,6 +1374,7 @@ mod tests {
         let at = 1_794_580_200_000;
         let stream = QuoteStream {
             ticker: "AAPL",
+            starved: false,
             subscription: None,
             request: None,
             reported_kind: Some(MarketDataKind::Realtime),
@@ -1266,17 +1453,84 @@ mod tests {
     #[test]
     fn details_cache_is_bounded() {
         let mut cache = std::collections::HashMap::new();
+        let pool = Budget::new(1024 * 1024);
         for index in 0..(MAX_DETAILS + 10) {
             cache_details(
                 &mut cache,
+                &pool,
+                5,
                 format!("T{index}:NASDAQ:USD:{index}"),
-                Details {
+                Definition {
                     name: format!("Company {index}"),
                     fund: false,
+                    exchange: String::new(),
+                    tick: None,
+                    con_id: 0,
                     resolved: None,
                 },
             );
         }
         assert_eq!(cache.len(), MAX_DETAILS);
+        let detail = cache.values().next().unwrap();
+        assert!(detail.get(6).is_none());
+        let held = detail.get(5).unwrap();
+        let press = || pool.keep(Class::Parsed, 1024 * 1024, Arc::new("pressure"));
+        let _pressure = press();
+        assert!(Arc::ptr_eq(&held, &detail.get(5).unwrap()));
+        drop(held);
+        let _more = press();
+        assert!(detail.get(5).is_none());
+    }
+
+    #[test]
+    fn search_pressure_respects_visible_rows_session_prefix_and_pacing() {
+        let pool = Budget::new(16384);
+        let mut directory = Directory {
+            pool: pool.clone(),
+            ..Default::default()
+        };
+        let now = Instant::now();
+        directory.last_sent = Some(now);
+        let share = Share {
+            con_id: 13,
+            kind: AssetKind::Stock,
+            ticker: "ABC".into(),
+            name: "X".repeat(8192),
+            exchange: "NYSE".into(),
+            currency: "USD".into(),
+            fund: false,
+            future: None,
+        };
+        directory.remember(4, "ABC", std::slice::from_ref(&share), now);
+        assert!(pool.bytes() > 8192);
+        assert!(directory.lookup(5, "AB", now).is_none());
+        assert!(
+            directory
+                .lookup(4, "ABC", now + Directory::LIFETIME)
+                .is_none()
+        );
+        let mut window = display::Window::default();
+        let (wake, _) = crate::service::notify::counting::counter();
+        window.begin(wake.clone());
+        assert_eq!(
+            directory.lookup(4, "ab", now),
+            Some((vec![share.clone()], false))
+        );
+        window.end();
+        let press = || pool.keep(Class::Parsed, 16384, Arc::new("pressure"));
+        let _pressure = press();
+        window.begin(wake.clone());
+        assert_eq!(
+            directory.lookup(4, "abc", now),
+            Some((vec![share.clone()], true))
+        );
+        window.end();
+        pool.trim();
+        assert_eq!(directory.exact(4, "ABC", now), Some(vec![share]));
+        window.begin(wake);
+        window.end();
+        let _more = press();
+        assert!(directory.lookup(4, "ABC", now).is_none());
+        assert_eq!(directory.last_sent, Some(now));
     }
 }

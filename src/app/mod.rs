@@ -6,6 +6,8 @@ mod background;
 mod commands;
 mod financials;
 mod mcp;
+mod news;
+mod panels;
 mod personal;
 mod pine;
 mod screener;
@@ -43,7 +45,6 @@ use crate::host::tab::window::TabWindowHost;
 use crate::host::update::UpdateHost;
 use crate::model::alert::AlertState;
 
-use crate::model::tab::desktop::{self, Desktop};
 use crate::model::tab::saved_window::{self, SavedWindow};
 use crate::model::watchlist::WatchlistInstrument;
 use crate::native_bridge;
@@ -54,6 +55,7 @@ use crate::service::portfolio::quotes::PortfolioQuoteFeed;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
 use crate::store::watchlist::WatchlistStore;
+use crate::ui::account::AccountTab;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::workspace::ChartWorkspace;
 use crate::workspace::screener::Screener;
@@ -76,6 +78,20 @@ enum AppAction {
         proceed: bool,
     },
     OpenPortfolio,
+    /// A page of the person's IBKR account.
+    OpenAccount(crate::ui::account::Page),
+    /// The News page, or its own window for it.
+    OpenNews {
+        window: bool,
+    },
+    ReadNews(crate::model::news::StoryTarget),
+    /// The card for Finnhub's key in Settings.
+    OpenFinnhubSettings,
+    /// The slots of a tab ask to move, close or show something.
+    Panel {
+        tab: u64,
+        request: crate::workspace::panel::Request,
+    },
     /// The stock screener goes somewhere, or shows a row on a chart.
     Screener(crate::workspace::screener::Request),
     OpenPine,
@@ -110,11 +126,17 @@ enum AppAction {
     /// Open Settings on the Snapshots page.
     OpenSnapshotSettings,
     OpenShortcutSettings,
+    OpenSyncSettings,
     /// Open Settings on the Pine Studio page, where the editor's themes are.
     OpenEditorThemeSettings,
     OpenAlerts,
+    ShowAlertCenter(crate::ui::alert::center::Destination),
     /// "Edit alert" on the card of a price alert that fired.
     EditPriceAlert(crate::model::alert::AlertId),
+    AlertFromCard {
+        event_id: u64,
+        snooze: bool,
+    },
     /// Show a stock's financials.
     OpenFinancials(
         local_charts_market_core::InstrumentId,
@@ -132,8 +154,8 @@ enum AppAction {
         id: crate::model::alert::AlertId,
         state: AlertState,
     },
-    /// A chart's alert line was deleted.
-    DeleteAlert(crate::model::alert::AlertId),
+    /// Delete only the definition shown in the chart or its alert editor.
+    DeleteAlert(Box<crate::model::alert::PriceAlert>),
     /// A chart's alert line was dragged to a new level.
     MoveAlert {
         alert: Box<crate::model::alert::PriceAlert>,
@@ -184,6 +206,11 @@ pub struct LocalChartsApp {
     fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
     /// Economic releases for every window's charts.
     calendar: crate::host::calendar::CalendarHost,
+    account: crate::host::account::AccountHost,
+    news: crate::host::news::NewsHost,
+    news_seen: news::Seen,
+    /// What of the account the windows have drawn.
+    account_seen: (u64, u64),
     /// The taker-flow feed every window's panel reads.
     taker_flow: crate::host::taker_flow::TakerFlowHost,
     /// The order-book feeds, one per market a panel is looking at.
@@ -195,6 +222,8 @@ pub struct LocalChartsApp {
     /// The MCP server, the questions its clients raise, and what the app remembers between
     /// their requests.
     mcp: McpState,
+    /// The user's own phone, reading charts from this computer.
+    link: crate::host::link::LinkHost,
     /// Price and script alerts: the host, the runtime, FX rates, the Alerts window, the banner.
     alerts: AlertCoordinator,
     pine_host: Arc<Mutex<PineSubscriptionHost>>,
@@ -213,6 +242,8 @@ pub struct LocalChartsApp {
     script_signature: u64,
     notifier: Arc<dyn Notifier>,
     actions: Arc<Mutex<Vec<AppAction>>>,
+    /// What the sleeping panels of every tab keep.
+    larder: crate::workspace::panel::SharedLarder,
     session: SessionState,
     /// Present / backend prefs from Settings ▸ Graphics; applied to the surface each logic frame.
     graphics_prefs: crate::graphics::prefs::GraphicsPrefs,
@@ -238,6 +269,7 @@ impl LocalChartsApp {
             crate::service::annotation::asset_host::AssetHost::new(store.clone()),
         );
         crate::service::cache::control::launch(&creation.egui_ctx);
+        crate::ui::kit::logo_loader::install(&creation.egui_ctx);
         crate::service::archive::set_enabled(
             store
                 .lock()
@@ -341,6 +373,13 @@ impl LocalChartsApp {
             .map(|store| crate::host::settings::graphics::load(&store))
             .unwrap_or_default();
         let forms = SharedForms::default();
+        let account = crate::host::account::AccountHost::new(
+            store.clone(),
+            crate::service::ibkr::account_reader((&creation.egui_ctx).into()),
+            (&creation.egui_ctx).into(),
+        );
+        forms.attach_account(account.clone());
+        let news = crate::host::news::NewsHost::new(store.clone(), (&creation.egui_ctx).into());
         let settings_host = Arc::new(Mutex::new(SettingsHost::new(
             forms.clone(),
             snapshots.clone(),
@@ -371,6 +410,16 @@ impl LocalChartsApp {
                 },
             )
         };
+        let link = {
+            // Its work is done in the main window's frame, whichever window asked for it.
+            let ctx = creation.egui_ctx.clone();
+            crate::host::link::LinkHost::load(
+                store.clone(),
+                crate::service::notify::Notify::new(move || {
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }),
+            )
+        };
         let alert_host = {
             let store = lock(&store);
             AlertHost::load(&store, now_ms())
@@ -384,7 +433,7 @@ impl LocalChartsApp {
             let backups = crate::paths::data_dir()
                 .map(|dir| dir.join("SyncBackups"))
                 .unwrap_or_else(|| std::env::temp_dir().join("DegenViewSyncBackups"));
-            crate::host::sync::SyncHost::new(
+            crate::host::sync::SyncHost::for_app(
                 store.clone(),
                 sync_factory,
                 crate::store::scripts::ScriptStore::default_location(),
@@ -393,11 +442,17 @@ impl LocalChartsApp {
                 // root one leaves that page showing stale state until the mouse moves.
                 Arc::new(move || {
                     ctx.request_repaint();
-                    ctx.request_repaint_of(settings_viewport_id());
+                    crate::host::repaint_live(&ctx, settings_viewport_id());
                 }),
             )
         };
-        let setup = SetupAssistant::new(store.clone(), forms, sync.clone(), &creation.egui_ctx);
+        let setup = SetupAssistant::new(
+            store.clone(),
+            forms,
+            sync.clone(),
+            link.clone(),
+            &creation.egui_ctx,
+        );
         let actions = Arc::new(Mutex::new(Vec::new()));
         creation
             .egui_ctx
@@ -415,12 +470,11 @@ impl LocalChartsApp {
             Some(pine_host.clone()),
         );
 
-        let (mut saved_tabs, saved_next_id, desktop) = {
+        let (mut saved_tabs, saved_next_id) = {
             let store = lock(&store);
             (
                 store.documents::<PersistedTab>("tab"),
                 store.setting::<u64>("session.next_id").unwrap_or(2),
-                store.setting::<Desktop>(desktop::KEY).unwrap_or_default(),
             )
         };
 
@@ -434,6 +488,7 @@ impl LocalChartsApp {
             }
             saved_tabs.push(tab);
         }
+        let desktop = panels::stored_desktop(&lock(&store), &saved_tabs);
         // Rows a newer version wrote stay in the table untouched; see `UnknownTab`.
         let next_id = next_tab_id(saved_next_id, &saved_tabs);
         let (kept, mut saved_tabs): (Vec<_>, Vec<_>) = saved_tabs
@@ -467,19 +522,21 @@ impl LocalChartsApp {
             )
         } else {
             let mut has_portfolio = false;
+            let restore = |workspace| {
+                TabSlot::new(TabContent::Chart(Box::new(ChartWorkspace::restored(
+                    workspace,
+                    Arc::clone(&watchlist),
+                    quote_book.clone(),
+                    quote_coordinator.clone(),
+                    store.clone(),
+                    &creation.egui_ctx,
+                ))))
+            };
             let tabs = saved_tabs
                 .into_iter()
                 .filter_map(|saved| match saved {
-                    PersistedTab::Chart(workspace) => Some(TabSlot::new(TabContent::Chart(
-                        Box::new(ChartWorkspace::restored(
-                            *workspace,
-                            Arc::clone(&watchlist),
-                            quote_book.clone(),
-                            quote_coordinator.clone(),
-                            store.clone(),
-                            &creation.egui_ctx,
-                        )),
-                    ))),
+                    PersistedTab::Chart(workspace) => Some(restore(*workspace)),
+                    PersistedTab::Panels(tab) => Some(restore(tab.into_workspace())),
                     PersistedTab::Special(PersistedSpecialTab {
                         id,
                         kind: PersistedSpecialTabKind::Portfolio,
@@ -494,6 +551,7 @@ impl LocalChartsApp {
                         id,
                         kind: PersistedSpecialTabKind::Pine,
                         editor,
+                        ..
                     }) => {
                         let studio = PineStudio::new(id, store.clone(), editor_themes.clone())
                             .in_tabs(&editor_tabs, editor);
@@ -507,7 +565,17 @@ impl LocalChartsApp {
                         let tab = ScreenerTab::new(id, screener.clone());
                         Some(TabSlot::new(TabContent::Screener(Box::new(tab))))
                     }
-                    PersistedTab::Special(_) | PersistedTab::Unknown(_) => None,
+                    PersistedTab::Special(PersistedSpecialTab {
+                        id,
+                        kind: PersistedSpecialTabKind::News,
+                        news,
+                        ..
+                    }) => Some(news::slot(id, &news.unwrap_or_default())),
+                    PersistedTab::Special(PersistedSpecialTab { id, kind, .. }) => {
+                        let tab = AccountTab::new(id, kind.account_page()?);
+                        Some(TabSlot::new(TabContent::Account(Box::new(tab))))
+                    }
+                    PersistedTab::Unknown(_) => None,
                 })
                 .collect();
             (tabs, next_id)
@@ -554,6 +622,10 @@ impl LocalChartsApp {
             liquidations: crate::host::liquidation::LiquidationHost::default(),
             fundamentals,
             calendar: Default::default(),
+            account,
+            account_seen: Default::default(),
+            news,
+            news_seen: Default::default(),
             financials: Default::default(),
             taker_flow: crate::host::taker_flow::TakerFlowHost::new(
                 crate::service::taker_flow::euro_rate(fx_rates),
@@ -563,6 +635,7 @@ impl LocalChartsApp {
             editor_themes,
             editor_tabs,
             mcp,
+            link,
             alerts,
             pine_host,
             _pine_worker: pine_worker,
@@ -575,6 +648,7 @@ impl LocalChartsApp {
             notifier,
             actions,
             session: SessionState::new(kept),
+            larder: Default::default(),
             graphics_prefs,
         }
     }
@@ -608,6 +682,7 @@ impl eframe::App for LocalChartsApp {
                     quotes: self.quote_book.clone(),
                     coordinator: self.quote_coordinator.clone(),
                 }),
+            &self.updates.desktop,
         ) {
             self.open_settings_page(ctx, SettingsHost::open_sec_edgar);
         }
@@ -615,6 +690,11 @@ impl eframe::App for LocalChartsApp {
         // Runs once per frame (not in `ui`, which also fires for the root viewport).
         self.migrate_pine_alerts();
         self.tick_mcp(ctx);
+        if crate::platform::has_phone_link() {
+            if let Some(again) = self.link.tick() {
+                ctx.request_repaint_after(again);
+            }
+        }
         crate::ingest::follow(&self.store);
         let mark = self.updates.desktop.mark();
         self.updates.tick(ctx);
@@ -628,21 +708,24 @@ impl eframe::App for LocalChartsApp {
         // After MCP and sync, whose saves it carries in this same frame.
         self.tick_saved_scripts(ctx);
         self.tick_themes();
-        // Drawings shared between charts change from any tab, window or Mac.
-        self.tabs
-            .each_chart(|workspace| workspace.follow_shared_drawings());
-        self.tabs.tick_autosave(ctx);
         self.tabs.tick_quotes(
             ctx,
             &self.quote_book,
             &self.quote_coordinator,
             self.broker_host.revision(),
         );
+        self.tick_account(ctx);
+        self.tick_news(ctx);
         self.preload.tick(&self.store);
         self.tick_broker_notices();
         self.tick_paper_sound();
         self.broker_host.tick_quotes();
+        self.tabs.meet_homes();
+        self.tabs.note_own_windows();
         self.tabs.tick_links(ctx);
+        let now = std::time::Instant::now();
+        self.tabs.tick_layouts(ctx, now);
+        self.tabs.rest_hidden(ctx, &self.larder, now);
         self.tabs.windows().restore_frames(
             ctx,
             native_bridge::screen_layout(),
@@ -651,6 +734,9 @@ impl eframe::App for LocalChartsApp {
         self.save_window_frame(WINDOW_FRAME_SETTLE_MS);
         if self.session.is_due() {
             self.save_session();
+        }
+        if !self.tabs.guard_root_close(ctx) {
+            self.call_off_quit();
         }
         ctx.request_repaint_after(Duration::from_millis(1_000));
     }
@@ -672,6 +758,9 @@ impl eframe::App for LocalChartsApp {
         // Stops the MCP server and writes the activity log's last rows (they are otherwise
         // written about once a second, so a quit would lose the final moments).
         self.mcp.shutdown();
+        self.link.stop();
+        // Everything is saved by now: a layout's autosave may be waiting to go with later ones.
+        self.sync.flush_before_exit(Duration::from_secs(4));
         // A Settings restart reopens the current executable. Installing at the same time
         // could replace a running program or race the process reopening its workspace.
         let result = if self.reopen_on_exit {

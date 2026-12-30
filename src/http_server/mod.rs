@@ -1,4 +1,4 @@
-//! What the app's local servers (MCP and the push API) share: accepting connections with bounds
+//! What the app's local servers (MCP, the push API and the phone link) share: accepting connections with bounds
 //! on what a client may send before a request exists, and token buckets.
 //!
 //! Connections are accepted here rather than by `axum::serve`, which offers no such bounds:
@@ -11,7 +11,10 @@ pub use bucket::{TokenBucket, retry_after_secs};
 
 use crate::model::mcp::Peer;
 use axum::Router;
+use local_charts_market_core::lock::lock;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -19,6 +22,19 @@ use tokio_util::sync::CancellationToken;
 /// TCP peer (and whether that is this machine), not anything the request says about itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PeerAddr(pub Peer);
+
+/// Closes the connection a request came on without answering it, put in its extensions by
+/// [`serve_admitting`]. A handler that has cancelled it never returns.
+#[derive(Clone, Debug)]
+pub struct HangUp(CancellationToken);
+
+impl HangUp {
+    /// Ends the connection. Never returns, so nothing can be sent after it.
+    pub async fn now(self) -> std::convert::Infallible {
+        self.0.cancel();
+        std::future::pending().await
+    }
+}
 
 /// Headers a request may carry. Real clients send under a dozen.
 pub const MAX_HEADERS: usize = 64;
@@ -85,6 +101,22 @@ pub async fn serve_with(
     tls: Option<tokio_rustls::TlsAcceptor>,
     cancel: CancellationToken,
 ) {
+    serve_admitting(listener, app, limits, tls, |_, _| Some(()), cancel).await;
+}
+
+/// [`serve_with`], where `admit` says of each connection, before anything is read from it, whether it
+/// is served at all; the token it is given ends that connection. What it returns is held until the
+/// connection ends or is upgraded, so it can count the connections that have not signed in, and is in
+/// the extensions of each request. An upgraded connection belongs to whoever upgraded it: neither
+/// token ends it.
+pub async fn serve_admitting<G: Clone + Send + Sync + 'static>(
+    listener: tokio::net::TcpListener,
+    app: Router,
+    limits: ConnectionLimits,
+    tls: Option<tokio_rustls::TlsAcceptor>,
+    admit: impl Fn(Peer, &CancellationToken) -> Option<G>,
+    cancel: CancellationToken,
+) {
     let permits = Arc::new(tokio::sync::Semaphore::new(limits.max_connections));
     let mut connections = tokio::task::JoinSet::new();
     loop {
@@ -116,14 +148,18 @@ pub async fn serve_with(
             drop(stream);
             continue;
         };
+        let cancel = cancel.child_token();
+        let Some(admitted) = admit(peer, &cancel) else {
+            drop(stream);
+            continue;
+        };
         let _ = stream.set_nodelay(true);
         let app = app.clone();
-        let cancel = cancel.clone();
         let tls = tls.clone();
         connections.spawn(async move {
             let _permit = permit;
             match tls {
-                None => serve_connection(stream, peer, app, limits, cancel).await,
+                None => serve_connection(stream, peer, admitted, app, limits, cancel).await,
                 Some(acceptor) => {
                     let handshake =
                         tokio::time::timeout(limits.tls_handshake_timeout, acceptor.accept(stream));
@@ -136,7 +172,7 @@ pub async fn serve_with(
                             _ => return,
                         },
                     };
-                    serve_connection(stream, peer, app, limits, cancel).await;
+                    serve_connection(stream, peer, admitted, app, limits, cancel).await;
                 }
             }
         });
@@ -144,23 +180,30 @@ pub async fn serve_with(
     connections.shutdown().await;
 }
 
-async fn serve_connection<S>(
+async fn serve_connection<S, G>(
     stream: S,
     peer: Peer,
+    admitted: G,
     app: Router,
     limits: ConnectionLimits,
     cancel: CancellationToken,
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    G: Clone + Send + Sync + 'static,
 {
     use hyper_util::rt::{TokioIo, TokioTimer};
     use tower::Service;
 
-    let service = hyper::service::service_fn(move |request: axum::http::Request<_>| {
+    let hang_up = HangUp(cancel.clone());
+    // Borrow the admission guard. Hyper drops its service before the socket has
+    // finished closing, and that socket still occupies a connection slot.
+    let service = hyper::service::service_fn(|request: axum::http::Request<_>| {
         let mut request = request.map(axum::body::Body::new);
         // Set here, over anything a client could have put in the request's extensions (it cannot:
         // they are not part of HTTP), so the bearer check reads the real socket peer.
         request.extensions_mut().insert(PeerAddr(peer));
+        request.extensions_mut().insert(hang_up.clone());
+        request.extensions_mut().insert(admitted.clone());
         app.clone().call(request)
     });
     let mut builder = hyper::server::conn::http1::Builder::new();
@@ -170,17 +213,89 @@ async fn serve_connection<S>(
         .max_headers(limits.max_headers)
         .max_header_size(limits.max_header_bytes)
         .max_buf_size(MAX_READ_BUFFER);
-    let mut connection = builder.serve_connection(TokioIo::new(stream), service);
+    let stream = Shared::new(stream);
+    let connection = builder
+        .serve_connection(TokioIo::new(stream.clone()), service)
+        .with_upgrades();
     let serve = async {
-        let ended = std::future::poll_fn(|cx| connection.poll_without_shutdown(cx)).await;
-        // A client that sent nothing for too long is not waited for again.
-        if !ended.is_err_and(|error| error.is_timeout()) {
-            close_gently(connection.into_parts().io.into_inner()).await;
+        let ended = connection.await;
+        // A client that sent nothing for too long is not waited for again, and an upgraded
+        // connection belongs to whoever upgraded it.
+        if !ended.is_err_and(|error| error.is_timeout())
+            && let Some(stream) = stream.into_last()
+        {
+            close_gently(stream).await;
         }
     };
     tokio::select! {
         () = serve => {}
         () = cancel.cancelled() => {}
+    }
+}
+
+/// A connection's stream, which the server keeps a hand on while hyper serves it: hyper drops its own
+/// on an error, and moves it into an upgrade.
+struct Shared<S>(Arc<std::sync::Mutex<S>>);
+
+impl<S> Shared<S> {
+    fn new(stream: S) -> Self {
+        Self(Arc::new(std::sync::Mutex::new(stream)))
+    }
+
+    /// The stream, if nobody else holds it any more.
+    fn into_last(self) -> Option<S> {
+        let stream = Arc::into_inner(self.0)?;
+        Some(
+            stream
+                .into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+}
+
+impl<S> Clone for Shared<S> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<S: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for Shared<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut *lock(&self.0)).poll_read(cx, buf)
+    }
+}
+
+impl<S: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for Shared<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut *lock(&self.0)).poll_write(cx, buf)
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[std::io::IoSlice<'_>],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut *lock(&self.0)).poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        lock(&self.0).is_write_vectored()
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut *lock(&self.0)).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut *lock(&self.0)).poll_shutdown(cx)
     }
 }
 
@@ -199,4 +314,37 @@ where
         std::io::Result::Ok(())
     })
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn admission_lasts_until_the_connection_finishes_closing() {
+        let (mut client, stream) = tokio::io::duplex(1024);
+        let admission = Arc::new(());
+        let held = Arc::downgrade(&admission);
+        let serving = serve_connection(
+            stream,
+            Peer::from_ip(std::net::Ipv4Addr::LOCALHOST.into()),
+            admission,
+            Router::new(),
+            ConnectionLimits::default(),
+            CancellationToken::new(),
+        );
+        tokio::pin!(serving);
+        client.write_all(b"GET / HTTP/1.0\r\n\r\n").await.unwrap();
+        let mut response = Vec::new();
+        tokio::select! {
+            done = client.read_to_end(&mut response) => { done.unwrap(); }
+            () = &mut serving => panic!("the server did not wait for the client to finish"),
+        }
+        assert!(!response.is_empty());
+        assert!(held.upgrade().is_some(), "released admission during close");
+        client.shutdown().await.unwrap();
+        serving.await;
+        assert!(held.upgrade().is_none());
+    }
 }

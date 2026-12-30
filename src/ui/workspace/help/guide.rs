@@ -181,6 +181,7 @@ pub(super) fn actions(ui: &mut Ui, goal: Action, docs: Option<&str>) -> Option<A
     let label = match goal {
         Action::Settings(_) => tr!("Open Settings"),
         Action::SecSettings => tr!("Set up SEC EDGAR"),
+        Action::DeviceSync => tr!("Device sync"),
         Action::Screener => tr!("Screener"),
         Action::Symbol(_) => tr!("Search symbol"),
         Action::ChartSettings => tr!("Chart settings"),
@@ -348,6 +349,8 @@ impl Help {
             Alpaca | Yahoo | Massive | Schwab | SecEdgar => [Feeds, Missing],
             Sessions => [Feeds, Missing],
             Layout => [Sessions, Templates],
+            DeviceSync => [Layout, Privacy],
+            Privacy if crate::platform::has_device_sync() => [DeviceSync, Capture],
             Studies => [Templates, Sessions],
             Templates => [Studies, Layout],
             Scan => [Layout, Missing],

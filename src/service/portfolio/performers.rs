@@ -9,12 +9,14 @@
 use crate::model::portfolio::PortfolioAsset;
 use crate::model::portfolio::card::AssetMove;
 use crate::model::portfolio::history::DAY_MS;
+use crate::service::cache::{display, memory};
 use crate::service::notify::Notify;
 use crate::service::portfolio::daily::daily_candles;
 use crate::service::portfolio::history::fetch_all;
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::{Kline, Timeframe};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// A move this old is shown while it is fetched again.
@@ -48,13 +50,15 @@ type Key = (String, i64);
 
 struct Entry {
     fetched_ms: i64,
-    movement: Option<AssetMove>,
+    movement: AssetMove,
 }
 
 #[derive(Default)]
 struct State {
-    cache: HashMap<Key, Entry>,
-    in_flight: HashSet<Key>,
+    cache: HashMap<Key, Resident<Entry>>,
+    // A retry deadline must survive eviction, including a closed card.
+    failed: HashMap<Key, i64>,
+    in_flight: HashMap<Key, Arc<display::Delivery>>,
 }
 
 /// Cheap shared handle; every Top Performers card reads through the same cache, so two cards on
@@ -63,6 +67,7 @@ struct State {
 pub struct PerformerFeed {
     state: Arc<Mutex<State>>,
     fetcher: Arc<Fetcher>,
+    pool: Budget,
 }
 
 impl Default for PerformerFeed {
@@ -76,6 +81,7 @@ impl PerformerFeed {
         Self {
             state: Arc::default(),
             fetcher,
+            pool: memory().clone(),
         }
     }
 
@@ -84,42 +90,47 @@ impl PerformerFeed {
     pub fn moves(&self, notify: impl Into<Notify>, requests: &[MoveRequest], now_ms: i64) -> Moves {
         let mut result = Moves::default();
         let mut wanted: Vec<(Key, MoveRequest)> = Vec::new();
+        let mut batch = None;
         {
             let mut state = lock(&self.state);
             for request in requests {
                 let key = key_for(request, now_ms);
-                match state.cache.get(&key) {
+                match state.cache.get(&key).and_then(Resident::get) {
                     Some(entry) => {
-                        if let Some(movement) = entry.movement {
-                            result.moves.insert(request.asset.key.clone(), movement);
-                        }
-                        let ttl = if entry.movement.is_some() {
-                            FRESH_MS
-                        } else {
-                            RETRY_MS
-                        };
-                        if now_ms - entry.fetched_ms >= ttl && !state.in_flight.contains(&key) {
-                            wanted.push((key, request.clone()));
+                        display::show(&entry);
+                        result
+                            .moves
+                            .insert(request.asset.key.clone(), entry.movement);
+                        if now_ms.saturating_sub(entry.fetched_ms) < FRESH_MS {
+                            continue;
                         }
                     }
-                    None => {
-                        result.loading |= true;
-                        if !state.in_flight.contains(&key) {
-                            wanted.push((key, request.clone()));
-                        }
+                    None if state
+                        .failed
+                        .get(&key)
+                        .is_some_and(|&at| now_ms.saturating_sub(at) < RETRY_MS) =>
+                    {
+                        continue;
                     }
+                    None => result.loading = true,
+                }
+                if let Some(job) = state.in_flight.get(&key) {
+                    job.join();
+                } else {
+                    let delivery = batch.get_or_insert_with(|| Arc::new(display::requested()));
+                    state.in_flight.insert(key.clone(), delivery.clone());
+                    wanted.push((key, request.clone()));
                 }
             }
-            for (key, _) in &wanted {
-                state.in_flight.insert(key.clone());
-            }
         }
-        if !wanted.is_empty() {
+        if let Some(delivery) = batch {
             let shared = Arc::clone(&self.state);
             let fetcher = Arc::clone(&self.fetcher);
             let notify = notify.into();
+            let pool = self.pool.clone();
             crate::service::work_queue::submit(move || {
-                refresh(&shared, fetcher.as_ref(), &wanted, now_ms);
+                refresh(&shared, fetcher.as_ref(), &wanted, now_ms, &pool, &delivery);
+                delivery.wake();
                 notify.notify();
             });
         }
@@ -127,7 +138,14 @@ impl PerformerFeed {
     }
 }
 
-fn refresh(shared: &Mutex<State>, fetcher: &Fetcher, wanted: &[(Key, MoveRequest)], now_ms: i64) {
+fn refresh(
+    shared: &Mutex<State>,
+    fetcher: &Fetcher,
+    wanted: &[(Key, MoveRequest)],
+    now_ms: i64,
+    pool: &Budget,
+    delivery: &display::Delivery,
+) {
     let assets: Vec<PortfolioAsset> = wanted
         .iter()
         .map(|(_, request)| request.asset.clone())
@@ -141,15 +159,27 @@ fn refresh(shared: &Mutex<State>, fetcher: &Fetcher, wanted: &[(Key, MoveRequest
         fetcher(asset, since_ms, now_ms)
     });
     let mut state = lock(shared);
+    state.cache.retain(|_, entry| entry.is_resident());
+    state
+        .failed
+        .retain(|_, at| now_ms.saturating_sub(*at) < RETRY_MS);
     for (key, request) in wanted {
         state.in_flight.remove(key);
-        state.cache.insert(
-            key.clone(),
-            Entry {
-                fetched_ms: now_ms,
-                movement: fetched.get(&request.asset.key).copied(),
-            },
-        );
+        let Some(&movement) = fetched.get(&request.asset.key) else {
+            state.cache.remove(key);
+            state.failed.insert(key.clone(), now_ms);
+            continue;
+        };
+        state.failed.remove(key);
+        let answer = Arc::new(Entry {
+            fetched_ms: now_ms,
+            movement,
+        });
+        delivery.hold(&answer);
+        let bytes = key.0.len() + size_of::<(Key, Entry)>();
+        state
+            .cache
+            .insert(key.clone(), pool.keep(Class::Parsed, bytes, answer));
     }
 }
 
@@ -329,6 +359,7 @@ mod tests {
         let now = 100 * DAY_MS;
         let requests = [
             request("BTC", now - 7 * DAY_MS),
+            request("BTC", now - 7 * DAY_MS),
             request("ETH", now - 7 * DAY_MS),
         ];
         let first = settle(&feed, &requests, now);
@@ -348,10 +379,11 @@ mod tests {
     fn a_failed_fetch_is_not_an_answer_and_waits_before_retrying() {
         let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
-        let feed = PerformerFeed::with_fetcher(Arc::new(move |_, _, _| {
+        let mut feed = PerformerFeed::with_fetcher(Arc::new(move |_, _, _| {
             counter.fetch_add(1, Ordering::SeqCst);
             None
         }));
+        feed.pool = Budget::new(0);
         let now = 100 * DAY_MS;
         let requests = [request("BTC", now - 7 * DAY_MS)];
         let first = settle(&feed, &requests, now);
@@ -362,5 +394,69 @@ mod tests {
         // The retry runs on a worker; wait for it to land.
         wait_until("the retry never ran", || calls.load(Ordering::SeqCst) >= 2);
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_move_can_be_read_under_pressure_then_refetched_after_the_card_closes() {
+        let mut feed = PerformerFeed::with_fetcher(Arc::new(|_, _, _| {
+            Some(AssetMove {
+                start: 1.,
+                latest: 2.,
+            })
+        }));
+        feed.pool = Budget::new(0);
+        let now = 100 * DAY_MS;
+        let requests = [request("ABC", now - DAY_MS)];
+        let mut window = display::Window::default();
+        let (wake, _) = crate::service::notify::counting::counter();
+        window.begin(wake.clone());
+        assert_eq!(settle(&feed, &requests, now).moves.len(), 1);
+        window.end();
+        window.begin(wake.clone());
+        let result = feed.moves(wake.clone(), &requests, now);
+        window.end();
+        feed.pool.trim();
+        assert!(!result.loading);
+        assert!(feed.pool.bytes() > 0);
+        window.begin(wake);
+        window.end();
+        feed.pool.trim();
+        assert_eq!(feed.pool.bytes(), 0);
+    }
+
+    #[test]
+    fn a_second_card_can_collect_a_move_after_the_requesting_card_closes() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let release = Arc::new(Mutex::new(rx));
+        let mut feed = PerformerFeed::with_fetcher(Arc::new(move |_, _, _| {
+            lock(&release)
+                .recv_timeout(std::time::Duration::from_secs(8))
+                .unwrap();
+            Some(AssetMove {
+                start: 1.,
+                latest: 2.,
+            })
+        }));
+        feed.pool = Budget::new(0);
+        let now = 100 * DAY_MS;
+        let requests = [request("ABC", now - DAY_MS)];
+        let (wake, calls) = crate::service::notify::counting::counter();
+        let mut first = display::Window::default();
+        let mut second = display::Window::default();
+        for window in [&mut first, &mut second] {
+            window.begin(wake.clone());
+            assert!(feed.moves(Notify::new(|| {}), &requests, now).loading);
+            window.end();
+        }
+        drop(first);
+        tx.send(()).unwrap();
+        wait_until("the second card was never notified", || {
+            calls.load(Ordering::SeqCst) > 0
+        });
+        feed.pool.trim();
+        second.begin(wake.clone());
+        let answer = feed.moves(wake, &requests, now);
+        second.end();
+        assert_eq!(answer.moves.len(), 1);
     }
 }

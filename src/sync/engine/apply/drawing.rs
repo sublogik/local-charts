@@ -159,7 +159,7 @@ impl Work<'_> {
         self.store.link_entity(&EntityLink {
             kind: EntityKind::LayoutDrawing,
             sync_id: sync_id.clone(),
-            local_id: sync_id,
+            local_id: sync_id.clone(),
             synced_hash: remote_hash,
             system_fields: record.system_fields.clone(),
             server_modified_ms: record.record.server_modified_ms,
@@ -168,23 +168,26 @@ impl Work<'_> {
             origin_device: record.record.origin_device.clone(),
             now_ms: self.ctx.now_ms,
         })?;
-        Ok(())
+        self.return_with_layout(layout, EntityKind::LayoutDrawing, &sync_id)
     }
 
-    pub(super) fn delete_drawing(&mut self, name: &RecordName) -> Result<(), SyncError> {
+    pub(super) fn delete_drawing(
+        &mut self,
+        name: &RecordName,
+        as_of_ms: i64,
+        delete_seq: Option<i64>,
+    ) -> Result<(), SyncError> {
         let kind = EntityKind::LayoutDrawing;
         let id = name.id.as_str();
         let Some((layout, chart, drawing)) = name.layout_drawing_parts() else {
             return Ok(());
         };
         if !self.table_writable("saved_view")? {
-            self.report.inboxed += 1;
-            return Ok(());
+            return self.keep_deletion_at(name, as_of_ms, delete_seq);
         }
         let spot = self.locate_drawing(layout, chart, drawing)?;
         let Some((spot, position)) = spot.and_then(|s| s.position.map(|p| (s, p))) else {
-            self.store.tombstone_entity(kind, id, id, self.ctx.now_ms)?;
-            return Ok(());
+            return self.gone_on_both_sides(kind, id, Some(layout));
         };
         let meta = self.store.entity_meta(kind, id)?;
         let local_value =
@@ -202,8 +205,7 @@ impl Work<'_> {
                 .outbox_entry(kind, id)?
                 .is_some_and(|row| row.op == OutboxOp::Upsert);
         if edited_since {
-            self.store.forget_synced(kind, id)?;
-            self.store.queue_entity_upsert(kind, id, id)?;
+            self.bring_back(kind, id)?;
             self.report.kept_local += 1;
             return Ok(());
         }

@@ -97,9 +97,14 @@ impl Worker {
     /// A worker on no stream, shut down already or not, for tests of what runs on one.
     #[cfg(test)]
     pub fn detached(stopped: bool) -> Self {
+        Self::detached_with(stopped, Notify::new(|| {}))
+    }
+
+    #[cfg(test)]
+    pub fn detached_with(stopped: bool, repaint: Notify) -> Self {
         Self {
             lease: Lease::default(),
-            repaint: Notify::new(|| {}),
+            repaint,
             last_repaint: AtomicI64::new(0),
             shutdown: AtomicBool::new(stopped),
             started: AtomicUsize::new(0),
@@ -220,6 +225,28 @@ impl Drop for Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Stream {
+        /// A stream that is already stopped, without starting a thread or watchdog.
+        pub(crate) fn stopped() -> Self {
+            Self {
+                worker: Arc::new(Worker::detached(true)),
+            }
+        }
+
+        /// A single completed Stream::spawn job without starting a thread or watchdog.
+        pub(crate) fn lane_d_inline(lease: Lease, work: impl FnOnce(&Worker)) -> Self {
+            let mut worker = Worker::detached_with(false, Notify::new(|| {}));
+            worker.lease = lease;
+            worker.started.fetch_add(1, Ordering::AcqRel);
+            worker.running.fetch_add(1, Ordering::AcqRel);
+            work(&worker);
+            worker.running.fetch_sub(1, Ordering::AcqRel);
+            Self {
+                worker: Arc::new(worker),
+            }
+        }
+    }
 
     fn stream(lease: &Lease, repaint: Notify) -> Stream {
         Stream::new(lease.clone(), repaint)

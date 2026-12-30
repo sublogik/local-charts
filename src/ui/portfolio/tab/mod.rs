@@ -5,21 +5,19 @@
 mod bar;
 mod import;
 mod unpriced_memo;
+mod valuation;
 
 use crate::clock::now_ms;
 use crate::host::portfolio::import_flow::{self, PortfolioImportFlow};
-use crate::host::portfolio::valuation::ValuationMemo;
 use crate::host::portfolio::{PortfolioHost, PortfolioHostError, local_offset};
 use crate::i18n::{tr, tr_n};
 use crate::model::portfolio;
 use crate::model::portfolio::format::{PORTFOLIO_CURRENCIES, PortfolioValueFormatter};
 use crate::model::portfolio::gaps::unpriced_assets;
-use crate::model::portfolio::ledger::PortfolioLedger;
 use crate::model::portfolio::statistics::PortfolioHistoryRange;
 use crate::model::portfolio::{
-    PortfolioAsset, PortfolioCurrency, PortfolioError, PortfolioHoldingsSort,
-    PortfolioLedgerSnapshot, PortfolioSnapshot, PortfolioSource, PortfolioTransaction,
-    PortfolioTransactionType,
+    PortfolioAsset, PortfolioCurrency, PortfolioHoldingsSort, PortfolioLedgerSnapshot,
+    PortfolioSnapshot, PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
 };
 use crate::model::watchlist::{WatchlistInstrument, new_id};
 use crate::service::portfolio::asset_auto_mapper::asset_from_search_result;
@@ -27,7 +25,6 @@ use crate::service::portfolio::history::{IntradayFeed, IntradayRequest};
 use crate::service::portfolio::quotes::{PortfolioQuoteFeed, PortfolioQuoteState};
 use crate::ui::icons::Icon;
 use crate::ui::kit::header_controls;
-use crate::ui::kit::sheet;
 use crate::ui::kit::{self, Confirm, ConfirmOutcome};
 use crate::ui::portfolio::asset_detail::{self, AssetDetailAction, AssetDetailInput};
 use crate::ui::portfolio::asset_picker::{self, AssetPickerOutcome, AssetPickerState};
@@ -49,7 +46,6 @@ use crate::ui::portfolio::transactions::{
 use crate::ui::theme;
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum PortfolioSection {
@@ -114,14 +110,12 @@ pub struct PortfolioTab {
     section: PortfolioSection,
     reporting_currency: PortfolioCurrency,
     privacy: bool,
-    /// Whether the saved privacy switch has been read yet.
-    prefs_loaded: bool,
     /// The selection `reporting_currency` was last loaded for.
     loaded_selection: Option<Option<u64>>,
     overview: OverviewState,
-    intraday: IntradayFeed,
+    intraday: valuation::Intraday,
+    valuation: valuation::Cache,
     unpriced: unpriced_memo::UnpricedMemo,
-    valuation: ValuationMemo,
     holdings: HoldingsState,
     /// Consumed by the tab window after the ledger lock is released.
     open_chart: Option<WatchlistInstrument>,
@@ -153,12 +147,11 @@ impl PortfolioTab {
             section: PortfolioSection::Overview,
             reporting_currency: PortfolioCurrency::Usd,
             privacy: false,
-            prefs_loaded: false,
             loaded_selection: None,
             overview: OverviewState::default(),
-            intraday: IntradayFeed::default(),
+            intraday: Default::default(),
+            valuation: Default::default(),
             unpriced: unpriced_memo::UnpricedMemo::default(),
-            valuation: ValuationMemo::default(),
             holdings: HoldingsState::default(),
             open_chart: None,
             transactions: TransactionsState::default(),
@@ -188,50 +181,47 @@ impl PortfolioTab {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut PortfolioHost) {
+        if !ui.is_visible() || ui.input(|input| input.viewport().minimized == Some(true)) {
+            return;
+        }
         let ctx = ui.ctx().clone();
-        // Together: drawing the page can publish another ledger, and what is kept for a revision must
-        // come from the ledger of that revision.
-        let (ledger, revision) = (host.ledger(), host.revision());
-        let snapshot = ledger.snapshot();
-        let selected = snapshot.selected_portfolio_id;
-        if !self.prefs_loaded {
-            self.privacy = host.privacy_mode();
-            self.prefs_loaded = true;
-        }
-        if self.loaded_selection != Some(selected) {
-            self.reporting_currency = host.reporting_currency_for(selected);
-            self.loaded_selection = Some(selected);
-        }
-        let scope = portfolio_scope(snapshot);
-        let has_transactions = snapshot
-            .transactions
-            .iter()
-            .any(|transaction| scope.contains(&transaction.portfolio_id));
-        if !has_transactions {
-            self.quote_feed.release(self.id);
-        }
-
+        self.privacy = host.privacy_mode();
+        self.load_selection(host);
         // With no portfolios at all the pickers, currency, privacy and import menus have nothing
         // to act on: the page is one call to action. (Everything archived keeps the header, its
         // picker is the way back to an archived portfolio.)
-        if shows_header(snapshot) {
-            egui::Panel::top(egui::Id::unique(("portfolio-header", self.id)))
+        let inline = shows_header(host.snapshot())
+            && egui::Panel::top(egui::Id::unique(("portfolio-header", self.id)))
                 .exact_size(kit::bar::HEIGHT)
                 .frame(egui::Frame::new().fill(theme::chrome()))
-                .show(ui, |ui| self.show_bar(ui, host, snapshot));
-        }
+                .show(ui, |ui| self.show_bar(ui, host))
+                .inner;
 
+        // A menu selection takes effect immediately, even when the two
+        // portfolios use different currencies and share the same ledger revision.
+        self.load_selection(host);
+        let selected = host.snapshot().selected_portfolio_id;
+        let scope = portfolio_scope(host.snapshot());
+        let has_transactions = self.valuation.has_transactions(host, &scope);
+        let now = now_ms();
+        if has_transactions {
+            host.drive_history(&ctx, &scope, now, &self.quote_feed.fx_rates());
+        } else {
+            self.quote_feed.release(self.id);
+            self.valuation.clear();
+            if self.pending_export.take().is_some() {
+                self.notice = Some(tr!("No Transactions").to_owned());
+            }
+            self.intraday = Default::default();
+        }
         // With nothing in scope there is nothing to section: the page is one call to action.
-        if has_portfolio_scope(snapshot) {
+        if !scope.is_empty() && !inline {
             egui::Panel::top(egui::Id::unique(("portfolio-sections", self.id)))
-                .exact_size(64.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::background())
-                        .inner_margin(egui::Margin::symmetric(0, 12)),
-                )
+                .exact_size(36.)
+                .frame(egui::Frame::new().fill(theme::chrome()))
                 .show(ui, |ui| {
-                    aligned(ui, |ui| portfolio_sections(ui, &mut self.section, self.id));
+                    let rect = ui.max_rect().shrink2(egui::vec2(6., 0.));
+                    bar::sections(ui, rect, &mut self.section, self.id, false);
                 });
         }
 
@@ -242,151 +232,158 @@ impl PortfolioTab {
                     .inner_margin(egui::Margin::ZERO),
             )
             .show(ui, |ui| {
-                capped(ui, |ui| {
-                    if scope.is_empty() {
-                        empty::page(ui, empty::Scene::Portfolios, |ui| {
-                            if header_controls::prominent_button(
-                                ui,
-                                Icon::Plus,
-                                tr!("Create Portfolio"),
-                            )
-                            .clicked()
-                            {
-                                self.create = Some(CreateState::default());
-                            }
-                        });
-                        return;
-                    }
-                    if !has_transactions {
-                        empty::page(ui, self.section.empty_scene(), |ui| {
-                            if header_controls::prominent_button(
-                                ui,
-                                Icon::Plus,
-                                tr!("Add Transaction"),
-                            )
-                            .clicked()
-                            {
-                                self.picker = Some(add_transaction_picker());
-                            }
-                            // The same two sources as the header's Import or Export menu.
-                            let ctx = ui.ctx().clone();
-                            header_controls::menu_button(
-                                ui,
-                                egui::Id::unique(("portfolio-empty-import", self.id)),
-                                Icon::Download,
-                                tr!("Import Transactions"),
-                                &import_sources(),
-                                false,
-                                |ui| {
-                                    if header_controls::action(
-                                        ui,
-                                        Icon::Download,
-                                        tr!("From a CSV File…"),
-                                    ) {
-                                        self.import.begin_import_csv(&ctx);
-                                    }
-                                    if header_controls::action(
-                                        ui,
-                                        Icon::Download,
-                                        tr!("From CoinMarketCap…"),
-                                    ) {
-                                        self.import
-                                            .begin_import_cmc(&ctx, cmc_destination(snapshot));
-                                    }
-                                },
-                            );
-                        });
-                        // No holdings means no quotes yet: the editor opens without a market price.
-                        if let Some(asset) = self.new_asset.take() {
-                            self.open_new_editor(asset, snapshot, selected, &HashMap::new());
+                let snapshot = host.snapshot();
+                if scope.is_empty() {
+                    empty::page(ui, empty::Scene::Portfolios, |ui| {
+                        if header_controls::prominent_button(
+                            ui,
+                            Icon::Plus,
+                            tr!("Create Portfolio"),
+                        )
+                        .clicked()
+                        {
+                            self.create = Some(CreateState::default());
                         }
-                        return;
+                    });
+                    return;
+                }
+                if !has_transactions {
+                    empty::page(ui, self.section.empty_scene(), |ui| {
+                        if header_controls::prominent_button(ui, Icon::Plus, tr!("Add Transaction"))
+                            .clicked()
+                        {
+                            self.picker = Some(add_transaction_picker());
+                        }
+                        // The same two sources as the header's Import or Export menu.
+                        let ctx = ui.ctx().clone();
+                        header_controls::menu_button(
+                            ui,
+                            egui::Id::unique(("portfolio-empty-import", self.id)),
+                            Icon::Download,
+                            tr!("Import Transactions"),
+                            &import_sources(),
+                            false,
+                            |ui| {
+                                if header_controls::action(
+                                    ui,
+                                    Icon::Download,
+                                    tr!("From a CSV File…"),
+                                ) {
+                                    self.import.begin_import_csv(&ctx);
+                                }
+                                if header_controls::action(
+                                    ui,
+                                    Icon::Download,
+                                    tr!("From CoinMarketCap…"),
+                                ) {
+                                    self.import
+                                        .begin_import_cmc(&ctx, cmc_destination(snapshot));
+                                }
+                            },
+                        );
+                    });
+                    // No holdings means no quotes yet: the editor opens without a market price.
+                    if let Some(asset) = self.new_asset.take() {
+                        self.open_new_editor(asset, snapshot, selected, &HashMap::new());
                     }
-                    self.show_content(ui, host, &ledger, revision, selected);
-                });
+                    return;
+                }
+                self.show_content(ui, host, &scope, now);
             });
 
         self.show_sheets(&ctx, host);
         self.show_error(&ctx, host);
     }
 
+    fn load_selection(&mut self, host: &PortfolioHost) {
+        let selected = host.snapshot().selected_portfolio_id;
+        if self.loaded_selection != Some(selected) {
+            self.reporting_currency = host.reporting_currency_for(selected);
+            self.loaded_selection = Some(selected);
+            self.detail_key = None;
+            self.transactions.filters.asset_key = None;
+        }
+    }
+
     fn show_content(
         &mut self,
         ui: &mut egui::Ui,
         host: &mut PortfolioHost,
-        ledger: &Arc<PortfolioLedger>,
-        revision: u64,
-        selected: Option<u64>,
+        portfolio_ids: &HashSet<u64>,
+        now_ms: i64,
     ) {
-        let snapshot = ledger.snapshot();
-        let portfolio_ids: HashSet<u64> = portfolio_scope(snapshot);
-        let now_ms = now_ms();
-        self.quote_feed.update(
-            self.id,
-            ledger,
-            &portfolio_ids,
-            self.reporting_currency,
-            true,
-            now_ms,
-        );
-        host.drive_history(
+        let value = self.valuation.read(
             ui.ctx(),
-            &portfolio_ids,
-            now_ms,
-            &self.quote_feed.fx_rates(),
+            &mut self.quote_feed,
+            valuation::Request {
+                id: self.id,
+                host,
+                ids: portfolio_ids,
+                currency: self.reporting_currency,
+                now: now_ms,
+            },
         );
-        let quote_state = self.quote_feed.state();
+        let snapshot = host.snapshot();
+        let selected = snapshot.selected_portfolio_id;
+        let quote_state = &value.state;
         let projected = quote_state.projection.as_ref();
-        if projected.is_none() || quote_state.is_updating || quote_state.refresh_pending {
-            // Nothing else wakes the frame while a worker is still settling the prices, or
-            // while price ticks wait for the next revaluation.
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(400));
-        }
-        let no_quotes = HashMap::new();
-        let quotes = projected.map_or(&no_quotes, |projection| &projection.quotes);
+        let transactions = value.transactions();
+        let empty = HashMap::new();
+        let quotes = projected.map_or(&empty, |p| &p.quotes);
         if let Some(asset) = self.new_asset.take() {
             self.open_new_editor(asset, snapshot, selected, quotes);
         }
-        let valuation = self
-            .valuation
-            .get(ledger, projected, &portfolio_ids, now_ms);
-        let transactions = valuation.transactions();
-        let holding_values = valuation.holdings.as_slice();
-        // A ledger that cannot be replayed is not an empty portfolio: say so, and leave the
-        // Transactions page usable so it can be fixed.
-        let ledger_error = valuation.error().map(PortfolioError::message);
-        let history: &[PortfolioSnapshot] =
-            projected.map_or(&[], |projection| projection.history.as_slice());
-        // The 1D range replays the last day at 30-minute spacing when it can; otherwise (and for
-        // every other tab) the daily history stands.
+        let holding_values = value.holdings.as_slice();
+        let ledger_error = value.error.as_ref().map(|e| e.message());
+        let history = projected.map_or(&[][..], |p| p.history.as_slice());
         let intraday = if self.section == PortfolioSection::Overview
             && self.overview.range == PortfolioHistoryRange::OneDay
-            && projected.is_some()
+            && let Some(projection) = projected
         {
-            let request = IntradayRequest {
-                portfolios: snapshot
-                    .portfolios
-                    .iter()
-                    .filter(|portfolio| portfolio_ids.contains(&portfolio.id))
-                    .map(|portfolio| (portfolio.id, portfolio.base_currency))
-                    .collect(),
-                reporting_currency: self.reporting_currency,
-                transactions: Arc::clone(transactions),
-            };
-            self.intraday
-                .points(ui.ctx(), &request, &self.quote_feed.fx_rates(), now_ms)
+            self.intraday.points(
+                ui.ctx(),
+                self.valuation.version,
+                || IntradayRequest {
+                    portfolios: snapshot
+                        .portfolios
+                        .iter()
+                        .filter(|p| portfolio_ids.contains(&p.id))
+                        .map(|p| (p.id, p.base_currency))
+                        .collect(),
+                    reporting_currency: self.reporting_currency,
+                    transactions: std::sync::Arc::clone(&projection.transactions),
+                },
+                &self.quote_feed.fx_rates(),
+                now_ms,
+            )
         } else {
-            Arc::default()
+            &[]
         };
         let overview_history = if intraday.is_empty() {
             history
         } else {
-            intraday.as_slice()
+            intraday
         };
-        let unpriced = self.unpriced.assets(revision, &portfolio_ids, || {
-            unpriced_assets(snapshot, &portfolio_ids, holding_values)
-        });
+        let mut new_sort = None;
+        let mut new_pages = None;
+        let market_value_caption = market_value_caption(quote_state, value.stale);
+        let unpriced = if projected.is_some() && ledger_error.is_none() {
+            self.unpriced.assets(host.revision(), portfolio_ids, || {
+                unpriced_assets(snapshot, portfolio_ids, holding_values)
+            })
+        } else {
+            &[]
+        };
+        if self.pending_export.is_some()
+            && (projected.is_none() || ledger_error.is_some() || quote_state.error.is_some())
+        {
+            self.pending_export = None;
+            self.notice = Some(
+                ledger_error
+                    .clone()
+                    .unwrap_or_else(|| market_value_caption.clone()),
+            );
+        }
         if let Some(export) = self.pending_export.take() {
             let (text, name) = match export {
                 PendingExport::Holdings => (
@@ -419,12 +416,24 @@ impl PortfolioTab {
         });
         let formatter = PortfolioValueFormatter::new(self.reporting_currency, self.privacy);
         let subtitle = crate::ui::portfolio::transactions::asset_subtitle;
-        let market_value_caption = market_value_caption(&quote_state, holding_values);
+        let net_contributions = value.net;
 
+        let balance = overview::Balance {
+            stats: &value.stats,
+            formatter,
+            caption: &market_value_caption,
+            status: price_status(quote_state, value.stale),
+            loading: projected.is_none(),
+        };
         let blocked = ledger_error
             .as_deref()
             .filter(|_| self.section != PortfolioSection::Transactions);
-        if let Some(message) = blocked {
+        if projected.is_none()
+            && quote_state.error.is_some()
+            && self.section != PortfolioSection::Transactions
+        {
+            crate::ui::portfolio::table::empty_state(ui, tr!("Portfolio"), &market_value_caption);
+        } else if let Some(message) = blocked {
             crate::ui::portfolio::table::empty_state(
                 ui,
                 tr!("These Transactions Can't Be Valued"),
@@ -440,19 +449,14 @@ impl PortfolioTab {
                         ui,
                         &mut self.overview,
                         &OverviewInput {
-                            portfolio_name: selected_portfolio
-                                .map(|portfolio| portfolio.name.as_str()),
+                            revision: self.valuation.publication,
+                            balance,
                             holdings: holding_values,
                             history: overview_history,
                             unpriced: if intraday.is_empty() { unpriced } else { &[] },
-                            total_value: valuation.total_value,
-                            net_contributions: valuation.net_contributions(),
-                            formatter,
+                            net_contributions,
                             subtitle: &subtitle,
-                            market_value_caption: &market_value_caption,
-                            price_status: price_status(&quote_state, holding_values),
-                            is_loading_initial: projected.is_none(),
-                            is_loading_history: host.is_rebuilding_history(&portfolio_ids),
+                            is_loading_history: host.is_rebuilding_history(portfolio_ids),
                             now_ms,
                             utc_offset_secs: local_offset(),
                         },
@@ -478,10 +482,12 @@ impl PortfolioTab {
                         ui,
                         &mut self.holdings,
                         &HoldingsInput {
+                            portfolio: selected,
+                            pages: host.position_pages(),
                             holdings: holding_values,
+                            revision: self.valuation.publication,
                             saved_sort,
-                            formatter,
-                            is_loading: projected.is_none(),
+                            balance,
                             subtitle: &subtitle,
                         },
                     );
@@ -490,9 +496,10 @@ impl PortfolioTab {
                             HoldingsAction::SetSort(sort) => {
                                 if let Some(mut portfolio) = selected_portfolio.cloned() {
                                     portfolio.sort = sort;
-                                    let _ = host.update_portfolio(portfolio);
+                                    new_sort = Some(portfolio);
                                 }
                             }
+                            HoldingsAction::SetPages(pages) => new_pages = Some(pages),
                             HoldingsAction::Open(key) => self.detail_key = Some(key),
                             HoldingsAction::OpenChart(item) => self.open_chart = Some(item),
                             HoldingsAction::Remap(key) => {
@@ -509,23 +516,15 @@ impl PortfolioTab {
                     }
                 }
                 PortfolioSection::Transactions => {
-                    let projections: HashMap<u64, Projection> = transactions
-                        .iter()
-                        .map(|transaction| {
-                            (
-                                transaction.id,
-                                Projection {
-                                    price: transaction.price,
-                                    fee: transaction.fee,
-                                },
-                            )
-                        })
-                        .collect();
-                    let projection = |id: u64| projections.get(&id).copied();
+                    if projected.is_none() {
+                        ui.weak(&market_value_caption);
+                    }
+                    let projection = |id: u64| value.prices.get(&id).copied();
                     let actions = transactions::show(
                         ui,
                         &mut self.transactions,
                         &TransactionsInput {
+                            revision: self.valuation.version,
                             ledger: transactions,
                             projection: &projection,
                             subtitle: &subtitle,
@@ -548,14 +547,17 @@ impl PortfolioTab {
                         }
                     }
                 }
+                PortfolioSection::Statistics if projected.is_none() => {
+                    kit::loading::message(ui, ui.max_rect(), tr!("Loading prices…"))
+                }
                 PortfolioSection::Statistics => statistics::show_statistics(
                     ui,
                     &StatisticsInput {
-                        holdings: holding_values,
-                        closed: valuation.closed(),
-                        history,
+                        status: price_status(quote_state, value.stale),
+                        caption: &market_value_caption,
+                        stats: &value.stats,
+                        bars: &value.bars,
                         unpriced,
-                        transactions,
                         formatter,
                         now_ms,
                         utc_offset_secs: local_offset(),
@@ -565,28 +567,19 @@ impl PortfolioTab {
         }
 
         if let Some(key) = self.detail_key.clone() {
-            let ledger: Vec<&PortfolioTransaction> =
-                asset_detail::asset_transactions(&snapshot.transactions, &key)
-                    .into_iter()
-                    .filter(|transaction| portfolio_ids.contains(&transaction.portfolio_id))
-                    .collect();
+            let rows = self
+                .detail
+                .asset_transactions(self.valuation.version, transactions, &key);
             let holding = holding_values
                 .iter()
                 .find(|holding| holding.asset.key == key);
             let asset = holding
                 .map(|holding| &holding.asset)
-                .or_else(|| ledger.first().map(|transaction| &transaction.asset));
+                .or_else(|| rows.first().map(|&i| &transactions[i].asset));
             let name = asset.map(subtitle).unwrap_or_default();
             // The reporting-currency price of each transaction comes from the projected ledger.
-            let projected_price: HashMap<u64, Option<f64>> = transactions
-                .iter()
-                .map(|transaction| (transaction.id, transaction.price))
-                .collect();
             let price_of = |transaction: &PortfolioTransaction| {
-                projected_price
-                    .get(&transaction.id)
-                    .copied()
-                    .unwrap_or(transaction.price)
+                value.prices.get(&transaction.id).and_then(|p| p.price)
             };
             let actions = asset_detail::show(
                 ui.ctx(),
@@ -595,7 +588,9 @@ impl PortfolioTab {
                     holding,
                     asset,
                     subtitle: &name,
-                    transactions: &ledger,
+                    transactions: &rows,
+                    ledger: transactions,
+                    valuation_note: projected.is_none().then_some(market_value_caption.as_str()),
                     price_of: &price_of,
                     formatter,
                     utc_offset_secs: local_offset(),
@@ -613,6 +608,12 @@ impl PortfolioTab {
                     AssetDetailAction::Close => self.detail_key = None,
                 }
             }
+        }
+        if let Some(pages) = new_pages {
+            host.set_position_pages(pages);
+        }
+        if let Some(portfolio) = new_sort {
+            let _ = host.update_portfolio(portfolio);
         }
     }
 
@@ -718,25 +719,19 @@ impl PortfolioTab {
         }
 
         if self.manage.is_some() {
-            let ledger = host.ledger();
-            let snapshot = ledger.snapshot();
+            let snapshot = host.snapshot();
+            let counts = self.valuation.counts(host);
             let rows: Vec<ManageRow<'_>> = snapshot
                 .portfolios
                 .iter()
-                .map(|portfolio| ManageRow {
-                    portfolio,
-                    transactions: snapshot
-                        .transactions
-                        .iter()
-                        .filter(|transaction| transaction.portfolio_id == portfolio.id)
-                        .count(),
-                    assets: snapshot
-                        .transactions
-                        .iter()
-                        .filter(|transaction| transaction.portfolio_id == portfolio.id)
-                        .map(|transaction| transaction.asset.key.as_str())
-                        .collect::<HashSet<_>>()
-                        .len(),
+                .map(|portfolio| {
+                    let (transactions, assets) =
+                        counts.get(&portfolio.id).copied().unwrap_or_default();
+                    ManageRow {
+                        portfolio,
+                        transactions,
+                        assets,
+                    }
                 })
                 .collect();
             let input = ManageInput {
@@ -751,7 +746,8 @@ impl PortfolioTab {
             for action in actions {
                 match action {
                     ManageAction::Rename { id, name } => {
-                        if let Some(mut portfolio) = snapshot
+                        if let Some(mut portfolio) = host
+                            .snapshot()
                             .portfolios
                             .iter()
                             .find(|portfolio| portfolio.id == id)
@@ -855,36 +851,17 @@ impl PortfolioTab {
             .last_error()
             .map(PortfolioHostError::to_string)
             .or_else(|| self.notice.clone());
-        let Some(message) = message else { return };
-        sheet::show(
-            ctx,
-            egui::Id::unique(("portfolio-error", self.id)),
-            350.0,
-            |ui| {
-                ui.add_space(20.0);
-                sheet::inset(ui, |ui| {
-                    sheet::header(
-                        ui,
-                        Icon::Triangle,
-                        tr!("Portfolio"),
-                        &message,
-                        theme::ORANGE,
-                    );
-                    ui.add_space(20.0);
-                });
-                ui.separator();
-                sheet::inset(ui, |ui| {
-                    ui.add_space(12.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr!("OK")).clicked() {
-                            host.clear_error();
-                            self.notice = None;
-                        }
-                    });
-                    ui.add_space(12.0);
-                });
-            },
-        );
+        if let Some(message) = message
+            && super::dialog::notice(
+                ctx,
+                egui::Id::unique(("portfolio-error", self.id)),
+                tr!("Portfolio"),
+                &message,
+            )
+        {
+            host.clear_error();
+            self.notice = None;
+        }
     }
 }
 
@@ -970,10 +947,7 @@ fn add_transaction_picker() -> AssetPickerState {
     .for_holdings()
 }
 
-fn market_value_caption(
-    state: &PortfolioQuoteState,
-    holdings: &[crate::model::portfolio::PortfolioHolding],
-) -> String {
+fn market_value_caption(state: &PortfolioQuoteState, stale: bool) -> String {
     if let Some(error) = &state.error {
         return tr!("Market value unavailable · {error}", error = error);
     }
@@ -997,7 +971,7 @@ fn market_value_caption(
             )
         };
     }
-    let label = if holdings.iter().any(|holding| holding.is_price_stale) {
+    let label = if stale {
         tr!("Cached market value")
     } else {
         tr!("Live market value")
@@ -1009,72 +983,23 @@ fn market_value_caption(
     }
 }
 
-/// The widest the page grows. A wider window keeps the header, the section bar and the page in one
-/// centred column instead of stretching every row and table across the screen.
-const CONTENT_MAX_WIDTH: f32 = 1480.0;
-
-/// Runs `content` in the centred column at most [`CONTENT_MAX_WIDTH`] wide.
-fn capped<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let full = ui.max_rect();
-    let width = full.width().min(CONTENT_MAX_WIDTH);
-    let column = egui::Rect::from_min_max(
-        egui::pos2(full.center().x - width / 2.0, full.top()),
-        egui::pos2(full.center().x + width / 2.0, full.bottom()),
-    );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(column), content)
-        .inner
-}
-
-/// The side margin the pages keep inside the centred column (their cards, bands and tables).
-const PAGE_MARGIN: f32 = 16.0;
-
-/// Runs `content` in the centred column inset by [`PAGE_MARGIN`] on both sides: the same edges the
-/// page below keeps, so the header's buttons and the section bar line up with its content at any
-/// window width.
-fn aligned<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    capped(ui, |ui| {
-        let inset = ui.max_rect().shrink2(egui::vec2(PAGE_MARGIN, 0.0));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(inset), content)
-            .inner
-    })
-}
-
 /// How current the prices behind the total are, for the dot beside the caption.
-fn price_status(
-    state: &PortfolioQuoteState,
-    holdings: &[crate::model::portfolio::PortfolioHolding],
-) -> PriceStatus {
+fn price_status(state: &PortfolioQuoteState, stale: bool) -> PriceStatus {
     if state.error.is_some() {
         return PriceStatus::Unavailable;
     }
     let Some(projection) = &state.projection else {
         return PriceStatus::Live;
     };
-    if projection.unpriced_asset_count > 0 {
+    if projection.unpriced_asset_count > 0 && projection.quotes.is_empty() {
+        PriceStatus::Unpriced
+    } else if projection.unpriced_asset_count > 0 {
         PriceStatus::Partial
-    } else if projection.uses_cached_exchange_rates
-        || holdings.iter().any(|holding| holding.is_price_stale)
-    {
+    } else if projection.uses_cached_exchange_rates || stale {
         PriceStatus::Cached
     } else {
         PriceStatus::Live
     }
-}
-
-/// The section bar: Swift's regular `IconTabBar`, hugging its titles.
-fn portfolio_sections(ui: &mut egui::Ui, selected: &mut PortfolioSection, id: u64) {
-    let items = PortfolioSection::ALL.map(|section| kit::TabItem {
-        value: section,
-        title: section.label(),
-        icon: section.icon(),
-        count: 0,
-    });
-    kit::tab_bar_regular(
-        ui,
-        egui::Id::unique(("portfolio-sections", id)),
-        &items,
-        selected,
-    );
 }
 
 #[cfg(test)]

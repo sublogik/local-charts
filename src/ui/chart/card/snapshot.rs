@@ -251,6 +251,7 @@ impl ChartCard {
             declared: self
                 .instances
                 .iter()
+                .filter(|instance| instance.shows_on(self.timeframe))
                 .map(|instance| (instance.id, self.declaration(instance)))
                 .collect(),
         }
@@ -287,7 +288,7 @@ impl ChartCard {
             (true, None) => split_forced_overlays(self.last_pine_outputs(input, bars), line),
         };
         let indicators = if frame.include_indicators {
-            *input.indicators
+            input.indicators.clone()
         } else {
             IndicatorConfig::default()
         };

@@ -1,7 +1,7 @@
 //! A proposal for how to read some data: its format, which columns are which and how the times are
 //! written. A proposal only, for a person to see and change before anything is imported.
 
-use crate::decode::{Cell, DecodeError, Decoder, Format, Record};
+use crate::decode::{Cell, DecodeError, Decoder, Format, Record, json_column_name};
 use crate::mapping::{Mapping, ValueColumns, number};
 use crate::time::{TimeFormat, TimeReader};
 use local_charts_data_core::{DataKind, FieldName};
@@ -33,6 +33,8 @@ pub struct Detection {
     pub resolution: Option<Timeframe>,
     /// The dates read both month first and day first; month first was taken.
     pub ambiguous_dates: bool,
+    /// Whether the sampled rows came from a parallel-array JSON object (`Record::Parallel`).
+    pub parallel: bool,
     /// The same document read from its other lists of rows, for the person to take instead.
     pub others: Vec<Detection>,
 }
@@ -79,6 +81,9 @@ pub fn detect(sample: &[u8], complete: bool) -> Result<Detection, DetectError> {
     }
 }
 
+/// The most columns read from a JSON object or parallel-array document.
+const MAX_COLUMNS: usize = 256;
+
 /// A JSON document, read from each of its lists of rows.
 fn document(bytes: &[u8]) -> Result<Detection, DetectError> {
     let value: Value =
@@ -88,7 +93,22 @@ fn document(bytes: &[u8]) -> Result<Detection, DetectError> {
     let mut readings = Vec::new();
     let mut failed = None;
     for rows in places {
-        match propose_for(Format::Json { rows }, bytes) {
+        let mut columns = Vec::new();
+        let mut sampled = Vec::new();
+        let mut parallel = false;
+        let result = crate::decode::json_rows(&value, &rows, &mut |record| {
+            parallel |= matches!(record, Record::Parallel { .. });
+            collect_record(record, &mut columns, &mut sampled);
+            sampled.len() < LOOKED_AT
+        })
+        .map_err(DetectError::from)
+        .and_then(|()| {
+            for row in &mut sampled {
+                row.resize(columns.len(), String::new());
+            }
+            proposed(Format::Json { rows }, columns, sampled, parallel)
+        });
+        match result {
             Ok(reading) => readings.push(reading),
             Err(error) => failed = failed.or(Some(error)),
         }
@@ -122,18 +142,19 @@ pub fn detect_table<R: crate::columnar::Ranges>(
         rows.push(columns.iter().map(text).collect());
         rows.len() < LOOKED_AT
     })?;
-    proposed(Format::Parquet, columns, rows)
+    proposed(Format::Parquet, columns, rows, false)
 }
 
 fn propose_for(format: Format, bytes: &[u8]) -> Result<Detection, DetectError> {
-    let (columns, rows) = read_rows(&format, bytes)?;
-    proposed(format, columns, rows)
+    let (columns, rows, parallel) = read_rows(&format, bytes)?;
+    proposed(format, columns, rows, parallel)
 }
 
 fn proposed(
     format: Format,
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
+    parallel: bool,
 ) -> Result<Detection, DetectError> {
     if columns.is_empty() || rows.is_empty() {
         return Err(DetectError::Empty);
@@ -145,6 +166,7 @@ fn proposed(
         rows,
         resolution: proposal.resolution,
         ambiguous_dates: proposal.ambiguous_dates,
+        parallel,
         mapping: proposal.mapping,
         others: Vec::new(),
     })
@@ -223,7 +245,7 @@ fn find_rows(value: &Value, at: &str, depth: u8, places: &mut Vec<String>) {
                     .unwrap_or(LIKELY.len())
             });
             for key in keys {
-                let step = key.replace('~', "~0").replace('/', "~1");
+                let step = crate::decode::escape_pointer(key);
                 find_rows(&object[key], &format!("{at}/{step}"), depth, places);
             }
         }
@@ -256,9 +278,9 @@ fn table_format(bytes: &[u8]) -> Format {
         let cell = cell.trim();
         number(cell, false).is_none()
             && number(cell, true).is_none()
-            && time_formats()
+            && time_readers()
                 .iter()
-                .all(|(format, _)| !reads(format, cell))
+                .all(|(format, _, reader)| !reads(format, reader, cell))
     });
     Format::Csv {
         delimiter: delimiter as char,
@@ -266,72 +288,322 @@ fn table_format(bytes: &[u8]) -> Format {
     }
 }
 
-/// The columns and the first rows as text.
+fn collect_record(record: Record<'_>, columns: &mut Vec<String>, rows: &mut Vec<Vec<String>>) {
+    if rows.len() >= LOOKED_AT {
+        return;
+    }
+    match record {
+        Record::Row { columns: names, .. } if columns.is_empty() => {
+            *columns = names.names().to_vec();
+        }
+        Record::Row { .. } | Record::Broken => {}
+        Record::Json(value) => add_names(value, columns),
+        Record::Flat(map) => {
+            for key in map.keys() {
+                if columns.len() >= MAX_COLUMNS {
+                    break;
+                }
+                if !columns.contains(key) {
+                    columns.push(key.clone());
+                }
+            }
+        }
+        Record::Parallel { arrays, .. } if columns.is_empty() => {
+            let entries: Vec<(&String, &[Value])> = arrays
+                .iter()
+                .filter_map(|(key, value)| Some((key, value.as_array()?.as_slice())))
+                .collect();
+            if entries.len() <= MAX_COLUMNS {
+                *columns = entries
+                    .into_iter()
+                    .map(|(key, _)| json_column_name(key))
+                    .collect();
+            } else {
+                let mut exact_time_cols = 0usize;
+                let mut other_time_cols = 0usize;
+                let mut seen_roles = 0u16;
+                let mut seen_exact_roles = 0u16;
+                let mut ranked: Vec<(u8, usize, String)> = entries
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, (key, list))| {
+                        let mut has_value = false;
+                        let mut has_json_number = false;
+                        let mut has_text_number = false;
+                        for item in list.iter().take(LOOKED_AT) {
+                            match item {
+                                Value::Number(_) => {
+                                    has_value = true;
+                                    has_json_number = true;
+                                    break;
+                                }
+                                Value::Bool(_) => has_value = true,
+                                Value::String(text) => {
+                                    let trimmed = text.trim();
+                                    if !trimmed.is_empty() {
+                                        has_value = true;
+                                        if !has_text_number
+                                            && trimmed.as_bytes().first().is_some_and(|b| {
+                                                b.is_ascii_digit()
+                                                    || matches!(b, b'+' | b'-' | b'.' | b',')
+                                            })
+                                            && (number(trimmed, false).is_some()
+                                                || number(trimmed, true).is_some())
+                                        {
+                                            has_text_number = true;
+                                        }
+                                    }
+                                }
+                                Value::Null | Value::Object(_) | Value::Array(_) => {}
+                            }
+                        }
+                        let escaped = json_column_name(key);
+                        let normalized = plain(&escaped);
+                        let exact_name = !key.strip_prefix('/').unwrap_or(key).contains('/');
+                        let is_numeric = has_json_number || has_text_number;
+                        let is_named_time = has_value && TIME_NAMES.contains(&normalized.as_str());
+                        let has_time_budget = if is_named_time && exact_name {
+                            exact_time_cols < MAX_TIME_COLUMNS || other_time_cols < MAX_TIME_COLUMNS
+                        } else {
+                            other_time_cols < MAX_TIME_COLUMNS
+                        };
+                        let is_real_time = has_value
+                            && has_time_budget
+                            && if is_named_time {
+                                list_looks_like_time(list, has_json_number, has_text_number)
+                            } else {
+                                !has_json_number && value_looks_like_time(list)
+                            };
+                        let roles = if has_value {
+                            text_role_bits(&normalized)
+                                | if is_numeric {
+                                    numeric_role_bits(&normalized)
+                                } else {
+                                    0
+                                }
+                        } else {
+                            0
+                        };
+                        let tier = if is_real_time
+                            && is_named_time
+                            && exact_name
+                            && exact_time_cols < MAX_TIME_COLUMNS
+                        {
+                            exact_time_cols += 1;
+                            0
+                        } else if is_real_time && other_time_cols < MAX_TIME_COLUMNS {
+                            other_time_cols += 1;
+                            1
+                        } else if roles != 0
+                            && ((roles & !seen_roles) != 0
+                                || (exact_name && (roles & !seen_exact_roles) != 0))
+                        {
+                            seen_roles |= roles;
+                            if exact_name {
+                                seen_exact_roles |= roles;
+                            }
+                            2
+                        } else if is_numeric || roles != 0 {
+                            3
+                        } else if has_value {
+                            4
+                        } else {
+                            5
+                        };
+                        (tier, idx, escaped)
+                    })
+                    .collect();
+                ranked.select_nth_unstable_by_key(MAX_COLUMNS, |&(tier, idx, _)| (tier, idx));
+                ranked.truncate(MAX_COLUMNS);
+                ranked.sort_unstable_by_key(|&(_, idx, _)| idx);
+                *columns = ranked.into_iter().map(|(_, _, name)| name).collect();
+            }
+        }
+        Record::Parallel { .. } => {}
+    }
+    if !matches!(record, Record::Broken) {
+        let row = columns
+            .iter()
+            .map(|column| match record.get(column) {
+                Some(Cell::Text(text)) => text.to_owned(),
+                Some(Cell::Number(number)) => number.to_string(),
+                None => String::new(),
+            })
+            .collect::<Vec<_>>();
+        rows.push(row);
+    }
+}
+
+const MAX_TIME_COLUMNS: usize = 8;
+
+fn list_looks_like_time(list: &[Value], has_json_number: bool, has_text_number: bool) -> bool {
+    if has_json_number {
+        value_looks_like_unix_or_yyyymmdd(list)
+    } else if has_text_number {
+        value_looks_like_unix_or_yyyymmdd(list) || value_looks_like_time(list)
+    } else {
+        value_looks_like_time(list)
+    }
+}
+
+fn value_looks_like_unix_or_yyyymmdd(list: &[Value]) -> bool {
+    let mut saw_any = false;
+    let mut unit_mask = 0b1_1111u8;
+    let yyyymmdd = time_readers().iter().find(
+        |(format, _, _)| matches!(format, TimeFormat::Pattern { pattern } if pattern == "%Y%m%d"),
+    );
+    for item in list.iter().take(LOOKED_AT) {
+        let mut mask = 0u8;
+        let num = match item {
+            Value::Null => continue,
+            Value::Number(n) => {
+                if let Some((fmt, _, reader)) = yyyymmdd
+                    && reads(fmt, reader, &n.to_string())
+                {
+                    mask |= 1 << 4;
+                }
+                n.as_f64()
+            }
+            Value::String(text) => {
+                let trimmed = text.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if let Some((fmt, _, reader)) = yyyymmdd
+                    && reads(fmt, reader, trimmed)
+                {
+                    mask |= 1 << 4;
+                }
+                trimmed.parse::<f64>().ok()
+            }
+            _ => return false,
+        };
+        if let Some(size) = num {
+            for (bit, (from, to)) in [(1e8, 1e11), (1e11, 1e14), (1e14, 1e17), (1e17, 1e20)]
+                .into_iter()
+                .enumerate()
+            {
+                if (from..to).contains(&size) {
+                    mask |= 1 << bit;
+                }
+            }
+        }
+        unit_mask &= mask;
+        if unit_mask == 0 {
+            return false;
+        }
+        saw_any = true;
+    }
+    saw_any
+}
+
+fn value_looks_like_time(list: &[Value]) -> bool {
+    let readers = time_readers();
+    debug_assert!(readers.len() <= u32::BITS as usize);
+    let mut matching = 0u32;
+    let mut saw_text = false;
+    for item in list.iter().take(LOOKED_AT) {
+        match item {
+            Value::Null => {}
+            Value::String(text) => {
+                let text = text.trim();
+                if text.is_empty() {
+                    continue;
+                }
+                if !saw_text {
+                    if !text.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+                        return false;
+                    }
+                    for (index, (format, from_number, reader)) in readers.iter().enumerate() {
+                        if !*from_number && reads(format, reader, text) {
+                            matching |= 1u32 << index;
+                        }
+                    }
+                    if matching == 0 {
+                        return false;
+                    }
+                    saw_text = true;
+                } else {
+                    let mut remaining = matching;
+                    while remaining != 0 {
+                        let index = remaining.trailing_zeros() as usize;
+                        remaining &= remaining - 1;
+                        let (format, _, reader) = &readers[index];
+                        if !reads(format, reader, text) {
+                            matching &= !(1u32 << index);
+                        }
+                    }
+                    if matching == 0 {
+                        return false;
+                    }
+                }
+            }
+            _ => return false,
+        }
+    }
+    saw_text
+}
+
+/// The columns and the first rows as text, plus whether they came from parallel JSON arrays.
 fn read_rows(
     format: &Format,
     bytes: &[u8],
-) -> Result<(Vec<String>, Vec<Vec<String>>), DetectError> {
+) -> Result<(Vec<String>, Vec<Vec<String>>, bool), DetectError> {
     let mut columns: Vec<String> = Vec::new();
     let mut rows = Vec::new();
+    let mut parallel = false;
     let mut decoder = Decoder::new(format)?;
     let mut each = |record: Record<'_>| {
-        if rows.len() >= LOOKED_AT {
-            return;
-        }
-        match record {
-            Record::Row { columns: names, .. } if columns.is_empty() => {
-                columns = names.names().to_vec();
-            }
-            Record::Row { .. } | Record::Broken => {}
-            Record::Json(value) => add_names(value, &mut columns),
-            Record::Parallel { arrays, .. } if columns.is_empty() => {
-                columns = arrays
-                    .iter()
-                    .filter(|(_, value)| value.is_array())
-                    .map(|(key, _)| key.clone())
-                    .collect();
-            }
-            Record::Parallel { .. } => {}
-        }
-        if !matches!(record, Record::Broken) {
-            let row = columns
-                .iter()
-                .map(|column| match record.get(column) {
-                    Some(Cell::Text(text)) => text.to_owned(),
-                    Some(Cell::Number(number)) => number.to_string(),
-                    None => String::new(),
-                })
-                .collect::<Vec<_>>();
-            rows.push(row);
-        }
+        parallel |= matches!(record, Record::Parallel { .. });
+        collect_record(record, &mut columns, &mut rows);
     };
     decoder.push(bytes, &mut each)?;
     decoder.finish(&mut each)?;
     for row in &mut rows {
         row.resize(columns.len(), String::new());
     }
-    Ok((columns, rows))
+    Ok((columns, rows, parallel))
 }
 
 /// The names a JSON record adds: its keys, one level of nesting as pointers.
 fn add_names(value: &Value, columns: &mut Vec<String>) {
-    let mut add = |name: String| {
-        if !columns.contains(&name) && columns.len() < 256 {
+    if columns.len() >= MAX_COLUMNS {
+        return;
+    }
+    let add = |columns: &mut Vec<String>, name: String| {
+        if columns.len() < MAX_COLUMNS && !columns.contains(&name) {
             columns.push(name);
         }
     };
     match value {
-        Value::Array(items) => (0..items.len()).for_each(|index| add(index.to_string())),
+        Value::Array(items) => {
+            for index in 0..items.len() {
+                if columns.len() >= MAX_COLUMNS {
+                    break;
+                }
+                add(columns, index.to_string());
+            }
+        }
         Value::Object(object) => {
             for (key, value) in object {
+                if columns.len() >= MAX_COLUMNS {
+                    break;
+                }
                 match value {
                     Value::Object(inner) => {
+                        let parent = crate::decode::escape_pointer(key);
                         for name in inner.keys() {
-                            add(format!("/{key}/{name}"));
+                            if columns.len() >= MAX_COLUMNS {
+                                break;
+                            }
+                            add(
+                                columns,
+                                format!("/{parent}/{}", crate::decode::escape_pointer(name)),
+                            );
                         }
                     }
                     Value::Array(_) => {}
-                    _ => add(key.clone()),
+                    _ => add(columns, json_column_name(key)),
                 }
             }
         }
@@ -339,38 +611,48 @@ fn add_names(value: &Value, columns: &mut Vec<String>) {
     }
 }
 
-/// The formats tried, with whether a number alone can be one.
-fn time_formats() -> Vec<(TimeFormat, bool)> {
-    let mut formats = vec![(TimeFormat::Iso8601, false)];
-    for date in [
-        "%m/%d/%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y/%m/%d", "%d-%m-%Y", "%Y.%m.%d",
-    ] {
-        for time in ["", " %H:%M", " %H:%M:%S"] {
-            formats.push((
-                TimeFormat::Pattern {
-                    pattern: format!("{date}{time}"),
-                },
-                false,
-            ));
+/// The formats tried, with whether a number alone can be one and a compiled UTC reader.
+fn time_readers() -> &'static [(TimeFormat, bool, TimeReader)] {
+    static READERS: std::sync::OnceLock<Vec<(TimeFormat, bool, TimeReader)>> =
+        std::sync::OnceLock::new();
+    READERS.get_or_init(|| {
+        let mut formats = vec![(TimeFormat::Iso8601, false)];
+        for date in [
+            "%m/%d/%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y/%m/%d", "%d-%m-%Y", "%Y.%m.%d",
+        ] {
+            for time in ["", " %H:%M", " %H:%M:%S"] {
+                formats.push((
+                    TimeFormat::Pattern {
+                        pattern: format!("{date}{time}"),
+                    },
+                    false,
+                ));
+            }
         }
-    }
-    formats.push((
-        TimeFormat::Pattern {
-            pattern: "%Y%m%d".to_owned(),
-        },
-        true,
-    ));
-    formats
+        formats.push((
+            TimeFormat::Pattern {
+                pattern: "%Y%m%d".to_owned(),
+            },
+            true,
+        ));
+        formats
+            .into_iter()
+            .filter_map(|(format, from_number)| {
+                let reader = TimeReader::new(format.clone(), "UTC").ok()?;
+                Some((format, from_number, reader))
+            })
+            .collect()
+    })
 }
 
-fn reads(format: &TimeFormat, text: &str) -> bool {
+fn reads(format: &TimeFormat, reader: &TimeReader, text: &str) -> bool {
     // An eight-digit number is a date only if it names one in a likely year.
     if matches!(format, TimeFormat::Pattern { pattern } if pattern == "%Y%m%d")
         && !(text.len() == 8 && (text.starts_with("19") || text.starts_with("20")))
     {
         return false;
     }
-    TimeReader::new(format.clone(), "UTC").is_ok_and(|reader| reader.read(text).is_ok())
+    reader.read(text).is_ok()
 }
 
 /// The unit of a count since 1970, by its size.
@@ -392,12 +674,12 @@ fn unix_format(values: &[&str]) -> Option<TimeFormat> {
     .map(|(_, _, format)| format)
 }
 
-/// `name` stripped to what it says: `Open_Time` is `opentime`.
+/// `name` stripped to what it says: `Open_Time` is `opentime`, and `/~1feed~1symbol` /
+/// `feed/symbol` both resolve to their leaf logical name `symbol`.
 fn plain(name: &str) -> String {
-    name.rsplit('/')
-        .next()
-        .unwrap_or(name)
-        .chars()
+    let unescaped = crate::decode::unescape_pointer(name.rsplit('/').next().unwrap_or(name));
+    let leaf = unescaped.rsplit('/').next().unwrap_or(&unescaped);
+    leaf.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
@@ -417,6 +699,65 @@ const TIME_NAMES: [&str; 12] = [
     "observationdate",
     "eventtime",
 ];
+
+const SYMBOL_NAMES: [&str; 5] = ["symbol", "ticker", "instrument", "pair", "series"];
+const KEY_NAMES: [&str; 4] = ["tradeid", "id", "sequence", "seq"];
+const PUBLISHED_NAMES: [&str; 7] = [
+    "published",
+    "publishedat",
+    "publicationdate",
+    "releasedate",
+    "released",
+    "vintage",
+    "realtimestart",
+];
+const OPEN_NAMES: [&str; 3] = ["open", "o", "openprice"];
+const HIGH_NAMES: [&str; 3] = ["high", "h", "highprice"];
+const LOW_NAMES: [&str; 3] = ["low", "l", "lowprice"];
+const CLOSE_NAMES: [&str; 3] = ["close", "c", "closeprice"];
+const VOLUME_NAMES: [&str; 3] = ["volume", "vol", "v"];
+const BID_NAMES: [&str; 4] = ["bid", "bidprice", "bestbid", "bp"];
+const ASK_NAMES: [&str; 5] = ["ask", "askprice", "bestask", "offer", "ap"];
+const BID_SIZE_NAMES: [&str; 4] = ["bidsize", "bidqty", "bidvolume", "bs"];
+const ASK_SIZE_NAMES: [&str; 4] = ["asksize", "askqty", "askvolume", "as"];
+const PRICE_NAMES: [&str; 5] = ["price", "last", "px", "p", "lastprice"];
+const SIZE_NAMES: [&str; 8] = [
+    "size", "sz", "qty", "quantity", "amount", "volume", "q", "v",
+];
+
+fn text_role_bits(name: &str) -> u16 {
+    let mut bits = 0u16;
+    let groups: [&[&str]; 3] = [&SYMBOL_NAMES, &KEY_NAMES, &PUBLISHED_NAMES];
+    for (bit, group) in groups.iter().enumerate() {
+        if group.contains(&name) {
+            bits |= 1u16 << bit;
+        }
+    }
+    bits
+}
+
+fn numeric_role_bits(name: &str) -> u16 {
+    let mut bits = 0u16;
+    let groups: [&[&str]; 11] = [
+        &OPEN_NAMES,
+        &HIGH_NAMES,
+        &LOW_NAMES,
+        &CLOSE_NAMES,
+        &VOLUME_NAMES,
+        &BID_NAMES,
+        &ASK_NAMES,
+        &BID_SIZE_NAMES,
+        &ASK_SIZE_NAMES,
+        &PRICE_NAMES,
+        &SIZE_NAMES,
+    ];
+    for (bit, group) in groups.iter().enumerate() {
+        if group.contains(&name) {
+            bits |= 1u16 << (bit + 3);
+        }
+    }
+    bits
+}
 
 struct Column<'a> {
     name: &'a str,
@@ -440,17 +781,22 @@ fn time_format_of(column: &Column<'_>) -> Option<(TimeFormat, bool)> {
     if named && let Some(format) = unix_format(&column.values) {
         return Some((format, false));
     }
-    let mut fitting = time_formats().into_iter().filter(|(format, from_number)| {
-        (named || !from_number) && column.values.iter().all(|value| reads(format, value))
-    });
-    let (first, _) = fitting.next()?;
-    let month_first =
-        matches!(&first, TimeFormat::Pattern { pattern } if pattern.starts_with("%m"));
-    let ambiguous = month_first
-        && fitting.any(|(format, _)| {
-            matches!(&format, TimeFormat::Pattern { pattern } if pattern.starts_with("%d"))
+    let mut fitting = time_readers()
+        .iter()
+        .filter(|(format, from_number, reader)| {
+            (named || !from_number)
+                && column
+                    .values
+                    .iter()
+                    .all(|value| reads(format, reader, value))
         });
-    Some((first, ambiguous))
+    let (first, _, _) = fitting.next()?;
+    let month_first = matches!(first, TimeFormat::Pattern { pattern } if pattern.starts_with("%m"));
+    let ambiguous = month_first
+        && fitting.any(|(format, _, _)| {
+            matches!(format, TimeFormat::Pattern { pattern } if pattern.starts_with("%d"))
+        });
+    Some((first.clone(), ambiguous))
 }
 
 /// The time of rows that are lists, as exchanges answer with: nothing names the columns, and the
@@ -515,18 +861,10 @@ fn propose(names: &[String], rows: &[Vec<String>]) -> Proposal {
                 .find(|column| column.plain == *wanted && column.name != time.name)
         })
     };
-    let symbol = by_name(&["symbol", "ticker", "instrument", "pair", "series"]);
-    let key = by_name(&["tradeid", "id", "sequence", "seq"]);
-    let published = by_name(&[
-        "published",
-        "publishedat",
-        "publicationdate",
-        "releasedate",
-        "released",
-        "vintage",
-        "realtimestart",
-    ])
-    .filter(|column| time_format_of(column).is_some_and(|(format, _)| format == time_format));
+    let symbol = by_name(&SYMBOL_NAMES);
+    let key = by_name(&KEY_NAMES);
+    let published = by_name(&PUBLISHED_NAMES)
+        .filter(|column| time_format_of(column).is_some_and(|(format, _)| format == time_format));
 
     let numeric = |column: &Column<'_>, comma: bool| {
         let mut any = false;
@@ -559,13 +897,13 @@ fn propose(names: &[String], rows: &[Vec<String>]) -> Proposal {
             .map(|column| column.name.to_owned())
     };
 
-    let open = role(&["open", "o", "openprice"]);
-    let high = role(&["high", "h", "highprice"]);
-    let low = role(&["low", "l", "lowprice"]);
-    let close = role(&["close", "c", "closeprice"]);
-    let bid = role(&["bid", "bidprice", "bestbid", "bp"]);
-    let ask = role(&["ask", "askprice", "bestask", "offer", "ap"]);
-    let price = role(&["price", "last", "px", "p", "lastprice"]);
+    let open = role(&OPEN_NAMES);
+    let high = role(&HIGH_NAMES);
+    let low = role(&LOW_NAMES);
+    let close = role(&CLOSE_NAMES);
+    let bid = role(&BID_NAMES);
+    let ask = role(&ASK_NAMES);
+    let price = role(&PRICE_NAMES);
     let numbers: Vec<&str> = others
         .iter()
         .filter(|column| numeric(column, decimal_comma))
@@ -579,19 +917,17 @@ fn propose(names: &[String], rows: &[Vec<String>]) -> Proposal {
             high,
             low,
             close,
-            volume: role(&["volume", "vol", "v"]),
+            volume: role(&VOLUME_NAMES),
         }
     } else if bid.is_some() || ask.is_some() {
         ValueColumns::Quotes {
             bid,
             ask,
-            bid_size: role(&["bidsize", "bidqty", "bidvolume", "bs"]),
-            ask_size: role(&["asksize", "askqty", "askvolume", "as"]),
+            bid_size: role(&BID_SIZE_NAMES),
+            ask_size: role(&ASK_SIZE_NAMES),
         }
     } else if let Some(price) = price.clone()
-        && let Some(size) = role(&[
-            "size", "sz", "qty", "quantity", "amount", "volume", "q", "v",
-        ])
+        && let Some(size) = role(&SIZE_NAMES)
     {
         ValueColumns::Trades {
             price,
@@ -624,6 +960,7 @@ fn propose(names: &[String], rows: &[Vec<String>]) -> Proposal {
         .filter(|_| mapping.values.kind() == DataKind::Values)
         .map(|column| column.name.to_owned());
     mapping.decimal_comma = decimal_comma;
+    mapping.parallel_pointers = true;
     Proposal {
         mapping: Some(mapping),
         resolution,

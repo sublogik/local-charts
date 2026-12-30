@@ -16,6 +16,7 @@ use topics::Topic;
 pub enum Action {
     Settings(DataSource),
     SecSettings,
+    DeviceSync,
     Screener,
     Symbol(Option<DataSource>),
     ChartSettings,
@@ -80,7 +81,9 @@ impl Help {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, current: Option<DataSource>) -> Option<Action> {
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F1)) {
+        if ctx.memory(|m| m.top_modal_layer().is_none())
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F1))
+        {
             self.open();
         }
         if !self.open {
@@ -89,11 +92,11 @@ impl Help {
         let room = ctx.content_rect().size();
         let size = (room - vec2(32.0, 32.0)).clamp(vec2(260.0, 212.0), vec2(920.0, 672.0));
         let id = Id::unique("local-charts-help");
-        let ((action, close), outside) = kit::sheet::show_dismissable(ctx, id, size.x, |ui| {
+        let ((action, close), dismissed) = kit::sheet::show_dismissable(ctx, id, size.x, |ui| {
             let (bounds, _) = ui.allocate_exact_size(size, egui::Sense::hover());
             self.layout(ui, bounds, current)
         });
-        if close || outside || action.is_some() || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if close || dismissed || action.is_some() {
             self.open = false;
             self.query.clear();
         }
@@ -218,7 +221,7 @@ impl Help {
                 guide::paragraph(
                     ui,
                     tr!(
-                        "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
+                        "New Windows profiles check GitHub every 30 minutes, download updates and install on exit. Change these options or back up local settings in Settings → About."
                     ),
                 );
                 ui.add_space(20.0);

@@ -366,6 +366,15 @@ mod platform {
         let Ok(program) = std::env::current_exe() else {
             return;
         };
+        // A toast from the sign-in process opens the desktop app.
+        let program = if program
+            .file_name()
+            .is_some_and(|n| n == crate::service::alert::startup::AGENT)
+        {
+            program.with_file_name("Local Charts.exe")
+        } else {
+            program
+        };
         let key = format!(r"Software\Classes\{TOAST_PROTOCOL}");
         set_value(&key, "", &format!("URL:{}", crate::build_info::NAME));
         set_value(&key, "URL Protocol", "");

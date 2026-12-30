@@ -92,21 +92,23 @@ impl LocalChartsApp {
     pub(super) fn tick_sync(&mut self, ctx: &egui::Context) {
         // Script files change outside the database: tell sync when the library or the text being
         // typed changes.
-        let mut unsaved = std::collections::HashSet::new();
-        let mut signature = 0u64;
-        for slot in self.tabs.slots() {
-            if let Ok(content) = slot.content.try_lock()
-                && let TabContent::Pine(manager) = &*content
-            {
-                signature ^= manager.library_signature();
-                unsaved.extend(manager.open_unsaved_id());
+        if !self.sync.is_device_sync() {
+            let mut unsaved = std::collections::HashSet::new();
+            let mut signature = 0u64;
+            for slot in self.tabs.slots() {
+                if let Ok(content) = slot.content.try_lock()
+                    && let TabContent::Pine(manager) = &*content
+                {
+                    signature ^= manager.library_signature();
+                    unsaved.extend(manager.open_unsaved_id());
+                }
             }
+            if signature != self.script_signature {
+                self.script_signature = signature;
+                self.sync.note_scripts_changed();
+            }
+            self.sync.set_unsaved_scripts(unsaved);
         }
-        if signature != self.script_signature {
-            self.script_signature = signature;
-            self.sync.note_scripts_changed();
-        }
-        self.sync.set_unsaved_scripts(unsaved);
         let reports = self.sync.tick();
         if !reports.is_empty() {
             // A script, or an older build's list of script stars, may just have arrived.

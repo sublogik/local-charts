@@ -85,7 +85,8 @@ pub(super) fn desk() -> PersistedTab {
         custom_title: None,
         link: None,
         unsaved: None,
-        shared: Vec::new(),
+        shared: Default::default(),
         start_blank: false,
+        panels: None,
     }))
 }

@@ -620,54 +620,42 @@ fn gallery_of_the_panel() {
     }
 }
 
-/// The panel with the group menu open, to see that the menu is as wide as its rows and no wider.
+/// Open each picker by its current choice so a wrapped header cannot move it out of reach.
 #[test]
 #[ignore = "writes pictures"]
 fn gallery_of_the_book_menus() {
+    use crate::ui::render_tests::Clicker;
     use crate::ui::theme::{self, AppTheme, RestoreDefaultTheme};
-    use eframe::egui::{Event, Modifiers, PointerButton};
     let _restore = RestoreDefaultTheme;
     let mut asked = MarketFlowState::default();
-    let live = settled_depth(vec2(280.0, 640.0), &mut asked, &live_depth);
-    let body = Body::Book(BookBody {
-        feed: Some(feed(&live)),
-    });
-    // Where the pickers sit in the toolbar, at the panel's narrowest.
-    for (menu, at) in [("group", pos2(90.0, 64.0)), ("big", pos2(176.0, 64.0))] {
+    let size = vec2(280.0, 640.0);
+    let live = settled_depth(size, &mut asked, &live_depth);
+    let feed = feed(&live);
+    let body = Body::Book(BookBody { feed: Some(feed) });
+    let group = live.ladder.group.as_f64().to_string();
+    let big = asked.book.big.label(feed.quote);
+    for (menu, choice) in [("group", group), ("big", big)] {
         for (theme_name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-            let mut screen = Screen::new(vec2(280.0, 640.0));
-            theme::apply(&screen.ctx, app_theme);
+            let mut screen = Clicker::new(size);
+            theme::apply(&screen.context(), app_theme);
             let mut state = MarketFlowState {
                 mode: Mode::Book,
                 ..MarketFlowState::default()
             };
-            let mut draw = |screen: &mut Screen, events: Vec<Event>| {
-                screen.run(events, |ui| {
-                    ui.painter()
-                        .rect_filled(ui.max_rect(), 0.0, theme::chrome());
-                    show(ui, &mut state, &body);
-                })
+            let mut draw = |ui: &mut Ui| {
+                ui.painter()
+                    .rect_filled(ui.max_rect(), 0.0, theme::chrome());
+                show(ui, &mut state, &body);
+                assert_eq!(state.mode, Mode::Book);
             };
             for _ in 0..3 {
-                draw(&mut screen, Vec::new());
+                screen.frame(Vec::new(), &mut draw);
             }
-            let click = |pressed| Event::PointerButton {
-                pos: at,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            draw(&mut screen, vec![Event::PointerMoved(at)]);
-            draw(&mut screen, vec![click(true)]);
-            draw(&mut screen, vec![click(false)]);
-            let mut last = None;
-            for _ in 0..3 {
-                last = Some(draw(&mut screen, Vec::new()));
-            }
-            screen.save(
-                &format!("panel-book-menu-{menu}-{theme_name}"),
-                last.expect("a frame"),
-            );
+            screen.click(&choice, &mut draw);
+            assert!(screen.popup_open(), "the {menu} menu did not open");
+            // The selected choice appears in both the trigger and the open menu.
+            assert!(screen.rects_of(&choice).len() >= 2, "{menu}: {choice}");
+            screen.save(&format!("panel-book-menu-{menu}-{theme_name}"), &mut draw);
         }
     }
 }

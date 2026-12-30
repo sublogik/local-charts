@@ -91,8 +91,8 @@ pub(crate) struct Candidate {
     pub volume: bool,
 }
 
-pub(crate) fn supported(kind: BuiltIn, volume: bool) -> bool {
-    volume || !matches!(kind, BuiltIn::Volume | BuiltIn::Vrvp)
+fn supported(kind: BuiltIn, volume: bool) -> bool {
+    volume || kind.supports_line_charts()
 }
 
 impl Candidate {
@@ -128,6 +128,12 @@ impl Scoped<'_> {
             Availability::Blocked(tr!("Choose a chart to add indicators."))
         } else if available == 0 {
             Availability::Blocked(tr!("This indicator needs a chart with volume."))
+        } else if self.destinations.whole_layout {
+            if applied > 0 && !matches!(entry.key, EntryKey::Native(_)) {
+                Availability::AddAnother
+            } else {
+                Availability::Add
+            }
         } else if applied < available {
             Availability::Add
         } else if matches!(&entry.key, EntryKey::Native(_)) {
@@ -147,7 +153,7 @@ impl Scoped<'_> {
             .iter()
             .filter(|chart| chart.available(entry))
             .filter(|chart| match status {
-                Availability::Add => !chart.chart.has(entry),
+                Availability::Add => self.destinations.whole_layout || !chart.chart.has(entry),
                 Availability::Remove => chart.chart.has(entry),
                 Availability::AddAnother => true,
                 Availability::Blocked(_) => false,
@@ -183,7 +189,7 @@ pub(crate) fn show_selected(
     destinations: &mut Destinations,
     charts: &[Candidate],
 ) -> Option<Output> {
-    if destinations.choosing(ctx, egui::Id::unique("indicator-destinations"),
+    if destinations.choosing_intervals(ctx) || destinations.choosing(ctx, egui::Id::unique("indicator-destinations"),
         tr!("Choose charts for this picker session. Adding an indicator skips unsupported charts and fills missing copies first.")) {
         return None;
     }
@@ -268,7 +274,7 @@ impl Host for ChartHost<'_> {
 
     fn footer(&mut self, ui: &mut egui::Ui) -> Then {
         if let Some(scoped) = &mut self.scoped {
-            scoped.destinations.button(ui);
+            scoped.destinations.picker_buttons(ui);
         }
         Then::Stay
     }
@@ -301,6 +307,10 @@ impl Host for ChartHost<'_> {
                     Availability::Remove if available > 1 => tr!("Remove from charts"),
                     Availability::Remove => tr!("Remove from chart"),
                     Availability::AddAnother => tr!("Add another copy"),
+                    Availability::Add if scoped.destinations.whole_layout && applied > 0 => {
+                        tr!("Link across layout")
+                    }
+                    Availability::Add if scoped.destinations.whole_layout => tr!("Add to layout"),
                     Availability::Add if applied > 0 => tr!("Add missing"),
                     _ if available > 1 => tr!("Add to charts"),
                     _ => tr!("Add to chart"),

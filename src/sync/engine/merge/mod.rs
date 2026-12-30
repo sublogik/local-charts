@@ -125,6 +125,72 @@ pub fn merge(kind: EntityKind, base: Option<&Value>, local: Side, remote: Side) 
     }
 }
 
+/// The version both sides last knew, where uploads from here went unanswered. Each may have arrived:
+/// what `remote` has, or lacks, just as it was sent is taken to come from there. The rest of `base`
+/// stands.
+pub fn base_with_unanswered(base: Option<Value>, sent: &[Value], remote: &Value) -> Option<Value> {
+    sent.iter().fold(base, |base, sent| {
+        if sent == remote {
+            return Some(sent.clone());
+        }
+        let (Some(sent), Some(remote)) = (sent.as_object(), remote.as_object()) else {
+            return base;
+        };
+        let known = base.as_ref().and_then(Value::as_object);
+        Some(Value::Object(arrived(known, sent, remote)))
+    })
+}
+
+fn arrived(
+    base: Option<&Map<String, Value>>,
+    sent: &Map<String, Value>,
+    remote: &Map<String, Value>,
+) -> Map<String, Value> {
+    let mut known = Map::new();
+    for key in base.into_iter().flat_map(Map::keys).chain(sent.keys()) {
+        let b = base.and_then(|base| base.get(key));
+        let value = match (sent.get(key), remote.get(key)) {
+            (s, r) if s == r => s.cloned(),
+            (Some(Value::Object(s)), Some(Value::Object(r))) => {
+                Some(Value::Object(arrived(b.and_then(Value::as_object), s, r)))
+            }
+            (Some(Value::Array(s)), Some(Value::Array(r))) if key == "entries" => {
+                let b = b.and_then(Value::as_array);
+                Some(Value::Array(arrived_entries(
+                    b.map_or(&[], Vec::as_slice),
+                    s,
+                    r,
+                )))
+            }
+            _ => b.cloned(),
+        };
+        if let Some(value) = value {
+            known.insert(key.clone(), value);
+        }
+    }
+    known
+}
+
+fn arrived_entries(base: &[Value], sent: &[Value], remote: &[Value]) -> Vec<Value> {
+    let by_key = |entries: &[Value]| -> HashMap<String, Value> {
+        let entries = entries.iter();
+        entries
+            .filter_map(|entry| Some((entry_key(entry)?, entry.clone())))
+            .collect()
+    };
+    let (b, s, r) = (by_key(base), by_key(sent), by_key(remote));
+    let mut placed = HashSet::new();
+    base.iter()
+        .chain(sent)
+        .filter_map(entry_key)
+        .filter(|key| placed.insert(key.clone()))
+        .filter_map(|key| {
+            let same = s.get(&key) == r.get(&key);
+            if same { s.get(&key) } else { b.get(&key) }.cloned()
+        })
+        .collect()
+}
+
 fn lww<'a>(local: &Side<'a>, remote: &Side<'a>) -> &'a Value {
     if local.stamp.beats(&remote.stamp) {
         local.value

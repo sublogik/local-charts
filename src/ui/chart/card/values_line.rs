@@ -59,6 +59,7 @@ impl ChartCard {
         let status = self.appearance.canvas.status_line;
         let volume_in_legend = data.indicators.show_volume
             && !data.indicators.hide_volume
+            && crate::model::BuiltIn::Volume.shows(data.indicators, self.timeframe)
             && status.values
             && !self.legend_collapsed
             && !data.line;

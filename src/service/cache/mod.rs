@@ -8,6 +8,7 @@
 
 pub mod control;
 pub mod disk;
+pub(crate) mod display;
 pub mod lookup;
 
 use crate::service::for_source;
@@ -15,14 +16,22 @@ use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market::venue::candles::{CandleRequest, Span, TAIL_LIMIT};
 use local_charts_market::venue::info::Caching;
 use local_charts_market_core::DataSource;
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::market::history;
 use local_charts_market_core::{Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-/// Series kept at once; the least recently fetched goes first.
-const MAX_ENTRIES: usize = 64;
+/// For what no chart, list or pending write uses at the moment: the candles of several layouts just
+/// left, with room for marks, pictures and lookups. Everyone can borrow unused space.
+pub(crate) fn memory() -> &'static Budget {
+    static MEMORY: OnceLock<Budget> = OnceLock::new();
+    MEMORY.get_or_init(|| Budget::new(32 * 1024 * 1024))
+}
+
+/// Sweep dead keys in batches instead of scanning the index on every insert.
+const SWEEP_AT: usize = 64;
 /// A series older than this is fetched whole again rather than patched.
 const MAX_PATCH_AGE: Duration = Duration::from_secs(600);
 
@@ -52,20 +61,31 @@ struct Entry {
     fetched: Instant,
     /// The `limit` the series was fetched for: a request for more cannot be answered from it.
     requested: u32,
-    candles: Arc<Vec<Kline>>,
+    candles: Resident<Vec<Kline>>,
 }
 
 #[derive(Default)]
 struct Held {
     entries: HashMap<String, Entry>,
-    flights: HashMap<String, Arc<Mutex<()>>>,
-    /// How often each source's series were found wrong ([`forget_source`]).
-    dropped: HashMap<DataSource, u64>,
+    flights: HashMap<String, Weak<Flight>>,
 }
 
-impl Held {
-    fn dropped(&self, source: DataSource) -> u64 {
-        self.dropped.get(&source).copied().unwrap_or_default()
+/// A weak index lets the last caller release the answer even when several
+/// finish together. There is no idle pin between requests.
+struct Flight {
+    pool: Budget,
+    turn: Mutex<Option<Arc<Vec<Kline>>>>,
+}
+
+impl Drop for Flight {
+    fn drop(&mut self) {
+        let answer = self
+            .turn
+            .get_mut()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if answer.take().is_some() {
+            self.pool.trim();
+        }
     }
 }
 
@@ -123,6 +143,9 @@ type Patch = fn(&[Kline], &[Kline]) -> Option<Vec<Kline>>;
 
 /// Candles for `symbol`/`timeframe` through `fetch`, which asks the provider for a `limit`.
 ///
+/// Capture age and rows together. An eviction or a refresh after the read
+/// must never make an older answer look new to the chart.
+///
 /// Fresh candles are served as they are; older ones are patched with `fetch(TAIL_LIMIT)`; anything
 /// else, or a tail that failed for a reason that a longer request may not have, is fetched whole.
 /// Calls for one series wait for each other, and the later ones find what the first brought.
@@ -132,7 +155,7 @@ pub fn fetch(
     limit: u32,
     policy: Policy,
     fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
-) -> Result<Vec<Kline>, ProviderError> {
+) -> Result<(Vec<Kline>, Duration), ProviderError> {
     fetch_series(
         symbol.source(),
         key(symbol, timeframe),
@@ -178,6 +201,7 @@ pub(super) fn fetch_adjusted_daily(
         None,
         |_| fetch(),
     )
+    .map(|(candles, _)| candles)
 }
 
 /// Join any in-flight fetch first, then replace the full opening page.
@@ -188,7 +212,7 @@ pub(super) fn reload(
     timeframe: Timeframe,
     limit: u32,
     fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
-) -> Result<Vec<Kline>, ProviderError> {
+) -> Result<(Vec<Kline>, Duration), ProviderError> {
     fetch_series(
         symbol.source(),
         key(symbol, timeframe),
@@ -208,46 +232,44 @@ fn fetch_series(
     policy: Policy,
     patch: Option<Patch>,
     fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
-) -> Result<Vec<Kline>, ProviderError> {
-    let flight = {
-        let mut held = held()
+) -> Result<(Vec<Kline>, Duration), ProviderError> {
+    // Forgetting a source retires every flight of that source, even when there
+    // was no previous entry. Retry once on the new flight so callers can join it.
+    for _ in 0..2 {
+        let flight = {
+            let mut held = held()
+                .lock()
+                .map_err(|_| ProviderError::interrupted(source))?;
+            held.join(memory(), &key)
+        };
+        let mut handoff = flight
+            .turn
             .lock()
             .map_err(|_| ProviderError::interrupted(source))?;
-        // Series nobody waits on are forgotten, so the table follows the entries.
-        if held.flights.len() > MAX_ENTRIES * 4 {
-            held.flights
-                .retain(|_, flight| Arc::strong_count(flight) > 1);
-        }
-        held.flights.entry(key.clone()).or_default().clone()
-    };
-    let _turn = flight
-        .lock()
-        .map_err(|_| ProviderError::interrupted(source))?;
 
-    // Once more when the source's series are dropped meanwhile: what was held, and what was read
-    // before that, does not go with what comes after.
-    for _ in 0..2 {
-        let (dropped, current) = {
+        let current = {
             let held = held()
                 .lock()
                 .map_err(|_| ProviderError::interrupted(source))?;
-            let current = held
-                .entries
+            if !held.current(&key, &flight) {
+                continue;
+            }
+            held.entries
                 .get(&key)
                 .filter(|entry| entry.requested >= limit)
-                .map(|entry| {
-                    (
+                .and_then(|entry| {
+                    Some((
                         entry.fetched.elapsed(),
                         entry.requested,
-                        Arc::clone(&entry.candles),
-                    )
-                });
-            (held.dropped(source), current)
+                        entry.candles.get()?,
+                    ))
+                })
         };
-        let keep = |requested, candles| store(source, dropped, &key, requested, candles, limit);
+        let mut keep =
+            |requested, candles| store(&key, &flight, &mut handoff, requested, candles, limit);
         if let Some((age, requested, candles)) = current {
             if age < policy.fresh {
-                return Ok(newest(&candles, limit));
+                return Ok((newest(&candles, limit), age));
             }
             if let Some(patch) = patch
                 && age < MAX_PATCH_AGE
@@ -256,7 +278,7 @@ fn fetch_series(
                     Ok(tail) => {
                         if let Some(merged) = patch(&candles, &tail) {
                             match keep(requested, merged) {
-                                Some(shown) => return Ok(shown),
+                                Some(shown) => return Ok((shown, Duration::ZERO)),
                                 None => continue,
                             }
                         }
@@ -280,25 +302,17 @@ fn fetch_series(
             }
         }
         if let Some(shown) = keep(limit, fetch(limit)?) {
-            return Ok(shown);
+            return Ok((shown, Duration::ZERO));
         }
     }
     Err(ProviderError::interrupted(source))
 }
 
-/// How long ago the provider answered the series held: what a request served from it is as old as.
-pub fn age(symbol: &VenueSymbol, timeframe: Timeframe) -> Option<Duration> {
-    let held = held().lock().ok()?;
-    let entry = held.entries.get(&key(symbol, timeframe))?;
-    Some(entry.fetched.elapsed())
-}
-
-/// Keeps `candles` and returns the newest `limit` of them. `None` when the series of `source` were
-/// dropped since `dropped` was read.
+/// Returns the newest `limit` candles only if they still belong to this flight.
 fn store(
-    source: DataSource,
-    dropped: u64,
     key: &str,
+    flight: &Arc<Flight>,
+    handoff: &mut Option<Arc<Vec<Kline>>>,
     requested: u32,
     mut candles: Vec<Kline>,
     limit: u32,
@@ -308,40 +322,77 @@ fn store(
         candles.drain(..candles.len() - requested as usize);
     }
     let shown = newest(&candles, limit);
-    if let Ok(mut held) = held().lock() {
-        if held.dropped(source) != dropped {
-            return None;
+    held()
+        .lock()
+        .ok()?
+        .publish(key, flight, handoff, requested, candles)
+        .then_some(shown)
+}
+
+impl Held {
+    fn join(&mut self, pool: &Budget, key: &str) -> Arc<Flight> {
+        if let Some(flight) = self.flights.get(key).and_then(Weak::upgrade) {
+            return flight;
         }
-        if held.entries.len() >= MAX_ENTRIES
-            && !held.entries.contains_key(key)
-            && let Some(oldest) = held
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.fetched)
-                .map(|(key, _)| key.clone())
-        {
-            held.entries.remove(&oldest);
+        if self.flights.len() > SWEEP_AT * 4 {
+            self.flights.retain(|_, flight| flight.strong_count() > 0);
         }
-        held.entries.insert(
+        let flight = Arc::new(Flight {
+            pool: pool.clone(),
+            turn: Mutex::default(),
+        });
+        self.flights.insert(key.to_owned(), Arc::downgrade(&flight));
+        flight
+    }
+
+    fn current(&self, key: &str, flight: &Arc<Flight>) -> bool {
+        self.flights
+            .get(key)
+            .is_some_and(|now| now.as_ptr() == Arc::as_ptr(flight))
+    }
+
+    fn publish(
+        &mut self,
+        key: &str,
+        flight: &Arc<Flight>,
+        handoff: &mut Option<Arc<Vec<Kline>>>,
+        requested: u32,
+        candles: Vec<Kline>,
+    ) -> bool {
+        // A late reply must neither be served nor replace the new program's answer.
+        if !self.current(key, flight) {
+            return false;
+        }
+        let rows = Arc::new(candles);
+        // Joined callers own the only other strong references to this flight.
+        *handoff = (Arc::strong_count(flight) > 1).then(|| rows.clone());
+        self.remember(&flight.pool, key, requested, rows);
+        true
+    }
+
+    fn remember(&mut self, pool: &Budget, key: &str, requested: u32, candles: Arc<Vec<Kline>>) {
+        self.entries.remove(key);
+        if self.entries.len() >= SWEEP_AT {
+            self.entries.retain(|_, entry| entry.candles.is_resident());
+        }
+        let bytes = candles.capacity() * size_of::<Kline>() + key.len() + size_of::<Entry>();
+        let candles = pool.keep(Class::Candles, bytes, candles);
+        self.entries.insert(
             key.to_owned(),
             Entry {
                 fetched: Instant::now(),
                 requested,
-                candles: Arc::new(candles),
+                candles,
             },
         );
     }
-    Some(shown)
 }
 
 /// Forgets every series of `source`: what was held of it is wrong, and so is what a fetch that is
 /// under way began with.
 pub fn forget_source(source: DataSource) {
     let prefix = format!("{source:?}:");
-    if let Ok(mut held) = held().lock() {
-        *held.dropped.entry(source).or_default() += 1;
-        held.entries.retain(|key, _| !key.starts_with(&prefix));
-    }
+    forget_where(|key| key.starts_with(&prefix));
 }
 
 /// Forgets every series (the user cleared the cache).
@@ -353,6 +404,7 @@ pub fn clear() {
 fn forget_where(forget: impl Fn(&str) -> bool) {
     if let Ok(mut held) = held().lock() {
         held.entries.retain(|key, _| !forget(key));
+        held.flights.retain(|key, _| !forget(key));
     }
 }
 
@@ -400,7 +452,7 @@ mod tests {
         let older = CandleRequest::between(&symbol, day, 0, 60, 3);
         let older = fetch_adjusted_daily(&older, || Ok(series(3..6))).unwrap();
         assert_eq!(older.last().unwrap().close, 5.);
-        let regular = fetch(&symbol, day, 10, LONG, |_| {
+        let (regular, _) = fetch(&symbol, day, 10, LONG, |_| {
             panic!("must preserve regular history")
         })
         .unwrap();
@@ -412,7 +464,7 @@ mod tests {
         let source = DataSource::Yahoo;
         let key = "Yahoo:adjusted-revision".to_owned();
         fetch_series(source, key.clone(), 10, STALE, None, |_| Ok(series(10..20))).unwrap();
-        let repriced = fetch_series(source, key, 10, STALE, None, |count| {
+        let (repriced, _) = fetch_series(source, key, 10, STALE, None, |count| {
             assert_eq!(count, 10, "a tail would leave stale pre-dividend prices");
             Ok(series(1..11))
         })
@@ -459,13 +511,13 @@ mod tests {
             })
         };
         let symbol = VenueSymbol::new(DataSource::Coinbase, "patch-test");
-        let first = fetch(&symbol, Timeframe::HOUR_1, 10, LONG, provider).unwrap();
+        let (first, _) = fetch(&symbol, Timeframe::HOUR_1, 10, LONG, provider).unwrap();
         assert_eq!(first.len(), 10);
         // Served from memory.
         fetch(&symbol, Timeframe::HOUR_1, 10, LONG, provider).unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         // No longer fresh: only the tail is asked for, and the series keeps its length.
-        let patched = fetch(&symbol, Timeframe::HOUR_1, 10, STALE, provider).unwrap();
+        let (patched, _) = fetch(&symbol, Timeframe::HOUR_1, 10, STALE, provider).unwrap();
         assert_eq!(*asked.lock().unwrap(), [10, TAIL_LIMIT]);
         assert_eq!(patched.len(), 10);
         assert_eq!(patched.last().unwrap().open_time, 110);
@@ -491,7 +543,7 @@ mod tests {
         ask(10, &|_| of(1.0)).unwrap();
         // The tail comes from another program than the series.
         let asked = Mutex::new(Vec::new());
-        let read = ask(10, &|count| {
+        let (read, age) = ask(10, &|count| {
             asked.lock().unwrap().push(count);
             if count == TAIL_LIMIT {
                 forget_source(source);
@@ -500,6 +552,7 @@ mod tests {
             of(2.0)
         })
         .unwrap();
+        assert_eq!(age, Duration::ZERO);
         assert!(read.iter().all(|row| row.close == 2.0));
         assert_eq!(*asked.lock().unwrap(), [TAIL_LIMIT, 10]);
         // One that never holds still is a failure, and nothing of it is kept.
@@ -508,7 +561,13 @@ mod tests {
             of(3.0)
         });
         assert!(error.is_err());
-        assert!(age(&symbol, Timeframe::HOUR_1).is_none());
+        assert!(
+            !held()
+                .lock()
+                .unwrap()
+                .entries
+                .contains_key(&key(&symbol, Timeframe::HOUR_1))
+        );
     }
 
     #[test]
@@ -570,7 +629,7 @@ mod tests {
             STALE,
             provider,
         );
-        assert_eq!(refreshed.unwrap().len(), 10);
+        assert_eq!(refreshed.unwrap().0.len(), 10);
         assert_eq!(*asked.lock().unwrap(), [10, TAIL_LIMIT, 10]);
     }
 
@@ -673,6 +732,7 @@ mod tests {
                         },
                     )
                     .unwrap()
+                    .0
                     .len()
                 })
             })
@@ -792,5 +852,120 @@ mod tests {
             key_of(Timeframe::parse("22m").unwrap()),
             key_of(Timeframe::parse("2m").unwrap())
         );
+    }
+
+    /// Rotate six pages of twelve markets. Keep the displayed page outside
+    /// the cache, as a chart does. Count vector capacity, including any slack.
+    #[test]
+    #[ignore = "offline desk benchmark, run with --nocapture --test-threads=1"]
+    fn light_bench_history() {
+        let mut desk = Vec::new();
+        for page in 0..6 {
+            desk.clear();
+            for chart in 0..12 {
+                let first = (page * 12 + chart) * 5_000;
+                let key = format!("bench:{page}:{chart}");
+                desk.push(
+                    fetch_series(DataSource::Yahoo, key, 5_000, LONG, None, |_| {
+                        Ok(series(first..first + 5_000))
+                    })
+                    .unwrap()
+                    .0,
+                );
+            }
+        }
+        let held = held().lock().unwrap();
+        let retained = held
+            .entries
+            .values()
+            .filter_map(|entry| entry.candles.get())
+            .map(|candles| candles.capacity() * size_of::<Kline>())
+            .sum::<usize>();
+        eprintln!(
+            "history: {retained} bytes cached, {} bars displayed",
+            desk.iter().map(Vec::len).sum::<usize>()
+        );
+        for (i, bars) in desk.iter().enumerate() {
+            let first = (60 + i as i64) * 5_000;
+            assert_eq!(*bars, series(first..first + 5_000));
+        }
+    }
+
+    #[test]
+    fn forgetting_a_source_during_a_fetch_retires_its_answer() {
+        let symbol = VenueSymbol::new(DataSource::Yahoo, "inflight-forget");
+        let read = || {
+            fetch(&symbol, Timeframe::DAY_1, 3, LONG, |_| Ok(series(10..13)))
+                .unwrap()
+                .0
+        };
+        let (answer, _) = fetch(&symbol, Timeframe::DAY_1, 3, LONG, |_| {
+            forget_where(|key| key.contains("inflight-forget"));
+            assert_eq!(read(), series(10..13));
+            Ok(series(1..4))
+        })
+        .unwrap();
+        assert_eq!(answer, series(10..13));
+        assert_eq!(read(), series(10..13));
+    }
+
+    #[test]
+    fn candle_capacity_shares_space_with_other_caches_and_a_reader_keeps_its_series() {
+        let pool = Budget::new(1_400);
+        let mut held = Held::default();
+        held.remember(&pool, "one", 10, Arc::new(series(0..10)));
+        let reader = held.entries["one"].candles.get().unwrap();
+        let mut large = series(10..20);
+        large.reserve_exact(10);
+        held.remember(&pool, "two", 10, Arc::new(large));
+        let logo = pool.keep(Class::Pictures, 500, Arc::new(42));
+        assert!(held.entries["two"].candles.get().is_none());
+        assert!(logo.is_resident());
+        assert_eq!(*reader, series(0..10));
+    }
+
+    #[test]
+    fn the_answer_keeps_its_age_when_the_cache_is_evicted_or_replaced() {
+        let symbol = VenueSymbol::new(DataSource::Yahoo, "age-after-eviction");
+        let tf = Timeframe::DAY_1;
+        let key = key(&symbol, tf);
+        let (_, fresh) = fetch(&symbol, tf, 3, LONG, |_| Ok(series(1..4))).unwrap();
+        assert_eq!(fresh, Duration::ZERO);
+        let old = Duration::from_secs(90);
+        held()
+            .lock()
+            .unwrap()
+            .entries
+            .get_mut(&key)
+            .unwrap()
+            .fetched -= old;
+        let (prices, age) = fetch(&symbol, tf, 3, LONG, |_| panic!("cached")).unwrap();
+        forget_where(|entry| entry == key);
+        let (_, new_age) = fetch(&symbol, tf, 3, LONG, |_| Ok(series(5..8))).unwrap();
+        assert_eq!(new_age, Duration::ZERO);
+        assert_eq!(prices, series(1..4));
+        assert!(age >= old);
+    }
+
+    #[test]
+    fn the_joined_reader_gets_the_same_answer_even_when_no_idle_bars_fit() {
+        let pool = Budget::new(0);
+        let mut state = Held::default();
+        let first = state.join(&pool, "price");
+        let second = state.join(&pool, "price");
+        {
+            let mut turn = first.turn.lock().unwrap();
+            state.publish("price", &first, &mut turn, 12, series(10..22));
+        }
+        drop(first);
+        pool.trim();
+        {
+            let _turn = second.turn.lock().unwrap();
+            let answer = state.entries["price"].candles.get().expect("shared flight");
+            assert_eq!(*answer, series(10..22));
+        }
+        drop(second);
+        assert_eq!(pool.bytes(), 0);
+        assert!(state.entries["price"].candles.get().is_none());
     }
 }

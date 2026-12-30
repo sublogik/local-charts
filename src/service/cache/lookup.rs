@@ -1,30 +1,23 @@
-//! Persisted lookups that rarely change — which icon belongs to a market, the coin index, the
-//! exchanges' symbol catalogs — kept in memory and mirrored to one JSON file per namespace.
-//!
-//! A namespace is read from disk once (`warm` does it at launch, off the UI thread) and answered
-//! from memory afterwards, so a per-frame `get` is a lock and a hash lookup with no I/O. Writes
-//! are batched: the first `put` after a flush schedules one, which writes the whole namespace
-//! atomically a moment later.
-//!
-//! This is a cache, not a document table: a file that cannot be decoded, or was written by a
-//! different `VERSION`, is dropped and rebuilt from the network instead of being treated as a
-//! fault. Entries stay readable past their TTL (`Hit::fresh` says so) so a caller can keep using
-//! a stale answer while it refreshes, or when the network is down; they are discarded for good
-//! after `RETENTION`.
+//! Parsed lookup namespaces backed by atomic JSON files. A cold table
+//! reloads as a whole, including before a write. This keeps every key
+//! when an evicted table is edited. Frame callers use the memory-only
+//! path and can never wait on a disk read or a flush.
 
 use super::disk::{self, DiskCache, Kind};
+use local_charts_market::ports::cache::json_bytes;
+use local_charts_market_core::{
+    cache::{Budget, Class, Resident},
+    lock::lock,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-/// Bump when a namespace's stored shape changes: old files are then ignored.
 const VERSION: u32 = 1;
-/// Entries older than this are dropped on load, so a table cannot grow without bound.
 const RETENTION: Duration = Duration::from_secs(90 * 86_400);
-/// How long a burst of writes is allowed to gather before it is flushed.
 const FLUSH_DELAY: Duration = Duration::from_secs(2);
 
 #[derive(Serialize, Deserialize)]
@@ -36,17 +29,58 @@ struct StoredFile {
 #[derive(Clone, Serialize, Deserialize)]
 struct Record {
     at_ms: i64,
-    /// `null` is a remembered "nothing here", with its own TTL.
+    /// Null is a remembered miss, with its own TTL.
     value: Value,
+}
+
+#[derive(Clone, Default)]
+struct Records {
+    entries: BTreeMap<String, Record>,
+    bytes: usize,
+}
+
+impl Records {
+    fn insert(&mut self, key: String, record: Record) {
+        let payload = |record: &Record| json_bytes(&record.value);
+        self.bytes += payload(&record);
+        let key_bytes = key.capacity();
+        if let Some(old) = self.entries.insert(key, record) {
+            self.bytes -= payload(&old);
+        } else {
+            self.bytes += key_bytes + size_of::<(String, Record)>();
+        }
+    }
 }
 
 #[derive(Default)]
 struct Table {
-    entries: HashMap<String, Record>,
+    cached: Option<Resident<Records>>,
+    // The charge stays visible while a write is pending or failed. This
+    // second reference prevents eviction until this very version is saved.
+    dirty: Option<Arc<Records>>,
+    generation: u64,
     flush_scheduled: bool,
 }
 
-/// A stored answer, how old it is, and whether it is still inside the TTL the caller asked about.
+impl Table {
+    fn saved(&mut self, rows: &Arc<Records>) {
+        if self
+            .dirty
+            .as_ref()
+            .is_some_and(|pending| Arc::ptr_eq(pending, rows))
+        {
+            self.dirty = None;
+        }
+    }
+}
+
+#[derive(Default)]
+struct Namespace {
+    table: Mutex<Table>,
+    // Writes for this file cannot overtake one another.
+    flushing: Mutex<()>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit<T> {
     pub value: T,
@@ -57,13 +91,11 @@ pub struct Hit<T> {
 pub struct LookupCache {
     disk: &'static DiskCache,
     now_ms: Box<dyn Fn() -> i64 + Send + Sync>,
-    /// Only `shared()` sets this, and the scheduled flush finds it again through `shared()`;
-    /// `None` flushes only on an explicit `flush`, as tests want.
     flush_delay: Option<Duration>,
-    tables: Mutex<HashMap<String, Table>>,
+    tables: Mutex<HashMap<String, Arc<Namespace>>>,
+    pool: Budget,
 }
 
-/// The app's lookup cache, on the app's disk cache.
 pub fn shared() -> &'static LookupCache {
     static SHARED: OnceLock<LookupCache> = OnceLock::new();
     SHARED.get_or_init(|| {
@@ -87,7 +119,8 @@ impl LookupCache {
             disk,
             now_ms,
             flush_delay,
-            tables: Mutex::new(HashMap::new()),
+            tables: Mutex::default(),
+            pool: super::memory().clone(),
         }
     }
 
@@ -99,39 +132,73 @@ impl LookupCache {
         Self::build(disk, now_ms, None)
     }
 
-    /// Reads these namespaces from disk now, so the first `get` on the UI thread does no I/O.
-    pub fn warm(&self, namespaces: &[&str]) {
-        if let Ok(mut tables) = self.tables.lock() {
-            for namespace in namespaces {
-                self.table(&mut tables, namespace);
-            }
-        }
+    fn namespace(&self, name: &str) -> Arc<Namespace> {
+        lock(&self.tables)
+            .entry(name.to_owned())
+            .or_default()
+            .clone()
     }
 
-    /// The stored answer for `key`, if any, and whether it is younger than `ttl`. A stored
-    /// "nothing here" comes back as `Hit { value: None, .. }` when `T` is an `Option`.
-    pub fn get<T: DeserializeOwned>(
+    /// Worker only. Each namespace has its own lock, never held for
+    /// another namespace's read.
+    pub fn warm(&self, namespaces: &[&str]) {
+        for name in namespaces {
+            self.records(name, &mut lock(&self.namespace(name).table));
+        }
+        self.pool.trim();
+    }
+
+    /// A frame may reuse a warm icon URL. A busy, cold or absent table
+    /// is checked again by the worker before making a network request.
+    pub(crate) fn peek<T: DeserializeOwned>(
         &self,
-        namespace: &str,
+        name: &str,
         key: &str,
         ttl: Duration,
     ) -> Option<Hit<T>> {
-        let hit = self.get_value(namespace, key, ttl)?;
+        let namespace = self.tables.try_lock().ok()?.get(name)?.clone();
+        let table = namespace.table.try_lock().ok()?;
+        let rows = table.cached.as_ref()?.get()?;
+        let record = rows.entries.get(key)?.clone();
+        drop(table);
+        self.hit(record, ttl)
+    }
+
+    pub fn get<T: DeserializeOwned>(&self, name: &str, key: &str, ttl: Duration) -> Option<Hit<T>> {
+        let record = self.record(name, key)?;
+        self.hit(record, ttl)
+    }
+
+    fn record(&self, name: &str, key: &str) -> Option<Record> {
+        let namespace = self.namespace(name);
+        let records = self.records(name, &mut lock(&namespace.table));
+        let record = records.entries.get(key).cloned();
+        drop(records);
+        self.pool.trim();
+        record
+    }
+
+    fn age(&self, record: &Record) -> Duration {
+        Duration::from_millis(
+            (self.now_ms)()
+                .saturating_sub(record.at_ms)
+                .max(0)
+                .unsigned_abs(),
+        )
+    }
+
+    fn hit<T: DeserializeOwned>(&self, record: Record, ttl: Duration) -> Option<Hit<T>> {
+        let age = self.age(&record);
         Some(Hit {
-            value: serde_json::from_value(hit.value).ok()?,
-            age: hit.age,
-            fresh: hit.fresh,
+            value: serde_json::from_value(record.value).ok()?,
+            age,
+            fresh: age < ttl,
         })
     }
 
-    /// [`Self::get`] with the answer left as the JSON it is stored as.
-    pub fn get_value(&self, namespace: &str, key: &str, ttl: Duration) -> Option<Hit<Value>> {
-        let now = (self.now_ms)();
-        let record = {
-            let mut tables = self.tables.lock().ok()?;
-            self.table(&mut tables, namespace).entries.get(key)?.clone()
-        };
-        let age = Duration::from_millis(now.saturating_sub(record.at_ms).max(0).unsigned_abs());
+    pub fn get_value(&self, name: &str, key: &str, ttl: Duration) -> Option<Hit<Value>> {
+        let record = self.record(name, key)?;
+        let age = self.age(&record);
         Some(Hit {
             value: record.value,
             age,
@@ -139,103 +206,137 @@ impl LookupCache {
         })
     }
 
-    pub fn put<T: Serialize>(&self, namespace: &str, key: &str, value: &T) {
+    pub fn put<T: Serialize>(&self, name: &str, key: &str, value: &T) {
         if let Ok(value) = serde_json::to_value(value) {
-            self.put_value(namespace, key, value);
+            self.put_value(name, key, value);
         }
     }
 
-    /// [`Self::put`] of a value already made into JSON.
-    pub fn put_value(&self, namespace: &str, key: &str, value: Value) {
-        let record = Record {
-            at_ms: (self.now_ms)(),
-            value,
-        };
-        let schedule = {
-            let Ok(mut tables) = self.tables.lock() else {
-                return;
-            };
-            let table = self.table(&mut tables, namespace);
-            table.entries.insert(key.to_owned(), record);
-            self.disk.is_enabled() && !std::mem::replace(&mut table.flush_scheduled, true)
-        };
-        if schedule {
-            self.schedule_flush(namespace);
-        }
+    pub fn put_value(&self, name: &str, key: &str, value: Value) {
+        self.put_if(name, key, value, || true);
     }
 
-    /// Writes a namespace to disk now.
-    pub fn flush(&self, namespace: &str) {
-        // The generation is read before the snapshot: a `clear` in between makes the write drop.
+    /// Background resolvers may be retired while waiting for this
+    /// namespace to load. Check identity after the wait, before editing.
+    pub(crate) fn put_if(
+        &self,
+        name: &str,
+        key: &str,
+        value: Value,
+        current: impl FnOnce() -> bool,
+    ) {
         let generation = self.disk.generation();
-        let snapshot = {
-            let Ok(mut tables) = self.tables.lock() else {
+        let namespace = self.namespace(name);
+        let schedule = {
+            let mut table = lock(&namespace.table);
+            let mut rows = self.records(name, &mut table);
+            if !current() {
                 return;
-            };
-            let Some(table) = tables.get_mut(namespace) else {
-                return;
-            };
-            table.flush_scheduled = false;
-            StoredFile {
-                version: VERSION,
-                entries: table
-                    .entries
-                    .iter()
-                    .map(|(key, record)| (key.clone(), record.clone()))
-                    .collect(),
+            }
+            table.dirty = None;
+            table.cached = None;
+            // Copy only if a reader or the previous flush still holds
+            // the old revision. Ordinary batches edit in place.
+            Arc::make_mut(&mut rows).insert(
+                key.to_owned(),
+                Record {
+                    at_ms: (self.now_ms)(),
+                    value,
+                },
+            );
+            table.cached = Some(self.charge(&rows));
+            // A disk-disabled cache never promises persistence.
+            if self.disk.is_enabled() {
+                table.dirty = Some(rows);
+                table.generation = generation;
+                !std::mem::replace(&mut table.flush_scheduled, true)
+            } else {
+                false
             }
         };
-        if let Ok(bytes) = serde_json::to_vec(&snapshot) {
-            self.disk
-                .write(Kind::Lookups, &file_name(namespace), &bytes, generation);
+        if schedule {
+            self.schedule_flush(name);
         }
+        self.pool.trim();
     }
 
-    /// Forgets everything held in memory (after the disk cache was cleared).
+    fn charge(&self, rows: &Arc<Records>) -> Resident<Records> {
+        self.pool.keep(
+            Class::Parsed,
+            rows.bytes + size_of::<Records>(),
+            rows.clone(),
+        )
+    }
+
+    pub fn flush(&self, name: &str) {
+        let Some(namespace) = lock(&self.tables).get(name).cloned() else {
+            return;
+        };
+        let _writing = lock(&namespace.flushing);
+        let (rows, generation) = {
+            let mut table = lock(&namespace.table);
+            table.flush_scheduled = false;
+            let Some(rows) = table.dirty.clone() else {
+                return;
+            };
+            (rows, table.generation)
+        };
+        #[derive(Serialize)]
+        struct Snapshot<'a> {
+            version: u32,
+            entries: &'a BTreeMap<String, Record>,
+        }
+        let snapshot = Snapshot {
+            version: VERSION,
+            entries: &rows.entries,
+        };
+        if let Ok(bytes) = serde_json::to_vec(&snapshot)
+            && self
+                .disk
+                .write(Kind::Lookups, &file_name(name), &bytes, generation)
+        {
+            lock(&namespace.table).saved(&rows);
+        }
+        drop(rows);
+        self.pool.trim();
+    }
+
     pub fn clear_memory(&self) {
-        if let Ok(mut tables) = self.tables.lock() {
-            tables.clear();
-        }
+        lock(&self.tables).clear();
     }
 
-    fn schedule_flush(&self, namespace: &str) {
+    fn schedule_flush(&self, name: &str) {
         let Some(delay) = self.flush_delay else {
             return;
         };
-        let namespace = namespace.to_owned();
-        // A thread of its own: sleeping on the shared work queue would hold one of its workers.
+        let name = name.to_owned();
         std::thread::spawn(move || {
             std::thread::sleep(delay);
-            shared().flush(&namespace);
+            shared().flush(&name);
         });
     }
 
-    /// The namespace's table, loading it from disk the first time it is asked for.
-    fn table<'a>(&self, tables: &'a mut HashMap<String, Table>, namespace: &str) -> &'a mut Table {
-        tables
-            .entry(namespace.to_owned())
-            .or_insert_with(|| self.load(namespace))
-    }
-
-    fn load(&self, namespace: &str) -> Table {
+    fn records(&self, name: &str, table: &mut Table) -> Arc<Records> {
+        if let Some(rows) = table.cached.as_ref().and_then(Resident::get) {
+            return rows;
+        }
         let now = (self.now_ms)();
-        let retention_ms = i64::try_from(RETENTION.as_millis()).unwrap_or(i64::MAX);
-        let entries = self
+        let mut records = Records::default();
+        if let Some(file) = self
             .disk
-            .read(Kind::Lookups, &file_name(namespace))
+            .read(Kind::Lookups, &file_name(name))
             .and_then(|stored| serde_json::from_slice::<StoredFile>(&stored.bytes).ok())
             .filter(|file| file.version == VERSION)
-            .map(|file| {
-                file.entries
-                    .into_iter()
-                    .filter(|(_, record)| now.saturating_sub(record.at_ms) <= retention_ms)
-                    .collect()
-            })
-            .unwrap_or_default();
-        Table {
-            entries,
-            flush_scheduled: false,
+        {
+            for (key, record) in file.entries {
+                if now.saturating_sub(record.at_ms) <= RETENTION.as_millis() as i64 {
+                    records.insert(key, record);
+                }
+            }
         }
+        let rows = Arc::new(records);
+        table.cached = Some(self.charge(&rows));
+        rows
     }
 }
 
@@ -397,5 +498,93 @@ mod tests {
         // A flush that raced the clear finds no table, and the disk is empty either way.
         cache.flush("ns");
         assert_eq!(fixture.open().get::<u32>("ns", "a", ttl(1)), None);
+    }
+    #[test]
+    fn pressure_reloads_all_keys_and_never_drops_the_unsaved_revision() {
+        let fixture = Fixture::new();
+        let mut cache = fixture.open();
+        cache.pool = Budget::new(100);
+        let nested = serde_json::json!({"rows":[{"name":"x".repeat(2048)}]});
+        cache.put("ns", "old", &nested);
+        cache.pool.trim();
+        assert!(cache.pool.bytes() >= 2048);
+        assert!(cache.peek::<Value>("ns", "old", ttl(1)).is_some());
+        cache.flush("ns");
+        assert_eq!(cache.pool.bytes(), 0);
+        assert_eq!(
+            cache.peek::<Value>("ns", "old", ttl(1)),
+            None,
+            "a frame never reopens the file"
+        );
+        cache.put("ns", "new", &9_u32);
+        cache.flush("ns");
+        let next = fixture.open();
+        assert_eq!(next.get_value("ns", "old", ttl(1)).unwrap().value, nested);
+        assert_eq!(next.get::<u32>("ns", "new", ttl(1)).unwrap().value, 9);
+    }
+
+    #[test]
+    fn a_failed_write_stays_pinned_and_a_clear_before_the_flush_wins() {
+        let fixture = Fixture::new();
+        let mut cache = fixture.open();
+        cache.pool = Budget::new(0);
+        let path = cache.disk.directory(Kind::Lookups).unwrap();
+        std::fs::create_dir_all(&path).unwrap();
+        // A directory in the destination file's place makes rename fail
+        // without relying on permissions or a particular user account.
+        std::fs::create_dir(path.join("ns.json")).unwrap();
+        cache.put("ns", "first", &7_u32);
+        cache.flush("ns");
+        cache.pool.trim();
+        assert_eq!(cache.peek::<u32>("ns", "first", ttl(1)).unwrap().value, 7);
+        std::fs::remove_dir(path.join("ns.json")).unwrap();
+        cache.flush("ns");
+        assert_eq!(cache.pool.bytes(), 0);
+        assert_eq!(
+            fixture
+                .open()
+                .get::<u32>("ns", "first", ttl(1))
+                .unwrap()
+                .value,
+            7
+        );
+        cache.put("ns", "second", &3_u32);
+        cache.disk.clear(None);
+        cache.flush("ns");
+        cache.clear_memory();
+        assert!(fixture.open().get_value("ns", "second", ttl(1)).is_none());
+    }
+
+    #[test]
+    fn a_cold_or_busy_namespace_never_blocks_the_frame() {
+        let fixture = Fixture::new();
+        let cache = fixture.open();
+        cache.put("ns", "key", &2_u32);
+        let namespace = cache.namespace("ns");
+        let _busy = lock(&namespace.table);
+        assert!(cache.peek::<u32>("ns", "key", ttl(1)).is_none());
+        assert!(cache.peek::<u32>("new", "key", ttl(1)).is_none());
+        assert_eq!(lock(&cache.tables).len(), 1);
+    }
+
+    #[test]
+    fn completing_an_older_write_does_not_unpin_newer_edits() {
+        let fixture = Fixture::new();
+        let mut cache = fixture.open();
+        cache.pool = Budget::new(0);
+        cache.put("ns", "first", &1_u32);
+        let ns = cache.namespace("ns");
+        let saving = lock(&ns.table).dirty.clone().unwrap();
+        cache.put("ns", "second", &2_u32);
+        lock(&ns.table).saved(&saving);
+        drop(saving);
+        cache.pool.trim();
+        cache.put_if("ns", "second", Value::from(0), || false);
+        assert_eq!(cache.peek::<u32>("ns", "second", ttl(1)).unwrap().value, 2);
+        cache.flush("ns");
+        assert_eq!(cache.pool.bytes(), 0);
+        let next = fixture.open();
+        assert_eq!(next.get::<u32>("ns", "first", ttl(1)).unwrap().value, 1);
+        assert_eq!(next.get::<u32>("ns", "second", ttl(1)).unwrap().value, 2);
     }
 }

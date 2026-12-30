@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "News brings together headlines from your Interactive Brokers subscriptions and optional Finnhub news. Filter by symbol, watchlist or positions, search your history and read articles in the app.",
+      "de": "Nachrichten bündelt Schlagzeilen aus deinen Abonnements bei Interactive Brokers und auf Wunsch Nachrichten von Finnhub. Filtere nach Symbol, Beobachtungsliste oder Positionen, durchsuche den Verlauf und lies Artikel in der App.",
+      "es": "Noticias reúne los titulares de tus suscripciones de Interactive Brokers y, si quieres, las noticias de Finnhub. Filtra por símbolo, lista de seguimiento o posiciones, busca en el historial y lee artículos en la aplicación.",
+      "hi": "समाचार में आपको Interactive Brokers की अपनी सदस्यताओं से सुर्खियाँ और चाहें तो Finnhub के समाचार मिलते हैं। सिंबल, वॉचलिस्ट या पोज़िशन के हिसाब से फ़िल्टर करें, पुराने समाचार खोजें और ऐप में लेख पढ़ें।",
+      "pl": "Wiadomości łączą nagłówki z Twoich subskrypcji w Interactive Brokers i opcjonalnie wiadomości z Finnhub. Filtruj według symbolu, listy obserwowanych lub pozycji, przeszukuj historię i czytaj artykuły w aplikacji.",
+      "ru": "В разделе «Новости» собраны заголовки из ваших подписок в Interactive Brokers и, по желанию, новости Finnhub. Фильтруйте новости по символу, списку наблюдения или позициям, ищите в архиве и читайте статьи в приложении.",
+      "zh": "“新闻”汇集你在 Interactive Brokers 订阅的新闻标题以及可选的 Finnhub 新闻。你可以按品种、自选列表或持仓筛选，搜索历史新闻，并在应用内阅读文章。",
+      "zh-Hant": "「新聞」彙整你在 Interactive Brokers 訂閱的新聞標題，以及可選用的 Finnhub 新聞。你可以依商品、自選清單或部位篩選、搜尋歷史新聞，並在 App 內閱讀文章。"
+    }
+  }
+]

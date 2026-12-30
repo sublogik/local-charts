@@ -8,10 +8,11 @@ use crate::service::work_queue;
 use crate::service::work_queue::{Pending, WorkQueue};
 use crate::store::scripts::registry::LibraryRegistry;
 use eframe::egui;
+use local_charts_market_core::Timeframe;
 use local_charts_market_core::lock::lock;
-use local_charts_market_core::{Kline, Timeframe};
 use local_charts_pine::compiler::program::{ChartTheme, InputValue, SymbolInfo, VisualOutput};
 use local_charts_pine::logs::LogBatch;
+use local_charts_pine::runtime::bars::BarSnapshot;
 use local_charts_pine::runtime::execution::ExecutionController;
 use local_charts_pine::syntax::token::{Diagnostic, Limits};
 use std::collections::HashMap;
@@ -23,7 +24,7 @@ use std::sync::{
 pub(super) struct WorkerRequest {
     pub(super) generation: u64,
     /// The bars to run over, shared with every other request made from the same bars.
-    pub(super) bars: Arc<Vec<Kline>>,
+    pub(super) bars: Arc<BarSnapshot>,
     pub(super) visible_range: Option<(i64, i64)>,
     pub(super) now_ms: i64,
     pub(super) replayed: bool,
@@ -32,7 +33,7 @@ pub(super) struct WorkerRequest {
 pub(super) struct WorkerResult {
     pub(super) generation: u64,
     /// The exact shared snapshot this output describes, even after a newer tick arrives.
-    pub(super) bars: Arc<Vec<Kline>>,
+    pub(super) bars: Arc<BarSnapshot>,
     pub(super) output: VisualOutput,
     pub(super) error: Option<Diagnostic>,
     pub(super) logs: LogBatch,
@@ -90,6 +91,25 @@ impl PineWorker {
             repaint,
             cancellation: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    #[cfg(all(test, feature = "alloc-count"))]
+    pub(super) fn install_fixture(&self, controller: ExecutionController) {
+        lock(&self.state).engine = Some(WorkerEngine::Ready(Box::new(controller)));
+    }
+
+    #[cfg(all(test, feature = "alloc-count"))]
+    pub(super) fn drop_fixture(&self) {
+        lock(&self.state).engine = None;
+    }
+
+    #[cfg(all(test, feature = "alloc-count"))]
+    pub(super) fn desk_buffers(&self) -> (usize, usize) {
+        let state = lock(&self.state);
+        let Some(WorkerEngine::Ready(controller)) = &state.engine else {
+            panic!("measure only settled workers");
+        };
+        controller.desk_buffers()
     }
 
     pub(super) fn request(&mut self, request: WorkerRequest) {
@@ -159,8 +179,11 @@ impl PineWorker {
             let result = match &mut engine {
                 WorkerEngine::Ready(controller) => {
                     controller.set_replayed(request.replayed);
-                    let update =
-                        controller.update(&request.bars, request.visible_range, request.now_ms);
+                    let update = controller.update_shared(
+                        &request.bars,
+                        request.visible_range,
+                        request.now_ms,
+                    );
                     WorkerResult {
                         generation: request.generation,
                         bars: request.bars,
@@ -180,7 +203,11 @@ impl PineWorker {
         }));
     }
 
-    pub(super) fn poll(&mut self, generation: u64, bars: &Arc<Vec<Kline>>) -> Option<WorkerResult> {
+    pub(super) fn poll(
+        &mut self,
+        generation: u64,
+        bars: &Arc<BarSnapshot>,
+    ) -> Option<WorkerResult> {
         let answer = self.result.as_mut()?.poll_or(|| None)?;
         self.result = None;
         if let Some(result) = answer {
@@ -202,7 +229,7 @@ impl PineWorker {
 }
 
 impl WorkerResult {
-    fn failed(generation: u64, bars: Arc<Vec<Kline>>, error: Diagnostic) -> Self {
+    fn failed(generation: u64, bars: Arc<BarSnapshot>, error: Diagnostic) -> Self {
         Self {
             generation,
             bars,
@@ -246,7 +273,7 @@ mod tests {
         worker
     }
 
-    fn request(generation: u64, bars: &Arc<Vec<Kline>>) -> WorkerRequest {
+    fn request(generation: u64, bars: &Arc<BarSnapshot>) -> WorkerRequest {
         WorkerRequest {
             generation,
             bars: Arc::clone(bars),
@@ -295,9 +322,9 @@ mod tests {
         QUEUE.submit(move || {
             let _ = hold.recv_timeout(Duration::from_secs(5));
         });
-        let bars = Arc::new(super::super::tests::hourly(20));
+        let bars = Arc::new(BarSnapshot::new(Arc::new(super::super::tests::hourly(20))));
         let mut worker = test_worker(&QUEUE);
-        let obsolete = Arc::new(super::super::tests::hourly(10));
+        let obsolete = Arc::new(BarSnapshot::new(Arc::new(super::super::tests::hourly(10))));
         worker.request(request(1, &obsolete));
         worker.request(request(2, &bars));
         assert_eq!(Arc::strong_count(&obsolete), 1);
@@ -345,7 +372,7 @@ mod tests {
         let (send, lost) = mpsc::channel();
         drop(send);
         worker.result = Some(Pending::from_receiver(lost));
-        let bars = Arc::new(super::super::tests::hourly(10));
+        let bars = Arc::new(BarSnapshot::new(Arc::new(super::super::tests::hourly(10))));
         assert_eq!(
             worker.poll(1, &bars).unwrap().error.unwrap().code,
             "PINE9999"

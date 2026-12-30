@@ -9,6 +9,7 @@
 //! question and reads the answer.
 
 use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::{ibkr_listing, session::SessionMode};
 
 /// How TWS writes the share `id` names: a class's dot is its space (`BRK.B` is `BRK B`).
 pub fn ticker(id: &str) -> String {
@@ -67,6 +68,34 @@ pub enum BarFeed {
     /// US equity regular-session daily ADJUSTED_LAST, snapshot only. The gateway must
     /// leave the wire end blank and trim a requested historical boundary locally.
     AdjustedLast,
+}
+
+/// The exact subscriptions behind a chart. Readers of stream activity must use
+/// the same mapping as the history request, including qualified contracts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BarFeeds {
+    pub hours: SessionMode,
+    pub primary: BarFeed,
+    pub night: Option<BarFeed>,
+}
+
+impl BarFeeds {
+    pub fn for_chart(listing: Option<ibkr_listing::Listing<'_>>, session: SessionMode) -> Self {
+        let hours = match listing {
+            Some(contract) if contract.uses_extended_rth_off() => SessionMode::Extended,
+            Some(_) => SessionMode::Regular,
+            None => session,
+        };
+        Self {
+            hours,
+            primary: if hours.is_regular() {
+                BarFeed::Regular
+            } else {
+                BarFeed::Extended
+            },
+            night: (hours == SessionMode::Hours24).then_some(BarFeed::Overnight),
+        }
+    }
 }
 
 /// Which bars are asked for.
@@ -141,6 +170,17 @@ pub struct Price {
     pub data_kind: MarketDataKind,
     /// Which ticks supplied `last`.
     pub basis: PriceBasis,
+}
+
+/// The answer to a round of prices.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Priced {
+    /// One for each market the program had a price for.
+    pub prices: Vec<Price>,
+    /// The markets not asked to the end because the account's market data lines were all in use.
+    /// They say nothing about the market: ask again later. A market in neither list has no price
+    /// (not listed, no subscription, or nothing came in time).
+    pub waiting: Vec<String>,
 }
 
 /// What an option contract last traded and is offered at. A figure the program has none of is
@@ -263,9 +303,14 @@ pub trait Gateway: Send + Sync {
         None
     }
 
-    /// The latest price of each of `tickers` (a share, or an option contract's symbol). One the
-    /// program has no price for is left out.
-    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error>;
+    /// The latest price of each of `tickers` (a share, or an option contract's symbol), and which
+    /// of them had to wait for a line. It fails only when no market got an answer.
+    fn priced(&self, tickers: &[&str]) -> Result<Priced, Error>;
+
+    /// [`Self::priced`] for a caller that only needs the prices there are.
+    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error> {
+        Ok(self.priced(tickers)?.prices)
+    }
 
     /// The dates options on the share `ticker` expire on, as days since 1970-01-01, soonest
     /// first. Empty for a share with no options.

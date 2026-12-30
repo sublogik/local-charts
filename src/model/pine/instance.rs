@@ -3,7 +3,9 @@
 //! `ChartScriptInstance`; the source is stored with the instance (as `PineAlertSubscription` does),
 //! so a restored chart needs no script store to run it.
 
+use crate::model::indicators::intervals::{Rule, StoredRule};
 use crate::model::pine::script::SavedScript;
+use local_charts_market_core::Timeframe;
 use local_charts_pine::compiler::program::InputValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -92,6 +94,8 @@ pub struct PineInstance {
     pub inputs: HashMap<String, StoredInput>,
     #[serde(default = "visible_by_default")]
     pub visible: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study_rule: Option<StoredRule>,
     /// The user's style choices (`kind.id.attribute` → value) for the script's outputs; an output
     /// with no entry is drawn as the script has it.
     #[serde(default)]
@@ -122,6 +126,29 @@ pub struct PaneLayout {
 }
 
 impl PineInstance {
+    pub fn rule(&self) -> Option<&Rule> {
+        self.study_rule.as_ref()?.known()
+    }
+
+    pub fn link(&self) -> Option<std::num::NonZeroU64> {
+        self.rule()?.link
+    }
+
+    pub fn set_rule(&mut self, rule: Rule) {
+        if self.study_rule.is_some() || rule != Rule::default() {
+            self.study_rule = Some(StoredRule::Current(rule));
+        }
+    }
+
+    pub fn shows_on(&self, timeframe: Option<Timeframe>) -> bool {
+        self.rule()
+            .is_none_or(|rule| rule.intervals.shows(timeframe))
+    }
+
+    pub fn runs_on(&self, timeframe: Option<Timeframe>) -> bool {
+        self.visible && self.shows_on(timeframe)
+    }
+
     pub fn new(id: u64, script_id: Option<String>, name: &str, source: &str) -> Self {
         Self {
             id,
@@ -130,6 +157,7 @@ impl PineInstance {
             source: source.into(),
             inputs: HashMap::new(),
             visible: true,
+            study_rule: None,
             style_overrides: HashMap::new(),
             tables_below: false,
             visual_order: VisualOrder::Script,

@@ -606,7 +606,7 @@ fn candle_well(ui: &mut Ui, title: &str, slot: &mut Option<Rgba>, default: Rgba)
     let (rect, _) = ui.allocate_exact_size(vec2(20., 22.), egui::Sense::hover());
     let id = ui.make_persistent_id(("reset-candle-color", title));
     if slot.is_some()
-        && kit::hover_button(ui, rect, id, Icon::Undo, tr!("Reset"), true, true).clicked()
+        && kit::hover_button(ui, rect, id, Icon::ResetView, tr!("Reset"), true, true).clicked()
     {
         *slot = None;
     }
@@ -630,8 +630,12 @@ fn candle_rows(ui: &mut Ui, settings: &mut CandleSettings, palette: Pair, hollow
                     egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
                     |ui| {
                         let text = kit::text(label, 12., kit::MEDIUM, theme::text_secondary());
-                        ui.add(egui::Label::new(text).halign(egui::Align::Center).truncate())
-                            .on_hover_text(label);
+                        ui.add(
+                            egui::Label::new(text)
+                                .halign(egui::Align::Center)
+                                .truncate(),
+                        )
+                        .on_hover_text(label);
                     },
                 );
             }

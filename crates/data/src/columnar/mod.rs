@@ -20,9 +20,12 @@ use std::sync::Arc;
 
 /// The bytes every Parquet file starts and ends with.
 pub const MAGIC: &[u8] = b"PAR1";
-/// The most columns, and the most one row group may unpack to.
+/// The most columns, the most one row group may unpack to, the most one batch of rows may hold,
+/// and the most one range read may ask for.
 const MAX_COLUMNS: usize = 500;
 const MAX_GROUP_BYTES: i64 = 1 << 30;
+const MAX_BATCH_BYTES: usize = 64 << 20;
+const MAX_READ_BYTES: usize = MAX_GROUP_BYTES as usize;
 /// Rows unpacked at a time.
 const ROWS: usize = 1024;
 
@@ -91,9 +94,16 @@ impl<R: Ranges> Table<R> {
         for group in 0..self.reader.num_row_groups() {
             let mut columns = guarded(|| {
                 let group = self.reader.get_row_group(group).map_err(said)?;
-                if group.metadata().total_byte_size() > MAX_GROUP_BYTES {
-                    return Err(unreadable("a row group is too large"));
-                }
+                let meta = group.metadata();
+                let chunks: Vec<(i64, i64)> = self
+                    .at
+                    .iter()
+                    .map(|&index| {
+                        let column = meta.column(index);
+                        (column.compressed_size(), column.uncompressed_size())
+                    })
+                    .collect();
+                check_group_sizes(meta.total_byte_size(), meta.num_rows(), &chunks)?;
                 let schema = self.reader.metadata().file_metadata().schema_descr();
                 self.at
                     .iter()
@@ -106,8 +116,9 @@ impl<R: Ranges> Table<R> {
             loop {
                 let rows = guarded(|| {
                     let mut rows: Vec<Map<String, Value>> = Vec::new();
+                    let mut batch_bytes = 0usize;
                     for (name, (reader, descriptor)) in self.columns.iter().zip(&mut columns) {
-                        let values = column(reader, descriptor)?;
+                        let values = column(reader, descriptor, &mut batch_bytes)?;
                         if rows.is_empty() {
                             rows.resize_with(values.len(), Map::new);
                         }
@@ -131,6 +142,40 @@ impl<R: Ranges> Table<R> {
             }
         }
         Ok(())
+    }
+}
+
+fn check_group_sizes(
+    total_byte_size: i64,
+    num_rows: i64,
+    chunks: &[(i64, i64)],
+) -> Result<(), DecodeError> {
+    if num_rows < 0 || !(0..=MAX_GROUP_BYTES).contains(&total_byte_size) {
+        return Err(unreadable("a row group is too large"));
+    }
+    let (mut compressed_total, mut uncompressed_total) = (0_i64, 0_i64);
+    for &(compressed, uncompressed) in chunks {
+        if compressed < 0 || uncompressed < 0 {
+            return Err(unreadable("a row group is too large"));
+        }
+        compressed_total = compressed_total
+            .checked_add(compressed)
+            .filter(|&sum| sum <= MAX_GROUP_BYTES)
+            .ok_or_else(|| unreadable("a row group is too large"))?;
+        uncompressed_total = uncompressed_total
+            .checked_add(uncompressed)
+            .filter(|&sum| sum <= MAX_GROUP_BYTES)
+            .ok_or_else(|| unreadable("a row group is too large"))?;
+    }
+    let _ = (compressed_total, uncompressed_total);
+    Ok(())
+}
+
+fn value_bytes(value: &Value) -> usize {
+    match value {
+        Value::String(text) => text.len(),
+        Value::Number(_) => 8,
+        _ => 0,
     }
 }
 
@@ -204,39 +249,48 @@ fn meaning(column: &ColumnDescriptor) -> Meaning {
 fn column(
     reader: &mut ColumnReader,
     descriptor: &ColumnDescriptor,
+    batch_bytes: &mut usize,
 ) -> Result<Vec<Value>, DecodeError> {
     let meaning = meaning(descriptor);
     let most = descriptor.max_def_level();
     match reader {
-        ColumnReader::BoolColumnReader(reader) => values(reader, most, Value::Bool),
-        ColumnReader::Int32ColumnReader(reader) => values(reader, most, |value| match meaning {
-            Meaning::Unsigned => Value::from(value as u32),
-            Meaning::Date => date(value),
-            Meaning::Decimal(scale) => decimal(i128::from(value), scale),
-            _ => Value::from(value),
-        }),
-        ColumnReader::Int64ColumnReader(reader) => values(reader, most, |value| match meaning {
-            Meaning::Unsigned => Value::from(value as u64),
-            Meaning::Instant { nanos, utc } => instant(i128::from(value) * i128::from(nanos), utc),
-            Meaning::Decimal(scale) => decimal(i128::from(value), scale),
-            _ => Value::from(value),
-        }),
+        ColumnReader::BoolColumnReader(reader) => values(reader, most, batch_bytes, Value::Bool),
+        ColumnReader::Int32ColumnReader(reader) => {
+            values(reader, most, batch_bytes, |value| match meaning {
+                Meaning::Unsigned => Value::from(value as u32),
+                Meaning::Date => date(value),
+                Meaning::Decimal(scale) => decimal(i128::from(value), scale),
+                _ => Value::from(value),
+            })
+        }
+        ColumnReader::Int64ColumnReader(reader) => {
+            values(reader, most, batch_bytes, |value| match meaning {
+                Meaning::Unsigned => Value::from(value as u64),
+                Meaning::Instant { nanos, utc } => {
+                    instant(i128::from(value) * i128::from(nanos), utc)
+                }
+                Meaning::Decimal(scale) => decimal(i128::from(value), scale),
+                _ => Value::from(value),
+            })
+        }
         // Only old writers' times are stored so.
-        ColumnReader::Int96ColumnReader(reader) => values(reader, most, |value| {
+        ColumnReader::Int96ColumnReader(reader) => values(reader, most, batch_bytes, |value| {
             instant(int96_nanos(value.data()), true)
         }),
         ColumnReader::FloatColumnReader(reader) => {
             // As written, not with the digits a wider number would add.
-            values(reader, most, |value| {
+            values(reader, most, batch_bytes, |value| {
                 value.to_string().parse().map_or(Value::Null, number)
             })
         }
-        ColumnReader::DoubleColumnReader(reader) => values(reader, most, number),
-        ColumnReader::ByteArrayColumnReader(reader) => {
-            values(reader, most, |value| bytes(value.data(), meaning))
-        }
+        ColumnReader::DoubleColumnReader(reader) => values(reader, most, batch_bytes, number),
+        ColumnReader::ByteArrayColumnReader(reader) => values(reader, most, batch_bytes, |value| {
+            bytes(value.data(), meaning)
+        }),
         ColumnReader::FixedLenByteArrayColumnReader(reader) => {
-            values(reader, most, |value| bytes(value.data(), meaning))
+            values(reader, most, batch_bytes, |value| {
+                bytes(value.data(), meaning)
+            })
         }
     }
 }
@@ -244,6 +298,7 @@ fn column(
 fn values<T: DataType>(
     reader: &mut ColumnReaderImpl<T>,
     most: i16,
+    batch_bytes: &mut usize,
     convert: impl Fn(T::T) -> Value,
 ) -> Result<Vec<Value>, DecodeError> {
     let mut levels = Vec::with_capacity(ROWS);
@@ -251,15 +306,22 @@ fn values<T: DataType>(
     let (records, _, _) = reader
         .read_records(ROWS, (most > 0).then_some(&mut levels), None, &mut present)
         .map_err(said)?;
-    let mut present = present.into_iter().map(convert);
-    Ok((0..records)
-        .map(|row| {
-            let here = most == 0 || levels.get(row) == Some(&most);
-            here.then(|| present.next())
-                .flatten()
-                .unwrap_or(Value::Null)
-        })
-        .collect())
+    let mut present = present.into_iter();
+    let mut out = Vec::with_capacity(records);
+    for row in 0..records {
+        let here = most == 0 || levels.get(row) == Some(&most);
+        let value = here
+            .then(|| present.next())
+            .flatten()
+            .map(&convert)
+            .unwrap_or(Value::Null);
+        *batch_bytes = batch_bytes.saturating_add(value_bytes(&value));
+        if *batch_bytes > MAX_BATCH_BYTES {
+            return Err(unreadable("a batch of rows is too large"));
+        }
+        out.push(value);
+    }
+    Ok(out)
 }
 
 fn number(value: f64) -> Value {
@@ -282,12 +344,11 @@ fn int96_nanos(words: &[u32]) -> i128 {
 }
 
 fn date(days: i32) -> Value {
+    let Ok(span) = jiff::Span::new().try_days(i64::from(days)) else {
+        return Value::Null;
+    };
     jiff::civil::date(1970, 1, 1)
-        .checked_add(
-            jiff::Span::new()
-                .try_days(i64::from(days))
-                .unwrap_or_default(),
-        )
+        .checked_add(span)
         .map_or(Value::Null, |date| Value::String(date.to_string()))
 }
 
@@ -353,6 +414,11 @@ impl<R: Ranges> ChunkReader for Chunks<R> {
     }
 
     fn get_bytes(&self, start: u64, length: usize) -> Result<Bytes, ParquetError> {
+        if length > MAX_READ_BYTES {
+            return Err(ParquetError::General(
+                "a read from the file is too large".to_owned(),
+            ));
+        }
         // Asked of the file only once it is known to hold that much.
         let held = start
             .checked_add(length as u64)

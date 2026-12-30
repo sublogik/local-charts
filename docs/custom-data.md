@@ -413,8 +413,8 @@ and "Test request", which sends it once. Continue is offered only for the reques
 Adding a database takes them too, with the file or server and the query in place of the file, and
 "Test query".
 
-A push source has a sheet of its own: a name, the port and what programs may do. Its token and the
-commands to send with it are shown once.
+A push source has a sheet of its own: a name, the port and what programs may do. The token stays masked. Copy it or the
+commands that use it before closing the sheet.
 
 **Add MetaTrader 5…** skips the form: `host::custom::push::metatrader` adds a push source named
 "MetaTrader 5" (adds symbols, removes none) and opens the sheet with the steps for the

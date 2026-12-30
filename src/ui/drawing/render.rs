@@ -276,6 +276,11 @@ impl<'a> TimeIndex<'a> {
         self.candles.len()
     }
 
+    /// The same extrapolation the chart uses beyond the last loaded bar.
+    pub(in crate::ui) fn average_if_unclocked(&self) -> Option<f64> {
+        self.calendar.is_none().then_some(self.interval)
+    }
+
     /// The candle at `index`, if there is one.
     pub fn bar(&self, index: usize) -> Option<&'a Kline> {
         self.candles.get(index)
@@ -336,14 +341,25 @@ impl<'a> TimeIndex<'a> {
 /// Each axis is written to whichever stored anchor owns that edge, so the stored
 /// start/end — and with them the measured direction — keep their meaning, and
 /// dragging a corner past the opposite one flips the box without a special case.
-pub fn resize_ruler(a: Anchor, b: Anchor, corner: RulerCorner, to: Anchor) -> (Anchor, Anchor) {
+pub fn resize_ruler(
+    a: Anchor,
+    b: Anchor,
+    corner: RulerCorner,
+    to: Anchor,
+    inverted: bool,
+) -> (Anchor, Anchor) {
     let (mut a, mut b) = (a, b);
     if corner.is_left() == (a.time_ms <= b.time_ms) {
         a.time_ms = to.time_ms;
     } else {
         b.time_ms = to.time_ms;
     }
-    if corner.is_top() == (a.price >= b.price) {
+    let a_is_top = if inverted {
+        a.price <= b.price
+    } else {
+        a.price >= b.price
+    };
+    if corner.is_top() == a_is_top {
         a.price = to.price;
     } else {
         b.price = to.price;
@@ -642,6 +658,7 @@ mod tests {
                 time_ms: 50,
                 price: 5.0,
             },
+            false,
         );
         assert_eq!((a2.time_ms, a2.price), (50, 5.0));
         assert_eq!((b2.time_ms, b2.price), (200, 20.0));
@@ -655,6 +672,7 @@ mod tests {
                 time_ms: 300,
                 price: 30.0,
             },
+            false,
         );
         assert_eq!((a3.time_ms, a3.price), (300, 30.0));
         assert_eq!((b3.time_ms, b3.price), (200, 20.0));

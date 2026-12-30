@@ -627,13 +627,16 @@ impl ChartCard {
             chart_type,
             chart::price_scale::reference_from(shown[0].close),
         );
-        let drawn_indicators = data.indicators.drawn();
+        let drawn_indicators = data.indicators.drawn_on(self.timeframe);
         // Over every bar: the legend reads one that may be panned out of view.
         let all_series = self
             .indicator_cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .series(bars, &drawn_indicators);
+            .series(bars, &drawn_indicators, || {
+                let series = self.pine_series(data.symbol, data.source, self.timeframe, candles);
+                self.pine.indicator_bars(&series, bars)
+            });
         let series = all_series.window(view.start, view.start + shown.len());
         // The first script that recolours a bar wins it, in the order the scripts were applied.
         let recolour = |index: usize| {
@@ -648,9 +651,6 @@ impl ChartCard {
         let profile = if main_visible
             && !line
             && drawn_indicators.visible_volume_profile
-            && self
-                .timeframe
-                .is_none_or(|tf| drawn_indicators.profile.visibility.shows(tf))
             && self.has_volume(data.source)
         {
             let price = shown.last().unwrap().close;

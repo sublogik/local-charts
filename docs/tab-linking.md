@@ -33,6 +33,11 @@ Everything else is **not stated by TradingView, so it is a decision here**:
 | Replay | A tab in replay takes neither a symbol nor an interval (it would move the replay's timeline from under it); it catches up with the group's next change. |
 | Multi-chart layouts | The **focused market chart** leads and follows. Its siblings are not moved by the link; they follow only through their own Link charts, when the user navigates or, with Sync symbol, when the focused chart changes market. |
 
+## Slots
+
+The hub's members are tabs, slots and tabs made of one slot (`MemberId`). A slot with a group of its own
+is a member beside its tab, and its chart is not part of the tab's links: [Panels](panels.md#links).
+
 ## Rules
 
 - A tab is in one group or none. The hub reads membership from the tabs every frame, so a closed,

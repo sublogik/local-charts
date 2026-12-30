@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 5,
+    "text": {
+      "en": "Search Settings with everyday words, a provider name or a keyboard shortcut. On smaller windows, open the page list beside the search field.",
+      "de": "Durchsuche die Einstellungen mit alltäglichen Begriffen, dem Namen eines Anbieters oder einem Tastenkürzel. In kleinen Fenstern öffnest du die Seitenliste neben dem Suchfeld.",
+      "es": "Busca en Ajustes con palabras cotidianas, el nombre de un proveedor o un atajo de teclado. En ventanas pequeñas, abre la lista de páginas junto al campo de búsqueda.",
+      "hi": "सेटिंग में आम बोलचाल के शब्दों, प्रदाता के नाम या कीबोर्ड शॉर्टकट से खोजें। छोटी विंडो में खोज फ़ील्ड के पास से पेजों की सूची खोलें।",
+      "pl": "Wyszukuj w ustawieniach za pomocą potocznych słów, nazwy dostawcy lub skrótu klawiszowego. W małym oknie otwórz listę stron obok pola wyszukiwania.",
+      "ru": "Ищите настройки по обычным словам, названию поставщика или сочетанию клавиш. В небольшом окне список страниц открывается рядом с полем поиска.",
+      "zh": "在设置中输入日常用语、提供商名称或快捷键即可搜索。窗口较小时，可在搜索框旁打开页面列表。",
+      "zh-Hant": "在設定中輸入日常用語、供應商名稱或快速鍵即可搜尋。視窗較小時，可在搜尋欄旁開啟頁面清單。"
+    }
+  }
+]

@@ -1,7 +1,8 @@
 //! The toolbar's chart grid menu. Each row offers arrangements of the same chart count.
 
-use crate::i18n::tr_n;
+use crate::i18n::{tr, tr_n};
 use crate::model::ChartSyncSettings;
+use crate::model::panel::PanelKind;
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::workspace::link_charts;
@@ -19,6 +20,8 @@ pub struct GridMenu {
     pub most: usize,
     /// `None` with fewer than two market charts: there is nothing to link.
     pub link: Option<Linking>,
+    /// A panel can also go on top of the chart in use.
+    pub can_stack: bool,
 }
 
 /// What the link column shows.
@@ -33,6 +36,10 @@ pub struct Linking {
 pub enum Pick {
     Preset(grid::Preset),
     Sync(ChartSyncSettings),
+    /// A panel in a place of its own.
+    Panel(&'static PanelKind),
+    /// A panel on top of the chart in use.
+    Stack(&'static PanelKind),
 }
 
 /// Draws the menu hanging off `response`, and returns what was picked. A preset ends the menu; a
@@ -90,6 +97,10 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
                 for (idx, (options, label)) in
                     grid::PRESET_GROUPS.into_iter().zip(labels).enumerate()
                 {
+                    // Nothing here to arrange yet.
+                    if menu.most == 0 {
+                        break;
+                    }
                     let default = grid::PRESETS[idx];
                     let active = default.charts() <= menu.most;
                     let (row, _) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
@@ -190,13 +201,28 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
                         pick = Some(Pick::Sync(sync));
                     }
                 }
+                if menu.most > 0 || menu.link.is_some() {
+                    kit::menu_separator(ui);
+                }
+                kit::menu_heading(ui, tr!("Add panel"));
+                if let Some(kind) = crate::ui::panel::bar::kinds(ui) {
+                    pick = Some(Pick::Panel(kind));
+                }
+                if menu.can_stack {
+                    kit::menu_heading(ui, tr!("Stack on this chart"));
+                    ui.push_id("stack", |ui| {
+                        if let Some(kind) = crate::ui::panel::bar::kinds(ui) {
+                            pick = Some(Pick::Stack(kind));
+                        }
+                    });
+                }
             });
     });
     pick
 }
 
 fn preset_glyph(painter: &egui::Painter, rect: Rect, preset: grid::Preset, color: Color32) {
-    let stroke = Stroke::new(1.0, color);
+    let stroke = Stroke::new(crate::ui::icons::STROKE_SCALE, color);
     painter.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
     let (width, height) = if preset.horizontal() {
         (rect.height(), rect.width())
@@ -247,6 +273,7 @@ mod tests {
                     current: None,
                     most: 16,
                     link,
+                    can_stack: true,
                 },
                 button: Pos2::ZERO,
                 popup: None,

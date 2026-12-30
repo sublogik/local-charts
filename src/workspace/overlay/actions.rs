@@ -136,6 +136,9 @@ impl ChartWorkspace {
         let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
         chart.overlays = probe;
         if switches {
+            chart
+                .chart
+                .set_price_bar_ratio(PriceScaleMode::Percent, None);
             chart.scale_mode = PriceScaleMode::Percent;
         }
         Some(outcome)
@@ -659,6 +662,17 @@ mod tests {
         workspace.add_overlay(b, market("SOLUSDT"), None);
         workspace.tick_overlays(&ctx);
         assert_eq!(workspace.overlay_hub.series_count(), 2);
+
+        // Covering b releases only its own demand. Its choices survive the pause.
+        let index = workspace.chart_index(b).unwrap();
+        workspace.charts[index].resting = true;
+        workspace.tick_overlays(&ctx);
+        assert_eq!(workspace.overlay_hub.series_count(), 1);
+        assert_eq!(overlays_of(&workspace, b), ["ETHUSDT", "SOLUSDT"]);
+        workspace.charts[index].resting = false;
+        workspace.tick_overlays(&ctx);
+        assert_eq!(workspace.overlay_hub.series_count(), 2);
+
         workspace.apply_overlay_command(a, OverlayCommand::RemoveAll);
         workspace.tick_overlays(&ctx);
         assert_eq!(

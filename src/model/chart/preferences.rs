@@ -17,7 +17,7 @@ macro_rules! changed {
     };
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Preferences {
     pub appearance: ChartAppearance,
     pub indicators: IndicatorConfig,
@@ -305,7 +305,7 @@ mod tests {
         let mut before = preferences();
         before.appearance.style.candles.up_wick = Some([9, 8, 7, 255]);
         before.appearance.canvas.status_line.market_session = false;
-        let mut after = before;
+        let mut after = before.clone();
         after.appearance.style.candles.up_wick = None;
         after.appearance.canvas.status_line.market_session = true;
         after.appearance.canvas.status_line.title_format =
@@ -316,7 +316,7 @@ mod tests {
         after.indicators.ema_period = 34;
         after.indicators.profile.rows = 64;
 
-        let mut target = before;
+        let mut target = before.clone();
         target.appearance.style.candles.down_wick = Some([4, 5, 6, 255]);
         target.appearance.style.other_type = Some(ChartType::Baseline);
         target.appearance.axis_decimals = Some(4);
@@ -326,7 +326,7 @@ mod tests {
         target.indicators.profile.width = 50;
         target.indicators.show_bollinger = true;
         target.indicators.hide_bollinger = true;
-        let mut wanted = target;
+        let mut wanted = target.clone();
         wanted.appearance.style.candles.up_wick = None;
         wanted.appearance.canvas.status_line.market_session = true;
         wanted.appearance.canvas.status_line.title_format =
@@ -343,7 +343,7 @@ mod tests {
     #[test]
     fn mixed_markets_only_adopt_supported_controls() {
         let before = preferences();
-        let mut after = before;
+        let mut after = before.clone();
         after.appearance.style.chart_type = ChartType::VolumeCandles;
         after.indicators.show_volume = true;
         after.indicators.visible_volume_profile = true;
@@ -353,7 +353,7 @@ mod tests {
         target.appearance.style.chart_type = ChartType::Line;
         target.indicators.hide_ema = true;
         target.indicators.hide_volume_profile = true;
-        let mut wanted = target;
+        let mut wanted = target.clone();
         wanted.appearance.canvas.scale_left = true;
         wanted.indicators.show_ema = true;
         wanted.indicators.hide_ema = false;
@@ -380,12 +380,12 @@ mod tests {
     #[test]
     fn an_edit_does_not_restyle_another_charts_inactive_type() {
         let before = preferences();
-        let mut after = before;
+        let mut after = before.clone();
         after.appearance.style.candles.up_body = Some([8, 6, 4, 255]);
-        let mut target = before;
+        let mut target = before.clone();
         target.appearance.style.chart_type = ChartType::Renko;
         target.appearance.style.candles.up_body = Some([255, 0, 0, 255]);
-        let expected = target;
+        let expected = target.clone();
         target.edit(&before, &after, DataSource::Alpaca, "AAPL", true);
         assert_eq!(target, expected);
     }
@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn event_switch_uses_the_destinations_market_and_canvas_reset_leaves_other_pages_alone() {
         let before = preferences();
-        let mut after = before;
+        let mut after = before.clone();
         after.appearance.canvas.events.earnings = false;
         after.appearance.canvas.events.economic_on_stocks = true;
         let mut target = preferences();

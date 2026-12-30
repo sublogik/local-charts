@@ -1,47 +1,50 @@
-//! Fonts for Han, kana and Hangul text in any interface language.
-//!
-//! The interface's own fonts have none of these characters, and a system font for them is 20 MB or
-//! more, so none is read until a character that needs one is about to be drawn: a watchlist or script
-//! name, a label, a note, a Japanese or Korean market, under an English or German interface. egui asks
-//! a [`egui::FontProvider`] once per character that no installed font has; this one finds the face
-//! (`cjk::faces_for`), reads its file once for the whole run and appends it to the family's fallback
-//! chain. A Chinese interface installs its font at start (`cjk::system_font`), and this provider
-//! then only serves what that font lacks (kana and Hangul).
-//!
-//! The regional form of a Han character is the system's: the first of the system's languages that is
-//! Chinese, Japanese or Korean decides (Simplified when none is). Kana ask for the Japanese faces first
-//! and Hangul for the Korean ones, so text in either is drawn by the font made for it. A face is only
-//! used for a character it has, so a missing Korean face does not leave Hangul in a Chinese font's
-//! tofu: the next face that has the character is taken.
+//! A first-use fallback for interface text in either form of Chinese.
+//! It borrows a small subset from the executable without enumerating or
+//! opening fonts. Other text goes to the mapped system provider, which
+//! also uses the region chosen here for multilingual collections.
 
 use super::INTER;
-use super::cjk::{self, Face, Region};
+use super::cjk::{self, Region};
 use eframe::egui;
-use local_charts_market_core::lock::lock;
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, OnceLock};
 
-/// The provider to install on a context: `Context::set_font_providers`.
 pub(super) fn provider() -> Arc<dyn egui::FontProvider> {
-    Arc::new(HanFallback)
+    Arc::new(HanFallback(preferred_region()))
 }
 
-struct HanFallback;
+fn preferred_region() -> Region {
+    region_of_tag(crate::i18n::current().tag()).unwrap_or_else(system_region)
+}
+
+struct HanFallback(Region);
 
 impl egui::FontProvider for HanFallback {
     fn font_for(&self, request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
-        let character = request.cluster.chars().next()?;
-        let script = Script::of(character)?;
-        let found = lock(&LIBRARY).find(character, script.regions(system_region()), INTER)?;
+        let c = request.cluster.chars().next()?;
+        if Script::of(c)? != Script::Han {
+            return None;
+        }
+        let data = cjk::subset(self.0, c, INTER)?;
         Some(egui::FontInsert::new(
-            &found.name,
-            found.data,
+            &format!("cjk-ui:{:?}", self.0),
+            data,
             vec![egui::InsertFontFamily {
                 family: request.family.clone(),
                 priority: egui::FontPriority::Lowest,
             }],
         ))
+    }
+}
+
+/// Use a regional sibling face only when it can draw this character.
+pub(super) fn select_face(found: &mut egui::FontInsert, c: char) {
+    let Some(script) = Script::of(c) else { return };
+    let region = script.preferred(preferred_region());
+    if let Some(index) = cjk::regional_face(found.data.bytes(), c, region)
+        && index != found.data.index
+    {
+        found.name.push_str(&format!(":{index}"));
+        found.data.index = index;
     }
 }
 
@@ -83,24 +86,13 @@ impl Script {
         }
     }
 
-    /// The regions whose faces are tried for this script, the one it is written in first and then every
-    /// other, so that a character no face of its own region has is drawn by any that does.
-    fn regions(self, system: Region) -> [Region; 4] {
-        let first = match self {
+    /// Kana and Hangul select their own regional face in a collection.
+    fn preferred(self, system: Region) -> Region {
+        match self {
             Script::Han => system,
             Script::Kana => Region::Japanese,
             Script::Hangul => Region::Korean,
-        };
-        let mut order = [first; 4];
-        let rest = std::iter::once(system).chain(Region::ALL);
-        let mut next = 1;
-        for region in rest {
-            if !order[..next].contains(&region) {
-                order[next] = region;
-                next += 1;
-            }
         }
-        order
     }
 }
 
@@ -155,66 +147,6 @@ fn system_region() -> Region {
     *REGION.get_or_init(|| region_of_languages(&crate::service::system::language::preferred()))
 }
 
-/// What is known of the machine's CJK faces, for the whole run: a context made again (a font change
-/// in the editor, a snapshot) asks the provider about the same characters again, and the files are
-/// not read twice.
-static LIBRARY: LazyLock<std::sync::Mutex<Library>> = LazyLock::new(Default::default);
-
-/// A face found for a character.
-struct Found {
-    /// Names the face (file and index): installing it twice is a no-op.
-    name: String,
-    data: egui::FontData,
-}
-
-#[derive(Default)]
-struct Library {
-    /// The faces of each region, as `cjk::faces_for` listed them (on Linux that asks fontconfig).
-    regions: HashMap<Region, Vec<Face>>,
-    /// The font files read so far, `None` for one that is not there or could not be read. A
-    /// collection shared by two regions is read once.
-    files: HashMap<PathBuf, Option<Arc<Vec<u8>>>>,
-}
-
-impl Library {
-    /// The first face of `regions`, in order, that has `c`, on `reference`'s baseline.
-    fn find(&mut self, c: char, regions: [Region; 4], reference: &[u8]) -> Option<Found> {
-        for region in regions {
-            let faces = self
-                .regions
-                .entry(region)
-                .or_insert_with(|| cjk::faces_for(region))
-                .clone();
-            for face in faces {
-                let Some(bytes) = self
-                    .files
-                    .entry(face.path.clone())
-                    .or_insert_with(|| std::fs::read(&face.path).ok().map(Arc::new))
-                    .clone()
-                else {
-                    continue;
-                };
-                if !has_glyph(&bytes, face.index, c) {
-                    continue;
-                }
-                let Some(data) = cjk::font_data(bytes, face.index, reference) else {
-                    continue;
-                };
-                return Some(Found {
-                    name: format!("cjk-fallback:{}#{}", face.path.display(), face.index),
-                    data,
-                });
-            }
-        }
-        None
-    }
-}
-
-/// Whether the face at `index` of `bytes` has a glyph for `c`.
-fn has_glyph(bytes: &[u8], index: u32, c: char) -> bool {
-    ttf_parser::Face::parse(bytes, index).is_ok_and(|face| face.glyph_index(c).is_some())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,31 +168,17 @@ mod tests {
     }
 
     #[test]
-    fn a_script_tries_the_region_it_is_written_in_first_and_then_every_other_once() {
-        for system in Region::ALL {
-            for (script, first) in [
-                (Script::Han, system),
-                (Script::Kana, Region::Japanese),
-                (Script::Hangul, Region::Korean),
-            ] {
-                let order = script.regions(system);
-                assert_eq!(order[0], first);
-                let mut sorted = order.to_vec();
-                sorted.sort_by_key(|region| Region::ALL.iter().position(|r| r == region));
-                sorted.dedup();
-                assert_eq!(sorted, Region::ALL, "{script:?} on {system:?}: {order:?}");
-            }
+    fn kana_and_hangul_prefer_their_own_region_whatever_the_system() {
+        for system in [
+            Region::Simplified,
+            Region::Traditional,
+            Region::Japanese,
+            Region::Korean,
+        ] {
+            assert_eq!(Script::Han.preferred(system), system);
+            assert_eq!(Script::Kana.preferred(system), Region::Japanese);
+            assert_eq!(Script::Hangul.preferred(system), Region::Korean);
         }
-        // A Japanese system writes Han as Japanese, and falls back to the system's region second.
-        assert_eq!(
-            Script::Hangul.regions(Region::Japanese),
-            [
-                Region::Korean,
-                Region::Japanese,
-                Region::Simplified,
-                Region::Traditional
-            ]
-        );
     }
 
     #[test]
@@ -307,7 +225,7 @@ mod tests {
                 .insert(0, "inter".into());
             ctx.set_fonts(fonts);
             ctx.set_font_providers(if with_provider {
-                vec![provider()]
+                vec![provider(), super::super::system_fallback::provider()]
             } else {
                 Vec::new()
             });
@@ -323,27 +241,49 @@ mod tests {
         assert!(!draws("𒀀", true), "a character no face has stays a box");
     }
 
+    /// An English desk with Simplified as the preferred Han region.
+    /// On Linux measure resident pages in this process, not the file length.
     #[test]
-    fn a_face_that_is_not_there_is_skipped() {
-        let mut library = Library::default();
-        library.regions.insert(
-            Region::Simplified,
-            vec![Face {
-                path: PathBuf::from("/nowhere/NoFont.ttc"),
-                index: 0,
-            }],
+    #[ignore = "offline desk benchmark, run alone with --nocapture"]
+    fn light_bench_fonts() {
+        use std::time::Instant;
+        #[cfg(target_os = "linux")]
+        fn rss() -> usize {
+            std::fs::read_to_string("/proc/self/status")
+                .unwrap()
+                .lines()
+                .find(|line| line.starts_with("VmRSS:"))
+                .unwrap()
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .parse()
+                .unwrap()
+        }
+        use egui::FontProvider as _;
+        let request = egui::FallbackRequest {
+            cluster: "价",
+            family: &egui::FontFamily::Proportional,
+        };
+        let provider = HanFallback(Region::Simplified);
+        #[cfg(target_os = "linux")]
+        let before = rss();
+        let start = Instant::now();
+        let font = provider.font_for(&request).unwrap();
+        let elapsed = start.elapsed();
+        let face = ttf_parser::Face::parse(font.data.bytes(), font.data.index).unwrap();
+        for c in "价格時間成交量最新均线测试".chars() {
+            assert!(face.glyph_index(c).is_some(), "{c}");
+        }
+        eprintln!(
+            "CJK: {} bytes in file, first face {elapsed:?}",
+            font.data.bytes().len()
         );
-        let only_simplified = [Region::Simplified; 4];
-        assert!(library.find('均', only_simplified, INTER).is_none());
-        assert_eq!(library.files.len(), 1, "the miss is remembered");
-    }
-
-    #[test]
-    fn a_face_without_the_character_is_passed_over_for_one_with_it() {
-        // Inter has no Han: it is the face "without", and itself the one with 'a'.
-        assert!(has_glyph(INTER, 0, 'a'));
-        assert!(!has_glyph(INTER, 0, '均'));
-        assert!(!has_glyph(INTER, 7, 'a'), "no such face");
-        assert!(!has_glyph(b"not a font", 0, 'a'));
+        #[cfg(target_os = "linux")]
+        eprintln!(
+            "CJK: {} KiB resident increase",
+            rss().saturating_sub(before)
+        );
+        std::hint::black_box(font);
     }
 }

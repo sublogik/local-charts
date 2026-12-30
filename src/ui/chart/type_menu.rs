@@ -29,7 +29,10 @@ pub fn menu(
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
     let query_id = Id::unique(("chart-type-filter", chart_id));
     if !open {
-        ui.data_mut(|data| data.remove::<String>(query_id));
+        ui.data_mut(|data| {
+            data.remove::<String>(query_id);
+            data.remove::<bool>(query_id.with("seen"));
+        });
     }
     let mut picked = None;
     egui::Popup::menu(response)
@@ -181,8 +184,8 @@ pub fn glyph(painter: &egui::Painter, rect: Rect, kind: ChartType, ink: Color32)
             rect.top() + rect.height() * y,
         )
     };
-    let line = Stroke::new(1.3, ink);
-    let thin = Stroke::new(1.0, ink);
+    let line = Stroke::new(1.3 * icons::STROKE_SCALE, ink);
+    let thin = Stroke::new(icons::STROKE_SCALE, ink);
     let polyline = |points: &[(f32, f32)], stroke: Stroke| {
         painter.add(Shape::line(
             points.iter().map(|(x, y)| at(*x, *y)).collect(),
@@ -224,20 +227,17 @@ pub fn glyph(painter: &egui::Painter, rect: Rect, kind: ChartType, ink: Color32)
         }
         ChartType::HighLowBars => {
             for (x, high, low) in [(0.2, 0.3, 0.9), (0.5, 0.1, 0.65), (0.8, 0.25, 0.8)] {
-                painter.line_segment([at(x, high), at(x, low)], Stroke::new(2.0, ink));
+                painter.line_segment(
+                    [at(x, high), at(x, low)],
+                    Stroke::new(2.0 * icons::STROKE_SCALE, ink),
+                );
             }
         }
         ChartType::Line => polyline(
             &[(0.05, 0.75), (0.32, 0.4), (0.55, 0.6), (0.95, 0.15)],
             line,
         ),
-        ChartType::LineWithMarkers => {
-            let points = [(0.1, 0.75), (0.37, 0.4), (0.62, 0.6), (0.9, 0.18)];
-            polyline(&points, line);
-            for (x, y) in points {
-                painter.circle(at(x, y), 2.2, theme::surface(), line);
-            }
-        }
+        ChartType::LineWithMarkers => icons::paint(painter, rect, Icon::LineWithMarkers, ink),
         ChartType::StepLine => polyline(
             &[
                 (0.05, 0.75),
@@ -293,7 +293,7 @@ pub fn glyph(painter: &egui::Painter, rect: Rect, kind: ChartType, ink: Color32)
         ChartType::Baseline => {
             painter.extend(Shape::dashed_line(
                 &[at(0.02, 0.5), at(0.98, 0.5)],
-                Stroke::new(1.0, faint),
+                Stroke::new(icons::STROKE_SCALE, faint),
                 2.0,
                 2.0,
             ));
@@ -491,5 +491,71 @@ mod tests {
         let (open, picked) = open_selector(DataSource::Binance, Some(pos2(560.0, 660.0)));
         assert!(!open);
         assert!(picked.is_empty());
+    }
+
+    #[test]
+    fn reopening_the_menu_refocuses_the_filter_field() {
+        let ctx = egui::Context::default();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 700.0));
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 0.1;
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let (_, anchor) = ui.allocate_exact_size(Vec2::splat(27.0), Sense::click());
+                let _ = menu(
+                    ui,
+                    &anchor,
+                    (DataSource::Binance, true),
+                    ChartType::Candles,
+                    7,
+                );
+            });
+            output.textures_delta.clear();
+        };
+        let click = |pos: egui::Pos2, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let button = pos2(21.0, 21.0);
+        let outside = pos2(560.0, 660.0);
+        // Open #1.
+        frame(vec![egui::Event::PointerMoved(button)]);
+        frame(vec![click(button, true)]);
+        frame(vec![click(button, false)]);
+        for _ in 0..3 {
+            frame(Vec::new());
+        }
+        assert!(
+            ctx.memory(|m| m.focused().is_some()),
+            "first open focuses filter"
+        );
+        // Close outside.
+        frame(vec![egui::Event::PointerMoved(outside)]);
+        frame(vec![click(outside, true)]);
+        frame(vec![click(outside, false)]);
+        for _ in 0..2 {
+            frame(Vec::new());
+        }
+        assert!(!egui::Popup::is_any_open(&ctx));
+        // Open #2.
+        frame(vec![egui::Event::PointerMoved(button)]);
+        frame(vec![click(button, true)]);
+        frame(vec![click(button, false)]);
+        for _ in 0..3 {
+            frame(Vec::new());
+        }
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert!(
+            ctx.memory(|m| m.focused().is_some()),
+            "second open must refocus the filter field"
+        );
     }
 }

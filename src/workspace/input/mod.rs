@@ -14,6 +14,7 @@ impl ChartWorkspace {
         self.context.line_key = None;
         self.context.price_action = None;
         self.watchlist_pane.allow_browsing(false);
+        self.allow_panel_browsing(false);
         // A sheet over the charts has the keyboard: none of these shortcuts, the snapshot ones
         // included, act on the charts under it.
         if self.sheet_over_charts() {
@@ -39,8 +40,12 @@ impl ChartWorkspace {
             }
             return;
         }
-        self.watchlist_pane
-            .allow_browsing(chart_keys && !table_cell && self.tools.selection().is_none());
+        let browsing = chart_keys && !table_cell && self.tools.selection().is_none();
+        self.watchlist_pane.allow_browsing(browsing);
+        self.allow_panel_browsing(browsing);
+        if !self.shows_chart_tools() {
+            return;
+        }
         if chart_keys
             && !table_cell
             && (self.handle_watchlist_keys(ui) || self.chart_navigation(ui))

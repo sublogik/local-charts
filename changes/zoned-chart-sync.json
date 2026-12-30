@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Linked charts for markets with local time zones or Sunday-start weeks now align crosshairs and date ranges on the market's own days and weeks.",
+      "de": "Verknüpfte Charts für Märkte mit lokaler Zeitzone oder Wochenbeginn am Sonntag richten Fadenkreuz und Datumsbereiche jetzt an den eigenen Tagen und Wochen des Marktes aus.",
+      "es": "Los gráficos vinculados de mercados con zonas horarias locales o semanas que empiezan en domingo ahora alinean el cursor y los rangos de fechas con sus propios días y semanas.",
+      "hi": "स्थानीय समय क्षेत्र या रविवार से शुरू होने वाले सप्ताह वाले बाज़ारों के लिंक्ड चार्ट अब क्रॉसहेयर और तिथि श्रेणियाँ बाज़ार के अपने दिनों और सप्ताहों पर संरेखित करते हैं।",
+      "pl": "Połączone wykresy rynków z lokalnymi strefami czasowymi lub tygodniami zaczynającymi się w niedzielę wyrównują teraz celownik i zakresy dat do własnych dni i tygodni rynku.",
+      "ru": "Связанные графики рынков с местными часовыми поясами или неделями, начинающимися в воскресенье, теперь выравнивают перекрестие и диапазоны дат по собственным дням и неделям рынка.",
+      "zh": "使用本地时区或以周日作为每周开始的市场，其联动图表现在会按市场自身的日期和周来对齐十字线与日期范围。",
+      "zh-Hant": "使用本地時區或以週日作為每週開始的市場，其連動圖表現在會按市場自身的日期和週來對齊十字線與日期範圍。"
+    }
+  }
+]

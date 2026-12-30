@@ -13,6 +13,7 @@ pub mod doji;
 pub mod dxfeed;
 pub mod editor_theme;
 pub mod equity_access;
+pub mod flex;
 pub mod fundamentals;
 pub mod fx;
 pub mod ibkr;
@@ -24,6 +25,7 @@ pub mod llm;
 pub mod ma_alerts;
 pub mod metatrader;
 pub mod net;
+pub mod news;
 pub mod notify;
 pub mod portfolio;
 pub mod provider_message;
@@ -35,6 +37,7 @@ pub mod sound;
 pub mod stream;
 pub mod system;
 pub mod taker_flow;
+pub mod tls_identity;
 pub mod tradingview;
 pub mod update;
 pub mod watchlist_quotes;
@@ -241,13 +244,17 @@ pub fn month_trends() -> &'static discovery::trend::TrendLoader {
 /// cannot reach it, never a nearby one. A source whose API takes no time range
 /// (`Candles::Newest`) answers `ErrorKind::NoTimeRange` to any span but the newest.
 pub fn fetch_candles(request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
-    read_candles(request, false)
+    read_candles(request, false).map(|(candles, _)| candles)
 }
 
-fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>, ProviderError> {
+fn read_candles(
+    request: &CandleRequest<'_>,
+    reload: bool,
+) -> Result<(Vec<Kline>, Duration), ProviderError> {
+    let fresh = |candles| (candles, Duration::ZERO);
     #[cfg(test)]
     if let Some(result) = chart_fixture::intercept(request) {
-        return result;
+        return result.map(fresh);
     }
     let source = request.symbol.source();
     let venue = for_source(source);
@@ -266,7 +273,7 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
         })
     };
     let Span::Latest(limit) = request.span else {
-        return fetch(request);
+        return fetch(request).map(fresh);
     };
     let symbol = request.symbol;
     let timeframe = request.timeframe;
@@ -280,7 +287,7 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
     match policy {
         Some(_) if reload => cache::reload(symbol, timeframe, limit as u32, tail),
         Some(policy) => cache::fetch(symbol, timeframe, limit as u32, policy, tail),
-        None => tail(limit as u32),
+        None => tail(limit as u32).map(fresh),
     }
 }
 
@@ -304,7 +311,10 @@ pub fn fetch_dividend_adjusted_daily(
             request.timeframe,
         ));
     }
-    let symbol = original.clone().for_timeframe(Timeframe::DAY_1);
+    // Adjusted prices are the regular session's, whatever days the market named holds.
+    let symbol = original
+        .clone()
+        .in_session(local_charts_market_core::market::session::SessionMode::Regular);
     let request = CandleRequest {
         symbol: &symbol,
         ..*request
@@ -488,15 +498,14 @@ pub(crate) fn read_klines(
             }
         }
     }
-    let (candles, served) = served::collect(|| {
+    let (answer, served) = served::collect(|| {
         read_candles(
             &CandleRequest::latest(symbol, timeframe, limit as usize),
             reload.is_some(),
         )
     });
-    let candles = candles?;
+    let (candles, held) = answer?;
     // A formula's are as old as its oldest leg's.
-    let held = cache::age(symbol, timeframe).unwrap_or_default();
     let age = served.age.max(held);
     let stale = served.stale;
     let bars = symbol
@@ -507,7 +516,7 @@ pub(crate) fn read_klines(
                 && symbol.source().streams_symbol(symbol.as_str())
         })
         .and_then(|plan| {
-            let base = read_candles(
+            let (base, _) = read_candles(
                 &CandleRequest::latest(symbol, plan.base(), plan.per_target()),
                 reload.is_some(),
             )

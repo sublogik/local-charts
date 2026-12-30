@@ -95,6 +95,8 @@ impl ChartCard {
         self.instances
             .iter()
             .find(|instance| instance.id == id)
-            .is_some_and(|instance| !self.declaration(instance).points.is_empty())
+            .is_some_and(|instance| {
+                instance.shows_on(self.timeframe) && !self.declaration(instance).points.is_empty()
+            })
     }
 }

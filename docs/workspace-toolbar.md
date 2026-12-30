@@ -1,6 +1,6 @@
 # Workspace toolbar
 
-The personal Windows build shows a [feed selector](stock-data-sources.md) beside a US stock symbol. A change follows the tab's symbol links in one undo step. **Screener** next to **Indicators** shows the [stock screener](stock-screener.md) where it was used last, docked in the active chart tab the first time, and puts away one that is docked there. The Screener icon in the right rail always docks it in its own tab. The button is lit while the screener is docked in the tab (`ToolbarInput::screener_visible`).
+The personal Windows build shows a [feed selector](stock-data-sources.md) beside a US stock symbol. A change follows the tab's symbol links in one undo step. The [stock screener](stock-screener.md) opens where you last used it, whether you choose it next to **Indicators**, on the right rail or in **All tools**. The first time it docks in the active chart tab. Both icons light up when it is docked there, and either puts it away.
 
 The flat bar is shared by every tab kind. `src/ui/kit/bar/` is the engine: `Button`, `Item`, the
 measuring, `arrange`, painting and `show`, generic over a click action `A` and a popup key `M` (a
@@ -71,8 +71,13 @@ Left to right: symbol (the focused chart's market, opens the [symbol picker](sym
 ⊕ beside it that compares another market (the same picker in Compare mode as the chart settings'
 Compare page, `open_compare_picker`; disabled where a chart cannot take one) |
 timeframe controls (as TradingView lays them out: with no favorites one button, the current timeframe and a chevron that
-turns up while the picker is open; with favorites one button per favorite, the current timeframe lit, and a bare chevron after them) | Indicators | chart type | Replay, Alert | Undo, Redo. Right end, from the edge inwards: watchlist toggle, Object tree toggle (Alt+O), Market flow toggle, Doji toggle (⌘J; shows the [assistant](doji.md)'s window, lit while it is open) | Pine Studio, Portfolio |
-snapshot menu, chart settings, chart grid, layout menu.
+turns up while the picker is open; with favorites one button per favorite, the current timeframe lit, and a bare chevron after them) | Indicators | chart type | Replay, Alert | Undo, Redo. On the right are the saved layout switcher, chart grid,
+chart settings, snapshot menu, Portfolio, Pine Studio and the watchlist toggle.
+
+**Quick Access** keeps the calendar, IBKR account, News, [Doji](doji.md), Market Flow and Object tree
+on the right rail. Unpin one to show its toolbar button again. Hide the rail to restore them all,
+including Help. **All tools** still lists every available tool when the window is short or the rail is
+hidden. The IBKR account menu offers Positions, Orders, Trades and Balances wherever you open it.
 
 - Every button is a `Button` (id, glyph, label, tooltip, enabled, lit, action). `measure` lays the
   labels out, `arrange` places the two runs, `paint_button` draws one. Tests use `arrange`, so the
@@ -89,6 +94,23 @@ snapshot menu, chart settings, chart grid, layout menu.
 - `replay/bar.rs` (the strip under the toolbar while a replay is open) uses the same flat style: its
   `flat_tint` is the toolbar's hover/pressed tint at the same radius. Its one solid control, the
   start row's main action, is still inked like the label colour.
+
+## Saved layout switcher
+
+Press `.` or click the layout name. A click or ↑/↓ previews a saved layout. The check marks
+the layout open in this tab. **Open layout** or Enter uses the usual autosave and unsaved
+changes flow. Esc closes the switcher. F2 renames the selection. Delete asks for confirmation
+with Cancel focused and checks the saved row and its shared drawings again before removing it.
+
+The header saves or toggles autosave for the open tab. **Make a copy** of that tab includes
+its unsaved edits and switches to the copy. Copying another layout leaves the open tab alone
+and selects the new copy in the library. Both copies have independent layout drawings.
+
+`SavedView::preview` resolves the same grid as Open, with the saved intervals and symbol links.
+`Store::layout_index` caches that metadata. Only matching bars already held by the workspace
+can supply a thumbnail price, volume or change since the preceding bar. Browsing never
+requests market data. The offscreen test `gallery_of_saved_layouts` draws both states with
+synthetic fixtures when `DEGENVIEW_GALLERY_DIR` is set.
 
 ## Timeframe picker
 

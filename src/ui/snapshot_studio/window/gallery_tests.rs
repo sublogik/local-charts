@@ -139,97 +139,103 @@ fn gallery_of_the_studio_window() {
     }
     let _restore = RestoreDefaultTheme;
     for (screen_name, size) in [("default", DEFAULT), ("minimum", MINIMUM)] {
-        for light in [false, true] {
-            let canvas = if light {
-                light_canvas()
-            } else {
-                ChartCanvas::default()
-            };
-            let busy = Fixture::busy(canvas, 300);
-            let right = Fixture::plain(canvas, 200).with_a_drawing();
-            let bare = Fixture::plain(canvas, 300);
-            for case in cases() {
-                let tag = format!(
-                    "{}-{screen_name}-{}",
-                    case.name,
-                    if light { "light" } else { "dark" }
-                );
-                if let Ok(filter) = std::env::var("DEGENVIEW_GALLERY_FILTER")
-                    && !filter.split(',').any(|part| tag.contains(part))
-                {
-                    continue;
-                }
-                let (fixture, long) = if case.bare_chart {
-                    (&bare, false)
+        for scale in [1.0, 1.5] {
+            for light in [false, true] {
+                let canvas = if light {
+                    light_canvas()
                 } else {
-                    (&busy, case.long_symbol)
+                    ChartCanvas::default()
                 };
-                let capture = if case.layout {
-                    layout_capture(&busy, &right)
-                } else if long {
-                    let mut chart_parts = parts(fixture, CHART_ID);
-                    chart_parts.title =
-                        "Bitcoin / TetherUS perpetual futures contract, quarterly".to_owned();
-                    chart_parts.symbol = "BTCUSDT_QUARTERLY_CONTRACT".to_owned();
-                    Capture::Single(
-                        ChartCapture::new(fixture.card(), chart_parts, 1.0, None)
-                            .expect("a capture"),
-                    )
-                } else {
-                    single(fixture)
-                };
-                let cards: &Cards<'_> = &|id| match id {
-                    1 => Some(busy.card()),
-                    2 => Some(right.card()),
-                    _ => None,
-                };
-                let mut scenario = Scenario::new(case.config);
-                scenario.reframable = !case.layout;
-                if case.layout {
-                    scenario.areas = &AREAS_WITH_LAYOUT;
-                }
-                scenario.has_indicators = capture.has_indicators();
-                scenario.has_drawings = capture.has_drawings();
-                let composition = composition::layout(capture.size(), &scenario.config);
-                if let Some(dimensions) = composition::dimensions(&composition, SnapshotScale::X2) {
-                    scenario.summary = Ok(composition::summary(
-                        scenario.config.area,
-                        scenario.config.style,
-                        &dimensions,
-                    ));
-                }
-                if let Some(problem) = case.problem {
-                    scenario.summary = Err(problem.to_owned());
-                    scenario.can_export = false;
-                }
-                let mut rig = Rig::new(size, light);
-                let (output, _) = rig.settle(&scenario);
-                // The picture's texture lives until the frame is written.
-                let _kept;
-                if case.loading {
-                    scenario.preview = Shown::Loading;
-                } else if let Some(problem) = case.problem {
-                    scenario.preview = Shown::Failed(problem);
-                } else {
-                    let (handle, image) = picture(
-                        &rig.screen,
-                        &capture,
-                        cards,
-                        &scenario.config,
-                        output.preview_pixels,
-                    );
-                    _kept = handle;
-                    scenario.preview = Shown::Picture(image);
-                }
-                let (_, full) = rig.settle(&scenario);
-                rig.screen.save(
-                    &format!(
-                        "studio-{}-{screen_name}-{}",
+                let busy = Fixture::busy(canvas, 300);
+                let right = Fixture::plain(canvas, 200).with_a_drawing();
+                let bare = Fixture::plain(canvas, 300);
+                for case in cases() {
+                    let tag = format!(
+                        "{}-{screen_name}-{}",
                         case.name,
                         if light { "light" } else { "dark" }
-                    ),
-                    full,
-                );
+                    );
+                    if let Ok(filter) = std::env::var("DEGENVIEW_GALLERY_FILTER")
+                        && !filter.split(',').any(|part| tag.contains(part))
+                    {
+                        continue;
+                    }
+                    let (fixture, long) = if case.bare_chart {
+                        (&bare, false)
+                    } else {
+                        (&busy, case.long_symbol)
+                    };
+                    let capture = if case.layout {
+                        layout_capture(&busy, &right)
+                    } else if long {
+                        let mut chart_parts = parts(fixture, CHART_ID);
+                        chart_parts.title =
+                            "Bitcoin / TetherUS perpetual futures contract, quarterly".to_owned();
+                        chart_parts.symbol = "BTCUSDT_QUARTERLY_CONTRACT".to_owned();
+                        Capture::Single(
+                            ChartCapture::new(fixture.card(), chart_parts, 1.0, None)
+                                .expect("a capture"),
+                        )
+                    } else {
+                        single(fixture)
+                    };
+                    let cards: &Cards<'_> = &|id| match id {
+                        1 => Some(busy.card()),
+                        2 => Some(right.card()),
+                        _ => None,
+                    };
+                    let mut scenario = Scenario::new(case.config);
+                    scenario.reframable = !case.layout;
+                    if case.layout {
+                        scenario.areas = &AREAS_WITH_LAYOUT;
+                    }
+                    scenario.has_indicators = capture.has_indicators();
+                    scenario.has_drawings = capture.has_drawings();
+                    let composition = composition::layout(capture.size(), &scenario.config);
+                    if let Some(dimensions) =
+                        composition::dimensions(&composition, SnapshotScale::X2)
+                    {
+                        scenario.summary = Ok(composition::summary(
+                            scenario.config.area,
+                            scenario.config.style,
+                            &dimensions,
+                        ));
+                    }
+                    if let Some(problem) = case.problem {
+                        scenario.summary = Err(problem.to_owned());
+                        scenario.can_export = false;
+                    }
+                    let mut rig = Rig::new(size, light);
+                    rig.screen.run(Vec::new(), |_| {});
+                    rig.screen.ctx.set_pixels_per_point(scale);
+                    let (output, _) = rig.settle(&scenario);
+                    // The picture's texture lives until the frame is written.
+                    let _kept;
+                    if case.loading {
+                        scenario.preview = Shown::Loading;
+                    } else if let Some(problem) = case.problem {
+                        scenario.preview = Shown::Failed(problem);
+                    } else {
+                        let (handle, image) = picture(
+                            &rig.screen,
+                            &capture,
+                            cards,
+                            &scenario.config,
+                            output.preview_pixels,
+                        );
+                        _kept = handle;
+                        scenario.preview = Shown::Picture(image);
+                    }
+                    let (_, full) = rig.settle(&scenario);
+                    rig.screen.save(
+                        &format!(
+                            "studio-{}-{screen_name}-{}-{scale}",
+                            case.name,
+                            if light { "light" } else { "dark" }
+                        ),
+                        full,
+                    );
+                }
             }
         }
     }

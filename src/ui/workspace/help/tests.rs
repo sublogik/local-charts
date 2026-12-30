@@ -2,6 +2,43 @@ use super::*;
 use crate::ui::render_tests::Clicker;
 
 #[test]
+fn f1_does_not_cover_a_modal_and_help_spends_its_own_escape() {
+    use crate::ui::kit::focus::testing::key;
+    let mut screen = Clicker::new(vec2(960.0, 620.0));
+    let mut help = Help::default();
+    let mut frame = |covered: bool, press: Option<Key>| {
+        let events = press
+            .map(|k| key(k, egui::Modifiers::NONE))
+            .into_iter()
+            .collect();
+        screen.frame(events, &mut |ui| {
+            if covered {
+                kit::sheet::show(ui.ctx(), Id::unique("other"), 400.0, |_| ());
+            }
+            help.show(ui.ctx(), None);
+            assert!(!ui.input(|i| i.key_pressed(Key::Escape)));
+        });
+        help.is_open()
+    };
+    frame(true, None);
+    assert!(!frame(true, Some(Key::F1)));
+    frame(false, None);
+    assert!(frame(false, Some(Key::F1)));
+    frame(false, None);
+    // Opening Help focuses the search field.
+    assert!(frame(false, Some(Key::Escape)));
+    assert!(!frame(false, Some(Key::Escape)));
+    help.open();
+    let mut draw = |ui: &mut Ui| {
+        help.show(ui.ctx(), None);
+    };
+    for _ in 0..3 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.save("min-help", &mut draw);
+}
+
+#[test]
 fn all_five_sources_have_guides_and_aliases_find_the_intended_instructions() {
     for &source in crate::model::screener::SOURCES {
         let topic = Topic::provider(source);
@@ -51,6 +88,15 @@ fn all_five_sources_have_guides_and_aliases_find_the_intended_instructions() {
     ] {
         assert_eq!(Topic::find(query).first(), Some(&topic), "{query}");
     }
+    for query in ["Android", "sync laptop", "pair code"] {
+        let results = Topic::find(query);
+        if crate::platform::has_device_sync() {
+            assert_eq!(results.first(), Some(&Topic::DeviceSync), "{query}");
+            assert_eq!(results[0].article(None).2, Action::DeviceSync);
+        } else {
+            assert!(!results.contains(&Topic::DeviceSync));
+        }
+    }
     let screenshots = Topic::find("screenshot");
     assert!(screenshots.contains(&Topic::Paste) && screenshots.contains(&Topic::Shortcuts));
     assert!(Topic::find("no-such-article").is_empty());
@@ -62,6 +108,12 @@ fn the_gateway_meter_and_paste_help_are_accessible_in_a_short_window() {
         (Topic::Ibkr, "How do I connect IB Gateway?", "ibkr-guide"),
         (Topic::Diagnostics, "Gateway activity", "ibkr-activity"),
         (Topic::Paste, "What can I paste onto a chart?", "paste-help"),
+        #[cfg(any(windows, target_os = "linux"))]
+        (
+            Topic::DeviceSync,
+            "How do I sync my laptop or Android phone?",
+            "device-help",
+        ),
         (Topic::Shortcuts, "Vertical line", "drawing-keys"),
         (
             Topic::Capture,

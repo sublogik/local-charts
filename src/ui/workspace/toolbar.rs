@@ -1,22 +1,25 @@
 //! The chart window's toolbar, on the shared flat bar (`ui::kit::bar`). Left to right: the symbol
 //! of the focused chart, the timeframe, Indicators, the chart type, Replay and Alert (the last two
-//! icon only), Undo and Redo, in groups divided by separators. On the right: the layout menu, the
+//! icon only), Undo and Redo, in groups divided by separators. On the right: the layout switcher, the
 //! chart grid menu (presets and linking), chart settings, the snapshot menu, Portfolio, Pine Studio and the watchlist toggle. The replay
 //! bar under it (`replay_bar.rs`) uses the same flat style. The symbol, chart type, Indicators and
 //! chart settings act on the focused chart.
 
 use crate::i18n::tr;
+use crate::model::panel::PanelKind;
 use crate::model::{ChartSyncSettings, ChartType};
 use crate::store::timeframe_picker::TimeframeEdit;
+use crate::ui::account::Page;
 use crate::ui::chart::type_menu;
-use crate::ui::icons::{self, Icon};
+use crate::ui::icons::Icon;
 use crate::ui::kit::bar::{self, Glyph};
 use crate::ui::kit::timeframe_picker::{self, TimeframePick};
-use crate::ui::kit::{self, BOLD, REGULAR, SEMIBOLD, size};
+use crate::ui::kit::{self, BOLD};
 use crate::ui::shortcut;
 use crate::ui::theme;
 use crate::ui::workspace::grid::menu::{self as grid_menu, GridMenu};
-use eframe::egui::{self, Color32, Id, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
+use crate::ui::workspace::quick_access::{self, Tool};
+use eframe::egui::{self, Response, Ui};
 use local_charts_chart_core::grid;
 use local_charts_market_core::{DataSource, Listing, Timeframe};
 use std::sync::Arc;
@@ -38,15 +41,14 @@ pub struct ToolbarInput<'a> {
     pub grid: Option<GridMenu>,
     pub layout_name: &'a str,
     pub unsaved: bool,
-    pub autosave: AutosaveState,
-    /// `(id, name)` of every saved layout, asked for only while the layout menu is open: reading
-    /// them all takes far longer than a frame.
-    pub layouts: &'a dyn AsRef<[(u64, String)]>,
-    /// Which one is open.
-    pub active_layout: Option<u64>,
+    pub autosave_failed: bool,
+    /// When the rail is visible, it owns the pinned panels and pages.
+    pub(crate) rail: Option<&'a quick_access::Preferences>,
     pub watchlist_visible: bool,
     pub market_flow_visible: bool,
     pub calendar_visible: bool,
+    /// The person's IBKR account can be read, so its pages are offered.
+    pub has_account: bool,
     /// The screener is docked in this tab.
     pub screener_visible: bool,
     pub open_layout_menu: bool,
@@ -69,6 +71,14 @@ pub struct ToolbarInput<'a> {
     pub snapshot: crate::ui::workspace::snapshot_menu::SnapshotMenu<'a>,
 }
 
+impl ToolbarInput<'_> {
+    /// Keep the main chart shortcuts in place. Other tools need a toolbar
+    /// button only while unpinned or when the entire rail is hidden.
+    fn needs_shortcut(&self, tool: Tool) -> bool {
+        self.rail.is_none_or(|rail| !rail.has(tool))
+    }
+}
+
 /// What the toolbar needs of the focused chart.
 #[derive(Clone, Copy, Debug)]
 pub struct ToolbarChart {
@@ -89,16 +99,6 @@ pub struct ToolbarChart {
     pub indicators: bool,
 }
 
-/// What the layout menu's Autosave row shows.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct AutosaveState {
-    /// The tab is on a saved layout; an unnamed tab has nothing to autosave.
-    pub available: bool,
-    pub on: bool,
-    /// The last autosave did not reach disk.
-    pub failed: bool,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ToolbarAction {
     SetTimeframe(Timeframe),
@@ -117,21 +117,20 @@ pub enum ToolbarAction {
     /// A type picked from the chart-type menu, for the focused chart.
     SetChartType(ChartType),
     ApplyPreset(grid::Preset),
+    /// A panel in a place of its own.
+    AddPanel(&'static PanelKind),
+    /// A panel on top of the chart in use.
+    StackPanel(&'static PanelKind),
     /// What the tab's charts share, from the grid menu's link column.
     SetSync(ChartSyncSettings),
-    SaveLayout,
-    ToggleAutosave,
-    NewLayout,
-    CopyLayout,
-    RenameLayout,
-    OpenLayout(u64),
-    ImportTradingView,
-    DeleteLayout(u64),
+    ShowLayouts,
     ToggleWatchlist,
     ToggleMarketFlow,
     ToggleDoji,
     ToggleObjectTree,
     OpenPortfolio,
+    OpenAccount(Page),
+    OpenNews,
     OpenPineStudio,
     /// Open the indicator picker for the focused chart.
     OpenIndicators,
@@ -175,16 +174,15 @@ enum Menu {
     ChartType,
     Timeframe,
     Grid,
-    Layout,
     Snapshot,
+    Account,
 }
 
-/// The popup of a button that owns one: the chart type, timeframe, grid, layout and camera menus.
+/// The popup of a button that owns one: the chart type, timeframe, grid and camera menus.
 type Item = bar::Item<ToolbarAction, Menu>;
 type Button = bar::Button<ToolbarAction, Menu>;
 
 pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
-    let mut has_layout_button = false;
     let mut actions = bar::show(
         ui,
         &left_items(input),
@@ -238,15 +236,24 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                     Some(grid_menu::Pick::Preset(preset)) => {
                         actions.push(ToolbarAction::ApplyPreset(preset));
                     }
+                    Some(grid_menu::Pick::Panel(kind)) => {
+                        actions.push(ToolbarAction::AddPanel(kind));
+                    }
+                    Some(grid_menu::Pick::Stack(kind)) => {
+                        actions.push(ToolbarAction::StackPanel(kind));
+                    }
                     Some(grid_menu::Pick::Sync(sync)) => {
                         actions.push(ToolbarAction::SetSync(sync));
                     }
                     None => {}
                 }
             }
-            Menu::Layout => {
-                has_layout_button = true;
-                layout_popup(ui, response, input, actions);
+            Menu::Account => {
+                if let Some(page) =
+                    quick_access::account_menu(ui, response, egui::RectAlign::BOTTOM_END)
+                {
+                    actions.push(ToolbarAction::OpenAccount(page));
+                }
             }
             Menu::Snapshot => {
                 match crate::ui::workspace::snapshot_menu::menu(ui, response, &input.snapshot) {
@@ -276,17 +283,9 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
             }
         },
     );
-    // A toolbar embedded below the window minimum can lack the layout button.
-    // Keep the same popup ID and rows when the keyboard opens it without
-    // a visible button. The anchor is hover-only so it takes no clicks.
-    if !has_layout_button && (input.open_layout_menu || egui::Popup::is_any_open(ui.ctx())) {
-        let anchor = ui.max_rect().right_bottom() - vec2(8., 0.);
-        let response = ui.interact(
-            Rect::from_center_size(anchor, Vec2::ZERO),
-            ui.scope_id().with(Id::unique("layout")),
-            Sense::hover(),
-        );
-        layout_popup(ui, &response, input, &mut actions);
+    // Even a toolbar too narrow to show its button keeps the keyboard shortcut.
+    if input.open_layout_menu && !actions.contains(&ToolbarAction::ShowLayouts) {
+        actions.push(ToolbarAction::ShowLayouts);
     }
     actions
 }
@@ -338,14 +337,8 @@ fn stock_feed_menu(
             actions.push(ToolbarAction::OpenStockSettings(current));
             ui.close();
         }
-        if kit::menu_item_with_shortcut(
-            ui,
-            Icon::InfoCircle,
-            tr!("Help & FAQ"),
-            Some("F1"),
-            true,
-            false,
-        ) {
+        if kit::menu_item_with_shortcut(ui, Icon::Help, tr!("Help & FAQ"), Some("F1"), true, false)
+        {
             actions.push(ToolbarAction::StockHelp(current));
             ui.close();
         }
@@ -385,7 +378,7 @@ fn chart_items(input: &ToolbarInput, personal: bool) -> Vec<Item> {
     // of the chart settings opens the same picker.
     items.push(Item::Button(
         Button::new("compare", tr!("Compare or add symbol"))
-            .icon(Icon::PlusCircle)
+            .icon(Icon::Compare)
             .enabled(input.chart.is_some_and(|chart| chart.compare))
             .on_click(ToolbarAction::CompareSymbol),
     ));
@@ -418,7 +411,7 @@ fn chart_items(input: &ToolbarInput, personal: bool) -> Vec<Item> {
     if personal {
         items.push(Item::Button(
             Button::new("study-templates", tr!("Indicator templates"))
-                .icon(Icon::Layers)
+                .icon(Icon::Books)
                 .label(tr!("Templates"))
                 .on_click(ToolbarAction::OpenStudyTemplates),
         ));
@@ -427,20 +420,22 @@ fn chart_items(input: &ToolbarInput, personal: bool) -> Vec<Item> {
                 "screener",
                 shortcut::OPEN_SCREENER.hint(tr!("Stock screener")),
             )
-            .icon(Icon::Filter)
+            .icon(Icon::Screener)
             .label(tr!("Screener"))
             .active(input.screener_visible)
             .on_click(ToolbarAction::ToggleScreener),
         ));
-        items.push(Item::Button(
-            Button::new(
-                "calendar",
-                shortcut::ECONOMIC_CALENDAR.hint(tr!("Economic calendar")),
-            )
-            .icon(Icon::Calendar)
-            .active(input.calendar_visible)
-            .on_click(ToolbarAction::ToggleCalendar),
-        ));
+        if input.needs_shortcut(Tool::Calendar) {
+            items.push(Item::Button(
+                Button::new(
+                    "calendar",
+                    shortcut::ECONOMIC_CALENDAR.hint(tr!("Economic calendar")),
+                )
+                .icon(Icon::Calendar)
+                .active(input.calendar_visible)
+                .on_click(ToolbarAction::ToggleCalendar),
+            ));
+        }
     }
     items.push(Item::Separator);
     let chart_type = input
@@ -506,7 +501,7 @@ fn chart_items(input: &ToolbarInput, personal: bool) -> Vec<Item> {
 
 /// In display order, left to right.
 fn right_items(input: &ToolbarInput) -> Vec<Item> {
-    let help = if input.autosave.failed {
+    let help = if input.autosave_failed {
         tr!(
             "{layout} — Autosave could not save; choose Save layout",
             layout = input.layout_name
@@ -521,11 +516,11 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     layout.suffix = input.unsaved.then(|| tr!("(unsaved)").to_owned());
     layout.chevron = true;
     layout.shorten = true;
-    layout.menu = Some(Menu::Layout);
+    layout.action = Some(ToolbarAction::ShowLayouts);
     layout.access = Some(tr!("Layout: {help}", help = help));
 
     let mut presets = Button::new("grid-preset", tr!("Chart grid"))
-        .icon(Icon::SplitColumns)
+        .icon(Icon::ChartGrid)
         .enabled(input.grid.is_some());
     presets.menu = Some(Menu::Grid);
 
@@ -540,33 +535,12 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         tr!("Show Watchlists")
     };
-    let object_tree_tip = shortcut::OBJECT_TREE.hint(if input.object_tree_visible {
-        tr!("Hide object tree")
-    } else {
-        tr!("Show object tree")
-    });
-    let doji_tip = if input.doji_visible {
-        tr!(
-            "Hide Doji ({shortcut})",
-            shortcut = shortcut::TOGGLE_DOJI.label()
-        )
-    } else {
-        tr!(
-            "Ask Doji ({shortcut})",
-            shortcut = shortcut::TOGGLE_DOJI.label()
-        )
-    };
-    let market_flow_tip = if input.market_flow_visible {
-        tr!("Hide Market Flow")
-    } else {
-        tr!("Show Market Flow")
-    };
-    vec![
+    let mut items = vec![
         Item::Button(layout),
         Item::Button(presets),
         Item::Button(
             Button::new("chart-settings", tr!("Chart settings"))
-                .icon(Icon::Gear)
+                .icon(Icon::Sliders)
                 .enabled(input.chart.is_some_and(|chart| chart.settings))
                 .on_click(ToolbarAction::OpenChartSettings),
         ),
@@ -577,297 +551,96 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
                 .icon(Icon::Briefcase)
                 .on_click(ToolbarAction::OpenPortfolio),
         ),
-        Item::Button(
-            Button::new("pine-studio", "Pine Studio")
-                .icon(Icon::AngleBrackets)
-                .on_click(ToolbarAction::OpenPineStudio),
-        ),
-        Item::Separator,
-        Item::Button(
-            Button::new("doji", doji_tip)
+    ];
+    if input.has_account && input.needs_shortcut(Tool::ACCOUNT) {
+        items.push(Item::Button(
+            Button::new("account", tr!("IBKR account"))
+                .icon(Icon::IbkrMark)
+                .with_menu(Menu::Account),
+        ));
+    }
+    if input.needs_shortcut(Tool::News) {
+        items.push(Item::Button(
+            Button::new("news", tr!("News"))
+                .icon(Icon::News)
+                .on_click(ToolbarAction::OpenNews),
+        ));
+    }
+    items.push(Item::Button(
+        Button::new("pine-studio", "Pine Studio")
+            .icon(Icon::AngleBrackets)
+            .on_click(ToolbarAction::OpenPineStudio),
+    ));
+    items.push(Item::Separator);
+    if input.needs_shortcut(Tool::Assistant) {
+        let tip = if input.doji_visible {
+            tr!(
+                "Hide Doji ({shortcut})",
+                shortcut = shortcut::TOGGLE_DOJI.label()
+            )
+        } else {
+            tr!(
+                "Ask Doji ({shortcut})",
+                shortcut = shortcut::TOGGLE_DOJI.label()
+            )
+        };
+        items.push(Item::Button(
+            Button::new("doji", tip)
                 .icon(Icon::Doji)
                 .active(input.doji_visible)
                 .on_click(ToolbarAction::ToggleDoji),
-        ),
-        Item::Button(
-            Button::new("market-flow", market_flow_tip)
+        ));
+    }
+    if input.needs_shortcut(Tool::Flow) {
+        let tip = if input.market_flow_visible {
+            tr!("Hide Market Flow")
+        } else {
+            tr!("Show Market Flow")
+        };
+        items.push(Item::Button(
+            Button::new("market-flow", tip)
                 .icon(Icon::Flame)
                 .active(input.market_flow_visible)
                 .on_click(ToolbarAction::ToggleMarketFlow),
-        ),
-        Item::Button(
-            Button::new("object-tree", object_tree_tip)
+        ));
+    }
+    if input.needs_shortcut(Tool::Tree) {
+        let tip = shortcut::OBJECT_TREE.hint(if input.object_tree_visible {
+            tr!("Hide object tree")
+        } else {
+            tr!("Show object tree")
+        });
+        items.push(Item::Button(
+            Button::new("object-tree", tip)
                 .icon(Icon::Layers)
                 .active(input.object_tree_visible)
                 .enabled(input.can_list_objects)
                 .on_click(ToolbarAction::ToggleObjectTree),
-        ),
-        Item::Button(
+        ));
+    }
+    // Help has a permanent place beside All tools on a visible rail.
+    if input.rail.is_none() {
+        items.push(Item::Button(
             Button::new("stock-help", tr!("Help & FAQ"))
-                .icon(Icon::InfoCircle)
+                .icon(Icon::Help)
                 .label(crate::i18n::tr_c!("menu bar", "Help"))
                 .on_click(ToolbarAction::OpenHelp),
-        ),
-        Item::Button(
-            Button::new("watchlist", watchlist_tip)
-                .icon(Icon::List)
-                .active(input.watchlist_visible)
-                .on_click(ToolbarAction::ToggleWatchlist),
-        ),
-    ]
-}
-
-/// The menu under the layout button: what can be done with the layout.
-fn layout_popup(
-    ui: &mut Ui,
-    response: &Response,
-    input: &ToolbarInput,
-    actions: &mut Vec<ToolbarAction>,
-) {
-    if input.open_layout_menu {
-        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(response));
+        ));
     }
-    if !kit::menu_wanted(ui, response) {
-        return;
-    }
-    let layouts = input.layouts.as_ref();
-    // As wide as the fixed rows and the layout names need. A layout row also holds a trash button
-    // at its end, which the two em spaces stand in for when measuring.
-    let save_hint = shortcut::SAVE.label();
-    let mut rows: Vec<(&str, Option<&str>)> = vec![
-        (tr!("Save layout"), Some(&save_hint)),
-        (tr!("Autosave"), None),
-        (tr!("New layout"), None),
-        (tr!("Make a copy"), None),
-        (tr!("Rename"), None),
-        (tr!("Import from TradingView…"), None),
-    ];
-    rows.extend(
-        layouts
-            .iter()
-            .map(|(_, name)| (name.as_str(), Some("\u{2003}\u{2003}"))),
-    );
-    kit::fitted_menu_rows(ui, response, egui::RectAlign::BOTTOM_END, &rows, |ui| {
-        if kit::menu_item_with_shortcut(
-            ui,
-            Icon::Download,
-            tr!("Save layout"),
-            Some(&shortcut::SAVE.label()),
-            true,
-            false,
-        ) {
-            actions.push(ToolbarAction::SaveLayout);
-            ui.close();
-        }
-        if autosave_row(ui, input.autosave) {
-            actions.push(ToolbarAction::ToggleAutosave);
-            ui.close();
-        }
-        kit::menu_separator(ui);
-        if kit::menu_item(ui, Icon::Plus, tr!("New layout"), true, false) {
-            actions.push(ToolbarAction::NewLayout);
-            ui.close();
-        }
-        if kit::menu_item(
-            ui,
-            Icon::CopyDoc,
-            tr!("Make a copy"),
-            input.active_layout.is_some(),
-            false,
-        ) {
-            actions.push(ToolbarAction::CopyLayout);
-            ui.close();
-        }
-        if kit::menu_item(
-            ui,
-            Icon::Pencil,
-            tr!("Rename"),
-            input.active_layout.is_some(),
-            false,
-        ) {
-            actions.push(ToolbarAction::RenameLayout);
-            ui.close();
-        }
-        if kit::menu_item(
-            ui,
-            Icon::Download,
-            tr!("Import from TradingView…"),
-            true,
-            false,
-        ) {
-            actions.push(ToolbarAction::ImportTradingView);
-            ui.close();
-        }
-        if !layouts.is_empty() {
-            kit::menu_separator(ui);
-            ui.add_space(2.0);
-            ui.horizontal(|ui| {
-                ui.add_space(10.0);
-                ui.label(kit::text(
-                    tr!("Layouts"),
-                    size::CAPTION + 0.5,
-                    SEMIBOLD,
-                    theme::text_tertiary(),
-                ));
-            });
-            ui.add_space(4.0);
-            for (id, name) in layouts {
-                match layout_row(ui, *id, name, input.active_layout == Some(*id)) {
-                    Some(LayoutRow::Open) => {
-                        actions.push(ToolbarAction::OpenLayout(*id));
-                        ui.close();
-                    }
-                    Some(LayoutRow::Delete) => {
-                        actions.push(ToolbarAction::DeleteLayout(*id));
-                        ui.close();
-                    }
-                    None => {}
-                }
-            }
-        }
-    });
-}
-
-/// The Autosave toggle: a check while it is on, dimmed for a tab with no saved layout, and a
-/// warning tint when the last autosave failed.
-fn autosave_row(ui: &mut Ui, state: AutosaveState) -> bool {
-    let width = ui.available_width();
-    let sense = if state.available {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 24.0), sense);
-    let hovered = state.available && response.hovered();
-    let painter = ui.painter();
-    if hovered {
-        painter.rect_filled(rect, 5.0, theme::selected_tint(true));
-    }
-    let color = if state.available {
-        theme::text_primary()
-    } else {
-        theme::text_tertiary()
-    };
-    if state.on {
-        icons::paint(
-            painter,
-            Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), Vec2::splat(11.0)),
-            Icon::Check,
-            color,
-        );
-    }
-    let label = kit::galley(
-        ui,
-        tr!("Autosave"),
-        size::BODY,
-        REGULAR,
-        color,
-        width - 70.0,
-    );
-    let label_width = label.size().x;
-    painter.galley(
-        pos2(rect.left() + 32.0, rect.center().y - label.size().y / 2.0),
-        label,
-        color,
-    );
-    if state.failed {
-        icons::paint(
-            painter,
-            Rect::from_center_size(
-                pos2(rect.left() + 32.0 + label_width + 14.0, rect.center().y),
-                Vec2::splat(11.0),
-            ),
-            Icon::TriangleFill,
-            if hovered { Color32::WHITE } else { kit::ORANGE },
-        );
-    }
-    let response = crate::ui::accessibility::label(
-        response,
-        if state.on {
-            tr!("Autosave, on")
-        } else {
-            tr!("Autosave, off")
-        },
-    );
-    let response = if state.available {
-        response.on_hover_text(if state.failed {
-            tr!("The last autosave could not be written. Choose Save layout.")
-        } else {
-            tr!("Write changes to this layout a moment after you make them.")
-        })
-    } else {
-        response.on_hover_text(tr!(
-            "Save the layout first, then Autosave can keep it up to date."
-        ))
-    };
-    state.available && response.clicked()
-}
-
-enum LayoutRow {
-    Open,
-    Delete,
-}
-
-/// A saved layout in the menu: a check on the open one, the name, and a trash button on hover.
-fn layout_row(ui: &mut Ui, id: u64, name: &str, current: bool) -> Option<LayoutRow> {
-    let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
-    let trash = Rect::from_min_size(
-        pos2(rect.right() - 26.0, rect.top() + 2.0),
-        Vec2::splat(20.0),
-    );
-    let row = ui.interact(rect, Id::unique(("toolbar-layout-row", id)), Sense::click());
-    let delete = ui
-        .interact(
-            trash,
-            Id::unique(("toolbar-layout-delete", id)),
-            Sense::click(),
-        )
-        .on_hover_text(tr!("Delete this layout"));
-    let hovered = row.hovered() || delete.hovered();
-    let painter = ui.painter();
-    if hovered {
-        painter.rect_filled(rect, 5.0, theme::selected_tint(true));
-    }
-    let color = theme::text_primary();
-    if current {
-        icons::paint(
-            painter,
-            Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), Vec2::splat(11.0)),
-            Icon::Check,
-            color,
-        );
-    }
-    let label = kit::galley(ui, name, size::BODY, REGULAR, color, width - 70.0);
-    painter.galley(
-        pos2(rect.left() + 32.0, rect.center().y - label.size().y / 2.0),
-        label,
-        color,
-    );
-    if hovered {
-        if delete.hovered() {
-            painter.rect_filled(trash, 5.0, theme::ink(40));
-        }
-        icons::paint(
-            painter,
-            Rect::from_center_size(trash.center(), Vec2::splat(11.0)),
-            Icon::Trash,
-            theme::text_primary(),
-        );
-    }
-    if delete.clicked() {
-        Some(LayoutRow::Delete)
-    } else if row.clicked() {
-        Some(LayoutRow::Open)
-    } else {
-        None
-    }
+    items.push(Item::Button(
+        Button::new("watchlist", watchlist_tip)
+            .icon(Icon::Watchlist)
+            .active(input.watchlist_visible)
+            .on_click(ToolbarAction::ToggleWatchlist),
+    ));
+    items
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ui::kit::bar::{EDGE, HEIGHT};
+    use egui::{Rect, pos2, vec2};
     use local_charts_market_core::exchange::Market;
 
     const BINANCE_SPOT: [Listing; 1] = [Listing::new(DataSource::Binance, Market::Spot)];
@@ -877,7 +650,7 @@ mod tests {
         output.textures_delta.clear();
     }
 
-    fn input<'a>(layouts: &'a dyn AsRef<[(u64, String)]>, focused: bool) -> ToolbarInput<'a> {
+    fn input<'a>(focused: bool) -> ToolbarInput<'a> {
         ToolbarInput {
             timeframe: Timeframe::DAY_1,
             can_pick_timeframe: true,
@@ -887,12 +660,12 @@ mod tests {
             sources: &BINANCE_SPOT,
             layout_name: "Morning",
             unsaved: false,
-            autosave: AutosaveState::default(),
-            layouts,
-            active_layout: None,
+            autosave_failed: false,
+            rail: None,
             watchlist_visible: true,
             market_flow_visible: false,
             calendar_visible: false,
+            has_account: false,
             screener_visible: false,
             open_layout_menu: false,
             doji_visible: false,
@@ -930,7 +703,7 @@ mod tests {
     #[test]
     fn a_stock_chart_offers_all_five_feeds_and_schwab_has_a_direct_route() {
         use crate::ui::render_tests::Clicker;
-        let mut view = input(&[], true);
+        let mut view = input(true);
         view.symbol = Some("NVDA");
         let chart = view.chart.as_mut().unwrap();
         chart.source = DataSource::Ibkr;
@@ -959,22 +732,49 @@ mod tests {
     }
 
     #[test]
-    fn the_toolbar_draws_headlessly_with_and_without_a_focused_chart() {
-        let layouts = vec![(1, "Morning".to_owned()), (2, "Swing trades".to_owned())];
-        let ctx = egui::Context::default();
-        for (unsaved, active, focused) in [
-            (false, None, false),
-            (true, Some(2), true),
-            (false, None, true),
-        ] {
-            let mut input = input(&layouts, focused);
-            input.unsaved = unsaved;
-            input.active_layout = active;
-            input.autosave = AutosaveState {
-                available: active.is_some(),
-                on: unsaved,
-                failed: false,
+    fn the_account_button_offers_the_same_pages_when_unpinned_or_the_rail_is_hidden() {
+        use crate::ui::render_tests::Clicker;
+
+        let mut prefs = quick_access::Preferences::default();
+        prefs.edit(quick_access::Action::Pin(Tool::ACCOUNT, false));
+        for rail in [None, Some(&prefs)] {
+            let mut view = input(true);
+            view.rail = rail;
+            view.has_account = true;
+            let mut screen = Clicker::new(vec2(960., 620.));
+            let mut actions = Vec::new();
+            let mut body = |ui: &mut Ui| {
+                let bar =
+                    Rect::from_min_size(ui.max_rect().min, vec2(ui.available_width(), HEIGHT));
+                let mut strip = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+                actions.extend(show(&mut strip, &view));
             };
+            for _ in 0..3 {
+                screen.frame(vec![], &mut body);
+            }
+            screen.click("IBKR account", &mut body);
+            let words = screen.words();
+            for page in Page::ALL {
+                assert!(words.iter().any(|w| w == page.title()), "missing {page:?}");
+            }
+            screen.save("toolbar-account-menu", &mut body);
+            screen.click_text("Balances", &mut body);
+            assert!(!screen.popup_open());
+            assert_eq!(actions, [ToolbarAction::OpenAccount(Page::Balances)]);
+        }
+    }
+
+    #[test]
+    fn the_toolbar_draws_headlessly_with_and_without_a_focused_chart() {
+        let ctx = egui::Context::default();
+        for (unsaved, failed, focused) in [
+            (false, false, false),
+            (true, true, true),
+            (false, false, true),
+        ] {
+            let mut input = input(focused);
+            input.unsaved = unsaved;
+            input.autosave_failed = failed;
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 assert!(show(ui, &input).is_empty(), "nothing was clicked");
             });
@@ -1007,14 +807,13 @@ mod tests {
 
     #[test]
     fn the_camera_runs_while_a_snapshot_is_made_and_the_bar_is_quiet_otherwise() {
-        let layouts = vec![(1, "Morning".to_owned())];
-        let mut busy = input(&layouts, true);
+        let mut busy = input(true);
         busy.snapshot.working = true;
         assert!(
             settled_repaint(&busy) < std::time::Duration::from_millis(100),
             "the candles only scroll if the window keeps painting"
         );
-        let idle = input(&layouts, true);
+        let idle = input(true);
         assert!(
             settled_repaint(&idle) >= std::time::Duration::from_millis(100),
             "an idle bar asks for nothing"
@@ -1051,8 +850,7 @@ mod tests {
 
     #[test]
     fn labels_fall_back_to_icons_and_no_two_buttons_overlap() {
-        let layouts = Vec::<(u64, String)>::new();
-        let input = input(&layouts, true);
+        let input = input(true);
         let mut previous_labels = true;
         for width in [1600.0_f32, 1100.0, 900.0, 760.0] {
             let (labels, mut buttons) = layout_at(&input, width);
@@ -1081,8 +879,7 @@ mod tests {
         use crate::i18n::{Locale, with_locale};
         use crate::ui::render_tests::{Screen, gallery_dir};
         let _theme = theme::RestoreDefaultTheme;
-        let layouts = vec![(1, "Morning".to_owned()), (2, "Swing trades".to_owned())];
-        let mut input = input(&layouts, true);
+        let mut input = input(true);
         input.unsaved = true;
         with_locale(Locale::PSEUDO, || {
             let mut previous_labels = true;
@@ -1156,7 +953,7 @@ mod tests {
         favorites: &[Timeframe],
         width: f32,
     ) -> (Vec<Timeframe>, Vec<ToolbarAction>) {
-        let mut data = input(&[], true);
+        let mut data = input(true);
         data.favorites = favorites;
         let mut shown = Vec::new();
         let mut rest = Vec::new();
@@ -1176,7 +973,7 @@ mod tests {
             let (_, without) = favorites_and_the_rest(&[], width);
             assert_eq!(rest, without, "a favorite cost a button at {width}");
             // The current timeframe is on the bar whatever else gives way.
-            let current = input(&[], true).timeframe;
+            let current = input(true).timeframe;
             let others: Vec<Timeframe> = shown.into_iter().filter(|tf| *tf != current).collect();
             assert_eq!(
                 others,
@@ -1200,7 +997,7 @@ mod tests {
         let mut time = 0.0;
         let mut frame = |favorites: &[Timeframe], events: Vec<egui::Event>| {
             time += 0.1;
-            let mut data = input(&[], true);
+            let mut data = input(true);
             data.favorites = favorites;
             let raw = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 900.0))),
@@ -1225,7 +1022,7 @@ mod tests {
                 });
             (egui::Popup::is_any_open(&ctx), chip)
         };
-        let (at, _) = timeframe_button(&input(&[], true), 1600.0);
+        let (at, _) = timeframe_button(&input(true), 1600.0);
         let click = |pressed| egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
@@ -1302,8 +1099,7 @@ mod tests {
 
     #[test]
     fn one_button_names_the_timeframe_at_every_width() {
-        let layouts = Vec::<(u64, String)>::new();
-        let mut input = input(&layouts, true);
+        let mut input = input(true);
         input.timeframe = Timeframe::HOUR_4;
         let labelled = left_items(&input)
             .into_iter()
@@ -1389,8 +1185,7 @@ mod tests {
 
     #[test]
     fn a_timeframe_typed_in_the_picker_asks_to_chart_it() {
-        let layouts = Vec::<(u64, String)>::new();
-        let input = input(&layouts, true);
+        let input = input(true);
         let custom = Timeframe::new(22, local_charts_market_core::TimeUnit::Minute).unwrap();
         assert_eq!(
             through_the_picker(&input, "22m", egui::Modifiers::NONE),
@@ -1400,8 +1195,7 @@ mod tests {
 
     #[test]
     fn shift_return_in_the_picker_asks_to_chart_and_add_it() {
-        let layouts = Vec::<(u64, String)>::new();
-        let input = input(&layouts, true);
+        let input = input(true);
         let custom = Timeframe::new(7, local_charts_market_core::TimeUnit::Hour).unwrap();
         assert_eq!(
             through_the_picker(&input, "7h", egui::Modifiers::SHIFT),
@@ -1411,8 +1205,7 @@ mod tests {
 
     #[test]
     fn the_timeframe_button_asks_for_nothing_by_itself() {
-        let layouts = Vec::<(u64, String)>::new();
-        let input = input(&layouts, true);
+        let input = input(true);
         for width in [1400.0, 960.0] {
             let (at, _) = timeframe_button(&input, width);
             let ctx = egui::Context::default();
@@ -1445,7 +1238,6 @@ mod tests {
     /// The grid menu is the only way to the link switches.
     #[test]
     fn the_chart_controls_survive_the_narrowest_window() {
-        let layouts = Vec::<(u64, String)>::new();
         for personal in [false, true] {
             for (width, symbol, stock) in [
                 (1400.0, "BTCUSDT", false),
@@ -1453,7 +1245,7 @@ mod tests {
                 (960.0, "AAPL", true),
                 (960.0, "A long market name with several words", true),
             ] {
-                let mut input = input(&layouts, true);
+                let mut input = input(true);
                 input.symbol = Some(symbol);
                 if stock {
                     let chart = input.chart.as_mut().unwrap();
@@ -1467,9 +1259,13 @@ mod tests {
                 let ctx = egui::Context::default();
                 let mut menus = Vec::new();
                 let mut settings = false;
+                let mut layouts = false;
                 run(&ctx, screen(width), |ui| {
                     let (left, right) = (chart_items(&input, personal), right_items(&input));
                     let (_, buttons) = bar::geometry(ui, &left, &right, width);
+                    layouts = buttons
+                        .iter()
+                        .any(|b| b.action == Some(ToolbarAction::ShowLayouts));
                     settings = buttons
                         .iter()
                         .any(|b| matches!(b.action, Some(ToolbarAction::OpenChartSettings)));
@@ -1478,7 +1274,8 @@ mod tests {
                         .filter_map(|button| button.menu)
                         .collect();
                 });
-                for menu in [Menu::Layout, Menu::Grid, Menu::Snapshot] {
+                assert!(layouts, "layout switcher gone at {width} for {symbol}");
+                for menu in [Menu::Grid, Menu::Snapshot] {
                     assert!(
                         menus.contains(&menu),
                         "missing menu at {width} for {symbol} (personal: {personal})"
@@ -1495,11 +1292,9 @@ mod tests {
     #[test]
     fn a_long_stock_symbol_leaves_all_chart_menus_usable() {
         use crate::ui::render_tests::Clicker;
-        let layouts = [(1, "A layout with a very long name".to_owned())];
-        let mut input = input(&layouts, true);
+        let mut input = input(true);
         input.symbol = Some("A long market name with several words");
-        input.layout_name = &layouts[0].1;
-        input.active_layout = Some(1);
+        input.layout_name = "A layout with a very long name";
         input.unsaved = true;
         input.favorites = &Timeframe::PRESETS;
         let chart = input.chart.as_mut().unwrap();
@@ -1508,6 +1303,7 @@ mod tests {
         input.grid = Some(GridMenu {
             current: None,
             most: 16,
+            can_stack: true,
             link: Some(grid_menu::Linking {
                 sync: Default::default(),
                 excluded: vec![],
@@ -1524,12 +1320,11 @@ mod tests {
             screen.frame(vec![], &mut body);
         }
         screen.save("min-toolbar", &mut body);
+        screen.click(
+            "Layout: A layout with a very long name — unsaved changes",
+            &mut body,
+        );
         for (label, title, picture) in [
-            (
-                "Layout: A layout with a very long name — unsaved changes",
-                "Save layout",
-                "min-layout-menu",
-            ),
             ("Chart grid", "Link charts", "min-grid-menu"),
             ("Take a snapshot", "CHART SNAPSHOT", "min-snapshot-menu"),
         ] {
@@ -1546,13 +1341,15 @@ mod tests {
             screen.press_key(egui::Key::Escape, &mut body);
         }
         screen.click("Chart settings", &mut body);
-        assert_eq!(actions, [ToolbarAction::OpenChartSettings]);
+        assert_eq!(
+            actions,
+            [ToolbarAction::ShowLayouts, ToolbarAction::OpenChartSettings]
+        );
     }
 
     #[test]
     fn indicators_are_off_on_a_chart_that_takes_none() {
-        let layouts = Vec::<(u64, String)>::new();
-        let mut input = input(&layouts, true);
+        let mut input = input(true);
         input.chart = input.chart.map(|chart| ToolbarChart {
             indicators: false,
             ..chart
@@ -1561,13 +1358,11 @@ mod tests {
     }
 
     #[test]
-    fn the_layout_shortcut_opens_the_same_menu_once_and_a_choice_loads() {
+    fn the_layout_shortcut_requests_the_switcher_once_even_without_a_visible_button() {
         use crate::ui::render_tests::Clicker;
-        let layouts = [(1, "Morning".to_owned()), (2, "Swing trades".to_owned())];
         for width in [620., 1410.] {
             let mut screen = Clicker::new(vec2(width, 440.));
-            let mut input = input(&layouts, true);
-            input.active_layout = Some(1);
+            let mut input = input(true);
             let mut actions = vec![];
             let mut frame = 0;
             let mut body = |ui: &mut Ui| {
@@ -1581,21 +1376,13 @@ mod tests {
             for _ in 0..7 {
                 screen.frame(vec![], &mut body);
             }
-            assert!(
-                screen.words().iter().any(|label| label == "Save layout"),
-                "{:?}",
-                screen.words()
-            );
-            screen.save(&format!("layout-shortcut-{width}"), &mut body);
-            screen.click_text("Swing trades", &mut body);
-            assert_eq!(actions, [ToolbarAction::OpenLayout(2)]);
+            assert_eq!(actions, [ToolbarAction::ShowLayouts]);
         }
     }
 
     #[test]
     fn each_new_button_asks_for_its_action() {
-        let layouts = Vec::<(u64, String)>::new();
-        let mut input = input(&layouts, true);
+        let mut input = input(true);
         input.can_undo = true;
         input.can_redo = true;
         for target in [
@@ -1615,9 +1402,8 @@ mod tests {
 
     #[test]
     fn a_disabled_button_never_asks_for_anything() {
-        let layouts = Vec::<(u64, String)>::new();
         // No focused chart, nothing to undo or redo, nothing to replay.
-        let mut input = input(&layouts, false);
+        let mut input = input(false);
         input.can_undo = false;
         let ctx = egui::Context::default();
         let mut buttons = Vec::new();
@@ -1659,7 +1445,6 @@ mod tests {
         if gallery_dir().is_none() {
             return;
         }
-        let layouts = vec![(1, "Morning".to_owned()), (2, "Swing trades".to_owned())];
         let centre_of = |input: &ToolbarInput, width: f32, target: ToolbarAction| {
             let (_, buttons) = layout_at(input, width);
             let (from, to, _) = *buttons
@@ -1719,7 +1504,7 @@ mod tests {
             ),
         ];
         for (name, width, tweak, hover) in cases {
-            let mut input = input(&layouts, true);
+            let mut input = input(true);
             tweak(&mut input);
             let mut screen = Screen::new(vec2(width, HEIGHT));
             let events = hover
@@ -1740,7 +1525,7 @@ mod tests {
         }
 
         // The chart-type menu, opened with a click on its button.
-        let input = input(&layouts, true);
+        let input = input(true);
         let width = 1400.0;
         let at = centre_of(&input, width, ToolbarAction::OpenIndicators);
         let _ = at;
@@ -1800,7 +1585,6 @@ mod tests {
             return;
         }
         let _theme = theme::RestoreDefaultTheme;
-        let layouts = vec![(1, "Morning".to_owned())];
         let pinned = [Timeframe::new(22, TimeUnit::Minute).unwrap()];
         let width = 920.0;
         // (name, pinned, sources, text typed into the field; `None` leaves the popover closed)
@@ -1822,7 +1606,7 @@ mod tests {
             ("light", theme::AppTheme::Light),
         ] {
             for (name, pinned, sources, typed) in cases {
-                let mut input = input(&layouts, true);
+                let mut input = input(true);
                 input.timeframe = Timeframe::HOUR_1;
                 input.pinned = pinned;
                 if name == "starred" {

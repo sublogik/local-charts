@@ -2,15 +2,56 @@
 //! changed and a second in which nothing did writes nothing.
 
 use super::AlertId;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A same-side move changes the input to the ordering check even when nothing else
+/// about a rule changes. Keep all three fields from the same observation.
+#[derive(Debug)]
+pub(crate) struct QuotePosition {
+    pub at_ms: i64,
+    pub price: f64,
+    pub fingerprint: String,
+}
+
+/// Member positions are local to a single stored rule. Replacing its document,
+/// including a membership change, supersedes the entire set of positions.
+pub(crate) type QuotePositions = BTreeMap<(AlertId, Option<usize>), QuotePosition>;
+
+pub(crate) fn restore_positions(
+    alerts: &mut [super::PriceAlert],
+    mut prices: QuotePositions,
+    changed: &mut BTreeSet<usize>,
+) {
+    if prices.is_empty() {
+        return;
+    }
+    for (i, alert) in alerts.iter_mut().enumerate() {
+        let id = alert.id;
+        let mut restore = |member, rule: &mut super::PriceAlert| {
+            if let Some(price) = prices.remove(&(id, member)) {
+                rule.previous_at_ms = Some(price.at_ms);
+                rule.previous_value = Some(price.price);
+                rule.last_fingerprint = Some(price.fingerprint);
+                changed.insert(i);
+            }
+        };
+        if alert.watch.list.is_none() {
+            restore(None, alert);
+        } else {
+            for (index, member) in alert.members.iter_mut().enumerate() {
+                restore(Some(index), &mut member.rule);
+            }
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Unsaved {
     /// Alerts added, edited, or judged in a way the next judgement depends on. These are saved in
     /// the same second: after a crash the alert must fire, or not fire, as if nothing happened.
     pub alerts: BTreeSet<AlertId>,
-    /// Alerts whose price moved without crossing anything ([`super::PriceAlert::judges_like`]):
-    /// the row in the store is older and says the same, so it can wait.
+    /// Alerts whose price moved without crossing anything. The small quote position
+    /// is committed immediately. Rewriting the full document can wait.
     pub drifted: BTreeSet<AlertId>,
     pub deleted: BTreeSet<AlertId>,
     pub history_cleared: bool,

@@ -2,47 +2,17 @@
 
 use super::alerts::AlertRequest;
 use super::chart::Chart;
+use super::panel::SlotChange;
 use super::{ChartWorkspace, WorkspaceAction};
-use crate::host::tradingview::Start;
 use crate::i18n::tr;
 use crate::model::ChartType;
-use crate::store::SharedStore;
-use crate::store::chart::saved_view::LayoutIndex;
 use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::workspace::grid::menu::{GridMenu, Linking};
-use crate::ui::workspace::layout_prompts::NamePrompt;
 use crate::ui::workspace::quick_access::Tool;
 use crate::ui::workspace::toolbar::{self, ToolbarAction};
 use eframe::egui;
 use local_charts_market_core::{DataSource, InstrumentId, Listing};
-use std::cell::OnceCell;
-use std::sync::Arc;
-
-/// The saved layouts' names, read when the layout menu first asks for them.
-struct SavedLayouts {
-    store: SharedStore,
-    index: OnceCell<Arc<LayoutIndex>>,
-}
-
-impl SavedLayouts {
-    fn new(store: SharedStore) -> Self {
-        Self {
-            store,
-            index: OnceCell::new(),
-        }
-    }
-}
-
-impl AsRef<[(u64, String)]> for SavedLayouts {
-    fn as_ref(&self) -> &[(u64, String)] {
-        let read = || match self.store.lock() {
-            Ok(store) => store.layout_index(),
-            Err(_) => Default::default(),
-        };
-        &self.index.get_or_init(read).layouts
-    }
-}
 
 impl ChartWorkspace {
     pub(super) fn show_toolbar(
@@ -51,20 +21,13 @@ impl ChartWorkspace {
         ctx: &egui::Context,
     ) -> Vec<WorkspaceAction> {
         let mut actions = Vec::new();
-        let active_view_id = self.layout.active_view_id();
-        let mut save_clicked = false;
-        let mut new_clicked = false;
-        let mut copy_clicked = false;
-        let mut rename_clicked = false;
-        let mut autosave_toggled = false;
-        let mut open_id: Option<u64> = None;
-        let mut delete_id: Option<u64> = None;
-        let layouts = SavedLayouts::new(self.store.clone());
-        let dirty = self.is_dirty();
         self.follow_stored_layout();
+        let active_view_id = self.layout.active_view_id();
+        let dirty = self.is_dirty();
         let autosave_on = active_view_id.is_some() && self.layout.autosave_on;
+        self.bottom.layout_dirty = dirty;
+        self.bottom.autosave = autosave_on;
         self.follow_shared_drawings();
-        self.tick_autosave(ctx, dirty, autosave_on);
         let symbol = self
             .focused_market_chart()
             .map(super::chart::Chart::display_title);
@@ -100,16 +63,11 @@ impl ChartWorkspace {
             // Autosave keeps a layout clean in the user's eyes: "(unsaved)" only shows while
             // nothing is going to save it.
             unsaved: dirty && !(autosave_on && !self.layout.autosave_failed()),
-            autosave: toolbar::AutosaveState {
-                available: active_view_id.is_some(),
-                on: autosave_on,
-                failed: self.layout.autosave_failed(),
-            },
-            layouts: &layouts,
-            active_layout: active_view_id,
+            autosave_failed: self.layout.autosave_failed(),
             watchlist_visible: self.watchlist_pane.is_visible(),
             market_flow_visible: self.market_flow.is_visible(),
             calendar_visible: self.calendar_panel.is_some(),
+            has_account: crate::host::account::is_offered(),
             screener_visible: self.screener.docked_in(self.id),
             open_layout_menu: std::mem::take(&mut self.layout_key),
             doji_visible: self
@@ -142,7 +100,8 @@ impl ChartWorkspace {
                 .charts
                 .iter()
                 .any(|chart| chart.is_market() && chart.source != DataSource::CoinMarketCap),
-            grid: (!self.charts.is_empty()).then(|| GridMenu {
+            grid: Some(GridMenu {
+                can_stack: self.resolved_focused_id().is_some(),
                 current: self.current_preset(),
                 most: self.most_preset_charts(),
                 link: (self.market_charts() > 1).then(|| Linking {
@@ -166,6 +125,7 @@ impl ChartWorkspace {
                 hosting_unavailable: hosting_note.as_deref(),
                 shortcut: &snapshot_shortcut,
             },
+            rail: self.quick.visible(&self.store),
         };
         for action in toolbar::show(ui, &input) {
             match action {
@@ -184,26 +144,35 @@ impl ChartWorkspace {
                 ToolbarAction::OpenStockSettings(source) => {
                     actions.push(WorkspaceAction::OpenStockSettings(source));
                 }
-                ToolbarAction::SaveLayout => save_clicked = true,
-                ToolbarAction::NewLayout => new_clicked = true,
-                ToolbarAction::CopyLayout => copy_clicked = true,
-                ToolbarAction::RenameLayout => rename_clicked = true,
-                ToolbarAction::ToggleAutosave => autosave_toggled = true,
-                ToolbarAction::OpenLayout(id) => open_id = Some(id),
-                ToolbarAction::ImportTradingView => {
-                    self.open_tradingview_import(Start::Welcome, ctx)
-                }
-                ToolbarAction::DeleteLayout(id) => delete_id = Some(id),
+                ToolbarAction::ShowLayouts => self.open_layout_switcher(ctx),
                 ToolbarAction::ToggleWatchlist => self.launch_tool(Tool::Watchlist, &mut actions),
                 ToolbarAction::ToggleMarketFlow => self.launch_tool(Tool::Flow, &mut actions),
                 ToolbarAction::ToggleDoji => self.launch_tool(Tool::Assistant, &mut actions),
                 ToolbarAction::ToggleObjectTree => self.launch_tool(Tool::Tree, &mut actions),
                 ToolbarAction::OpenPortfolio => self.launch_tool(Tool::Portfolio, &mut actions),
+                ToolbarAction::OpenNews => self.launch_tool(Tool::News, &mut actions),
+                ToolbarAction::OpenAccount(page) => {
+                    self.launch_tool(Tool::Account(page), &mut actions);
+                }
                 ToolbarAction::OpenPineStudio => self.launch_tool(Tool::Scripts, &mut actions),
                 ToolbarAction::SetChartType(chart_type) => {
                     self.set_focused_chart_type(chart_type);
                 }
                 ToolbarAction::ApplyPreset(preset) => self.pick_preset(preset, ctx),
+                ToolbarAction::AddPanel(kind) => {
+                    self.change_slots(SlotChange::Add(kind.clone()), ctx)
+                }
+                ToolbarAction::StackPanel(kind) => {
+                    if let Some(place) = self.resolved_focused_id() {
+                        self.change_slots(
+                            SlotChange::Stack {
+                                place,
+                                kind: kind.clone(),
+                            },
+                            ctx,
+                        );
+                    }
+                }
                 ToolbarAction::SetSync(sync) => self.set_sync(sync, ctx),
                 ToolbarAction::OpenChartSettings => self.launch_tool(Tool::Settings, &mut actions),
                 ToolbarAction::ToggleReplay => self.launch_tool(Tool::Replay, &mut actions),
@@ -225,7 +194,7 @@ impl ChartWorkspace {
                 ToolbarAction::OpenStudyTemplates => {
                     self.launch_tool(Tool::Templates, &mut actions)
                 }
-                ToolbarAction::ToggleScreener => self.toggle_screener(false),
+                ToolbarAction::ToggleScreener => self.launch_tool(Tool::Screener, &mut actions),
                 ToolbarAction::ToggleCalendar => self.launch_tool(Tool::Calendar, &mut actions),
                 ToolbarAction::OpenHelp => self.launch_tool(Tool::Help, &mut actions),
                 ToolbarAction::StockHelp(source) => self.help.for_provider(source),
@@ -233,27 +202,6 @@ impl ChartWorkspace {
             }
         }
 
-        if save_clicked {
-            self.request_save(ctx);
-        }
-        if autosave_toggled {
-            self.set_autosave(!autosave_on);
-        }
-        if new_clicked {
-            self.request_new_layout(ctx);
-        }
-        if copy_clicked {
-            self.open_name_prompt(NamePrompt::Copy, ctx);
-        }
-        if rename_clicked {
-            self.open_name_prompt(NamePrompt::Rename, ctx);
-        }
-        if let Some(id) = open_id {
-            self.request_open_saved_view(id, ctx);
-        }
-        if let Some(id) = delete_id {
-            self.delete_saved_view(id);
-        }
         self.show_layout_sheets(ctx);
         actions
     }
@@ -311,7 +259,7 @@ mod tests {
 
     /// Reading every layout took most of the first frame after a launch, for a menu not open.
     #[test]
-    fn the_toolbar_reads_the_layout_library_only_for_its_open_menu() {
+    fn the_toolbar_reads_the_layout_library_only_for_its_open_switcher() {
         let mut workspace = empty_workspace(1);
         chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
         assert!(workspace.save_named("Open".to_owned(), Some(true)));

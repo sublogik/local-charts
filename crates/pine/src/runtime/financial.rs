@@ -411,10 +411,13 @@ mod tests {
         let mut bars = candles();
         let early = chart.update(&bars[..2], None, T + 2 * M);
         assert!(early.error.is_none(), "{:?}", early.error);
-        assert_eq!(early.output.plots[0].values.last(), Some(&None));
+        assert_eq!(early.output.plots[0].values.iter().next_back(), Some(None));
         bars[1].volume += 1.;
         let timely = chart.update(&bars[..2], None, T + 2 * M + 1);
-        assert_eq!(timely.output.plots[0].values.last(), Some(&Some(20.)));
+        assert_eq!(
+            timely.output.plots[0].values.iter().next_back(),
+            Some(Some(20.))
+        );
     }
 
     #[test]
@@ -448,7 +451,7 @@ plot(r[1])"#;
         let bars = candles();
         let update = chart.update(&bars, None, T + 9 * M);
         assert!(update.error.is_none(), "{:?}", update.error);
-        let values = |i: usize| update.output.plots[i].values.as_slice();
+        let values = |i: usize| update.output.plots[i].values.to_vec();
         assert_eq!(
             values(0),
             [None, None, Some(20.), Some(20.), Some(25.), Some(25.)]
@@ -467,7 +470,10 @@ plot(r[1])"#;
             [None, None, None, Some(20.), Some(20.), Some(25.)]
         );
         let earlier = chart.update(&bars[..3], None, T + 3 * M);
-        assert_eq!(earlier.output.plots[0].values.last(), Some(&Some(20.)));
+        assert_eq!(
+            earlier.output.plots[0].values.iter().next_back(),
+            Some(Some(20.))
+        );
     }
 
     #[test]
@@ -491,7 +497,7 @@ plot(syminfo.shares_outstanding_total)"#;
                     .output
                     .plots
                     .iter()
-                    .all(|p| p.values.iter().all(Option::is_none))
+                    .all(|p| p.values.iter().all(|v| v.is_none()))
             );
         }
     }

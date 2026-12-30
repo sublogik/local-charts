@@ -53,7 +53,7 @@ pub struct Binance {
 impl Binance {
     pub fn new(context: &MarketContext) -> Self {
         Self {
-            open_interest: SampleCache::default(),
+            open_interest: SampleCache::new(context.cache.memory()),
             archive: context.archive.clone(),
             http: context.http.clone(),
             clock: context.clock.clone(),

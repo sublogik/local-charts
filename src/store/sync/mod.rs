@@ -30,9 +30,14 @@ use crate::sync::record::policy::{EntityKind, SettingPolicy, setting_policy};
 use crate::sync::record::project::Projected;
 pub use conflicts::{ConflictRecord, ConflictSummary};
 pub use entity::{CloudVersion, EntityLink, EntityMeta};
-pub use inbox::InboxRecord;
-pub use outbox::{LONGEST_WAIT_MS, Load, OUTBOX_MERGING, OutboxOp, OutboxRow, OutboxState};
+pub use inbox::{CATEGORY_OFF, DELETE_PENDING, InboxRecord};
+pub use outbox::{
+    LONGEST_WAIT_MS, Load, OUTBOX_MERGING, OUTBOX_UNKNOWN, OutboxOp, OutboxRow, OutboxState,
+};
 pub use paper::Elsewhere;
+#[cfg(test)]
+pub use paper::UPLOAD_DEBOUNCE_MS;
+pub(crate) use paper::paper_parts_decodes;
 pub use raw::{RawDataError, row_decodes};
 pub use reconcile::Reconciled;
 use rusqlite::{OptionalExtension, params};

@@ -20,7 +20,7 @@ The license texts are in [`assets/fonts`](../assets/fonts) and in the installed 
 - **Inter** (version 4.1, static Regular), the font of the app's text on every platform.
   Copyright 2016 The Inter Project Authors, <https://github.com/rsms/inter>.
   [Licence](../assets/fonts/OFL-Inter.txt).
-- **Noto Sans SC** (a subset of version 2.004), the Chinese characters of the language picker. Copyright
+- **Noto Sans SC** and **Noto Sans CJK SC and TC** (subsets of version 2.004), the Chinese language names and translated interfaces. Copyright
   2014-2021 Adobe, <https://github.com/notofonts/noto-cjk>.
   [Licence](../assets/fonts/OFL-NotoSansSC.txt).
 - **Noto Sans Devanagari** (version 2.007), Hindi and other Devanagari text. Copyright 2022 The Noto

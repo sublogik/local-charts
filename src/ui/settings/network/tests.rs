@@ -154,7 +154,9 @@ fn a_manual_save_trims_and_carries_the_port() {
 fn a_password_is_sent_once_and_then_forgotten_by_the_page() {
     let mut state = manual("proxy", "8080");
     state.password_input = "s3cret".to_owned();
-    let Some(NetworkAction::SaveProxy { password, .. }) = state.save() else {
+    let action = state.save();
+    assert!(!format!("{action:?}").contains("s3cret"));
+    let Some(NetworkAction::SaveProxy { password, .. }) = action else {
         panic!("should save");
     };
     assert_eq!(password, PasswordChange::Set("s3cret".to_owned()));

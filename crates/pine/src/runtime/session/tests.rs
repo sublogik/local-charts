@@ -171,7 +171,7 @@ fn array_call_arguments_are_evaluated_once() {
         plot(array.size(side))";
     let session = run_over(source, &[hourly(0)]);
 
-    assert_eq!(session.output().plots[0].values, [Some(1.0)]);
+    assert_eq!(session.output().plots[0].values.to_vec(), [Some(1.0)]);
 }
 
 #[test]
@@ -185,9 +185,9 @@ fn canonical_math_and_string_builtins_are_reachable_from_scripts() {
     let session = run_over(source, &[hourly(0), hourly(3_600_000)]);
     let plots = session.output().plots;
 
-    assert_eq!(plots[0].values.last(), Some(&Some(3.0)));
-    assert_eq!(plots[1].values.last(), Some(&Some(3.0)));
-    assert_eq!(plots[2].values.last(), Some(&Some(210.0)));
+    assert_eq!(plots[0].values.iter().next_back(), Some(Some(3.0)));
+    assert_eq!(plots[1].values.iter().next_back(), Some(Some(3.0)));
+    assert_eq!(plots[2].values.iter().next_back(), Some(Some(210.0)));
 }
 
 #[test]
@@ -225,10 +225,10 @@ fn ta_overloads_use_default_sources_and_linreg_offset() {
     ];
     let plots = run_over(source, &bars).output().plots;
 
-    assert_eq!(plots[0].values.last(), Some(&Some(7.0)));
-    assert_eq!(plots[1].values.last(), Some(&Some(2.0)));
-    assert_eq!(plots[2].values.last(), Some(&Some(-1.0)));
-    assert_eq!(plots[3].values.last(), Some(&Some(6.0)));
+    assert_eq!(plots[0].values.iter().next_back(), Some(Some(7.0)));
+    assert_eq!(plots[1].values.iter().next_back(), Some(Some(2.0)));
+    assert_eq!(plots[2].values.iter().next_back(), Some(Some(-1.0)));
+    assert_eq!(plots[3].values.iter().next_back(), Some(Some(6.0)));
 }
 
 #[test]
@@ -303,7 +303,10 @@ fn realtime_ticks_do_not_advance_committed_ta_history() {
         )
         .unwrap();
 
-    assert_eq!(session.output().plots[0].values.last(), Some(&Some(25.0)));
+    assert_eq!(
+        session.output().plots[0].values.iter().next_back(),
+        Some(Some(25.0))
+    );
     assert!(
         session
             .working
@@ -372,7 +375,11 @@ fn timeframe_change_rolls_back_with_a_realtime_tick() {
                 None,
             )
             .unwrap();
-        session.output().plots[0].values.last().copied().flatten()
+        session.output().plots[0]
+            .values
+            .iter()
+            .next_back()
+            .flatten()
     };
     // Hour 2 opens a new two-hour bucket, on every tick and on the close.
     for phase in [
@@ -428,7 +435,11 @@ fn timeframe_change_ignores_a_call_only_an_unconfirmed_tick_made() {
                 None,
             )
             .unwrap();
-        session.output().plots[0].values.last().copied().flatten()
+        session.output().plots[0]
+            .values
+            .iter()
+            .next_back()
+            .flatten()
     };
     assert_eq!(
         last_plotted(&mut session, 2, BarPhase::RealtimeTick { is_new: true }),
@@ -477,7 +488,11 @@ fn once_stays_active_through_realtime_ticks_and_finishes_when_the_bar_closes() {
                 None,
             )
             .unwrap();
-        session.output().plots[0].values.last().copied().flatten()
+        session.output().plots[0]
+            .values
+            .iter()
+            .next_back()
+            .flatten()
     };
     // Two ticks of the open bar each run the block: rollback keeps the structure active.
     assert_eq!(
@@ -712,7 +727,11 @@ fn timeframe_change_with_a_varying_timeframe_rolls_back_with_realtime_ticks() {
                 None,
             )
             .unwrap();
-        session.output().plots[0].values.last().copied().flatten()
+        session.output().plots[0]
+            .values
+            .iter()
+            .next_back()
+            .flatten()
     };
     // Hour 3: "120" finds the period hour 2 committed, "60" finds hour 3's own.
     let tick = BarPhase::RealtimeTick { is_new: false };
@@ -1055,7 +1074,7 @@ fn lane_f_history_plots(body: &str, count: i64) -> Vec<Vec<Option<f64>>> {
         .output()
         .plots
         .iter()
-        .map(|plot| plot.values.clone())
+        .map(|plot| plot.values.to_vec())
         .collect()
 }
 
@@ -1120,17 +1139,17 @@ fn compound_nested_and_zero_offset_expression_history() {
         .expect("script succeeds");
     let plots = session.output().plots;
     assert_eq!(
-        plots[0].values,
+        plots[0].values.to_vec(),
         [None, None, Some(11.0), Some(21.0), Some(31.0), Some(41.0)],
         "nested (close + 1)[1][1] must not collide"
     );
     assert_eq!(
-        plots[1].values,
+        plots[1].values.to_vec(),
         [None, Some(10.0), None, Some(31.0), Some(41.0), Some(51.0)],
         "ternary expression history must not collide with its inner (close + 1)[1]"
     );
     assert_eq!(
-        plots[2].values[5],
+        plots[2].values.at(5),
         Some(100.0),
         "offset 0 on bars 0..=4 must still record expression history for bar 5's [1]"
     );

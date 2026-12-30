@@ -70,6 +70,11 @@ impl DepthRecord {
         self.revision += 1;
     }
 
+    /// Whether the exchange has reported that this market does not exist.
+    pub fn is_unlisted(&self) -> bool {
+        self.unlisted
+    }
+
     /// The socket came up or went down. Going down lets the book go: it would be out of date by
     /// the time the socket is back, and the exchange sends it again.
     pub fn link(&mut self, up: bool) {

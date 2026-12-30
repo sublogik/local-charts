@@ -76,6 +76,7 @@ pub struct View {
     compact: bool,
     place: Place,
     desk: controls::Desk,
+    daily: bool,
     copied: Option<std::time::Instant>,
 }
 
@@ -158,6 +159,9 @@ impl View {
     pub fn unload(&mut self) {
         self.snapshot = None;
         self.desk = controls::Desk::default();
+        if self.sort.prepare_unload() {
+            self.screens.request_resync();
+        }
     }
     pub fn completed_scan(&mut self, ctx: &egui::Context, key: u64, rows: &[Row]) {
         self.flashes.complete(key, rows, ctx.input(|i| i.time));
@@ -169,6 +173,27 @@ impl View {
         self.query.clear();
         self.copied = None;
     }
+    /// The rows it last had in view, from the top, as it lets go of what it worked out from all of
+    /// them.
+    pub fn give_up_rows(&mut self) -> Vec<String> {
+        self.ranked = table::Ranked::default();
+        self.flashes = table::Flashes::default();
+        std::mem::take(&mut self.selection.seen)
+    }
+
+    fn shown_section(&self) -> table::Section {
+        if self.daily && self.section == table::Section::Hours {
+            table::Section::Overview
+        } else {
+            self.section
+        }
+    }
+
+    fn shown_sort(&self, prefs: &Preferences) -> table::Sort {
+        let mut sort = self.sort;
+        sort.prepare(self.shown_section(), prefs, prefs.extended && !self.daily);
+        sort
+    }
     pub fn open_imported_screen(
         &mut self,
         prefs: &mut Preferences,
@@ -178,12 +203,14 @@ impl View {
         let before = prefs.clone();
         let section = self.section;
         let previous = self.screens.current.clone();
+        let before_sort = self.sort;
         self.screens
             .open(name, screen, prefs, &mut self.desk, &mut self.section);
+        self.screens.take_resync();
         self.sort = table::Sort::default();
-        self.sort.prepare(self.section, prefs);
+        self.sort.prepare(self.section, prefs, prefs.extended);
         self.screens
-            .remember(&before, prefs, section, self.section, previous);
+            .remember(&before, prefs, section, self.section, previous, before_sort);
     }
 
     pub fn current_screen_name(&self) -> Option<&str> {
@@ -246,28 +273,20 @@ impl View {
         if let Some(browser) = self.snapshot.as_mut() {
             return browser.show(ui, prefs.source, &data);
         }
-        // The history file supplies actual capitalizations. Let its editor offer
-        // both bounds, and hide intraday columns without changing feed settings.
-        let saved_daily = data.daily.then_some((prefs.custom, prefs.extended));
-        if data.daily {
-            prefs.custom = true;
-            prefs.extended = false;
-        }
-        self.screen(ui, prefs, data, saved_daily)
+        // The history file supplies actual capitalizations and has no extended hours; track that
+        // separately from `prefs` so saved screens, Undo/Redo, and pins never see masked flags.
+        self.daily = data.daily;
+        self.desk.daily = data.daily;
+        self.screen(ui, prefs, data)
     }
-    fn screen(
-        &mut self,
-        ui: &mut Ui,
-        prefs: &mut Preferences,
-        data: Input<'_>,
-        saved_daily: Option<(bool, bool)>,
-    ) -> Option<Action> {
+    fn screen(&mut self, ui: &mut Ui, prefs: &mut Preferences, data: Input<'_>) -> Option<Action> {
         if !prefs.flash_changes || data.daily {
             self.flashes = Default::default();
         }
-        let mut prior = prefs.clone();
+        let prior = prefs.clone();
         let before_section = self.section;
         let before_name = self.screens.current.clone();
+        let before_sort = self.sort;
         let ctx = ui.ctx().clone();
         let room = ui.available_size();
         let height = room.y;
@@ -288,6 +307,7 @@ impl View {
                 &mut self.filters_hidden,
                 &mut self.desk,
                 &mut self.section,
+                &mut self.sort,
             );
         }
         // Rows keep most of a dock: it is as tall as the window but has few of them across.
@@ -322,7 +342,14 @@ impl View {
                 .max_height(criteria.max(96.0))
                 .auto_shrink([false, true])
                 .show(ui, bars);
-            if self.section != before_section
+            let resynced = self.screens.take_resync();
+            if resynced {
+                self.sort
+                    .sync_from(self.shown_section(), prefs, prefs.extended && !data.daily);
+            }
+            if !data.daily
+                && !resynced
+                && self.section != before_section
                 && (prefs.sort_column, prefs.sort_ascending)
                     == (prior.sort_column, prior.sort_ascending)
             {
@@ -333,11 +360,12 @@ impl View {
                 self.selection = Default::default();
                 self.screens.query.clone_from(&self.query);
             }
+            self.selection.seen.clear();
+            let daily_sort = data.daily.then(|| self.shown_sort(prefs));
             let displayed = if changed {
                 vec![]
-            } else if data.daily {
-                self.ranked
-                    .daily(data.rows, &self.query, &self.sort, data.stamp)
+            } else if let Some(sort) = &daily_sort {
+                self.ranked.daily(data.rows, &self.query, sort, data.stamp)
             } else {
                 table::matching(data.rows, &self.query, &self.sort)
             };
@@ -408,20 +436,20 @@ impl View {
             } else if let Some(choice) = if prefs.heatmap.visible {
                 heatmap::show(ui, &displayed, self, prefs, data.flags, rows)
             } else {
-                table::show(ui, displayed, self, prefs, data.flags, rows)
+                table::show(ui, displayed, self, prefs, data.flags, rows, daily_sort)
             } {
                 action = Some(choice);
             }
             action
         })();
-        if let Some((custom, extended)) = saved_daily {
-            prefs.custom = custom;
-            prefs.extended = extended;
-            prior.custom = custom;
-            prior.extended = extended;
-        }
-        self.screens
-            .remember(&prior, prefs, before_section, self.section, before_name);
+        self.screens.remember(
+            &prior,
+            prefs,
+            before_section,
+            self.section,
+            before_name,
+            before_sort,
+        );
         if self.screens.prompt(&ctx, prefs, self.section) {
             return Some(Action::Save);
         }

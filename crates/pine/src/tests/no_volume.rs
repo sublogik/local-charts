@@ -246,7 +246,8 @@ fn a_price_without_volume_is_a_tick_and_nothing_new_is_nothing() {
     let mut feed = Feed::new(40, f64::NAN);
     let mut run =
         controller("//@version=6\nindicator(\"T\")\nvarip runs = 0\nruns += 1\nplot(runs)");
-    let runs = |update: &ExecutionUpdate| update.output.plots[0].values.last().copied().flatten();
+    let runs =
+        |update: &ExecutionUpdate| update.output.plots[0].values.iter().next_back().flatten();
     assert!(run.update(&feed.bars, None, feed.now).rebuilt);
     let loaded = runs(&run.update(&feed.bars, None, feed.now)).expect("a count");
     for tick in 1..=5 {

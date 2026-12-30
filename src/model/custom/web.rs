@@ -206,8 +206,8 @@ pub struct StreamForm {
     pub sequence: String,
     /// The address of the history, empty for none.
     pub history: String,
-    /// What a setup says about the history request besides its address.
-    history_kept: RestSettings,
+    /// The history request's editable method, headers, body, and pagination settings.
+    pub history_request: Box<WebForm>,
     pub silence_secs: String,
     /// A message to send every so often; empty for none.
     pub heartbeat: String,
@@ -223,10 +223,7 @@ impl Default for StreamForm {
             rows: String::new(),
             sequence: String::new(),
             history: String::new(),
-            history_kept: RestSettings {
-                every_secs: 60,
-                ..RestSettings::default()
-            },
+            history_request: Box::new(WebForm::default()),
             silence_secs: "60".to_owned(),
             heartbeat: String::new(),
             heartbeat_secs: DEFAULT_HEARTBEAT_SECS.to_string(),
@@ -250,6 +247,8 @@ pub struct WebForm {
     pub pointer: String,
     pub first_page: String,
     pub window_minutes: String,
+    /// Exact sub-minute window duration kept across untouched edit round-trips.
+    pub(crate) window_secs_kept: Option<u64>,
     pub every_secs: String,
     /// Where the first reading starts, as an ISO 8601 date or time.
     pub from: String,
@@ -276,6 +275,7 @@ impl Default for WebForm {
             pointer: String::new(),
             first_page: "1".to_owned(),
             window_minutes: "1440".to_owned(),
+            window_secs_kept: None,
             every_secs: "60".to_owned(),
             from: String::new(),
             allow_http: false,
@@ -341,7 +341,7 @@ impl WebForm {
         if let Some(backfill) = &settings.backfill {
             stream.history = backfill.request.url.clone();
             from = backfill.request.from_ms.map(time_text).unwrap_or_default();
-            stream.history_kept = backfill.request.clone();
+            stream.history_request = Box::new(Self::of(&backfill.request));
         }
         let mut form = Self {
             url: settings.url.clone(),
@@ -423,6 +423,7 @@ impl WebForm {
             Pagination::Window { span_secs } => {
                 form.pages = PageKind::Window;
                 form.window_minutes = (span_secs / 60).to_string();
+                form.window_secs_kept = (span_secs % 60 != 0).then_some(*span_secs);
             }
         }
         form
@@ -496,12 +497,20 @@ impl WebForm {
                 pointer: pointer()?,
             },
             PageKind::LinkHeader => Pagination::LinkHeader,
-            PageKind::Window => match self.window_minutes.trim().parse::<u32>() {
-                Ok(minutes) if minutes > 0 => Pagination::Window {
-                    span_secs: u64::from(minutes) * 60,
-                },
-                _ => return Err(FormProblem::Window),
-            },
+            PageKind::Window => {
+                if let Some(secs) = self.window_secs_kept
+                    && self.window_minutes.trim() == (secs / 60).to_string()
+                {
+                    Pagination::Window { span_secs: secs }
+                } else {
+                    match self.window_minutes.trim().parse::<u32>() {
+                        Ok(minutes) if minutes > 0 => Pagination::Window {
+                            span_secs: u64::from(minutes) * 60,
+                        },
+                        _ => return Err(FormProblem::Window),
+                    }
+                }
+            }
         })
     }
 
@@ -591,11 +600,21 @@ impl WebForm {
         settings.validate().map_err(FormProblem::Request)?;
         let history = stream.history.trim();
         if !history.is_empty() {
+            let details = &stream.history_request;
             let mut request = RestSettings {
                 url: history.to_owned(),
+                method: details.method,
+                headers: details.named_headers(),
+                body: match details.method {
+                    Method::Get => String::new(),
+                    Method::Post | Method::Put => details.body.clone(),
+                },
+                pagination: details.pagination()?,
+                oldest_first: details.oldest_first && details.has_ordered_pages(),
+                every_secs: details.every_secs.trim().parse::<u64>().unwrap_or(60),
                 from_ms: start(&self.from)?,
                 allow_http: self.allow_http,
-                ..stream.history_kept.clone()
+                auth: Auth::None,
             };
             // The stream's sign-in, where the history is on the same server.
             let same = request.origin() == settings.origin();
@@ -673,6 +692,61 @@ mod tests {
                 "{pages:?}"
             );
         }
+    }
+
+    fn check_history_window(span_secs: u64) {
+        let settings = StreamSettings {
+            url: "wss://api.test/ws".to_owned(),
+            silence_secs: 60,
+            backfill: Some(Backfill {
+                request: RestSettings {
+                    url: "https://api.test/history?from={since}&to={until}".to_owned(),
+                    pagination: Pagination::Window { span_secs },
+                    from_ms: Some(1_709_596_800_000),
+                    every_secs: 60,
+                    ..RestSettings::default()
+                },
+                format: Format::Json {
+                    rows: String::new(),
+                },
+            }),
+            ..StreamSettings::default()
+        };
+        settings.validate().unwrap();
+        let parsed = WebForm::from_file_stream(&settings).settings();
+        assert_eq!(parsed, Ok(Asked::Stream(Box::new(settings))));
+    }
+
+    #[test]
+    fn lane_d2_short_history_windows_survive_setup_import() {
+        check_history_window(4);
+    }
+
+    #[test]
+    fn lane_d2_history_windows_keep_their_exact_duration() {
+        check_history_window(90);
+    }
+
+    #[test]
+    fn stream_backfill_preserves_every_secs_across_form_round_trip() {
+        let settings = StreamSettings {
+            url: "wss://api.test/ws".to_owned(),
+            silence_secs: 60,
+            backfill: Some(Backfill {
+                request: RestSettings {
+                    url: "https://api.test/history?from={since}".to_owned(),
+                    every_secs: 300,
+                    ..RestSettings::default()
+                },
+                format: Format::Json {
+                    rows: String::new(),
+                },
+            }),
+            ..StreamSettings::default()
+        };
+        settings.validate().unwrap();
+        let parsed = WebForm::from_file_stream(&settings).settings();
+        assert_eq!(parsed, Ok(Asked::Stream(Box::new(settings))));
     }
 
     #[test]
@@ -810,6 +884,60 @@ mod tests {
             form.settings(),
             Err(FormProblem::Request(RestError::PlainHttp))
         );
+    }
+
+    #[test]
+    fn a_stream_from_a_file_keeps_editable_backfill_request_fields() {
+        let settings = StreamSettings {
+            url: "wss://api.test/ws".to_owned(),
+            auth: Auth::Bearer,
+            silence_secs: 60,
+            backfill: Some(Backfill {
+                request: RestSettings {
+                    url: "https://api.test/history".to_owned(),
+                    method: Method::Post,
+                    headers: [("X-Backfill".to_owned(), "1".to_owned())]
+                        .into_iter()
+                        .collect(),
+                    body: r#"{"after":{since}}"#.to_owned(),
+                    pagination: Pagination::Page {
+                        param: "page".to_owned(),
+                        first: 1,
+                    },
+                    oldest_first: true,
+                    every_secs: 60,
+                    allow_http: true,
+                    ..RestSettings::default()
+                },
+                format: Format::Json {
+                    rows: String::new(),
+                },
+            }),
+            ..StreamSettings::default()
+        };
+        let form = WebForm::from_file_stream(&settings);
+        assert!(!form.allow_http);
+        assert!(form.sends_more());
+        let Ok(Asked::Stream(parsed)) = form.settings() else {
+            panic!("{:?}", form.settings());
+        };
+        let request = parsed.backfill.unwrap().request;
+        assert_eq!(request.method, Method::Post);
+        assert_eq!(
+            request.headers.get("X-Backfill").map(String::as_str),
+            Some("1")
+        );
+        assert_eq!(request.body, r#"{"after":{since}}"#);
+        assert_eq!(
+            request.pagination,
+            Pagination::Page {
+                param: "page".to_owned(),
+                first: 1,
+            }
+        );
+        assert!(request.oldest_first);
+        assert!(!request.allow_http);
+        assert_eq!(request.auth, Auth::Bearer);
     }
 
     #[test]

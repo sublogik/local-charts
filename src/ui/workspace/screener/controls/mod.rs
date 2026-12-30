@@ -446,9 +446,9 @@ pub(super) fn header(
         y,
         15.0,
         if data.busy {
-            Icon::PauseFill
+            Icon::StopFill
         } else {
-            Icon::Cycle
+            Icon::PlayFill
         },
         ink,
     );
@@ -822,7 +822,7 @@ fn selection(ui: &Ui, r: Rect, mask: &mut u16) {
     });
 }
 
-fn map_options(ui: &Ui, rect: Rect, prefs: &mut Preferences) {
+fn map_options(ui: &Ui, rect: Rect, prefs: &mut Preferences, extended: bool) {
     use crate::model::screener::{TileColor, TileSize};
     let sizes = [
         TileSize::Equal,
@@ -841,7 +841,7 @@ fn map_options(ui: &Ui, rect: Rect, prefs: &mut Preferences) {
     ];
     let color_names = colors.map(|c| c.title(prefs));
     let color_names = color_names.each_ref().map(String::as_str);
-    let n = if prefs.extended || prefs.heatmap.color == TileColor::PreMarket {
+    let n = if extended || prefs.heatmap.color == TileColor::PreMarket {
         6
     } else {
         5
@@ -911,11 +911,13 @@ fn map_options(ui: &Ui, rect: Rect, prefs: &mut Preferences) {
 
 pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) {
     use table::Section;
+    let extended = prefs.extended && !view.daily;
     if !prefs.extended && view.section == Section::Hours {
         view.section = Section::Overview;
     }
+    let shown_section = view.shown_section();
     let width = ui.available_width();
-    let tab_width = Section::all(prefs.extended)
+    let tab_width = Section::all(extended)
         .map(|s| size(ui, s.name(), 13.0, kit::SEMIBOLD) + 25.0)
         .sum::<f32>();
     let mode = if prefs.heatmap.visible {
@@ -969,17 +971,18 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
                 ui,
                 tab_space.with_max_x(row.right() - (width * 0.17).clamp(146., 244.) - 196.),
                 prefs,
+                extended,
             );
         } else {
             let opts = strip(ui, 36.);
-            map_options(ui, opts.shrink2(vec2(8., 0.)), prefs);
+            map_options(ui, opts.shrink2(vec2(8., 0.)), prefs, extended);
         }
     }
     let separate_tools = width < 430. + toggle_width;
     if !row_tools && narrow {
-        let items = Section::all(prefs.extended).collect::<Vec<_>>();
+        let items = Section::all(extended).collect::<Vec<_>>();
         let names = items.iter().map(|s| s.name()).collect::<Vec<_>>();
-        let i = items.iter().position(|s| *s == view.section).unwrap_or(0);
+        let i = items.iter().position(|s| *s == shown_section).unwrap_or(0);
         if let Some(n) = select(
             ui,
             at(
@@ -1003,7 +1006,7 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
         }
     } else if !row_tools {
         let mut x = tab_space.left() + 12.0;
-        for tab in Section::all(prefs.extended) {
+        for tab in Section::all(extended) {
             let name = tab.name();
             let w = size(ui, name, 13.0, kit::SEMIBOLD);
             let r = at(x - 6.0, y, w + 12.0, 38.0);
@@ -1012,7 +1015,7 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
                 view.section = tab;
                 view.sort.reset(tab);
             }
-            let chosen = view.section == tab;
+            let chosen = shown_section == tab;
             let color = if chosen || response.hovered() {
                 theme::text_primary()
             } else {
@@ -1050,7 +1053,8 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
     if add.clicked() || view.screens.opening_columns() {
         prefs.heatmap.visible = false;
     }
-    view.screens.column_menu(ui, &add, prefs, view.section);
+    view.screens
+        .column_menu(ui, &add, prefs, shown_section, extended);
     let search_width = (width * 0.17)
         .clamp(146.0, 244.0)
         .min((width - 171.0).max(60.));
@@ -1074,7 +1078,9 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
         &mut prefs.selected_mas,
     );
     rule(ui, tools.with_max_x(tools.right() + 34.0));
-    view.sort.prepare(view.section, prefs);
+    if !view.daily {
+        view.sort.prepare(shown_section, prefs, extended);
+    }
 }
 
 pub(super) fn footer(
@@ -1178,7 +1184,7 @@ pub(super) fn footer(
             data.missing_extended
         ));
     }
-    if !prefs.using_list() {
+    if !prefs.using_list() && !data.daily {
         messages.push(tr!("Up to 50 IBKR candidates per scan").to_owned());
     }
     let left = x + w + 29.0;
@@ -1190,7 +1196,20 @@ pub(super) fn footer(
         } else {
             secondary
         };
-        let galley = kit::galley(ui, &caption, 12.0, kit::REGULAR, color, end - left);
+        let status = |text: &str| kit::galley(ui, text, 12.0, kit::REGULAR, color, end - left);
+        let mut galley = status(&caption);
+        if galley.elided && !prefs.using_list() {
+            // Keep the provider ceiling distinct from scan progress. The tooltip
+            // retains the full explanation and timestamp even in a narrow dock.
+            messages.pop();
+            let limit = crate::service::screener::LIMIT;
+            messages.insert(0, format!("{} ≤ {limit}", prefs.source.watchlist_slug()));
+            galley = status(&messages.join("  ·  "));
+            if galley.elided && !changed && !data.daily && data.stamp > 0 {
+                messages[1] = format!("{} / {}", data.checked, data.total);
+                galley = status(&messages.join("  ·  "));
+            }
+        }
         ui.painter()
             .galley(pos2(left, y - galley.size().y * 0.5), galley, color);
         ui.interact(

@@ -205,6 +205,8 @@ fn swap(prepared: &Prepared) -> Result<(), String> {
 const FORWARDED_ENV: &[&str] = &[
     "HOME",
     "DEGENVIEW_CACHE_DIR",
+    "DEGENVIEW_DATA_DIR",
+    "WGPU_BACKEND",
     "DEGENVIEW_NO_KEYCHAIN",
     "DEGENVIEW_NO_NOTIFICATIONS",
 ];
@@ -481,6 +483,8 @@ mod tests {
         let vars = env(&[
             ("HOME", "/Users/me"),
             ("DEGENVIEW_CACHE_DIR", "/tmp/cache"),
+            ("DEGENVIEW_DATA_DIR", "/tmp/data"),
+            ("WGPU_BACKEND", "metal"),
             ("DEGENVIEW_NO_KEYCHAIN", "1"),
             ("DEGENVIEW_NO_NOTIFICATIONS", "1"),
             ("DEGENVIEW_ALPACA_KEY_ID", "canary-id"),
@@ -499,12 +503,35 @@ mod tests {
             [
                 "HOME",
                 "DEGENVIEW_CACHE_DIR",
+                "DEGENVIEW_DATA_DIR",
+                "WGPU_BACKEND",
                 "DEGENVIEW_NO_KEYCHAIN",
                 "DEGENVIEW_NO_NOTIFICATIONS"
             ]
         );
         let helper = forwarded_env(vars.into_iter(), HELPER_ENV);
         assert_eq!(helper, env(&[("HOME", "/Users/me")]));
+    }
+
+    #[test]
+    fn relative_data_and_cache_overrides_are_absolutized_when_forwarded() {
+        let vars = env(&[
+            ("DEGENVIEW_CACHE_DIR", "rel-cache"),
+            ("DEGENVIEW_DATA_DIR", "rel-data"),
+            ("HOME", "rel-home"),
+        ]);
+        let forwarded = forwarded_env(vars.into_iter(), FORWARDED_ENV);
+        let cwd = std::env::current_dir().unwrap();
+        let value_of = |name: &str| {
+            forwarded
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| PathBuf::from(v))
+                .unwrap()
+        };
+        assert_eq!(value_of("DEGENVIEW_CACHE_DIR"), cwd.join("rel-cache"));
+        assert_eq!(value_of("DEGENVIEW_DATA_DIR"), cwd.join("rel-data"));
+        assert_eq!(value_of("HOME"), PathBuf::from("rel-home"));
     }
 
     #[cfg(unix)]

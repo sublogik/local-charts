@@ -174,8 +174,6 @@ pub struct IndicatorFacts {
     pub others: OtherCharts,
     /// Whether it is starred in the indicator picker; `None` when the picker does not list it.
     pub favorite: Option<bool>,
-    /// Its settings choose the intervals it shows on.
-    pub has_intervals: bool,
 }
 
 /// What the other charts of the layout have of an indicator.
@@ -420,8 +418,8 @@ pub enum Command {
     ToggleIndicator(IndicatorKey),
     RemoveIndicator(IndicatorKey),
     IndicatorSettings(IndicatorKey),
-    /// Open the settings of a built-in on the intervals it shows on.
-    IndicatorIntervals(BuiltIn),
+    /// Open the indicator's settings on the intervals it shows on.
+    IndicatorIntervals(IndicatorKey),
     /// Ask which of the charts without an indicator get it.
     AddToCharts(IndicatorKey),
     /// Star an indicator in the picker, or take its star away.
@@ -995,11 +993,9 @@ fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
             .collect();
         look.push(Item::submenu(tr!("EMA period"), periods));
     }
-    if let IndicatorKey::BuiltIn(kind) = key
-        && about.has_intervals
-    {
+    if about.has_settings {
         look.push(Item::new(
-            Command::IndicatorIntervals(kind),
+            Command::IndicatorIntervals(key),
             tr!("Visibility on intervals…"),
         ));
     }

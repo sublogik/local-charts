@@ -464,6 +464,12 @@ pub static SIGN_IN: WorkQueue = WorkQueue::new(1);
 /// borrow a general worker.
 pub static SNAPSHOTS: WorkQueue = WorkQueue::new(2);
 
+/// Writing down trades and reading them back: one after the other, so that what is read is what was
+/// written before.
+pub static ACCOUNTS: WorkQueue = WorkQueue::new(1);
+/// Fetching Flex reports, which IBKR can take minutes to make.
+pub static REPORTS: WorkQueue = WorkQueue::new(1);
+
 /// Chart-local studies and interactive Pine work can still start while every history
 /// worker is waiting for a provider. These pools are lazy and share no provider workers.
 pub static SCRIPTS: WorkQueue = WorkQueue::new(2);

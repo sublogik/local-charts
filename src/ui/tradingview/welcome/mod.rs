@@ -13,9 +13,7 @@ use crate::model::tradingview::library::Contents;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, CARD_RADIUS, MEDIUM, REGULAR, SEMIBOLD, loading, sheet, size};
 use crate::ui::theme;
-use eframe::egui::{
-    self, Id, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
-};
+use eframe::egui::{self, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use std::time::Duration;
 
 pub const WIDTH: f32 = 560.0;
@@ -101,11 +99,11 @@ pub fn show(ctx: &egui::Context, found: Option<&Contents>) -> Option<Choice> {
     // else answers nothing.
     let ring = kit::focus::start_on(ctx, id, None);
     let mut choice = None;
-    sheet::show(ctx, id, WIDTH, |ui| {
+    let (_, escaped) = sheet::show_escapable(ctx, id, WIDTH, |ui| {
         let time = ui.input(|input| input.time);
         body(ui, found, time, ring, &mut choice);
     });
-    if choice.is_none() && ctx.input(|input| input.key_pressed(Key::Escape)) {
+    if choice.is_none() && escaped {
         choice = Some(Choice::Dismiss);
     }
     choice

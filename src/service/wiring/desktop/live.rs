@@ -100,10 +100,16 @@ pub(super) fn feed(
     let mut feed = LiveFeed::default();
     if let Some(line) = held.lines.get_mut(ticker) {
         line.asked = now;
-        line.readers
-            .entry(reader)
-            .and_modify(|held| held.0 = now)
-            .or_insert_with(|| (now, wake()));
+        match line.readers.entry(reader) {
+            std::collections::hash_map::Entry::Occupied(mut entry) => {
+                let held = entry.get_mut();
+                held.0 = now;
+                held.1 = wake();
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert((now, wake()));
+            }
+        }
         feed = line.feed;
     }
     if !held.running {
@@ -114,6 +120,40 @@ pub(super) fn feed(
             .is_ok();
     }
     feed
+}
+
+#[cfg(test)]
+#[test]
+fn lane_d2_desktop_feed_retargets_the_same_reader_after_moving_a_tab() {
+    use crate::service::notify::counting::counter;
+    use std::sync::atomic::Ordering;
+
+    let gateway = Arc::new(DesktopGateway::new(
+        Default::default(),
+        || panic!("the offline fixture never requests access"),
+        || 0,
+    ));
+    gateway.queue.lane_d2_online_without_io();
+    // Prevent the price worker ever starting, then exercise real reader registration.
+    lock(&gateway.lines.held).running = true;
+    let (first, called_first) = counter();
+    let (second, called_second) = counter();
+    feed(&gateway, "AAPL", 123, || first);
+    feed(&gateway, "AAPL", 123, || second);
+    let callback = lock(&gateway.lines.held).lines["AAPL"].readers[&123]
+        .1
+        .clone();
+    callback.notify();
+    assert_eq!(
+        called_second.load(Ordering::SeqCst),
+        1,
+        "moved tab got no repaint"
+    );
+    assert_eq!(
+        called_first.load(Ordering::SeqCst),
+        0,
+        "old window was notified"
+    );
 }
 
 /// Reads the prices of every market on screen until there is none.

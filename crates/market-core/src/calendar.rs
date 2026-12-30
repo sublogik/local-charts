@@ -72,6 +72,12 @@ pub fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
     (year_of_era + era * 400 + i64::from(month <= 2), month, day)
 }
 
+/// An exact-width non-negative ASCII digit group.
+fn digits(text: &str, len: usize) -> Option<i64> {
+    (text.len() == len && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse::<i64>().ok())?
+}
+
 /// An RFC 3339 instant (`2024-01-15T15:00:00Z`, `2024-01-15T10:00:00.250-05:00`, the offset with
 /// or without its colon) in epoch milliseconds, finer fractions cut off. `None` for a time that
 /// names no zone, or is not a real calendar moment: an instant is never guessed.
@@ -80,11 +86,11 @@ pub fn parse_iso8601(text: &str) -> Option<i64> {
     let (date, rest) = text.split_once(['T', 't'])?;
     let mut parts = date.split('-');
     let (year, month, day) = (
-        parts.next()?.parse::<i64>().ok()?,
-        parts.next()?.parse::<i64>().ok()?,
-        parts.next()?.parse::<i64>().ok()?,
+        digits(parts.next()?, 4)?,
+        digits(parts.next()?, 2)?,
+        digits(parts.next()?, 2)?,
     );
-    if parts.next().is_some() || date.len() != 10 {
+    if parts.next().is_some() {
         return None;
     }
     let (clock, offset_secs) = split_offset(rest)?;
@@ -94,11 +100,11 @@ pub fn parse_iso8601(text: &str) -> Option<i64> {
     };
     let mut hms = clock.split(':');
     let (hour, minute, second) = (
-        hms.next()?.parse::<i64>().ok()?,
-        hms.next()?.parse::<i64>().ok()?,
-        hms.next()?.parse::<i64>().ok()?,
+        digits(hms.next()?, 2)?,
+        digits(hms.next()?, 2)?,
+        digits(hms.next()?, 2)?,
     );
-    if hms.next().is_some() || clock.len() != 8 {
+    if hms.next().is_some() {
         return None;
     }
     let millis = match fraction {
@@ -109,11 +115,12 @@ pub fn parse_iso8601(text: &str) -> Option<i64> {
         }
         Some(_) => return None,
     };
-    if !(1..=12).contains(&month)
+    if !(1..=9999).contains(&year)
+        || !(1..=12).contains(&month)
         || !(1..=days_in_month(year, month)).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 59
+        || !(0..24).contains(&hour)
+        || !(0..60).contains(&minute)
+        || !(0..60).contains(&second)
     {
         return None;
     }
@@ -130,12 +137,23 @@ fn split_offset(rest: &str) -> Option<(&str, i64)> {
     let index = rest.rfind(['+', '-'])?;
     let (clock, suffix) = rest.split_at(index);
     let sign = if suffix.starts_with('-') { -1 } else { 1 };
-    let digits: String = suffix[1..].chars().filter(|c| *c != ':').collect();
-    if digits.len() != 4 || !digits.chars().all(|c| c.is_ascii_digit()) {
+    let body = &suffix[1..];
+    let (hour_text, minute_text) = if body.len() == 4 && body.bytes().all(|b| b.is_ascii_digit()) {
+        body.split_at(2)
+    } else if body.len() == 5
+        && body.as_bytes()[2] == b':'
+        && body[..2].bytes().all(|b| b.is_ascii_digit())
+        && body[3..].bytes().all(|b| b.is_ascii_digit())
+    {
+        (&body[..2], &body[3..])
+    } else {
+        return None;
+    };
+    let hours: i64 = hour_text.parse().ok()?;
+    let minutes: i64 = minute_text.parse().ok()?;
+    if hours > 23 || minutes > 59 {
         return None;
     }
-    let hours: i64 = digits[..2].parse().ok()?;
-    let minutes: i64 = digits[2..].parse().ok()?;
     Some((clock, sign * (hours * 3_600 + minutes * 60)))
 }
 
@@ -229,6 +247,9 @@ mod tests {
             "2024-03-05T14:30Z",
             "2024-03-05T14:30:00",
             "2024-03-05T14:30:00+02",
+            "2024-03-05T-1:00:00Z",
+            "0000-01-01T00:00:00Z",
+            "2024-03-05T00:00:00+25:00",
         ] {
             assert_eq!(parse_iso8601(bad), None, "{bad:?}");
         }

@@ -8,29 +8,11 @@ use super::{
     ConflictRecord, EntityKind, EntityLink, Outcome, RecordName, RemoteRecord, Side, Stamp, Work,
     canonical_json, conflict_copy_name, merge, sha256_hex,
 };
-use crate::model::paper::{
-    PaperAccount, PaperClosedTrade, PaperFill, PaperJournalEntry, PaperOrder, PaperOrderEvent,
-    PaperPosition,
-};
+use crate::store::sync::paper_parts_decodes as decodes;
 use crate::sync::engine::SyncError;
 use crate::sync::record::ids::Direction;
 use crate::sync::record::paper::{PAUSED, Parts, map_parts, project, renumber, split_bundle};
 use serde_json::Value;
-
-/// Whether every row of the account is one this version can read back.
-fn decodes(parts: &Parts) -> bool {
-    fn all<T: serde::de::DeserializeOwned>(rows: &[Value]) -> bool {
-        rows.iter()
-            .all(|row| serde_json::from_value::<T>(row.clone()).is_ok())
-    }
-    serde_json::from_value::<PaperAccount>(parts.account.clone()).is_ok()
-        && all::<PaperOrder>(&parts.rows[0])
-        && all::<PaperFill>(&parts.rows[1])
-        && all::<PaperPosition>(&parts.rows[2])
-        && all::<PaperOrderEvent>(&parts.rows[3])
-        && all::<PaperClosedTrade>(&parts.rows[4])
-        && all::<PaperJournalEntry>(&parts.rows[5])
-}
 
 impl Work<'_> {
     pub(super) fn apply_paper(&mut self, record: &RemoteRecord) -> Result<(), SyncError> {
@@ -217,21 +199,40 @@ impl Work<'_> {
         )?)
     }
 
-    pub(super) fn delete_paper(&mut self, name: &RecordName) -> Result<(), SyncError> {
+    pub(super) fn paper_writable(&mut self, local_id: &str) -> Result<bool, SyncError> {
+        if !self.store.paper_account_exists(local_id)? {
+            return Ok(true);
+        }
+        Ok(self
+            .store
+            .paper_parts(local_id)?
+            .is_some_and(|parts| decodes(&parts)))
+    }
+
+    pub(super) fn delete_paper(
+        &mut self,
+        name: &RecordName,
+        as_of_ms: i64,
+        delete_seq: Option<i64>,
+    ) -> Result<(), SyncError> {
         let kind = EntityKind::PaperAccount;
         let sync_id = name.id.as_str();
         let ids = self.ids;
         let local_id = ids.to_local_string(sync_id);
+        let present = self.store.paper_account_exists(&local_id)?;
         let Some(parts) = self.store.paper_parts(&local_id)? else {
-            if self.store.paper_account_exists(&local_id)? {
-                // Present but unreadable: leave it alone.
-                self.report.inboxed += 1;
+            if present {
+                // Present but unreadable: leave it alone and keep the deletion for later.
+                return self.keep_deletion_at(name, as_of_ms, delete_seq);
             } else {
                 self.store
                     .tombstone_entity(kind, sync_id, &local_id, self.ctx.now_ms)?;
             }
             return Ok(());
         };
+        if !decodes(&parts) {
+            return self.keep_deletion_at(name, as_of_ms, delete_seq);
+        }
         let meta = self.store.entity_meta(kind, sync_id)?;
         let hash = project(ids, parts).map(|entity| entity.hash);
         let edited_since = meta

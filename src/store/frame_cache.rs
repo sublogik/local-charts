@@ -102,6 +102,7 @@ impl<K: std::hash::Hash + Eq, V: Clone> ChangeCachedMap<K, V> {
 /// Every cached frame read the store keeps.
 #[derive(Default)]
 pub(crate) struct FrameCaches {
+    pub(super) privacy: ChangeCached<bool>,
     /// The calendar panel's filters.
     pub(super) calendar_filters: ChangeCached<local_charts_calendar::week::Filters>,
     /// The saved-layout index the workspace toolbar shows (`Store::layout_index`).
@@ -352,14 +353,12 @@ mod tests {
             last_opened_at_ms: None,
             autosave: None,
             sync: Default::default(),
+            panels: None,
         };
         store
-            .write_raw_rows("saved_view", &[serde_json::to_value(view).unwrap()])
+            .write_raw_rows("saved_view", &[serde_json::to_value(&view).unwrap()])
             .expect("sync write");
-        assert_eq!(
-            store.layout_index().layouts,
-            vec![(8, "From another Mac".into())]
-        );
+        assert_eq!(store.layout_index().layouts, vec![view.preview()]);
     }
 
     #[test]

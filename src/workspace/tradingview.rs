@@ -29,6 +29,7 @@ impl ChartWorkspace {
     pub(super) fn sheet_over_charts(&self) -> bool {
         self.studio_open()
             || self.replay.is_choosing_date()
+            || self.layout.is_prompting()
             || self.tradingview.is_some()
             || self.script_setups.dialog_open()
             || self.screener_prompting()
@@ -75,6 +76,14 @@ mod tests {
     use crate::workspace::test_support::empty_workspace;
     use eframe::egui;
     use local_charts_market_core::DataSource;
+
+    #[test]
+    fn saving_a_layout_takes_the_keyboard_away_from_the_charts() {
+        let mut workspace = empty_workspace(1);
+        assert!(!workspace.sheet_over_charts());
+        workspace.save_layout(&egui::Context::default());
+        assert!(workspace.sheet_over_charts());
+    }
 
     /// What the import writes is what opening it gives back: nothing is dropped or rewritten on
     /// the way into a workspace, which would lose it at the next save.
@@ -124,6 +133,7 @@ mod tests {
             last_opened_at_ms: None,
             autosave: None,
             sync: planned.sync(),
+            panels: None,
         };
 
         let mut workspace = empty_workspace(1);

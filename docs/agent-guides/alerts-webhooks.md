@@ -24,29 +24,33 @@
   transaction. Triggers are appended. An idle second writes nothing: every write empties the
   per-frame caches (`store::frame_cache`). A change to `AlertEngine` that changes a stored field
   must note it, or it is never saved.
-  - At once: an edit, a trigger, a delivery, and any judgement after which the next one could come
-    out differently (`PriceAlert::judges_like`: state, armed, the side of the level the price is on,
-    and for the user's own series the last value's time and make-up). A field that a judgement reads
-    belongs in `judges_like`.
-  - Every 30 seconds, on quitting and before the lease is given up: a price that only moved on the
-    same side of its level. A crash loses that much, and no trigger with it. One difference is left:
-    a running app skips a quote with the very timestamp it judged last, and one restarted before
-    that row was saved judges it once more. That changes nothing unless the price under that
-    timestamp changed.
+  - Save edits, triggers, deliveries and changes to `PriceAlert::judgment` in full at once.
+    A plain price moving on the same side of its level still changes the source time against
+    which the next trade is judged. Commit the latest time, price and fingerprint together in
+    `alert_quote_checkpoint` once per changed rule or list member per worker batch. This local
+    table never syncs. A restart overlays those observations on the saved rules before evaluation.
+  - Fold deferred prices into the full alert documents every 30 seconds, on quitting and before
+    giving up the lease. Replacing or deleting a rule retires its local observations in the same
+    transaction, including when a watchlist changes membership or order.
   - An alert that knows no side yet (resumed or switched on here with no baseline) is shown the
     standing quotes on the next tick (`AlertHost::takes_another_look`), so a quiet market still gives
     it its start. A save with no baseline that leaves market, condition, unit and state alone keeps
     what the engine judged last.
   - The heartbeat: the login item saves it every second, alone (`alert.health`), without moving
     `alert.revision`; the app's own stays in memory, where Settings reads it.
-  - `alert.revision` rises with every other save. `reload_from_store` reads the alerts only when it
-    moved.
+  - `alert.revision` rises with document, command and event saves. A local quote sequence
+    advances independently. Check both before writing. A second owner can read only the
+    changed quotes and heartbeat while the revision stands still. Read all three in one
+    transaction so positions can never be applied to a different revision.
 - **Handing the runtime over.** `AlertRegistration::decide` is the only place that gives the lease
   up. It hands it to the coordinator (`RuntimeTurn::released`), which saves and then drops it: the
   next owner loads the store the moment it gets the lease. Whoever takes the lease reloads first
   (`took_lease`).
 - Alerts on the user's own data behave differently (what counts as current, corrections, negative
   levels, reading while the app is closed): [Custom data](../custom-data.md#alerts).
+- **Heartbeats.** The app publishes health directly to its windows even when the alert revision
+  stays the same. Only the separate agent needs to checkpoint a heartbeat by itself, so another
+  process can check its lease and build. Alert changes and deliveries still commit before publication.
 - **The agent outlives an update.** It is a separate login-item process: replacing the bundle
   (the updater's swap, a dragged-in `.app`, Homebrew) leaves the old one running from a bundle that
   has moved or is gone, and from there it cannot reach the shared Keychain access group
@@ -83,6 +87,13 @@
 
 - New-alert sheets opened from charts/watchlists belong to the requesting `ChartWorkspace` and send
   save/webhook actions back as `WorkspaceAction`s; only Alerts-window edits host the sheet there.
+- The price alert editor offers offsets of −5%, −3%, −1%, 0%, +1%, +3% and +5% from the latest
+  quote. They move the absolute level without changing its direction. Rises and Falls still take a
+  positive percentage and count from their fixed reference.
+- A single market can be replaced using the header's symbol picker. The edit keeps the rule ID,
+  note, timing and delivery settings. Changing markets clears the old level, filters, trading
+  session, conversion and reference. A watchlist or drawing keeps its own subject. Delete asks for
+  confirmation against the saved rule, even if the draft has since switched symbols.
 - Escape in either alert editor goes to one layer: an open menu, then the typing, then the sheet,
   which spends the press. `ChartWorkspace::sheet_over_charts` keeps it from the charts under it.
 - An open sheet holds `alert_editor::quote_owner` demand and gets the current quote each frame,

@@ -7,6 +7,8 @@ use crate::mcp::portfolio::{
     self, HoldingBase, HoldingsBase, PortfolioCommand, PortfolioInfo, PortfoliosResult,
     TransactionsResult,
 };
+use crate::model::portfolio::{PortfolioCurrency, accounting};
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 /// Runs a portfolio read on the app thread.
@@ -121,51 +123,77 @@ pub fn portfolio_holdings_base(
 ) -> Result<HoldingsBase, McpError> {
     let ledger = readable_ledger(host)?;
     let (info, ids) = portfolio_scope(ledger, portfolio_id)?;
-    let (holdings, closed) = crate::model::portfolio::accounting::holdings_and_closed(
-        &ledger.transactions,
-        &ids,
-        None,
-        &std::collections::HashMap::new(),
-        now_ms,
-    )
-    .map_err(|error| {
-        McpError::Conflict(format!(
-            "The ledger cannot be replayed, so there are no holdings: {}",
-            error.message()
-        ))
-    })?;
-    Ok(HoldingsBase {
+    let selected = ledger
+        .transactions
+        .iter()
+        .filter(|tx| ids.contains(&tx.portfolio_id));
+
+    // Accounting combines by asset key. Resolve the unit of each ledger's
+    // complete position first, so the same ticker in two portfolios can be
+    // accounted for in different currencies without splitting a buy from its sale.
+    let mut costs = HashMap::new();
+    for tx in selected
+        .clone()
+        .filter(|tx| tx.price.is_some() || tx.fee != 0.0)
+    {
+        let cost = costs
+            .entry((tx.portfolio_id, tx.asset.key.as_str()))
+            .or_insert(Some(tx.price_currency));
+        if *cost != Some(tx.price_currency) {
+            *cost = None;
+        }
+    }
+    let mut groups: HashMap<Option<PortfolioCurrency>, Vec<_>> = HashMap::new();
+    for tx in selected {
+        let cost = costs
+            .get(&(tx.portfolio_id, tx.asset.key.as_str()))
+            .copied()
+            .flatten();
+        groups.entry(cost).or_default().push(tx);
+    }
+
+    let mut base = HoldingsBase {
         portfolio: info,
-        holdings: holdings
-            .into_iter()
-            .map(|holding| {
-                let mut currencies = ledger
-                    .transactions
-                    .iter()
-                    .filter(|transaction| {
-                        ids.contains(&transaction.portfolio_id)
-                            && transaction.asset.key == holding.asset.key
-                            && transaction.price.is_some()
-                    })
-                    .map(|transaction| transaction.price_currency);
-                let first = currencies.next();
-                let cost_currency = first.filter(|first| currencies.all(|next| next == *first));
-                HoldingBase {
-                    instrument: portfolio::instrument_of(
-                        holding.asset.source,
-                        &holding.asset.key,
-                        &holding.asset.symbol,
-                    ),
-                    cost_currency,
-                    holding,
-                }
-            })
-            .collect(),
-        closed_realized: closed
-            .into_iter()
-            .map(|closed| (closed.asset.key, closed.realized_pnl))
-            .collect(),
-    })
+        holdings: Vec::new(),
+        closed_realized: HashMap::new(),
+        unresolved_closed: false,
+    };
+    for (cost_currency, transactions) in groups {
+        let positions = accounting::selected_positions(transactions).map_err(|error| {
+            McpError::Conflict(format!(
+                "The ledger cannot be replayed, so there are no holdings: {}",
+                error.message()
+            ))
+        })?;
+        for holding in positions.holdings(&HashMap::new(), now_ms) {
+            base.holdings.push(HoldingBase {
+                instrument: portfolio::instrument_of(
+                    holding.asset.source,
+                    &holding.asset.key,
+                    &holding.asset.symbol,
+                ),
+                cost_currency,
+                holding,
+            });
+        }
+        if !positions.closed().is_empty() {
+            if let Some(currency) = cost_currency {
+                let profit = positions.closed().iter().map(|row| row.realized_pnl).sum();
+                base.closed_realized.insert(currency, profit);
+            } else {
+                base.unresolved_closed = true;
+            }
+        }
+    }
+    // Keep the familiar asset order, including deterministic ties across ledgers.
+    base.holdings.sort_by(|a, b| {
+        a.holding.asset.key.cmp(&b.holding.asset.key).then_with(|| {
+            a.cost_currency
+                .map(portfolio::currency)
+                .cmp(&b.cost_currency.map(portfolio::currency))
+        })
+    });
+    Ok(base)
 }
 
 pub fn portfolio_transactions(

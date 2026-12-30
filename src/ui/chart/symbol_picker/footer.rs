@@ -5,7 +5,7 @@ use super::{Item, PADDING, PickKind, pick_name};
 use crate::i18n::tr;
 use crate::ui::chart::picker_kit::widgets;
 use crate::ui::icons::{self, Icon};
-use crate::ui::kit::hints::{Hint, WIDE_HINT_GAP, spaced_hint_row};
+use crate::ui::kit::hints::{Hint, WIDE_HINT_GAP, hints_width, spaced_hint_row};
 use crate::ui::kit::{self, MEDIUM, REGULAR};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, Rect, Ui, Vec2, pos2, vec2};
@@ -23,6 +23,9 @@ pub(super) struct Footer<'a> {
     pub added: Option<&'a str>,
     /// Escape leads back instead of closing.
     pub goes_back: bool,
+    pub sides: bool,
+    pub correcting: bool,
+    pub remove: bool,
     /// A continuous series opens on Return and discloses contracts with the arrow keys.
     pub family_open: Option<bool>,
 }
@@ -31,10 +34,24 @@ pub(super) struct Footer<'a> {
 /// picker drops the least needed hints rather than run past its edge.
 pub(super) fn show(ui: &mut Ui, area: Rect, footer: Footer) -> bool {
     let mut pressed = false;
-    let mut hints = vec![
-        Hint::new(&["↑", "↓"], tr!("Navigate")),
-        Hint::new(&["↵"], footer.return_hint),
-    ];
+    let mut hints = vec![Hint::new(&["↑", "↓"], tr!("Navigate"))];
+    if !footer.return_hint.is_empty() {
+        hints.push(Hint::new(&["↵"], footer.return_hint));
+    }
+    let sides = format!("{} / {}", tr!("Calls"), tr!("Puts"));
+    if footer.sides {
+        hints.push(Hint::new(&["←", "→"], &sides));
+    }
+    if footer.correcting {
+        #[cfg(target_os = "macos")]
+        let select: &[&str] = &["⌘", "A"];
+        #[cfg(not(target_os = "macos"))]
+        let select: &[&str] = &["Ctrl", "A"];
+        hints.push(Hint::new(select, tr!("Select all")));
+    }
+    if footer.remove {
+        hints.push(Hint::new(&["⌥", "⌫"], tr!("Remove")));
+    }
     if let Some(open) = footer.family_open {
         hints.push(if open {
             Hint::new(&["←"], tr!("Hide contracts"))
@@ -55,7 +72,7 @@ pub(super) fn show(ui: &mut Ui, area: Rect, footer: Footer) -> bool {
     } else {
         tr!("Close")
     };
-    hints.push(Hint::new(&["Esc"], escape));
+    let escape = Hint::new(&["Esc"], escape);
 
     // What sits at the right edge: the button for ticked choices, else what was just added.
     let mut right = area.right() - PADDING;
@@ -96,18 +113,27 @@ pub(super) fn show(ui: &mut Ui, area: Rect, footer: Footer) -> bool {
         icons::paint(
             ui.painter(),
             Rect::from_center_size(pos2(left - 14.0, area.center().y), Vec2::splat(14.0)),
-            Icon::Check,
+            Icon::WatchlistCheck,
             theme::up(),
         );
         right = left - 30.0;
     }
 
+    let escape_width = hints_width(ui, std::slice::from_ref(&escape), 13.);
+    let escape_area = Rect::from_min_max(
+        pos2(right - escape_width, area.top()),
+        pos2(right, area.bottom()),
+    );
+    spaced_hint_row(ui, escape_area, vec![escape], 13., 0., &[]);
+    right = escape_area.left() - 6.;
     let row = Rect::from_min_max(
         pos2(area.left() + PADDING, area.top()),
         pos2(right, area.bottom()),
     );
+    let mut clipped = ui.new_child(egui::UiBuilder::new().max_rect(row));
+    clipped.set_clip_rect(row.intersect(ui.clip_rect()));
     spaced_hint_row(
-        ui,
+        &mut clipped,
         row,
         hints,
         13.0,
@@ -119,6 +145,9 @@ pub(super) fn show(ui: &mut Ui, area: Rect, footer: Footer) -> bool {
             tr!("Navigate"),
             tr!("Show contracts"),
             tr!("Hide contracts"),
+            tr!("Select all"),
+            tr!("Remove"),
+            &sides,
         ],
     );
     pressed
@@ -136,6 +165,9 @@ pub(super) fn return_hint(
         && family.market().is_none()
     {
         return family.action().to_owned();
+    }
+    if matches!(item, Some(Item::List(_))) {
+        return tr!("Open watchlist").to_owned();
     }
     match offer.primary {
         Primary::Fold { open: true } => tr!("Hide choices").to_owned(),

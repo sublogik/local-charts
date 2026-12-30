@@ -346,7 +346,7 @@ impl BrokerPanelState {
         open
     }
 
-    /// Asks to cancel one order (a chart's ✕), following the user's confirmation choice.
+    /// Asks to cancel one order (a chart's Cancel button), following the user's confirmation choice.
     pub fn cancel_one(&mut self, commands: Option<&dyn BrokerCommands>, confirm: bool, id: String) {
         request_cancel(self, commands, vec![id], confirm);
     }
@@ -1050,8 +1050,13 @@ fn dialogs_with(
         // Not "Cancel order" or "Cancel this order": those are plain texts on a row, and one text
         // cannot be both counted and plain in the catalog.
         let confirm = tr_n!(count, "Cancel {count} order", "Cancel {count} orders");
-        let mut spec =
-            dialog::Dialog::new(Icon::Trash, kit::RED, &ask.title, &ask.message, &confirm);
+        let mut spec = dialog::Dialog::new(
+            Icon::ArrowLeftRight,
+            kit::RED,
+            &ask.title,
+            &ask.message,
+            &confirm,
+        );
         spec.destructive = true;
         spec.dismiss = tr!("Keep");
         let ids = ask.ids.clone();
@@ -1199,7 +1204,8 @@ fn draw_form(ctx: &egui::Context, session: &mut EditSession, form: &EditForm) ->
     let mut events = Vec::new();
     let mut close = false;
     let mut review = false;
-    sheet::show(ctx, Id::unique("broker-edit"), 440.0, |ui| {
+    let sheet_id = Id::unique("broker-edit");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, 440.0, |ui| {
         badge::rule(ui);
         sheet::inset(ui, |ui| {
             ui.add_space(20.0);
@@ -1303,7 +1309,7 @@ fn draw_form(ctx: &egui::Context, session: &mut EditSession, form: &EditForm) ->
             ui.add_space(20.0);
         });
     });
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !form.sending {
+    if escaped && !form.sending {
         close = true;
     }
     if close {
@@ -1320,6 +1326,37 @@ mod paging_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_covered_broker_edit_waits_for_its_own_escape() {
+        use degenview_brokers::{LiveOrder, OrderSize, OrderStatus, OrderType, ProductId};
+        let order = LiveOrder {
+            id: OrderId::new("sample"),
+            client_id: None,
+            product: ProductId::new("BTC-USD"),
+            side: Side::Sell,
+            order_type: OrderType::Limit,
+            status: OrderStatus::Open,
+            tif: None,
+            size: Some(OrderSize::Base(Decimal::ONE)),
+            limit_price: Some(Decimal::from(100)),
+            stop_price: None,
+            stop_direction: None,
+            post_only: false,
+            filled_size: Decimal::ZERO,
+            filled_value: Decimal::ZERO,
+            average_price: None,
+            fees: Decimal::ZERO,
+            created_ms: Some(0),
+            updated_ms: None,
+            reason: None,
+            stop_triggered: false,
+        };
+        let mut session = EditSession::new(order, None, Instant::now());
+        sheet::under_another_sheet("min-broker-edit", egui::vec2(960.0, 620.0), |ctx| {
+            assert!(draw_edit(ctx, &mut session).is_empty());
+        });
+    }
 
     #[test]
     fn ids_are_short() {

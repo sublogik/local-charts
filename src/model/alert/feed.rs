@@ -46,7 +46,6 @@ impl UnseenAlerts {
         self.unseen.len()
     }
 
-    #[cfg(test)]
     pub fn last_seen_ms(&self) -> i64 {
         self.last_seen_ms
     }
@@ -78,7 +77,7 @@ impl UnseenAlerts {
         None
     }
 
-    fn mark_all_seen(&mut self, up_to_ms: i64) -> i64 {
+    pub(crate) fn mark_all_seen(&mut self, up_to_ms: i64) -> i64 {
         self.unseen.clear();
         self.last_seen_ms = self.last_seen_ms.max(up_to_ms);
         self.last_seen_ms

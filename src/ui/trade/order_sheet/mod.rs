@@ -68,7 +68,7 @@ pub enum SheetAction {
     Connect(TradingVenue),
     /// A venue needs the user in Settings (a rejected key).
     OpenSettings,
-    /// The ✕ of one of the broker's working orders.
+    /// The Cancel button of one of the broker's working orders.
     CancelOrder(String),
     /// The sheet's ✕.
     Close,

@@ -577,3 +577,128 @@ plot(close)"#;
     assert!(scripts(&workspace)[2].inputs.is_empty());
     assert!(scripts(&workspace)[2].style_overrides.is_empty());
 }
+
+#[test]
+fn later_interactive_copies_ask_for_points_and_use_the_latest_shared_settings() {
+    use crate::model::indicators::intervals::Intervals;
+    use local_charts_market_core::Timeframe;
+    let (mut w, a, ctx) = workspace();
+    let link = Some(w.fresh_study_link());
+    let rule = Rule {
+        link,
+        ..Default::default()
+    };
+    w.add_script_with_rule(&[a], NewScript::new(None, "Range", ASKS), rule);
+    pick(&mut w, 100, 1.);
+    pick(&mut w, 200, 43.);
+    let id = scripts(&w)[0].id;
+    let b = w
+        .add_chart_for(&InstrumentId::new(DataSource::Binance, "ETHUSDT"), &ctx)
+        .chart_id;
+    assert!(w.charts[1].chart.pine_instances().is_empty());
+    assert_eq!(w.script_setups.asking_chart(), Some(b));
+    let updated = Rule {
+        link,
+        intervals: Intervals::Only([Timeframe::HOUR_4].into()),
+    };
+    w.edit_script(
+        a,
+        &ScriptCommand::Change(
+            id,
+            ScriptChange {
+                rule: Some(updated.clone()),
+                ..Default::default()
+            },
+        ),
+    );
+    pick(&mut w, 300, 2.);
+    pick(&mut w, 400, 54.);
+    let added = &w.charts[1].chart.pine_instances()[0];
+    assert_eq!(added.rule(), Some(&updated));
+    assert_eq!(added.input_values()["level"], InputValue::Float(54.));
+    assert_eq!(
+        scripts(&w)[0].input_values()["level"],
+        InputValue::Float(43.)
+    );
+    w.reset_points(a, id);
+    assert_eq!(w.script_setups.asking_chart(), None);
+    w.undo(&ctx);
+    assert!(w.charts[1].chart.pine_instances().is_empty());
+    assert_eq!(scripts(&w)[0].rule(), Some(&updated));
+}
+
+#[test]
+fn a_linked_copy_waiting_for_points_follows_revisions_and_discards_obsolete_answers() {
+    let (mut w, a, ctx) = workspace();
+    let b = w
+        .add_chart_for(&InstrumentId::new(DataSource::Binance, "ETHUSDT"), &ctx)
+        .chart_id;
+    let link = Some(w.fresh_study_link());
+    let script = |source: &str| NewScript::new(Some("ask".into()), "Range", source);
+    w.add_script_with_rule(
+        &[a, b],
+        script(ASKS),
+        Rule {
+            link,
+            ..Default::default()
+        },
+    );
+    pick(&mut w, 100, 1.);
+    pick(&mut w, 200, 43.);
+    assert_eq!(w.script_setups.asking_chart(), Some(b));
+    pick(&mut w, 300, 2.);
+
+    // A revision with the same inputs leaves the first click alone.
+    w.focus_chart(a);
+    let unchanged_inputs = ASKS.replace("plot(close)", "plot(high)");
+    w.apply_editor_script(script(&unchanged_inputs));
+    w.reconcile_setups();
+    let waiting = |w: &ChartWorkspace| {
+        let session = w.script_setups.queue.front().unwrap();
+        let Target::Add(copy) = &session.target else {
+            panic!("expected an addition")
+        };
+        (copy.source.to_string(), session.setup.picked_points().len())
+    };
+    assert_eq!(waiting(&w), (unchanged_inputs.clone(), 1));
+    w.undo(&ctx);
+    w.reconcile_setups();
+    assert_eq!(waiting(&w), (ASKS.to_owned(), 1));
+    w.redo(&ctx);
+    w.reconcile_setups();
+    assert_eq!(waiting(&w), (unchanged_inputs, 1));
+
+    // The second click raced an edit that now asks for a length instead.
+    // It cannot commit the old price to the changed script.
+    w.focus_chart(a);
+    w.apply_editor_script(script(ASKS_MORE));
+    pick(&mut w, 400, 54.);
+    assert!(w.charts[1].chart.pine_instances().is_empty());
+    assert_eq!(waiting(&w), (ASKS_MORE.to_owned(), 0));
+    pick(&mut w, 500, 3.);
+    assert!(w.script_setups.dialog_open());
+    w.script_setups.queue.front_mut().unwrap().setup.confirm();
+    w.finish_setups();
+    let added = &w.charts[1].chart.pine_instances()[0];
+    assert_eq!(added.source.as_ref(), ASKS_MORE);
+    assert_eq!(added.link(), link);
+    assert_eq!(added.input_values()["from"], InputValue::Int(500));
+    assert!(!added.input_values().contains_key("level"));
+
+    // Saving a version with no confirmations completes a pending addition.
+    let c = w
+        .add_chart_for(&InstrumentId::new(DataSource::Binance, "SOLUSDT"), &ctx)
+        .chart_id;
+    assert_eq!(w.script_setups.asking_chart(), Some(c));
+    w.script_saved(&SavedScript {
+        id: "ask".into(),
+        name: "Plain".into(),
+        source: "plot(close)".into(),
+    });
+    w.reconcile_setups();
+    assert_eq!(w.script_setups.asking_chart(), None);
+    let last = &w.charts[2].chart.pine_instances()[0];
+    assert_eq!(last.source.as_ref(), "plot(close)");
+    assert_eq!(last.link(), link);
+    assert!(last.inputs.is_empty());
+}

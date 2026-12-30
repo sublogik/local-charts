@@ -20,12 +20,12 @@ impl TabBar<'_> {
             events.push(TabBarEvent::New);
             ui.close();
         }
-        if kit::menu_item(ui, Icon::MacWindow, tr!("New Window"), true, false) {
+        if kit::menu_item(ui, Icon::NewWindow, tr!("New Window"), true, false) {
             events.push(TabBarEvent::NewWindow);
             ui.close();
         }
         if tab.chart.is_some()
-            && kit::menu_item(ui, Icon::CopyDoc, tr!("Duplicate Tab"), true, false)
+            && kit::menu_item(ui, Icon::Duplicate, tr!("Duplicate Tab"), true, false)
         {
             events.push(TabBarEvent::Duplicate(tab.id));
             ui.close();
@@ -67,7 +67,7 @@ impl TabBar<'_> {
         }
         if crate::build_info::WINDOW_CLOSE_EXITS {
             if !self.other_windows.is_empty()
-                && kit::menu_item(ui, Icon::MacWindow, tr!("Close This Window"), true, false)
+                && kit::menu_item(ui, Icon::CloseWindow, tr!("Close This Window"), true, false)
             {
                 events.push(TabBarEvent::CloseWindow);
                 ui.close();

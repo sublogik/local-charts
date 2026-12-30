@@ -18,7 +18,7 @@ mod search;
 mod tests;
 mod wire;
 
-pub use wire::provider_error;
+pub use wire::{names_another_session, provider_error};
 
 use super::ports::clock::Clock;
 use super::ports::context::MarketContext;

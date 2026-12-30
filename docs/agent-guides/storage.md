@@ -49,3 +49,9 @@ See [iCloud Sync](../icloud-sync.md) and [Tabs and state](tabs-state.md) for fea
 - **Derived writes.** Only write marks, stale days or rebuilt points for a portfolio still in
   the store. A stale background ledger must never revive one deleted by sync.
   `move_to_new_device` preserves unreadable derived settings.
+
+## Rows older versions must not touch
+
+A new kind of layout gets a table of its own, outside `DOCUMENT_TABLES` until sync knows it, a `version`
+in each row, and `record::carry_unknown` when a stored row is written again. The `panel_*` tables are
+the example: [Panels](../panels.md#saving).

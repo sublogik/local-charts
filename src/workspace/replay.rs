@@ -443,6 +443,10 @@ impl ChartWorkspace {
             .collect()
     }
 
+    pub(super) fn open_replay_start(&mut self) {
+        self.replay.date_sheet.open(&self.replay_timeline());
+    }
+
     pub(super) fn open_jump_to_date(&mut self) {
         self.replay.date_sheet.jump_to(&self.jump_timeline());
     }
@@ -511,10 +515,7 @@ impl ChartWorkspace {
                 ReplayBarAction::SetInterval(interval) => self.replay.engine.set_interval(interval),
                 ReplayBarAction::FirstBar => self.start_replay_first(),
                 ReplayBarAction::RandomBar => self.start_replay_random(),
-                ReplayBarAction::ChooseDate => {
-                    let timeline = self.replay_timeline();
-                    self.replay.date_sheet.open(&timeline);
-                }
+                ReplayBarAction::ChooseDate => self.open_replay_start(),
                 ReplayBarAction::DismissNotice => {}
             }
         }

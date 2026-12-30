@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Paper order previews now include the estimated commission in the displayed order total.",
+      "de": "Paper-Order-Vorschauen beziehen jetzt die geschätzte Provision in den angezeigten Gesamtbetrag ein.",
+      "es": "Las vistas previas de órdenes en paper trading ahora incluyen la comisión estimada en el total mostrado.",
+      "hi": "पेपर ऑर्डर प्रीव्यू अब दिखाए गए कुल योग में अनुमानित कमीशन शामिल करते हैं।",
+      "pl": "Podgląd zlecenia w paper tradingu uwzględnia teraz szacowaną prowizję w wyświetlanej sumie.",
+      "ru": "Предпросмотр бумажных заявок теперь включает расчётную комиссию в отображаемую сумму.",
+      "zh": "模拟订单预览现在会在显示的订单总额中包含预计手续费。",
+      "zh-Hant": "模擬訂單預覽現在會在顯示的訂單總額中包含預計手續費。"
+    }
+  }
+]

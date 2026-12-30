@@ -611,9 +611,17 @@ pub fn preview_coinmarketcap(csv: &str) -> CmcPreview {
     };
     let normalized: Vec<String> = header
         .iter()
-        .map(|name| name.trim().to_lowercase())
+        .map(|name| {
+            let trimmed = name.trim();
+            trimmed
+                .split('(')
+                .next()
+                .unwrap_or(trimmed)
+                .trim()
+                .to_lowercase()
+        })
         .collect();
-    let column = |prefix: &str| normalized.iter().position(|name| name.starts_with(prefix));
+    let column = |wanted: &str| normalized.iter().position(|name| name == wanted);
     let columns = (
         column("date"),
         column("token"),
@@ -645,9 +653,32 @@ pub fn preview_coinmarketcap(csv: &str) -> CmcPreview {
         };
     };
 
+    let has_unsupported_currency = |column_header: &str| {
+        let Some((_, rest)) = column_header.split_once('(') else {
+            return false;
+        };
+        let Some((inside, after)) = rest.split_once(')') else {
+            return true;
+        };
+        !after.trim().is_empty() || !inside.trim().eq_ignore_ascii_case("usd")
+    };
+    if [
+        header[price_index].as_str(),
+        header[total_index].as_str(),
+        header[fee_index].as_str(),
+    ]
+    .into_iter()
+    .any(has_unsupported_currency)
+    {
+        return failed(
+            tr!("This is not a recognized CoinMarketCap transaction export.").to_owned(),
+        );
+    }
+
     let offset = header_offset(&header[date_index]);
     let offset_secs = offset.unwrap_or(0);
     let mut result = CmcPreview::default();
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (position, record) in records.iter().skip(1).enumerate() {
         let line = position + 2;
         let field = |index: usize| record.get(index).map_or("", |value| value.trim());
@@ -656,9 +687,9 @@ pub fn preview_coinmarketcap(csv: &str) -> CmcPreview {
         let parsed = (
             cmc_type(&raw_type),
             parse_cmc_date(field(date_index), offset_secs),
-            cmc_decimal(field(price_index)),
+            cmc_decimal(field(price_index)).filter(|price| *price >= 0.0),
             cmc_decimal(field(amount_index)).filter(|amount| *amount > 0.0),
-            cmc_decimal(field(total_index)),
+            cmc_decimal(field(total_index)).filter(|total| *total >= 0.0),
         );
         let (Some(kind), Some(timestamp), Some(price), Some(amount), Some(total)) = parsed else {
             result.errors.push(tr!(
@@ -674,7 +705,18 @@ pub fn preview_coinmarketcap(csv: &str) -> CmcPreview {
             ));
             continue;
         }
-        let fee = cmc_decimal(field(fee_index)).unwrap_or(0.0);
+        let fee_text = field(fee_index);
+        let fee = if fee_text.is_empty() || fee_text == "--" {
+            0.0
+        } else if let Some(value) = cmc_decimal(fee_text).filter(|value| *value >= 0.0) {
+            value
+        } else {
+            result.errors.push(tr!(
+                "Line {line}: invalid date, token, type, price, amount, or total value.",
+                line = line
+            ));
+            continue;
+        };
         let fee_currency = parse_currency(&field(fee_currency_index).to_uppercase());
         if fee != 0.0 && fee_currency.is_none() {
             result.errors.push(tr!(
@@ -689,10 +731,19 @@ pub fn preview_coinmarketcap(csv: &str) -> CmcPreview {
                 line = line
             ));
         }
-        let id = format!(
+        let base_id = format!(
             "cmc:{}:{token}:{raw_type}:{amount}:{price}:{total}",
             timestamp.div_euclid(1_000)
         );
+        let occurrence = seen
+            .entry(base_id.clone())
+            .and_modify(|count| *count += 1)
+            .or_insert(0);
+        let id = if *occurrence == 0 {
+            base_id
+        } else {
+            format!("{base_id}:{occurrence}")
+        };
         result.rows.push(CmcRow {
             id,
             line,
@@ -997,6 +1048,18 @@ mod tests {
         2024-03-07 10:00:00,ETH,Sell,3000,1,2500,0,,off";
 
     #[test]
+    fn lane_d3_chart_coinmarketcap_fee_columns_are_distinct_when_reordered() {
+        let csv = "Date,Token,Type,Price,Amount,Total value,Fee currency,Fee,Notes\n\
+            2024-03-05 16:30:00,BTC,Buy,100,1,100,USD,0,\n\
+            2024-03-05 16:31:00,BTC,Buy,100,1,100,USD,1.25,";
+        let decoded = preview_coinmarketcap(csv);
+        assert!(decoded.errors.is_empty(), "{:?}", decoded.errors);
+        assert_eq!(decoded.rows.len(), 2);
+        assert_eq!(decoded.rows[0].fee, 0.0);
+        assert_eq!(decoded.rows[1].fee, 1.25);
+    }
+
+    #[test]
     fn coinmarketcap_rows_keep_their_offset_and_a_stable_id() {
         let preview = preview_coinmarketcap(CMC);
         assert!(preview.is_valid(), "{:?}", preview.errors);
@@ -1070,6 +1133,34 @@ mod tests {
             quote_currency: PortfolioCurrency::Usd,
             metadata: HashMap::new(),
         }
+    }
+
+    #[test]
+    fn lane_d4_cmc_does_not_book_explicit_euro_prices_as_dollars() {
+        let csv = "Date,Token,Type,Price (EUR),Amount,Total value (EUR),Fee currency,Fee,Notes\n\
+            2024-03-05 16:30:00,BTC,Buy,90,1,90,USD,0,";
+        let preview = preview_coinmarketcap(csv);
+        let mappings = HashMap::from([("BTC".to_owned(), mapping("BTC"))]);
+        let result =
+            run(|mint| preview.transactions(1, &mappings, &HashMap::new(), &HashSet::new(), mint));
+        // Reject the unsupported currency or preserve it, never silently reinterpret the price.
+        assert!(
+            !result.is_valid()
+                || result
+                    .transactions
+                    .iter()
+                    .all(|t| t.price_currency != PortfolioCurrency::Usd || t.price != Some(90.0)),
+            "a €90 trade was imported at $90 without any conversion or error"
+        );
+    }
+
+    #[test]
+    fn coinmarketcap_rejects_trailing_currency_suffix() {
+        let csv = "Date,Token,Type,Price (USD) (EUR),Amount,Total value (USD),Fee currency,Fee,Notes\n\
+            2024-03-05 16:30:00,BTC,Buy,90,1,90,USD,0,";
+        let preview = preview_coinmarketcap(csv);
+        assert!(!preview.errors.is_empty());
+        assert!(preview.rows.is_empty());
     }
 
     #[test]
@@ -1158,5 +1249,19 @@ mod tests {
         );
         assert_eq!(parse_currency("CHF"), Some(PortfolioCurrency::Chf));
         assert_eq!(parse_currency("usd"), None);
+    }
+
+    #[test]
+    fn coinmarketcap_distinguishes_same_second_trades_and_rejects_bad_numbers() {
+        let csv = "Date,Token,Type,Price,Amount,Total value,Fee,Fee currency,Notes\n\
+            2024-03-05 16:30:00,BTC,Buy,100,1,100,0,USD,\n\
+            2024-03-05 16:30:00,BTC,Buy,100,1,100,0,USD,\n\
+            2024-03-05 16:31:00,BTC,Buy,-1,1,100,0,USD,\n\
+            2024-03-05 16:32:00,BTC,Buy,100,1,100,-2,USD,\n\
+            2024-03-05 16:33:00,BTC,Buy,100,1,100,abc,USD,";
+        let preview = preview_coinmarketcap(csv);
+        assert_eq!(preview.rows.len(), 2);
+        assert_ne!(preview.rows[0].id, preview.rows[1].id);
+        assert_eq!(preview.errors.len(), 3, "{:?}", preview.errors);
     }
 }

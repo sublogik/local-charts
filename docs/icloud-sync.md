@@ -134,7 +134,8 @@ is removed by name even though the kind cannot be parsed (and during the first-s
 as `initial_pending` goes too), so an update cannot bring a deleted record back. A deletion that
 cannot be applied because its table holds a row this version cannot read is filed as `delete_pending`
 (empty payload, the name only) and carried out by the first apply that can write the table; a record
-filed as `local_unreadable` is retried the same way. Not covered: a deletion that arrives *before* the
+filed as `local_unreadable` is retried the same way. So is a deletion that arrives while its category
+is off, or before a Mac that joins again has approved the merge. Not covered: a deletion that arrives *before* the
 record it deletes. What it still cannot read stays put, byte for byte. See
 [Newer versions](#newer-versions). A payload over ~900 KB as written (in practice a long paper-trading
 history) is deflated behind a `DVZ1` marker (`record::to_wire` / `from_wire`, applied in the core's
@@ -210,7 +211,9 @@ A drawing that is not tied to one chart is its own row in `synced_drawing` and i
 * **Merge.** The later edit wins; an edit beats a delete.
 * **Layouts.** Deleting a layout removes what is shared within it, on every Mac. A layout that comes
   back because it was edited brings them back. A drawing for a layout this Mac does not hold yet is
-  stored and waits.
+  stored and waits. A conflict copy gets independent ids for its layout-scoped drawings, including
+  those arriving in the same batch. The layout, drawings and uploads commit together. Global
+  drawings keep one identity.
 * **Deletes are not held** for confirmation however many go at once (removing every drawing is an
   ordinary action), except those that go with layouts whose delete is held.
 * **Older builds** keep the records in their inbox and do not show the drawings.
@@ -383,8 +386,30 @@ purged in this version; they cost a few bytes each, and compacting them safely n
 list that is not built yet.
 
 **Edit beats delete**: if the stale Mac changed the item, the item comes back everywhere, and a
-layout brings its drawings back with it. Deleting at least five items and over half of a kind in
+layout brings its drawings back with it. Drawing on a layout is changing it: a line or shared drawing
+the deletion did not know of (never sent, changed since, or drawn here and still in iCloud) keeps the
+layout. If another Mac removes only the chart such a line is on, the layout as it is here stays as a
+conflict copy. What arrives on a layout while it is being brought back is uploaded again with it
+(`return_with_layout`), as the deletion may be about to take it. Deleting at least five items and over half of a kind in
 one write is *held* for explicit confirmation instead of propagating.
+
+**Which drawings come back.** The encrypted journal of [device sync](device-sync.md) writes a layout's
+deletion and that of its drawings in one packet, also when the layout was already deleted elsewhere.
+A layout that is there in spite of a deletion therefore has every drawing of that packet
+(`Journal::standing`), whoever brought it back and whether or not that device ever had them. iCloud
+says only which records are gone. A Mac that hears of a layout after another has brought it back
+takes the deletion of a drawing the other did not have for one made on its own, so there it goes.
+A drawing this Mac deleted on its own stays deleted when its layout comes back elsewhere
+(`gone_on_both_sides`).
+
+**Copies.** A layout brought back is as the device that did so had it. A device that had a later
+version of it and changed that finds two versions, and keeps a copy of the one from before.
+
+**Uploads without an answer.** One may have arrived all the same, and have been built on elsewhere
+before this Mac hears of it. For what merges three ways, each version sent is kept until the cloud
+answers for the item (`sync_entity.unanswered`, the latest sixteen). What another version has, or lacks, just as
+it was sent counts as known to both (`merge::base_with_unanswered`), so a market removed again
+after such an upload stays removed.
 
 The rule holds for a delete still queued on this Mac too:
 
@@ -408,13 +433,24 @@ The rule holds for a delete still queued on this Mac too:
 * A fetched record that this Mac has a delete queued for is compared with what was last synced.
   Unchanged, the delete stands (a catch-up from scratch hands back records nobody touched).
   Changed, or written by a newer version, the delete is withdrawn and the record applied.
+* A version this Mac sent itself, whose confirmation was lost, is known by its device and revision
+  and is nobody else's edit: the delete stands, and an edit made here since goes over it.
+* An upload refused because the record is gone keeps its change tag and waits for a fetch asked for
+  after the refusal. That fetch brings the deletion of the whole layout, which is then answered as
+  a whole, with its drawings. Only if the fetch says nothing of it is the record made again.
+* Deletes are sent together, never in parts of a hundred like edits, and none goes while another
+  one has to wait: a Mac that saw half of a layout's deletion would take the rest for drawings the
+  deletion did not know of.
 * A layout brought back this way also brings back its drawings, and a portfolio its transactions.
   This Mac no longer holds them, so it drops their deletes and fetches everything again from the
   start. That fetch stays owed (`sync.refetch`, with `sync.revived_portfolios` naming the
-  portfolios) until it has been applied, across quits, and no delete is sent meanwhile. A drawing
+  portfolios) until it has been applied, across quits, and no delete is sent meanwhile. A shared
+  drawing names its layout only inside its record, so the layouts brought back and the shared
+  deletes waiting then are noted the same way (`sync.revived_layouts`, `sync.revived_shared`). A drawing
   or transaction deleted on its own just before its layout or portfolio comes back with it; a
-  transaction deleted after the portfolio is back stays deleted (`sync.revived_deletes`). A
-  drawing or transaction edit alone does not bring back a deleted layout or portfolio.
+  transaction deleted after the portfolio is back stays deleted (`sync.revived_deletes`). A new or
+  changed drawing withdraws the queued delete of its layout. A transaction edit alone does not bring
+  back a deleted portfolio.
 * If a delete that was already on its way is confirmed for something that is back, it is uploaded
   again.
 
@@ -463,6 +499,17 @@ them saving the newer edit is the merge.
    `SyncBackups/`; scripts, alerts, portfolios and paper accounts are always merged) or **Don't sync**. An empty iCloud never
    deletes local data. The step is idempotent after an interruption.
 3. Uploads begin only after that step.
+
+**Categories.** Nothing of a category that is off is sent, not even what was queued before it was
+switched off, and it is not counted as pending. It goes when the category is on again, deletes only
+after what arrived meanwhile was applied.
+
+**Joining the same workspace again** (`remember_agreed`, `restore_agreed`). Removing a pairing notes the
+hash of everything the device had agreed on. *Merge* on the same workspace links those items again,
+so what happened meanwhile is handled as after a time offline: a deletion on either side goes
+through unless the other side changed the item. What was still to be uploaded is noted as well: a
+layout half brought back when the pairing was removed goes on coming back. A pairing removed before its merge was approved
+leaves the earlier note as it was.
 
 *Use iCloud's data*, and the account-change choices that reset or replace data, are each one database
 change: clearing this Mac's collections, resetting the sync tables, applying iCloud's records and
@@ -588,6 +635,13 @@ Without `--features icloud` the Settings page is hidden.
   on screen. `cargo test` runs ten seeds each of lists, layouts and portfolios. A long run takes
   `SYNC_FUZZ_SEEDS` and `SYNC_FUZZ_KIND` (`lists`, `layouts` or `portfolios`):
   `SYNC_FUZZ_SEEDS=3000 cargo test -p degenview --lib long_random_sync -- --ignored`.
+* Random, three devices (`src/sync/tests/devices.rs`): the same with categories switched, pairings
+  removed and joined again, lost answers and restarts. No layout or drawing may vanish unless
+  someone who had seen its latest version deleted it. A failing seed is run again without each of
+  its steps in turn, and only the steps the failure needs are printed. A long run:
+  `SYNC_FUZZ_SEEDS=1000 cargo test -p local-charts --lib many_devices_at_random -- --ignored`
+  (`SYNC_FUZZ_FROM` and `SYNC_FUZZ_STEPS` choose where it starts and how long each seed is, and
+  `SYNC_FUZZ_JOURNAL=1` takes the real session and journal in place of the test cloud).
 * Manual, two Macs on one Apple Account and a second Apple Account, with a Development-signed
   build, then a notarized Developer ID build: **A** enable on Mac 1 then join from Mac 2 (merge and
   use-iCloud); **B** concurrent edits to a watchlist, a layout and a script (conflict copies and
@@ -671,8 +725,9 @@ It is on `main` too.
 * A delete reaching iCloud before another Mac's concurrent edit of the same item is seen can still
   lose that edit (CloudKit deletes are unconditional); the delete-after-fetch rule narrows the
   window, it cannot close it.
-* A drawing added on one Mac to a layout another Mac deletes at the same time stays in iCloud as a
-  record without a layout. Nothing shows it.
+* A drawing uploaded just before another Mac's delete of its layout reaches iCloud is a record
+  without a layout, which nothing shows, until the Mac that drew it hears of the delete and uploads
+  the layout again.
 * If another Mac deletes a layout while this one has edited it, the layout returns; but a drawing
   deletion that reached this Mac in an earlier batch than the layout deletion has already removed
   that drawing locally.

@@ -168,6 +168,7 @@ fn add_layouts(
                 last_opened_at_ms: None,
                 autosave: None,
                 sync: layout.sync(),
+                panels: None,
             }
         })
         .collect();

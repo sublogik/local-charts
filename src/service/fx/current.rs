@@ -2,7 +2,7 @@
 //! currency asked for) and served for five days when the refresh fails; bitcoin from Binance's
 //! last price, kept for a minute.
 
-use super::cache::{CURRENT_FILE, CurrentCache, save};
+use super::cache::CurrentCache;
 use super::day::{DAY_MS, parse_day};
 use super::error::FxError;
 use super::frankfurter::{QUOTES, RATES, parse_frankfurter};
@@ -13,6 +13,7 @@ use crate::model::portfolio::PortfolioCurrency;
 use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::Timeframe;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const CURRENT_REFRESH_MS: i64 = DAY_MS;
 const CURRENT_MAX_AGE_MS: i64 = 5 * DAY_MS;
@@ -40,7 +41,7 @@ impl FxRateService {
     pub fn chart_rates(&self) -> Option<Rates> {
         let mut state = self.lock();
         let now = self.now();
-        let refresh = state.current.as_ref().is_none_or(|cache| {
+        let refresh = state.current.read(self).is_none_or(|cache| {
             !(0..CURRENT_REFRESH_MS).contains(&now.saturating_sub(cache.fetched_at))
                 || cache.observed.is_empty()
         });
@@ -49,7 +50,7 @@ impl FxRateService {
         }
         let cache = state
             .current
-            .as_ref()
+            .held()
             .filter(|cache| !cache.observed.is_empty())?;
         Some(Rates::new(
             cache.fetched_at,
@@ -83,7 +84,7 @@ impl FxRateService {
         }
         let mut is_cached = true;
         // Rates kept by a version that asked for fewer currencies are young and still no answer.
-        let stale = state.current.as_ref().is_none_or(|current| {
+        let stale = state.current.read(self).is_none_or(|current| {
             now - current.fetched_at > CURRENT_REFRESH_MS
                 || !(covers(&current.rates, from) && covers(&current.rates, to))
         });
@@ -97,7 +98,7 @@ impl FxRateService {
         };
         let current = state
             .current
-            .clone()
+            .held()
             .filter(|current| now - current.fetched_at <= CURRENT_MAX_AGE_MS)
             .ok_or_else(|| unavailable.clone())?;
         let btc = (from == PortfolioCurrency::Btc || to == PortfolioCurrency::Btc)
@@ -129,11 +130,10 @@ impl FxRateService {
                     }
                     next.rates.insert(quote, rate);
                 }
-                save(&self.directory, CURRENT_FILE, &next);
-                state.current = Some(next);
+                state.current.save(self, &Arc::new(next));
                 Ok(true)
             }
-            Err(_) if state.current.is_some() => Ok(false),
+            Err(_) if state.current.held().is_some() => Ok(false),
             Err(error) => Err(error),
         }
     }

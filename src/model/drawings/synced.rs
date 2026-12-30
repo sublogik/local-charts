@@ -77,6 +77,34 @@ impl SyncedDrawing {
         FIRST_ID + u64::from_le_bytes(bytes) % (END_ID - FIRST_ID)
     }
 
+    /// A layout copy owns both the row id and the id inside the drawing.
+    /// Even for a newer tool, a sound row has the latter in its variant's body.
+    pub(crate) fn copied(self, taken: &mut std::collections::HashSet<u64>) -> Self {
+        loop {
+            let id = Self::new_id();
+            if taken.insert(id) {
+                return self.with_id(id);
+            }
+        }
+    }
+
+    /// Change both ids together, including the saved id of an unknown tool.
+    pub(crate) fn with_id(mut self, id: u64) -> Self {
+        self.id = id;
+        if let Drawing::Unreadable(raw) = &mut self.drawing {
+            if let Some(id) = raw
+                .as_object_mut()
+                .and_then(|variants| variants.values_mut().next())
+                .and_then(|body| body.get_mut("id"))
+            {
+                *id = self.id.into();
+            }
+        } else {
+            self.drawing = self.drawing.with_id(self.id);
+        }
+        self
+    }
+
     /// Whether the row holds together: one a crafted or damaged record could break.
     pub fn is_sound(&self) -> bool {
         (FIRST_ID..END_ID).contains(&self.id)

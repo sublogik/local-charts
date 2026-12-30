@@ -11,12 +11,16 @@ use crate::model::pine::command::ScriptCommand;
 use local_charts_pine::outputs::{MarkerLocation, YLocation};
 
 impl ChartCard {
+    pub(crate) fn set_market_revision(&mut self, revision: u64) {
+        self.market_revision = revision;
+    }
+
     pub(crate) fn set_adjusted_history(
         &mut self,
         history: Option<crate::model::chart::adjusted::AdjustedHistory>,
         failed: bool,
     ) {
-        if self.adjusted_history.is_some() != history.is_some() {
+        if self.adjusted_history != history {
             // Even an unchanged latest close can have different earlier inputs. Do not
             // retain a plot, report or scale from the other basis while the next run starts.
             self.pine = ChartRuns::default();
@@ -29,7 +33,7 @@ impl ChartCard {
     pub(crate) fn needs_company_data(&self) -> bool {
         self.instances
             .iter()
-            .any(|i| i.visible && crate::host::pine::financial::needed(&i.source))
+            .any(|i| i.runs_on(self.timeframe) && crate::host::pine::financial::needed(&i.source))
     }
 
     pub(crate) fn set_company_data(
@@ -42,6 +46,13 @@ impl ChartCard {
 
     pub fn pine_instances(&self) -> &[PineInstance] {
         &self.instances
+    }
+
+    /// Invalidate calculated values without removing studies, pane state or drawings.
+    pub(crate) fn refresh_indicators(&mut self) {
+        self.indicator_cache = Default::default();
+        self.profile_cache = Default::default();
+        self.pine.refresh();
     }
 
     /// An instance id this card has not given out, so a script waiting to be added, or one undo
@@ -92,6 +103,7 @@ impl ChartCard {
             self.pine.remove(old.id);
         }
         self.instances = instances;
+        self.suspend_hidden();
         self.forget_absent_declarations();
     }
 
@@ -111,6 +123,9 @@ impl ChartCard {
         let mut changed = false;
         for instance in &mut self.instances {
             changed |= update(instance);
+        }
+        if changed {
+            self.suspend_hidden();
         }
         changed
     }
@@ -145,6 +160,12 @@ impl ChartCard {
             }
             ScriptCommand::MoveTo(id, index) => self.move_pine_instance(*id, *index),
             ScriptCommand::Change(id, change) => {
+                if let Some(rule) = &change.rule
+                    && let Some(instance) = self.instances.iter_mut().find(|i| i.id == *id)
+                {
+                    instance.set_rule(rule.clone());
+                    self.suspend_hidden();
+                }
                 if let Some(inputs) = &change.inputs {
                     self.set_pine_instance_inputs(*id, inputs);
                 }
@@ -204,6 +225,27 @@ impl ChartCard {
     pub fn set_pine_visible(&mut self, id: u64, visible: bool) {
         if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
             instance.visible = visible;
+            if !visible {
+                self.invalidate_table();
+                self.pine.suspend(id);
+            }
+        }
+    }
+
+    pub(super) fn suspend_hidden(&mut self) {
+        self.invalidate_table();
+        for instance in &self.instances {
+            if !instance.runs_on(self.timeframe) {
+                self.pine.suspend(instance.id);
+                // The eye leaves a pane for drawings. An excluded timeframe
+                // has no pane, so its last values must not set a future scale.
+                if !instance.shows_on(self.timeframe) {
+                    self.pane_scales.remove(&instance.id);
+                    if self.pane_focus == PaneFocus::Script(instance.id) {
+                        self.pane_focus = PaneFocus::Normal;
+                    }
+                }
+            }
         }
     }
 
@@ -254,8 +296,14 @@ impl ChartCard {
 
     /// Whether a script on this chart is visible, so it runs: the chart is asked for the history
     /// scripts are meant to run over.
-    pub fn runs_scripts(&self) -> bool {
-        self.instances.iter().any(|instance| instance.visible)
+    pub fn runs_scripts(&self, timeframe: Timeframe) -> bool {
+        self.instances
+            .iter()
+            .any(|instance| instance.runs_on(Some(timeframe)))
+    }
+
+    pub(crate) fn runs_here(&self, instance: &PineInstance) -> bool {
+        instance.runs_on(self.timeframe)
     }
 
     pub fn pine_status(&self, id: u64) -> Option<InstanceStatus<'_>> {
@@ -352,7 +400,12 @@ impl ChartCard {
     }
 
     /// [`Self::pine_visual`] with the bars it was computed over.
-    pub fn pine_computed(&self) -> Option<(&VisualOutput, &[Kline])> {
+    pub fn pine_computed(
+        &self,
+    ) -> Option<(
+        &VisualOutput,
+        &local_charts_pine::runtime::bars::BarSnapshot,
+    )> {
         self.pine.computed(PREVIEW_INSTANCE)
     }
 
@@ -457,7 +510,10 @@ impl ChartCard {
             while let Some(output) = rest.next_if(|(_, _, id)| *id == instance.id) {
                 placed.push(output);
             }
-            if placed.len() > before || instance.id == PREVIEW_INSTANCE {
+            if placed.len() > before
+                || instance.id == PREVIEW_INSTANCE
+                || !instance.shows_on(self.timeframe)
+            {
                 continue;
             }
             let declared = self.declarations.of_instance(instance.id, &instance.source);
@@ -906,4 +962,79 @@ pub(super) struct DrawnPane {
     /// Whether the pointer rests on what it drew, and what that was looked for in; `None` when it
     /// is not over the pane.
     pub hovered: Option<(Look, bool)>,
+}
+
+#[cfg(test)]
+mod adjusted_history_tests {
+    use super::*;
+    use crate::model::chart::adjusted::AdjustedHistory;
+    use local_charts_market_core::VenueSymbol;
+
+    fn sample_history(close: f64) -> AdjustedHistory {
+        let symbol = VenueSymbol::new(local_charts_market_core::DataSource::Yahoo, "AAPL");
+        AdjustedHistory::new(
+            symbol,
+            vec![Kline {
+                open_time: 0,
+                close_time: 86_399_999,
+                open: close,
+                high: close,
+                low: close,
+                close,
+                volume: 100.0,
+            }],
+            10,
+        )
+    }
+
+    #[test]
+    fn lane_d2_adjusted_revisions_also_refresh_the_table_and_data_window() {
+        use local_charts_market_core::{DataSource, Timeframe};
+        let mut card = ChartCard::default();
+        card.set_table_wanted(true);
+        let bar = |day: i64, price: f64| Kline {
+            open_time: day * 86_400_000,
+            close_time: (day + 1) * 86_400_000 - 1,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 100.0,
+        };
+        for price in [100.0, 90.0] {
+            let history = AdjustedHistory::new(
+                VenueSymbol::new(DataSource::Yahoo, "AAPL"),
+                vec![bar(4, price), bar(5, 101.0)],
+                10,
+            );
+            let candles = history.candles(Timeframe::DAY_1, i64::MAX).unwrap();
+            card.set_adjusted_history(Some(history), false);
+            card.set_market_revision(crate::model::chart::next_series_revision());
+            card.feed_table(
+                &candles,
+                ChartType::Candles,
+                false,
+                ("AAPL", DataSource::Yahoo),
+                &IndicatorConfig::default(),
+                &[],
+            );
+            assert_eq!(
+                card.table_feed().unwrap().bars[0].close,
+                price,
+                "data window/table retained the prior adjusted close"
+            );
+        }
+    }
+
+    #[test]
+    fn replacing_adjusted_history_revision_clears_cached_pane_scales() {
+        let mut card = ChartCard::default();
+        let first = sample_history(100.0);
+        card.set_adjusted_history(Some(first.clone()), false);
+        card.pane_scales.insert(1, Arc::<VisualOutput>::default());
+        card.set_adjusted_history(Some(first), false);
+        assert!(card.pane_scales.contains_key(&1));
+        card.set_adjusted_history(Some(sample_history(100.0)), false);
+        assert!(card.pane_scales.is_empty());
+    }
 }

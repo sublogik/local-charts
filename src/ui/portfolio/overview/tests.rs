@@ -28,18 +28,21 @@ fn holding(ticker: &str, value: Option<f64>) -> PortfolioHolding {
 }
 
 #[test]
-fn top_holdings_are_the_six_largest_with_unpriced_last() {
+fn top_holdings_are_the_eight_largest_with_unpriced_last() {
     let holdings: Vec<PortfolioHolding> = (1..=8)
         .map(|n| holding(&format!("A{n}"), Some(f64::from(n) * 10.0)))
         .chain([holding("NONE", None)])
         .collect();
     let top = top_holdings(&holdings);
-    let tickers: Vec<String> = top.iter().map(|h| h.asset.display_ticker()).collect();
-    assert_eq!(tickers, ["A8", "A7", "A6", "A5", "A4", "A3"]);
+    let tickers: Vec<String> = top
+        .iter()
+        .map(|&i| holdings[i].asset.display_ticker())
+        .collect();
+    assert_eq!(tickers, ["A8", "A7", "A6", "A5", "A4", "A3", "A2", "A1"]);
     let few = vec![holding("X", None), holding("Y", Some(1.0))];
     let ranked: Vec<String> = top_holdings(&few)
         .iter()
-        .map(|h| h.asset.display_ticker())
+        .map(|&i| few[i].asset.display_ticker())
         .collect();
     assert_eq!(ranked, ["Y", "X"]);
 }

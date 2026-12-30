@@ -31,7 +31,7 @@ fn optional_b64(bytes: &Option<Vec<u8>>) -> Value {
 
 fn change_json(change: &StagedChange) -> Value {
     match &change.op {
-        StagedOp::Delete => json!({
+        StagedOp::Delete { .. } => json!({
             "seq": change.outbox_seq,
             "record_name": change.name.render(),
             "op": "delete",

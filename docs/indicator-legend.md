@@ -57,8 +57,8 @@ a fresh choice. Pine Studio's preview has no layout menu and snapshots omit both
 - Click selects (a script then shows its [points](interactive-inputs.md)), as a click on one of the
   indicator's lines does, and a selected indicator is drawn over the candles
   ([draw order](chart-canvas.md#the-price-charts-sources)); double click opens the
-  settings (scripts, EMA, VRVP). Tab reaches rows and buttons.
-- Buttons: Hide/Show, Settings (scripts, EMA, VRVP), Source code (saved scripts only), Remove, More.
+  settings. Tab reaches rows and buttons.
+- Buttons: Hide/Show, Settings, Source code (saved scripts only), Remove, More.
   Where the row has no room, source, bin and gear go in that order (the menu offers them all), then
   the name is cut: nothing reaches past the plot.
 - Right-click an indicator's row for that indicator's menu (`…` below).
@@ -82,7 +82,7 @@ a fresh choice. Pine Studio's preview has no layout menu and snapshots omit both
   is greyed out in the menu and on the settings page, keeping its choice.
 - `…`, the same menu as a right-click on what the indicator draws: Create Alert (scripts), Add to
   other charts…, Add to or Remove from favorites; Visual order (overlay scripts), EMA period,
-  Visibility on intervals… (VRVP), Move tables; Source code, Reset points…, Pine logs; Hide/Show,
+  Visibility on intervals…, Move tables; Source code, Reset points…, Pine logs; Hide/Show,
   Remove; Object tree; Settings….
 - Rows take the pointer from the plot (no pan, no drawing, the crosshair stays where it was); the
   wheel still zooms. They answer nothing while a point or a bar is being picked, during Select
@@ -116,6 +116,31 @@ double-click on a line in a pane opens settings, and one beside it enlarges the 
 answers with a drawing tool or Zoom In armed, while measuring, during Select portion or a pick, or
 under the Eraser or Demonstration cursor.
 
+## Timeframe visibility and linked copies
+
+Every applied indicator has **Visibility** in settings. **… → Visibility on
+intervals…** opens it directly. Choose groups or exact intervals as in the
+[indicator picker](indicator-picker.md#layout-and-timeframe-choices). A script
+with no editable inputs or plots still has this page. The chart's timeframe
+gate comes before Pine execution and any requests the study would make. A
+script's own timeframe inputs continue to decide what it plots when allowed.
+
+An excluded indicator has a marked row on the main chart. There is no last
+value, pane, table or point handle from the previous interval. The eye is a
+separate per-chart choice. Hiding with the eye keeps a pane's scale for its
+drawings. **Script alerts stay active on hidden timeframes.** The alert
+subscription runs its own copy of the script.
+
+**Whole layout** links the interval choice, reusable inputs and style. Turning
+it on from script settings adds copies to the other compatible charts and
+leaves independent instances intact. A script that needs confirmation asks
+on each chart. Turning it off detaches just the edited copy. Removing a
+study also acts on that chart. Linked edits reach the group together,
+including live edits. Undo restores the group in one step. Chart-specific
+points, confirmed inputs, symbol inputs, eyes, pane heights, table positions
+and alerts remain local. The ordinary **Apply to** controls below are for
+independent copies.
+
 ## Settings for this chart, some or all
 
 Both settings windows (built-in: `workspace/chart/context/profile.rs`; scripts:
@@ -134,7 +159,7 @@ could take the settings.
   reusable setting and starts visible. Charts that take no indicators, have no volume for a volume
   study, or would need points set for a script are listed with the reason.
 - **Only the settings you changed** is the default; **All settings** copies inputs and style
-  (and the intervals of VRVP). Never copied: chart points, symbol inputs, confirmed inputs,
+  and the interval choice. Never copied: chart points, symbol inputs, confirmed inputs,
   hidden state, pane height, order, table placement, alerts.
 - The tab remembers This or All for the next indicator, and a choice of charts for the same
   indicator while the same charts are there. Nothing is saved. Settings that apply at once (Auto
@@ -210,8 +235,8 @@ columns and 65,536 grid positions. Larger grids show a message before layout.
 
 - No name or value tags on the price scale.
 - No move-to-pane, merged panes or pin-to-scale.
-- The menu has no indicator-on-indicator, "About" or copy entries, no alerts on built-ins, and
-  visibility on intervals for VRVP only. It removes from one chart at a time.
+- The menu has no indicator-on-indicator, "About" or copy entries and no alerts on built-ins.
+  It removes from one chart at a time.
 - The legend background opacity and per-indicator "Values/Inputs in status line" switches are not available.
 - Not probed on TradingView: script tables against the legend, whether `plotshape`/`plotchar` list
   values (they do not here), pane precision for low-priced markets, long rows on a narrow chart.

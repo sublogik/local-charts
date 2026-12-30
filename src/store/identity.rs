@@ -10,7 +10,9 @@
 
 use super::Store;
 use super::sync::RawDataError;
-use crate::sync::record::ids::{Direction, IdSpace, map_fields_with};
+use crate::model::panel::PanelKind;
+use crate::model::panel::record::{self, LAYOUTS, TEMPLATES};
+use crate::sync::record::ids::{Direction, IdSpace, map_card, map_fields_with};
 use crate::sync::record::paper::{COLLECTIONS, map_collection_row};
 use crate::sync::record::policy::EntityKind;
 use crate::sync::record::project::{map_chart_cards, map_entry_cards};
@@ -18,6 +20,27 @@ use rusqlite::params;
 use serde_json::Value;
 
 type Map<'a> = &'a dyn Fn(u64) -> u64;
+
+/// Charts are under `layout` in templates and layouts, and `workspace` in a panel tab.
+fn map_panel_cards(row: &mut Value, charts: &str, old: IdSpace) {
+    if let Some(Value::Object(layout)) = row.get_mut(charts) {
+        map_chart_cards(layout, old, Direction::ToGlobal);
+    }
+    let slots = row
+        .pointer_mut("/panels/slots")
+        .and_then(Value::as_array_mut);
+    for slot in slots.into_iter().flatten() {
+        let tabs = slot.get_mut("tabs").and_then(Value::as_array_mut);
+        for content in tabs.into_iter().flatten() {
+            if content.pointer("/panel/kind").and_then(Value::as_str)
+                == Some(PanelKind::Performance.key())
+                && let Some(settings) = content.pointer_mut("/panel/settings")
+            {
+                map_card(settings, old, Direction::ToGlobal);
+            }
+        }
+    }
+}
 
 impl Store {
     /// Takes this database to new hardware: counter ids move to the old tag's form, then the device
@@ -65,10 +88,22 @@ impl Store {
                 map_collection_row(key, row, map)
             })?;
         }
-        // Cards in saved layouts and in watchlists point at portfolios by id.
+        // Charts and Performance panels can both point at portfolios by id.
         self.retag_rows("saved_view", &[], map, &|row| {
             if let Value::Object(object) = row {
                 map_chart_cards(object, old, Direction::ToGlobal);
+            }
+        })?;
+        for table in [LAYOUTS, TEMPLATES] {
+            self.retag_rows(table, &[], map, &|row| map_panel_cards(row, "layout", old))?;
+        }
+        self.retag_rows("tab", &[], map, &|row| {
+            if row.get("kind").is_none() {
+                if let Value::Object(workspace) = row {
+                    map_chart_cards(workspace, old, Direction::ToGlobal);
+                }
+            } else if row["kind"] == "panels" {
+                map_panel_cards(row, "workspace", old);
             }
         })?;
         self.retag_rows("watchlist", &[], map, &|row| {
@@ -101,7 +136,7 @@ impl Store {
         id_columns: &[&str],
         map: Map,
         rewrite: &dyn Fn(&mut Value),
-    ) -> rusqlite::Result<()> {
+    ) -> Result<(), RawDataError> {
         let mut statement = self
             .connection
             .prepare(&format!("SELECT rowid, payload FROM {table}"))?;
@@ -113,7 +148,21 @@ impl Store {
             let Ok(mut value) = serde_json::from_str::<Value>(&payload) else {
                 continue;
             };
+            // Skipping a newer record while changing the portfolio ids it might refer
+            // to would orphan its cards. Keep the whole move for a build that reads it.
+            let panels = matches!(table, LAYOUTS | TEMPLATES)
+                || (table == "tab" && value["kind"] == "panels");
+            if panels && !record::readable(&value) {
+                return Err(RawDataError::Undecodable {
+                    table: table.to_owned(),
+                    reason: "an existing row cannot be decoded",
+                });
+            }
+            let before = id_columns.is_empty().then(|| value.clone());
             rewrite(&mut value);
+            if before.as_ref() == Some(&value) {
+                continue;
+            }
             self.connection.execute(
                 &format!("UPDATE {table} SET payload = ?1 WHERE rowid = ?2"),
                 params![value.to_string(), rowid],
@@ -349,7 +398,15 @@ mod tests {
                    '{"id":2,"name":"W","entries":[{"Instrument":{"id":3,"symbol":"portfolio:allocation:8","card":{"portfolio_id":8}}}]}')"#,
             )
             .unwrap();
-        // The two rows above went in without the write hook; let sync find them, as it does at start.
+        store
+            .execute_raw(
+                r#"INSERT INTO panel_layout (id, position, payload) VALUES ('9', 0,
+                   '{"id":9,"version":1,"layout":{"charts":[{"id":1,"card":{"portfolio_id":8}}]},
+                     "panels":{"slots":[{"id":4,"active":5,"tabs":[{"panel":{"id":5,
+                       "kind":"performance","settings":{"card":{"portfolio_id":8}}}}]}]}}')"#,
+            )
+            .unwrap();
+        // The rows above went in without the write hook; let sync find them, as it does at start.
         store.reconcile_stored().unwrap();
         (store, 8, account)
     }
@@ -405,6 +462,13 @@ mod tests {
             layout[0]["charts"][0]["card"]["portfolio_id"],
             old_portfolio
         );
+        let panels = &store.raw_rows("panel_layout").unwrap()[0];
+        for card in [
+            "/layout/charts/0/card/portfolio_id",
+            "/panels/slots/0/tabs/0/panel/settings/card/portfolio_id",
+        ] {
+            assert_eq!(panels.pointer(card).unwrap(), old_portfolio, "{card}");
+        }
         assert_eq!(
             layout[0]["charts"][0]["symbol"],
             format!("portfolio:allocation:{old_portfolio}")
@@ -447,6 +511,66 @@ mod tests {
     }
 
     #[test]
+    fn moving_a_database_never_rewrites_a_newer_panel_layout() {
+        let (store, ..) = populated();
+        store
+            .execute_raw("UPDATE panel_layout SET payload = json_set(payload, '$.version', 2)")
+            .unwrap();
+        let before = store.raw_rows("panel_layout").unwrap();
+
+        // Declining the migration is also safe if the new format cannot be carried.
+        let _ = store.move_to_new_device("hw-b");
+        assert_eq!(store.raw_rows("panel_layout").unwrap(), before);
+    }
+
+    #[test]
+    fn moving_a_database_keeps_unknown_panel_settings_opaque() {
+        let (store, ..) = populated();
+        store
+            .execute_raw(
+                "UPDATE panel_layout SET payload = json_set(payload,
+                 '$.panels.slots[0].tabs[0].panel.kind', 'unrecognized')",
+            )
+            .unwrap();
+        let before = store.raw_rows("panel_layout").unwrap();
+
+        store.move_to_new_device("hw-b").unwrap();
+
+        let after = store.raw_rows("panel_layout").unwrap();
+        assert_eq!(after[0]["panels"], before[0]["panels"]);
+        assert_ne!(after[0]["layout"], before[0]["layout"]);
+    }
+
+    #[test]
+    fn a_newer_panel_document_keeps_the_portfolios_and_device_together() {
+        for table in ["panel_layout", "panel_template", "tab"] {
+            let (store, ..) = populated();
+            let sql = match table {
+                "tab" => {
+                    "INSERT INTO tab (id, position, payload)
+                     SELECT id, position, json_set(json_remove(payload, '$.layout'),
+                       '$.kind', 'panels', '$.workspace', json_extract(payload, '$.layout'),
+                       '$.version', 2) FROM panel_layout"
+                }
+                "panel_template" => {
+                    "INSERT INTO panel_template (id, position, payload)
+                     SELECT id, position, json_set(payload, '$.version', 2) FROM panel_layout"
+                }
+                _ => "UPDATE panel_layout SET payload = json_set(payload, '$.version', 2)",
+            };
+            store.execute_raw(sql).unwrap();
+            let records = store.raw_rows(table).unwrap();
+            let ledger = store.portfolio_ledger().unwrap();
+            let device = store.sync_state().unwrap();
+
+            assert!(store.move_to_new_device("hw-b").is_err(), "{table}");
+            assert_eq!(store.raw_rows(table).unwrap(), records, "{table}");
+            assert_eq!(store.portfolio_ledger().unwrap(), ledger, "{table}");
+            assert_eq!(store.sync_state().unwrap(), device, "{table}");
+        }
+    }
+
+    #[test]
     fn a_failed_move_changes_nothing() {
         let (store, ..) = populated();
         let before = store.portfolio_ledger().unwrap();
@@ -461,6 +585,31 @@ mod tests {
         assert!(store.move_to_new_device("hw-b").is_err());
         assert_eq!(store.portfolio_ledger().unwrap(), before);
         assert_eq!(store.sync_state().unwrap().unwrap(), state);
+    }
+
+    #[test]
+    fn a_panel_tabs_cards_still_point_at_the_same_portfolio_after_a_move() {
+        let (store, portfolio, _) = populated();
+        let old_portfolio = store.id_space().to_global(portfolio);
+        // Panel tabs carry the same arrangement as a layout with the charts under workspace.
+        store
+            .execute_raw(
+                "INSERT INTO tab (id, position, payload)
+                 SELECT id, position, json_set(json_remove(payload, '$.layout'),
+                    '$.kind', 'panels', '$.workspace', json_extract(payload, '$.layout'))
+                 FROM panel_layout",
+            )
+            .unwrap();
+
+        store.move_to_new_device("hw-b").unwrap();
+
+        let tab = &store.raw_rows("tab").unwrap()[0];
+        for path in [
+            "/panels/slots/0/tabs/0/panel/settings/card/portfolio_id",
+            "/workspace/charts/0/card/portfolio_id",
+        ] {
+            assert_eq!(tab.pointer(path).unwrap(), old_portfolio, "{path}");
+        }
     }
 
     #[test]

@@ -4,10 +4,11 @@
 
 <h1 align="center">Local Charts</h1>
 
-<p align="center">Native Windows charts, stock screening and an economic calendar. Bring your own data feed and keep your workspace on your PC.</p>
+<p align="center">Native Windows charts, stock screening and an economic calendar, with a companion app for Android. Bring your own data feed and keep your workspace on your own devices.</p>
 
 <p align="center">
   <strong><a href="https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe">Download for Windows x64</a></strong> &nbsp; · &nbsp;
+  <a href="android/README.md">Android app</a> &nbsp; · &nbsp;
   <a href="https://github.com/sublogik/local-charts/releases/latest">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/stock-data-sources.md">Connect a feed</a> &nbsp; · &nbsp;
   <a href="docs/privacy.md">Privacy</a>
@@ -17,7 +18,7 @@
 
 *Screenshots use sample data. The Windows download link always points to the latest stable release.*
 
-**New in 1.6** · Search a futures root and expand the contract list, choose which feeds appear in search, and check the current trading session on each chart. Multi-timeframe indicators share matching history requests. In the screener, find stocks near several moving averages and scan one watchlist at a time. [Full changelog](CHANGELOG.md).
+**New in 2.0** · Take your charts to an Android phone or a second computer, and keep them in sync through storage you choose. Synced data is encrypted before it leaves your device, and the main PC can stay off. [Sync your devices](docs/device-sync.md) · [Android app](android/README.md) · [Full changelog](CHANGELOG.md)
 
 ## Open your first chart
 
@@ -33,6 +34,19 @@ No Local Charts account is required. Market data availability, delays and fees d
 - **See the sessions you trade.** Switch between regular, extended and overnight hours where your provider has coverage. [Check each feed’s coverage](docs/stock-data-sources.md).
 - **Keep studies consistent.** Save multiple [indicator templates](docs/indicator-templates.md), change colors and periods, and apply a set to one chart, selected charts or the entire grid. Daily, weekly and monthly averages can stay on an intraday chart.
 - **Annotate the chart.** Paste a [screenshot, text, spreadsheet range or X link](docs/chart-paste.md) with **Ctrl+V**. Fold long posts down to their timestamp and expand them when needed.
+
+## Use your other devices
+
+- **Android.** The [phone app](android/README.md) opens Yahoo Finance and Binance charts by itself. It needs Android 8.0 or newer. The Windows release includes the Android source. [Build the app from source](android/README.md#build-from-source) to try it on your phone.
+- **Another Windows computer.** Install Local Charts there and connect its own feeds.
+- **Keep them in sync.** Open **Settings → Device sync**. Use a OneDrive, Google Drive or other synced folder, or [your own private server](services/workspace/README.md). Windows computers share watchlists, layouts, drawings and templates. The phone syncs Favorites both ways and shows your other lists and layouts as read-only copies.
+
+Sync is off until you pair two devices. Broker sign-ins and API keys never sync. For Interactive Brokers charts on Android, [connect the phone to your running PC](android/README.md#interactive-brokers-through-your-pc). Schwab, Alpaca and Massive charts stay on Windows. [Set up device sync](docs/device-sync.md)
+
+<p align="center">
+  <img src="docs/images/android-chart-light.png" width="264" alt="Local Charts on Android in light mode with sample daily candles, two moving averages and volume">
+  <img src="docs/images/android-chart-dark.png" width="264" alt="The same sample Android chart in dark mode with dividend, earnings and split markers">
+</p>
 
 ## Work across charts
 
@@ -146,7 +160,7 @@ Open **Settings → About** (**Ctrl+,**) to change how updates work. With no sav
 
 You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
 
-Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. Workspaces, watchlists, provider accounts, keys and custom scripts stay on the original computer. Uninstall keeps the profile by default.
+Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. The file leaves out workspaces, watchlists, provider accounts, keys and custom scripts. To share watchlists and layouts with another computer, use [device sync](docs/device-sync.md). Uninstall keeps the profile by default.
 
 ## Troubleshooting provider issues
 
@@ -160,7 +174,7 @@ API keys, OAuth tokens, emails and local file paths are stripped automatically b
 
 ## Privacy
 
-**The developers run no application backend and receive no keys, charts, watchlists or usage analytics.** Layouts and preferences stay in your Windows profile. Saved stock API credentials use Windows Credential Manager. Your provider receives the information it needs to serve your requests. External features such as public post previews may contact other services. [See what connects and how to verify it](docs/privacy.md).
+**The developers run no application backend and receive no keys, charts, watchlists or usage analytics.** Layouts and preferences stay in your Windows profile. If you turn on Device sync, the data you select also goes to storage you choose, encrypted so that the storage provider cannot read it. Saved stock API credentials use Windows Credential Manager. Your provider receives the information it needs to serve your requests. External features such as public post previews may contact other services. [See what connects and how to verify it](docs/privacy.md).
 
 ## Performance and release notices
 
@@ -174,7 +188,7 @@ Use the [Windows build prerequisites](BUILDING.md) and run the following in Powe
 .\Build-LocalCharts.ps1 -Share
 ```
 
-The app is written in Rust. The provider selection build is at `target\share-payload\Local Charts.exe`. For a reproducible list of the installer contents and verification steps, see [Windows packaging](packaging/windows/local-charts.md).
+The app is written in Rust. The provider selection build is at `target\share-payload\Local Charts.exe`. For a reproducible list of the installer contents and verification steps, see [Windows packaging](packaging/windows/local-charts.md). The Android app is written in Kotlin and has [its own build steps](android/README.md#build-from-source).
 
 ## What changed from DegenView
 
@@ -182,6 +196,7 @@ The app is written in Rust. The provider selection build is at `target\share-pay
 - **Workspace**  Windows shortcuts, multiwindow restore, chart grids, collapsible details, indicator templates and pasteable cards.
 - **Research**  Named stock screens, local CSV analysis, SEC metrics, multi-timeframe moving-average distances and economic report filters.
 - **Workflow**  Type-to-search, a compact symbol picker, configurable shortcuts, private window captures and expanded Pine Studio editing.
+- **Devices**  An Android app and optional encrypted sync through your own storage.
 - **Windows**  A per-user installer, a local setup guide, settings import and export, and controls for GitHub checks, downloads and installation on exit.
 
 ## Credits and license

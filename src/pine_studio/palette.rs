@@ -214,15 +214,19 @@ impl PineStudio {
         }
         let id = kit::sheet::window_id(ctx, Id::unique("studio-commands"));
         let viewport = ctx.content_rect();
-        let (escape, up, down, enter) = ctx.input_mut(|i| {
-            (
-                i.consume_key(Modifiers::NONE, Key::Escape)
-                    || shortcut::EDITOR_PALETTE.consume_once(i),
-                i.consume_key(Modifiers::NONE, Key::ArrowUp),
-                i.consume_key(Modifiers::NONE, Key::ArrowDown),
-                i.consume_key(Modifiers::NONE, Key::Enter),
-            )
-        });
+        let (escape, up, down, enter) = if kit::focus::modal_keys(ctx, id) {
+            ctx.input_mut(|i| {
+                (
+                    i.consume_key(Modifiers::NONE, Key::Escape)
+                        || shortcut::EDITOR_PALETTE.consume_once(i),
+                    i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                    i.consume_key(Modifiers::NONE, Key::ArrowDown),
+                    i.consume_key(Modifiers::NONE, Key::Enter),
+                )
+            })
+        } else {
+            Default::default()
+        };
         let (chosen, outside) = kit::sheet::show_dismissable(
             ctx,
             id,
@@ -317,4 +321,14 @@ impl PineStudio {
             }
         }
     }
+}
+
+#[test]
+fn a_covered_command_palette_waits_for_its_own_escape() {
+    let mut rig = super::debug::studio_tests::Rig::new("palette-covered");
+    rig.manager.open_palette(&rig.ctx);
+    kit::sheet::under_another_sheet("min-commands", egui::vec2(620.0, 448.0), |ctx| {
+        rig.manager.palette_ui(ctx);
+        assert!(rig.manager.palette.as_ref().unwrap().closing.is_none());
+    });
 }

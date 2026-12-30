@@ -1375,16 +1375,28 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
 
 - **A script's id** is what charts refer to. Off macOS only `ScriptMetadata/index.json` knows it. A
   file that is away, in use or damaged must never cost an id, a star, versions or typed text, nor hide
-  the other scripts. A lost index comes from `index.backup.json`, what the store read before or, last,
-  the text each script was saved with (`ScriptStore::recover_index`); a lost record is made again, and
-  the bad file stays as `.damaged`. Listing keeps what was last read while a file is in use; changing
-  that script fails instead.
+  the other scripts. A lost index comes from `index.backup.json` and what the store read before.
+  A backup may predate a rename. If another script took the old name, both saved texts must
+  identify the change and the original must match just one free file. A readable index can
+  omit scripts too. When a scan finds an unlisted file, it checks the backup and unbound
+  scripts before giving the file a new id (`ScriptStore::recover_missing_names`). With no
+  record, a matching latest revision can identify a single file. A lost record is made again,
+  and the bad file stays as `.damaged`. Listing keeps what was last read while a file is in use. Changing
+  that script fails instead. Recovery waits for locked files and records before writing an
+  index. An unmatched draft gets a free name in the editor and no file until saved. A mark
+  in its metadata folder (`unmatched`) keeps sync from sending a deletion for an id that
+  recovery could not match, even without a draft. Finding the script again clears the mark.
 - **Creating, adopting, renaming, saving and deleting** each have one step that decides, the move of
   the `.pine` file. Before it nothing has changed; after it nothing can fail the operation, since the
   next scan completes it. What changes whose file is which is noted in `pending.json` first
   (`store::scripts::pending`). All disk changes go through `store::scripts::disk`, and
   `interrupted.rs` fails each of them in turn: add a new operation to its list. 1.10.4 ignores the
   note and reads and writes the other files as before.
+- **Reload charts** restarts visible indicators in that tab even with unchanged prices. Pine keeps
+  the last valid drawing during the restart. A background library check reads attached script
+  files twice, 300 ms apart. An external edit must compile, retain its script ID and replace a
+  known saved source. A different applied draft, an unreadable file or an ambiguous revision
+  keeps its attached text. Reload does not save the editor or rewrite an alert.
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach
   the open editor via `pine_studio::library::external` (pure state machine; `mod.rs` does I/O,
   `disk_banner` asks). The library rescans every 1.5 s (`PineStudio::begin_frame`). A

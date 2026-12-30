@@ -33,7 +33,7 @@ use super::gateway::{Directory, LiveFeed};
 use crate::service::keychain::api_keys::ApiKeyStore;
 use config::Access;
 use local_charts_market::ports::gateway::{
-    Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,
+    Bar, BarsRequest, Error, Gateway, OptionMark, Priced, Share,
 };
 use local_charts_market_core::Timeframe;
 use local_charts_market_core::lock::lock;
@@ -214,8 +214,11 @@ impl Gateway for DesktopGateway {
         directory.lookup(self.queue.epoch(), query, Instant::now())
     }
 
-    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error> {
-        quotes::prices(self, tickers)
+    fn priced(&self, tickers: &[&str]) -> Result<Priced, Error> {
+        Ok(Priced {
+            prices: quotes::prices(self, tickers)?,
+            waiting: Vec::new(),
+        })
     }
 
     fn option_expiries(&self, ticker: &str) -> Result<Vec<i64>, Error> {

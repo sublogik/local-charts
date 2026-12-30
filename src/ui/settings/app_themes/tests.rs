@@ -47,6 +47,47 @@ impl Rig {
 }
 
 #[test]
+fn a_narrow_window_can_choose_the_layout_only_tab_title() {
+    use crate::model::tab::title::TabTitleStyle;
+    use crate::ui::render_tests::Clicker;
+    let mut clicker = Clicker::new(Vec2::new(390., 360.));
+    let mut chosen = Vec::new();
+    let mut body = |ui: &mut egui::Ui| {
+        chosen.extend(crate::ui::settings::appearance::tabs(
+            ui,
+            TabTitleStyle::Full,
+        ));
+    };
+    for _ in 0..3 {
+        clicker.frame(vec![], &mut body);
+    }
+    clicker.click_text(TabTitleStyle::LayoutOnly.label(), &mut body);
+    assert_eq!(chosen, [TabTitleStyle::LayoutOnly]);
+}
+
+#[test]
+fn tab_title_choices_do_not_claim_a_market_or_price_without_a_chart() {
+    use crate::model::tab::title::TabTitleStyle;
+    let mut screen = Screen::new(Vec2::new(580., 360.));
+    let body = |ui: &mut Ui| {
+        crate::ui::settings::appearance::tabs(ui, TabTitleStyle::Full);
+    };
+    screen.run(vec![], body);
+    let output = screen.run(vec![], body);
+    let words = Screen::words(&output);
+    assert!(
+        words
+            .iter()
+            .any(|label| label == TabTitleStyle::Full.label())
+    );
+    assert!(
+        !words
+            .iter()
+            .any(|label| label.contains("BTC-USD") || label.contains("73,986"))
+    );
+}
+
+#[test]
 fn the_tiles_are_system_then_the_built_ins_then_your_own() {
     let _theme = RestoreDefaultTheme;
     let host = AppThemeHost::default();
@@ -192,4 +233,58 @@ fn gallery() {
                 .save(&format!("app-themes-{name}-{shape}-editor"), editing);
         }
     }
+}
+
+#[test]
+fn the_picker_reaches_other_presets_and_customization_keeps_the_original() {
+    use crate::ui::render_tests::Clicker;
+    let _theme = RestoreDefaultTheme;
+    let mut screen = Clicker::new(vec2(500., 565.));
+    let ctx = screen.context();
+    theme::apply(&ctx, AppTheme::Dark);
+    let host = AppThemeHost::default();
+    host.attach(&ctx);
+    let mut state = State::default();
+    let mut paint = |ui: &mut Ui| page(ui, SettingsSection::Appearance, &mut state, &host, |_| {});
+    for _ in 0..3 {
+        screen.frame(vec![], &mut paint);
+    }
+    screen.click_text("Light", &mut paint);
+    assert_eq!(host.view().mode, AppTheme::Light);
+    screen.click_text("Light", &mut paint);
+    assert!(screen.popup_open());
+    screen.save("settings-theme-menu", &mut paint);
+    screen.click_top_text("Nord", &mut paint);
+    assert_eq!(selected(&host.view()), Some(NORD));
+    screen.click_text("Customize", &mut paint);
+    assert_eq!(host.view().customs.len(), 1);
+    assert!(state.editing.is_some());
+
+    state.leave();
+    let mut paint = |ui: &mut Ui| page(ui, SettingsSection::Appearance, &mut state, &host, |_| {});
+    screen.frame(vec![], &mut paint);
+    screen.click("More", &mut paint);
+    assert!(screen.popup_open());
+    screen.save("settings-custom-theme-menu", &mut paint);
+    screen.click_text("Duplicate", &mut paint);
+    assert_eq!(host.view().customs.len(), 2);
+}
+
+#[test]
+fn a_tab_title_can_be_reset_without_changing_the_theme() {
+    use crate::model::tab::title::TabTitleStyle;
+    use crate::ui::render_tests::Clicker;
+    let mut clicker = Clicker::new(vec2(390., 360.));
+    let mut picked = Vec::new();
+    let mut draw = |ui: &mut Ui| {
+        picked.extend(crate::ui::settings::appearance::tabs(
+            ui,
+            TabTitleStyle::SymbolOnly,
+        ));
+    };
+    for _ in 0..3 {
+        clicker.frame(vec![], &mut draw);
+    }
+    clicker.click("Restore default", &mut draw);
+    assert_eq!(picked, [TabTitleStyle::Full]);
 }

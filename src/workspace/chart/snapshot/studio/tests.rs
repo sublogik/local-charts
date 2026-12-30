@@ -201,7 +201,7 @@ fn a_selection_opens_the_studio_styled_at_three_to_two_on_the_portion() {
     assert_eq!(config.background, Background::None);
     assert!(config.framing.is_default());
     assert!(rig.labels.contains_key("Close"));
-    assert!(rig.words.iter().any(|word| word == "Studio"));
+    assert!(rig.words.iter().any(|word| word == "Screenshot Studio"));
 }
 
 #[test]
@@ -217,6 +217,13 @@ fn the_areas_on_offer_follow_the_workspace() {
 fn the_summary_is_the_exports_own_size() {
     let rig = opened(&["BTCUSDT"]);
     let session = session(&rig);
+    assert!(
+        rig.words
+            .iter()
+            .any(|word| word.starts_with("Frozen at ") && word.ends_with(" UTC")),
+        "the PNG summary must say when the chart was frozen: {:?}",
+        rig.words
+    );
     let composition = composition::layout(session.capture.size(), &session.config);
     let dimensions = composition::dimensions(&composition, SnapshotScale::X2).expect("fits");
     let expected = composition::summary(Area::Portion, Style::Styled, &dimensions);
@@ -348,13 +355,24 @@ fn the_framing_and_the_area_are_never_saved() {
     let before = lock(&store).raw_setting(SnapshotPrefs::KEY).unwrap();
     {
         let mut taken = rig.workspace.snapshot.studio.take().expect("a session");
+        taken.frozen_at = 0;
         taken.config.framing.width = 1.4;
         rig.workspace.snapshot.studio = Some(taken);
     }
     for _ in 0..3 {
         rig.frame(Vec::new());
     }
+    assert_eq!(session(&rig).frozen_at, 0, "only the framing changed");
+    assert!(
+        rig.words
+            .iter()
+            .any(|word| word == "Frozen at 00:00:00 UTC")
+    );
     click(&mut rig, "Full chart");
+    assert!(
+        session(&rig).frozen_at > 0,
+        "a new capture has its own timestamp"
+    );
     assert_eq!(
         lock(&store).raw_setting(SnapshotPrefs::KEY).unwrap(),
         before,

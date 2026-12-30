@@ -21,9 +21,9 @@ pub(super) fn star(
     if visible || selected || button.hovered() || button.has_focus() {
         hover(ui, &button);
         let (glyph, ink) = if selected {
-            (Icon::StarFill, theme::text_primary())
+            (Icon::PinFill, theme::text_primary())
         } else {
-            (Icon::Star, theme::text_secondary())
+            (Icon::Pin, theme::text_secondary())
         };
         icon(ui, rect.center().x, rect.center().y, 15., glyph, ink);
     }
@@ -107,7 +107,7 @@ pub(in super::super) fn show(ui: &mut Ui, prefs: &mut Preferences, view: &mut Vi
                         if x.hovered() || x.has_focus() {
                             Icon::Xmark
                         } else {
-                            Icon::StarFill
+                            Icon::PinFill
                         },
                         if x.hovered() {
                             theme::text_primary()

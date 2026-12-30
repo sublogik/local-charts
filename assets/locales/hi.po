@@ -526,10 +526,6 @@ msgstr "इस नाम का टेम्पलेट पहले से म
 msgid "A theme with that name already exists."
 msgstr "इस नाम की थीम पहले से मौजूद है।"
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "A token for one MCP client. It is shown once; only a hash is kept."
-msgstr "एक MCP क्लाइंट के लिए टोकन। यह एक ही बार दिखता है; सिर्फ़ इसका हैश रखा जाता है।"
-
 #: src/service/snapshot/providers/self_hosted.rs
 msgid "A token has no spaces and only plain letters, digits and symbols."
 msgstr "टोकन में स्पेस नहीं होता, सिर्फ़ सादे अक्षर, अंक और चिह्न होते हैं।"
@@ -802,7 +798,7 @@ msgstr "कोई हेडर जोड़ें"
 msgid "Add a new saved script to your library."
 msgstr "अपनी लाइब्रेरी में नई सहेजी हुई स्क्रिप्ट जोड़ें।"
 
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs
 #: src/ui/portfolio/transaction_editor.rs
 msgid "Add a note (optional)"
 msgstr "नोट जोड़ें (वैकल्पिक)"
@@ -818,10 +814,6 @@ msgstr "पुश स्रोत जोड़ें…"
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a source"
 msgstr "स्रोत जोड़ें"
-
-#: src/ui/watchlist/sidebar/content.rs
-msgid "Add a stock, crypto, or prediction-market item to follow it here."
-msgstr "यहाँ नज़र रखने के लिए कोई शेयर, क्रिप्टो या प्रेडिक्शन मार्केट आइटम जोड़ें।"
 
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a stream…"
@@ -1164,7 +1156,7 @@ msgstr "एयरड्रॉप"
 msgid "Alert"
 msgstr "अलर्ट"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Alert me when the price"
 msgstr "मुझे अलर्ट करें जब कीमत"
 
@@ -1184,10 +1176,6 @@ msgstr "इस चार्ट के लिए अलर्ट उपलब्�
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "अलर्ट केवल Local Charts खुला रहने पर जाँचे जाते हैं।"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Alerts color"
-msgstr "अलर्ट का रंग"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -1545,7 +1533,7 @@ msgstr "यह अनुमान है: {assets} की कीमत नही
 msgid "An https:// address that takes the image and answers with a link."
 msgstr "एक https:// पता जो इमेज लेता है और जवाब में लिंक देता है।"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "An identical alert already exists"
 msgstr "ऐसा ही अलर्ट पहले से मौजूद है"
 
@@ -1654,12 +1642,6 @@ msgstr "CUSTOM:{code} के रूप में दिखता है। इ�
 msgid "Applied all changes. Undo brings the old script back."
 msgstr "सभी बदलाव लागू किए गए। “पहले जैसा करें” से पुरानी स्क्रिप्ट वापस आ जाती है।"
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied automatically · {count} change (+{added} −{removed}). Undo brings the old script back."
-msgid_plural "Applied automatically · {count} changes (+{added} −{removed}). Undo brings the old script back."
-msgstr[0] "अपने-आप लागू · {count} बदलाव (+{added} −{removed})। “पहले जैसा करें” से पुरानी स्क्रिप्ट वापस आ जाती है।"
-msgstr[1] "अपने-आप लागू · {count} बदलाव (+{added} −{removed})। “पहले जैसा करें” से पुरानी स्क्रिप्ट वापस आ जाती है।"
-
 #: src/model/chart/template/mod.rs
 msgid "Applied the appearance to {count} chart."
 msgid_plural "Applied the appearance to {count} charts."
@@ -1700,14 +1682,6 @@ msgstr "“{name}” लागू किया गया (केवल रंग
 msgid "Applied “{name}”."
 msgstr "“{name}” लागू किया गया।"
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied. Undo brings the old script back."
-msgstr "लागू किया गया। “पहले जैसा करें” से पुरानी स्क्रिप्ट वापस आ जाती है।"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Applies every change as one undo step"
-msgstr "सभी बदलाव एक ही अनडू चरण के रूप में लागू करता है"
-
 #: src/model/pine/bundled/mod.rs
 msgid "Applies the Stochastic to the RSI instead of price. It reaches the ends of its range far more often than RSI itself, so it times turns earlier and gives more false ones."
 msgstr "स्टोकेस्टिक को कीमत के बजाय RSI पर लागू करता है। यह अपनी रेंज के सिरों पर खुद RSI से कहीं ज़्यादा बार पहुँचता है, इसलिए मोड़ जल्दी पकड़ता है पर गलत संकेत भी ज़्यादा देता है।"
@@ -1728,22 +1702,6 @@ msgstr "चार्ट पर स्क्रिप्ट लागू कर�
 #: src/pine_studio/drawer/intro.rs
 msgid "Apply a strategy to the preview chart."
 msgstr "प्रीव्यू चार्ट पर कोई स्ट्रैटेजी लागू करें।"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply all"
-msgstr "सभी लागू करें"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total}"
-msgstr "सभी {total} लागू करें"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total} anyway"
-msgstr "फिर भी सभी {total} लागू करें"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply anyway"
-msgstr "फिर भी लागू करें"
 
 #: src/model/chart/template/mod.rs
 msgid "Apply appearance and canvas"
@@ -1986,10 +1944,6 @@ msgstr "ऑटो · {interval}"
 #: src/ui/portfolio/cmc_import.rs src/ui/tradingview/choose/symbols.rs
 msgid "Auto-matched"
 msgstr "अपने-आप मिलान"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Auto: a change that compiles is applied when Doji finishes, as one undo step. Click to review each change yourself."
-msgstr "ऑटो: कंपाइल होने वाला बदलाव Doji का काम पूरा होते ही एक अनडू चरण के रूप में लागू हो जाता है। हर बदलाव खुद जाँचने के लिए क्लिक करें।"
 
 #: src/ui/settings/graphics.rs
 msgid "Automatic"
@@ -2756,7 +2710,7 @@ msgid "Canadian Dollar"
 msgstr "कनाडाई डॉलर"
 
 #: src/pine_studio/profiler/ui.rs src/pine_studio/sheets.rs
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/templates/mod.rs
 #: src/ui/drawing/content/sheet.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/templates.rs src/ui/drawing/properties/tests.rs
@@ -3005,10 +2959,6 @@ msgstr "चार्ट की स्क्रिप्ट बदलें"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "वॉचलिस्ट बदलें"
-
-#: src/model/chart/context/mod.rs
-msgid "Change alerts color…"
-msgstr "अलर्ट का रंग बदलें…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -3440,7 +3390,7 @@ msgstr "टेस्ट के लिए मार्केट चुनें"
 msgid "Choose the model"
 msgstr "मॉडल चुनें"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Choose watchlist symbols"
 msgstr "वॉचलिस्ट के सिंबल चुनें"
 
@@ -3759,6 +3709,15 @@ msgstr "बंद हुआ"
 #: src/ui/drawing/layer/forecast_shapes.rs
 msgid "Closed P&L: {amount}"
 msgstr "क्लोज़्ड P&L: {amount}"
+
+#: src/ui/account/positions.rs
+msgctxt "position"
+msgid "Closed"
+msgstr "बंद हुई"
+
+#: src/ui/account/positions.rs
+msgid "Closed today at {time}"
+msgstr "आज {time} बजे बंद हुई"
 
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Closed trades"
@@ -4293,10 +4252,6 @@ msgstr "विवरण कॉपी करें"
 msgid "Copy image"
 msgstr "इमेज कॉपी करें"
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "Copy it now. It is not stored and cannot be shown again."
-msgstr "इसे अभी कॉपी करें। यह स्टोर नहीं होता और दोबारा नहीं दिखाया जा सकता।"
-
 #: src/model/chart/snapshot/mod.rs src/ui/drawing/layer/menu.rs
 #: src/ui/drawing/properties/content.rs
 msgid "Copy link"
@@ -4341,10 +4296,6 @@ msgstr "जवाब कॉपी करें"
 #: src/ui/settings/broker_words.rs
 msgid "Copy the key name and the private key (shown once) into the fields below."
 msgstr "कुंजी का नाम और प्राइवेट कुंजी (सिर्फ़ एक बार दिखती है) नीचे के फ़ील्ड में कॉपी करें।"
-
-#: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
-msgstr "टोकन अभी कॉपी करें। Local Charts इसे नहीं रखता और दोबारा नहीं दिखा सकता।"
 
 #: src/ui/settings/about.rs
 msgid "Copy the version and build date for a bug report"
@@ -4628,7 +4579,7 @@ msgstr "रीफ़्रेश नहीं हो सका · पिछल�
 msgid "Couldn't update to Local Charts {version}"
 msgstr "Local Charts {version} पर अपडेट नहीं हो सका"
 
-#: src/model/watchlist/mod.rs src/workspace/watchlist.rs
+#: src/model/watchlist/mod.rs src/workspace/watchlist/mod.rs
 msgid "Couldn’t Save"
 msgstr "सहेजा नहीं जा सका"
 
@@ -4688,7 +4639,7 @@ msgstr "बनाएँ"
 msgid "Create Account"
 msgstr "खाता बनाएँ"
 
-#: src/pine_studio/library/script_actions.rs src/ui/alert/editor.rs
+#: src/pine_studio/library/script_actions.rs src/ui/alert/editor/mod.rs
 #: src/ui/alert/pine_editor.rs
 msgid "Create Alert"
 msgstr "अलर्ट बनाएँ"
@@ -4709,7 +4660,7 @@ msgstr "पोर्टफ़ोलियो बनाएँ"
 msgid "Create Portfolio…"
 msgstr "पोर्टफ़ोलियो बनाएँ…"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Create Price Alert"
 msgstr "कीमत अलर्ट बनाएँ"
 
@@ -4890,7 +4841,7 @@ msgstr "क्रिप्टो एक्सचेंज"
 msgid "Crypto sentiment"
 msgstr "क्रिप्टो सेंटिमेंट"
 
-#: src/ui/alert/editor.rs src/ui/paper/account_sheet.rs
+#: src/ui/alert/editor/mod.rs src/ui/paper/account_sheet.rs
 msgid "Currency"
 msgstr "मुद्रा"
 
@@ -4906,7 +4857,7 @@ msgstr "मुद्रा बाज़ार का सप्ताह"
 msgid "Currency pairs"
 msgstr "करेंसी पेयर"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Currency the alert is checked in"
 msgstr "वह मुद्रा जिसमें अलर्ट जाँचा जाता है"
 
@@ -4938,7 +4889,7 @@ msgstr "मौजूदा लाइन"
 msgid "Current line number"
 msgstr "मौजूदा लाइन का नंबर"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Current price"
 msgstr "मौजूदा कीमत"
 
@@ -6119,7 +6070,7 @@ msgstr "मौजूदा थीम संपादित करें"
 msgid "Edit Expression"
 msgstr "एक्सप्रेशन संपादित करें"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Edit Price Alert"
 msgstr "कीमत अलर्ट संपादित करें"
 
@@ -6138,10 +6089,6 @@ msgstr "Webhook संपादित करें"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "कीमत या शुल्क सुधारने के लिए पंक्ति संपादित करें।"
-
-#: src/ui/alert/lines.rs
-msgid "Edit alert, {caption}"
-msgstr "अलर्ट संपादित करें, {caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -6579,7 +6526,7 @@ msgstr "इस खाते की हर पोज़िशन, ऑर्डर
 msgid "Every selected webhook is turned off in Settings, so nothing will be sent."
 msgstr "चुने गए सभी Webhook सेटिंग में बंद हैं, इसलिए कुछ नहीं भेजा जाएगा।"
 
-#: src/pine_studio/debug/mod.rs src/ui/alert/editor.rs
+#: src/pine_studio/debug/mod.rs src/ui/alert/editor/mod.rs
 msgid "Every time"
 msgstr "हर बार"
 
@@ -6750,7 +6697,7 @@ msgstr "थीम एक्सपोर्ट करें"
 msgid "Export to File…"
 msgstr "फ़ाइल में एक्सपोर्ट करें…"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Export watchlist"
 msgstr "वॉचलिस्ट एक्सपोर्ट करें"
 
@@ -6979,7 +6926,7 @@ msgstr "आँकड़े {currency} में"
 msgid "File"
 msgstr "फ़ाइल"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "File Error"
 msgstr "फ़ाइल गड़बड़ी"
 
@@ -7184,15 +7131,15 @@ msgstr "ट्रिगर हुआ {time}"
 msgid "Fired. Re-enable it to watch again."
 msgstr "ट्रिगर हो चुका। फिर से निगरानी के लिए इसे दोबारा चालू करें।"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires at {price}"
 msgstr "{price} पर ट्रिगर होगा"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires on each crossing, re-arming in between."
 msgstr "हर बार पार होने पर ट्रिगर होता है और बीच में फिर तैयार हो जाता है।"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires once, then waits until you turn it back on."
 msgstr "एक बार ट्रिगर होता है, फिर आपके दोबारा चालू करने तक रुका रहता है।"
 
@@ -7657,10 +7604,6 @@ msgid "What data do the developers receive?"
 msgstr "डेवलपर को कौन सा डेटा मिलता है?"
 
 #: src/ui/workspace/help/topics.rs
-msgid "None. We run no backend for Local Charts. We receive no keys, charts, market data, watchlists, usage reports or crash logs.\nYour providers receive the requests and credentials they need. Optional services you use, such as AI or webhooks, receive the content you send them.\nOn Windows, check Credential Manager → Windows Credentials for LocalCharts entries. Use TCPView to inspect network connections independently."
-msgstr "कुछ नहीं। Local Charts के लिए हमारा कोई सर्वर नहीं है। हमें कुंजियाँ, चार्ट, बाज़ार डेटा, वॉचलिस्ट, उपयोग की रिपोर्ट या क्रैश लॉग नहीं मिलते।\nप्रदाताओं को सिर्फ़ उनके लिए ज़रूरी अनुरोध और क्रेडेंशियल मिलते हैं। वैकल्पिक सेवाओं, जैसे AI या वेबहुक, को वह सामग्री मिलती है जो आप उन्हें भेजते हैं।\nWindows में Credential Manager → Windows Credentials में LocalCharts देखें। कनेक्शन की अलग से जाँच के लिए TCPView इस्तेमाल करें।"
-
-#: src/ui/workspace/help/topics.rs
 msgid "Connection attempts"
 msgstr "कनेक्शन के प्रयास"
 
@@ -7911,12 +7854,6 @@ msgstr "उच्च से अंतर"
 #: src/ui/watchlist/sidebar/stock.rs
 msgid "A dash means there is not enough history for that average."
 msgstr "डैश का मतलब है कि इस औसत के लिए पर्याप्त पुराना डेटा नहीं है।"
-
-#: src/ui/chart/settings/canvas.rs
-msgid ""
-"A dashed line across the chart at each alert's price. Off, only its triangle "
-"on the price axis shows."
-msgstr "हर अलर्ट की कीमत पर चार्ट के आर-पार एक डैश वाली लाइन। बंद होने पर कीमत अक्ष पर केवल उसका त्रिकोण दिखता है।"
 
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
@@ -8230,10 +8167,6 @@ msgstr "12 औसत देखने के लिए MA दूरी खोल�
 msgid "CSV opens local files without a broker request. Use Screener export for any columns with a Symbol heading, or Daily history for grouped price bars."
 msgstr "CSV स्थानीय फ़ाइलें खोलता है और ब्रोकर को अनुरोध नहीं भेजता। Symbol कॉलम के लिए स्क्रीनर निर्यात और समूहित बार के लिए दैनिक इतिहास चुनें।"
 
-#: src/ui/workspace/help/mod.rs
-msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
-msgstr "सेटिंग्स → परिचय में GitHub अपडेट जाँच और स्थानीय बैकअप हैं। अपडेट प्रोफ़ाइल रखते हैं। स्वतः जाँच डिफ़ॉल्ट रूप से बंद है।"
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "This period is already in use. Choose a different period or interval."
 msgstr "यह अवधि पहले से इस्तेमाल हो रही है। दूसरी अवधि या अंतराल चुनें।"
@@ -8338,10 +8271,6 @@ msgstr "गैर-धनराशि मानों के लिए, जैस
 #: src/model/drawings/tool.rs
 msgid "Forecasting and measurement"
 msgstr "पूर्वानुमान और माप"
-
-#: src/ui/alert/center.rs
-msgid "Foreground evaluation only"
-msgstr "केवल ऐप खुला होने पर जाँच"
 
 #: src/ui/settings/window.rs
 msgid "Foreground only"
@@ -8908,10 +8837,6 @@ msgstr "{app} छिपाएँ"
 msgid "Hide {output}"
 msgstr "{output} छिपाएँ"
 
-#: src/ui/kit/field.rs
-msgid "Hide {title}"
-msgstr "{title} छिपाएँ"
-
 #: src/ui/chart/settings/canvas.rs
 msgid "Hiding a button group hides only the buttons: the wheel, the trackpad and the keyboard still work."
 msgstr "बटन समूह छिपाने से केवल बटन छिपते हैं: व्हील, ट्रैकपैड और कीबोर्ड फिर भी काम करते हैं।"
@@ -9154,7 +9079,7 @@ msgstr "इमेज में समय अक्ष का कितना ह
 msgid "How much the ranges and the path wander, in percent."
 msgstr "रेंज और रास्ता कितना भटकते हैं, प्रतिशत में।"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "How often"
 msgstr "कितनी बार"
 
@@ -10033,10 +9958,6 @@ msgstr "पिछली रीडिंग"
 msgid "Last synced"
 msgstr "पिछला सिंक"
 
-#: src/ui/watchlist/sidebar/detail.rs
-msgid "Last update at {time}"
-msgstr "आखिरी अपडेट: {time}"
-
 #: src/ui/chart/settings/overlay.rs
 msgid "Last value tag"
 msgstr "आखिरी मान का टैग"
@@ -10389,14 +10310,6 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "पंक्ति {line}: पुरानी {currency} → USD दर दें या इस लेन-देन को छोड़ दें।"
 
 #: src/model/portfolio/csv.rs
-msgid "Line {line}: the fee must be in {currency}, the currency of the price."
-msgstr "पंक्ति {line}: शुल्क {currency} में होना चाहिए, जो कीमत की मुद्रा है।"
-
-#: src/model/portfolio/csv.rs
-msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
-msgstr "पंक्ति {line}: quote_currency ऐसी मुद्रा नहीं है जिसे पोर्टफ़ोलियो पहचानता हो।"
-
-#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "पंक्ति {line}: शुल्क शून्य या उससे बड़ी संख्या नहीं है।"
 
@@ -10496,7 +10409,7 @@ msgstr "लिक्विडिटी"
 msgid "Listening"
 msgstr "सुन रहा है"
 
-#: src/model/watchlist/quote.rs src/ui/alert/editor.rs
+#: src/model/watchlist/quote.rs src/ui/alert/editor/mod.rs
 #: src/ui/chart/card/crosshair.rs src/ui/replay/bar.rs
 msgid "Live"
 msgstr "लाइव"
@@ -10877,10 +10790,6 @@ msgstr "टेम्पलेट प्रबंधित करें…"
 #: src/ui/portfolio/transactions.rs src/ui/settings/network/mod.rs
 msgid "Manual"
 msgstr "मैन्युअल"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Manual: you review and apply each change. Click to apply changes that compile automatically."
-msgstr "मैन्युअल: हर बदलाव आप जाँचकर लागू करते हैं। कंपाइल होने वाले बदलाव अपने-आप लागू करने के लिए क्लिक करें।"
 
 #: src/ui/trade/order_sheet/form.rs
 msgid "Margin"
@@ -11375,14 +11284,6 @@ msgstr "कीमतों को इससे गुणा करें"
 msgid "Must be a multiple of {step}."
 msgstr "{step} का गुणज होना चाहिए।"
 
-#: src/model/paper/engine.rs
-msgid "The take profit must be above {price} and the stop loss below it."
-msgstr "टेक प्रॉफ़िट {price} से ऊपर और स्टॉप लॉस उससे नीचे होना चाहिए।"
-
-#: src/model/paper/engine.rs
-msgid "The take profit must be below {price} and the stop loss above it."
-msgstr "टेक प्रॉफ़िट {price} से नीचे और स्टॉप लॉस उससे ऊपर होना चाहिए।"
-
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr "{price} से ऊपर होना चाहिए।"
@@ -11801,10 +11702,6 @@ msgstr "कोई स्क्रिप्ट अलर्ट नहीं"
 msgid "No Section"
 msgstr "कोई सेक्शन नहीं"
 
-#: src/ui/watchlist/sidebar/content.rs
-msgid "No Symbols"
-msgstr "कोई सिंबल नहीं"
-
 #: src/ui/portfolio/asset_detail.rs src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
 msgid "No Transactions"
@@ -12099,7 +11996,7 @@ msgstr "कीमत नहीं"
 msgid "No price at this point"
 msgstr "इस जगह पर कोई कीमत नहीं"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "No price yet"
 msgstr "अभी कोई कीमत नहीं"
 
@@ -12284,10 +12181,6 @@ msgstr "अनुमति नहीं"
 #: src/model/watchlist/text.rs
 msgid "Not an index Local Charts charts"
 msgstr "यह ऐसा इंडेक्स नहीं जिसका चार्ट Local Charts दिखाता हो"
-
-#: src/pine_studio/ai/host.rs
-msgid "Not applied automatically: {reason}"
-msgstr "अपने-आप लागू नहीं किया गया: {reason}"
 
 #: src/model/chart/context/mod.rs
 msgid "Not available during replay"
@@ -12776,7 +12669,7 @@ msgstr "On-Balance Volume: धन-ऋण चिह्न वाले वॉल�
 msgid "On-chain"
 msgstr "ऑन-चेन"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Once"
 msgstr "एक बार"
 
@@ -15866,7 +15759,7 @@ msgstr "सहेजें"
 msgid "Save All"
 msgstr "सभी सहेजें"
 
-#: src/ui/alert/editor.rs src/ui/portfolio/transaction_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/portfolio/transaction_editor.rs
 #: src/ui/webhook/editor.rs
 msgid "Save Changes"
 msgstr "बदलाव सहेजें"
@@ -16013,7 +15906,7 @@ msgstr "“{name}” सहेजा गया"
 msgid "Saves this chart's type, colors and canvas, so any chart can wear them. Nothing about its market, indicators or drawings is saved."
 msgstr "इस चार्ट का प्रकार, रंग और कैनवस सहेजता है, ताकि कोई भी चार्ट उन्हें अपना सके। इसके मार्केट, इंडिकेटर या ड्रॉइंग के बारे में कुछ नहीं सहेजा जाता।"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Saving adds a second one that fires at the same time."
 msgstr "सहेजने पर एक और अलर्ट जुड़ेगा जो उसी समय ट्रिगर होगा।"
 
@@ -16506,10 +16399,6 @@ msgid "Sent to {provider}  ·  Ask never edits  ·  {context}"
 msgstr "{provider} को भेजा जाता है  ·  पूछें मोड संपादन नहीं करता  ·  {context}"
 
 #: src/pine_studio/ai/panel.rs
-msgid "Sent to {provider}  ·  Auto-applies clean changes  ·  {context}"
-msgstr "{provider} को भेजा जाता है  ·  सही बदलाव अपने-आप लागू  ·  {context}"
-
-#: src/pine_studio/ai/panel.rs
 msgid "Sent to {provider}  ·  Plan never edits  ·  {context}"
 msgstr "{provider} को भेजा जाता है  ·  प्लान मोड संपादन नहीं करता  ·  {context}"
 
@@ -16565,7 +16454,7 @@ msgstr "फ़्लैग लगाएँ"
 msgid "Set Up Later"
 msgstr "बाद में सेट अप करें"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Set a level to create the alert."
 msgstr "अलर्ट बनाने के लिए कोई स्तर तय करें।"
 
@@ -16894,10 +16783,6 @@ msgstr "चार्ट पर सक्रिय ऑर्डर दिखा�
 #: src/ui/pine/style_view.rs
 msgid "Show {output}"
 msgstr "{output} दिखाएँ"
-
-#: src/ui/kit/field.rs
-msgid "Show {title}"
-msgstr "{title} दिखाएँ"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Showing messages written on these bars"
@@ -17779,10 +17664,6 @@ msgstr "मज़बूत मैग्नेट"
 msgid "Structure"
 msgstr "स्ट्रक्चर"
 
-#: src/ui/snapshot_studio/window/mod.rs src/ui/snapshot_studio/window/tests.rs
-msgid "Studio"
-msgstr "स्टूडियो"
-
 #: src/ui/chart/settings/style.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/style.rs src/ui/pine/settings_popover.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
@@ -18054,7 +17935,7 @@ msgstr "लंबा पोर्ट्रेट"
 msgid "Target"
 msgstr "टारगेट"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Target price"
 msgstr "लक्ष्य कीमत"
 
@@ -18604,10 +18485,6 @@ msgstr "पंक्तियाँ यहाँ हैं"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "सबसे ऊपरी स्तर"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts, on every chart."
-msgstr "हर चार्ट पर सभी अलर्ट के त्रिकोण और लाइनें।"
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -21238,7 +21115,7 @@ msgstr "निगरानी में"
 msgid "Watching the market."
 msgstr "मार्केट पर निगरानी जारी है।"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Watchlist"
 msgstr "वॉचलिस्ट"
 
@@ -22440,10 +22317,6 @@ msgstr "{ago} से {next} मिनट पहले: शुद्ध {net} (�
 #: src/ui/market_flow/flow.rs
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "{ago} से {next} मिनट पहले: दर्ज नहीं हुआ, सॉकेट कनेक्ट नहीं थे"
-
-#: src/ui/alert/lines.rs
-msgid "{alert} · paused"
-msgstr "{alert} · रुका हुआ"
 
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
@@ -24238,26 +24111,6 @@ msgstr "{style} टैब शीर्षक"
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · रीप्ले"
 
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing down {price}"
-msgstr "{symbol} {price} को नीचे की ओर पार करे"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing up {price}"
-msgstr "{symbol} {price} को ऊपर की ओर पार करे"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing {price}"
-msgstr "{symbol} {price} को पार करे"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Falling to {price}"
-msgstr "{symbol} {price} तक गिरे"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Rising to {price}"
-msgstr "{symbol} {price} तक बढ़े"
-
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
 msgstr "{symbol} अलर्ट {price}"
@@ -24624,10 +24477,6 @@ msgstr[1] "“{name}”: {count} सेक्शन"
 msgid "↑↓  navigate      ↵  open      esc  close"
 msgstr "↑↓  नेविगेट करें      ↵  खोलें      esc  बंद करें"
 
-#: src/pine_studio/ai/review_view.rs
-msgid "↑↓ move · space toggles"
-msgstr "↑↓ आगे-पीछे · Space टॉगल"
-
 #: src/ui/drawing/layer/menu.rs
 msgid "− Column"
 msgstr "− कॉलम"
@@ -24645,14 +24494,6 @@ msgid "⋯  {count} unchanged line  ·  click to show"
 msgid_plural "⋯  {count} unchanged lines  ·  click to show"
 msgstr[0] "⋯  {count} बिना बदली लाइन  ·  देखने के लिए क्लिक करें"
 msgstr[1] "⋯  {count} बिना बदली लाइनें  ·  देखने के लिए क्लिक करें"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✓ Accepted"
-msgstr "✓ स्वीकृत"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✕ Rejected"
-msgstr "✕ अस्वीकृत"
 
 #: src/model/mcp/activity.rs
 msgctxt "MCP call"
@@ -25057,6 +24898,36 @@ msgctxt "order type"
 msgid "Stop-limit"
 msgstr "स्टॉप-लिमिट"
 
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market if touched"
+msgstr "भाव छूने पर मार्केट"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit if touched"
+msgstr "भाव छूने पर लिमिट"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market on close"
+msgstr "बंद होते समय मार्केट"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit on close"
+msgstr "बंद होते समय लिमिट"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Relative"
+msgstr "सापेक्ष"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order duration"
+msgid "At the open"
+msgstr "बाज़ार खुलने पर"
+
 #: src/model/paper/note.rs
 msgctxt "order type in a sentence"
 msgid "Limit"
@@ -25319,11 +25190,6 @@ msgstr "ध्यान दें"
 msgctxt "watchlist column, extended hours"
 msgid "Ext"
 msgstr "विस्ता."
-
-#: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
-msgctxt "watchlist columns"
-msgid "Columns"
-msgstr "कॉलम"
 
 #: src/model/watchlist/quote.rs
 msgctxt "watchlist status"
@@ -25940,11 +25806,11 @@ msgid_plural "in {count} days"
 msgstr[0] "{count} दिन में"
 msgstr[1] "{count} दिनों में"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Sound alert"
 msgstr "ध्वनि अलर्ट"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Play a sound when this alert triggers."
 msgstr "यह अलर्ट सक्रिय होने पर ध्वनि बजाएँ।"
 
@@ -25966,11 +25832,11 @@ msgid_plural "{count} times"
 msgstr[0] "{count} बार"
 msgstr[1] "{count} बार"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "{sound} · {repeat}"
 msgstr "{sound} · {repeat}"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Repeat"
 msgstr "दोहराव"
 
@@ -26064,10 +25930,6 @@ msgstr "प्रायोगिक"
 #: src/ui/alert/center.rs
 msgid "Alert action failed"
 msgstr "अलर्ट की कार्रवाई विफल रही"
-
-#: src/model/chart/canvas/axis.rs
-msgid "Alert lines"
-msgstr "अलर्ट लाइनें"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Alert name"
@@ -26208,10 +26070,6 @@ msgstr "स्क्रिप्ट इनपुट"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "मानक बार"
-
-#: src/ui/alert/lines.rs
-msgid "Standard color"
-msgstr "मानक रंग"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -28247,10 +28105,6 @@ msgstr "ब्रोकर"
 msgid "CFD"
 msgstr "CFD"
 
-#: src/workspace/chart/symbol_picker.rs
-msgid "Add it to see its price"
-msgstr "भाव देखने के लिए इसे जोड़ें"
-
 #: src/ui/settings/metatrader.rs
 msgid "MetaTrader 5 is busy downloading history"
 msgstr "MetaTrader 5 इतिहास डाउनलोड करने में व्यस्त है"
@@ -28325,10 +28179,6 @@ msgid "In its settings, open API ▸ Settings and turn on Enable ActiveX and Soc
 msgstr "उसकी सेटिंग में API ▸ Settings खोलें और Enable ActiveX and Socket Clients चालू करें।"
 
 #: src/ui/settings/ibkr.rs
-msgid "Leave Read-Only API on: Local Charts only reads prices and never places orders."
-msgstr "Read-Only API चालू रहने दें: Local Charts केवल कीमतें पढ़ता है और कभी ऑर्डर नहीं देता।"
-
-#: src/ui/settings/ibkr.rs
 msgid "The first time Local Charts connects, the program may ask you to accept it."
 msgstr "Local Charts के पहली बार जुड़ने पर प्रोग्राम आपसे उसे स्वीकार करने को कह सकता है।"
 
@@ -28349,16 +28199,8 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "7496, 7497, 4001 और 4002 पर ढूँढने के लिए खाली छोड़ें, जो दोनों प्रोग्राम के पोर्ट हैं।"
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
-msgstr "चार्ट और कीमतें प्रोग्राम के बाज़ार डेटा से आती हैं: जहाँ आपके Interactive Brokers खाते की सदस्यता है वहाँ रीयल-टाइम, वरना विलंबित। अमेरिकी शेयर और फंड, नियमित सत्र। इन दोनों प्रोग्राम के लिए Local Charts में किसी कुंजी या पासवर्ड की ज़रूरत नहीं है।"
-
-#: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr "Trader Workstation या IB Gateway से जुड़ गया।"
-
-#: src/ui/settings/ibkr.rs
-msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
-msgstr "Trader Workstation, IB Gateway या IBKR Desktop से अमेरिकी शेयरों और फंड के चार्ट देखें, उन कीमतों के साथ जो आपके Interactive Brokers खाते में हैं।"
 
 #: src/ui/chart/card/error_state.rs
 msgid "{provider} isn't set up"
@@ -28458,9 +28300,6 @@ msgstr "आपके खाते के API मैनेजमेंट पे�
 
 msgid "Windows Notifications"
 msgstr "Windows सूचनाएँ"
-
-msgid "Send alerts as Windows notifications while Local Charts is open."
-msgstr "Local Charts खुला रहने पर अलर्ट को Windows सूचनाओं के रूप में भेजें।"
 
 msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for Local Charts in Windows Settings."
 msgstr "अलर्ट अब भी ट्रिगर होते हैं और यहाँ दर्ज होते हैं, लेकिन Windows उन्हें नहीं दिखाएगा। Windows सेटिंग्स में Local Charts के लिए सूचनाएँ चालू करें।"
@@ -28693,8 +28532,8 @@ msgid "Go to last bar"
 msgstr "आखिरी बार पर जाएँ"
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
-msgid "Select an action and press its new shortcut. Press Esc to cancel."
-msgstr "कोई क्रिया चुनें और उसका नया शॉर्टकट दबाएँ। रद्द करने के लिए Esc दबाएँ।"
+msgid "Select a command and press new keys. Esc cancels. Delete clears the shortcut."
+msgstr "कमांड चुनें और नई कुंजियाँ दबाएँ। रद्द करने के लिए Esc और शॉर्टकट हटाने के लिए Delete दबाएँ।"
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
 msgid "Search shortcuts"
@@ -29254,11 +29093,11 @@ msgstr "दोनों ओर"
 msgid "Toggle MA alert (0.25%)"
 msgstr "MA अलर्ट टॉगल करें (0.25%)"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert added."
 msgstr "MA अलर्ट जोड़ा गया।"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert removed."
 msgstr "MA अलर्ट हटाया गया।"
 
@@ -29331,10 +29170,6 @@ msgstr "ज़रूरी दैनिक बार"
 #: src/ui/chart/symbol_picker/futures.rs
 msgid "Dated contracts"
 msgstr "तय अवधि के अनुबंध"
-
-#: src/ui/chart/symbol_picker/futures.rs
-msgid "Expiry unavailable"
-msgstr "समाप्ति तिथि उपलब्ध नहीं है"
 
 #: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/portfolio/asset_picker.rs
@@ -29502,10 +29337,6 @@ msgid ""
 "Uses live regular-session quotes and today’s averages while Local Charts is "
 "open. No extra data requests."
 msgstr "Local Charts खुला रहने पर नियमित सत्र के लाइव भाव और आज के औसत इस्तेमाल होते हैं। डेटा के लिए कोई अतिरिक्त अनुरोध नहीं भेजा जाता।"
-
-#: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from Interactive Brokers."
-msgstr "Interactive Brokers से अनुबंधों की सूची का इंतज़ार है।"
 
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Watchlists have no market caps."
@@ -29689,22 +29520,6 @@ msgstr "पैन सेटिंग लागू करें"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "“लागू करें” से प्रीसेट के बदलाव सहेजे जाएँगे। “रद्द करें” से वे हट जाएँगे।"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Apply alert lines"
-msgstr "अलर्ट लाइनें लागू करें"
-
-#: src/model/chart/context/mod.rs
-msgid "Apply alert lines to charts…"
-msgstr "चार्ट पर अलर्ट लाइनें लागू करें…"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Show the alert lines on the selected charts."
-msgstr "चुने हुए चार्टों पर अलर्ट लाइनें दिखाएँ।"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Hide the alert lines on the selected charts."
-msgstr "चुने हुए चार्टों पर अलर्ट लाइनें छिपाएँ।"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
@@ -31354,21 +31169,307 @@ msgstr "यह विंडो"
 msgid "Window {number}"
 msgstr "विंडो {number}"
 
-#: src/ui/chart/session_menu.rs
-msgid "History starts in 2007."
-msgstr "इतिहास 2007 से शुरू होता है।"
+#: src/ui/settings/sync/device.rs
+msgid "A backup is saved on this device before the selected data is combined."
+msgstr "चुने हुए डेटा को मिलाने से पहले इस डिवाइस पर बैकअप सहेजा जाएगा।"
 
-#: src/model/chart/context/mod.rs
-msgid "Not available with dividend adjustment, which covers regular hours only."
-msgstr "लाभांश समायोजन के साथ उपलब्ध नहीं, जो केवल नियमित समय को कवर करता है।"
+#: src/ui/settings/sync/device.rs
+msgid ""
+"A sync file could not be read. Check both app versions and let the folder "
+"finish syncing."
+msgstr "सिंक की एक फ़ाइल पढ़ी नहीं जा सकी। दोनों ऐप के संस्करण जाँचें और फ़ोल्डर का सिंक पूरा होने दें।"
 
-#: src/workspace/chart/context/sessions.rs
-msgid "Only daily and longer charts whose feed has these hours are listed."
-msgstr "केवल दैनिक और उससे लंबे अंतराल के वे चार्ट दिखाए गए हैं जिनके फ़ीड में यह समय है।"
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Anyone with the code and storage access can read your workspace. Keep a "
+"private copy."
+msgstr "जिसके पास कोड और स्टोरेज का ऐक्सेस है वह आपका वर्कस्पेस पढ़ सकता है। कोड की एक प्रति सुरक्षित रखें।"
 
-#: src/ui/chart/session_menu.rs
-msgid "Overnight trades count from {date}."
-msgstr "रात के सौदे {date} से गिने जाते हैं।"
+#: src/ui/settings/sync/device.rs
+msgid "Both versions were kept. Review the copies before removing either one."
+msgstr "दोनों संस्करण रखे गए हैं। किसी को हटाने से पहले उनकी समीक्षा करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Broker connections, API keys, trading accounts and the script library stay on "
+"each device."
+msgstr "ब्रोकर कनेक्शन, API कुंजियाँ, ट्रेडिंग खाते और स्क्रिप्ट लाइब्रेरी हर डिवाइस पर ही रहते हैं।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Cannot open sync storage. Check that it is available on this device."
+msgstr "सिंक स्टोरेज नहीं खुल सका। जाँचें कि वह इस डिवाइस पर उपलब्ध है।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check folder access or the server token."
+msgstr "फ़ोल्डर का ऐक्सेस या सर्वर टोकन जाँचें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check pairing"
+msgstr "पेयरिंग जाँचें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check the pairing code. Copy the full code from the other device."
+msgstr "पेयरिंग कोड जाँचें। दूसरे डिवाइस से पूरा कोड कॉपी करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check workspace"
+msgstr "वर्कस्पेस जाँचें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Checking storage…"
+msgstr "स्टोरेज जाँचा जा रहा है…"
+
+#: src/ui/settings/sync/device.rs
+msgid "Choose folder"
+msgstr "फ़ोल्डर चुनें"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Choose the same mirrored folder on each device. Keep its files available "
+"offline."
+msgstr "हर डिवाइस पर वही मिरर किया हुआ फ़ोल्डर चुनें। उसकी फ़ाइलें ऑफ़लाइन उपलब्ध रखें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Confirm removals"
+msgstr "हटाने की पुष्टि करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Conflicting changes"
+msgstr "परस्पर विरोधी बदलाव"
+
+#: src/ui/settings/sync/device.rs
+msgid "Copy pairing code"
+msgstr "पेयरिंग कोड कॉपी करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Create workspace"
+msgstr "वर्कस्पेस बनाएँ"
+
+#: src/ui/settings/window.rs
+msgid "Device sync"
+msgstr "डिवाइस सिंक"
+
+#: src/ui/settings/sync/device.rs
+msgid "Enter the HTTPS server address without a path or sign-in details."
+msgstr "बिना पाथ या साइन-इन जानकारी के सर्वर का HTTPS पता डालें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Join existing"
+msgstr "मौजूदा से जुड़ें"
+
+#: src/ui/settings/window.rs
+msgid "Keep a local copy on each device. Your main PC can be off."
+msgstr "हर डिवाइस पर एक स्थानीय प्रति रखें। आपका मुख्य पीसी बंद रह सकता है।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Keep shared copies"
+msgstr "साझा प्रतियाँ रखें"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Keep your code before disconnecting. This device will forget the key. Local "
+"data and shared files will stay in place."
+msgstr "डिस्कनेक्ट करने से पहले कोड सहेजें। यह डिवाइस कुंजी भूल जाएगा। स्थानीय डेटा और साझा फ़ाइलें बनी रहेंगी।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Last synced {when}"
+msgstr "पिछला सिंक {when}"
+
+#: src/ui/settings/sync/device.rs
+msgid "Merge and sync"
+msgstr "मिलाएँ और सिंक करें"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"No complete workspace here yet. Check the location and wait for the files to "
+"sync."
+msgstr "यहाँ अभी पूरा वर्कस्पेस नहीं है। स्थान जाँचें और फ़ाइलें सिंक होने दें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "On the first device, open Device sync and copy the pairing code."
+msgstr "पहले डिवाइस पर डिवाइस सिंक खोलें और पेयरिंग कोड कॉपी करें।"
+
+#: src/ui/setup/words.rs
+msgid "Open watchlists on Android"
+msgstr "Android पर वॉचलिस्ट खोलें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Own server"
+msgstr "अपना सर्वर"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair another device"
+msgstr "दूसरा डिवाइस जोड़ें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair devices"
+msgstr "डिवाइस जोड़ें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pairing code"
+msgstr "पेयरिंग कोड"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pause sync"
+msgstr "सिंक रोकें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pausing keeps all local data and shared files."
+msgstr "सिंक रोकने पर सभी स्थानीय डेटा और साझा फ़ाइलें बनी रहती हैं।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove pairing"
+msgstr "पेयरिंग हटाएँ"
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove this pairing?"
+msgstr "यह पेयरिंग हटाएँ?"
+
+#: src/ui/settings/sync/device.rs
+msgid "Resume sync"
+msgstr "सिंक फिर शुरू करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review before syncing"
+msgstr "सिंक से पहले समीक्षा करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review these removals before they reach your other devices."
+msgstr "इन बदलावों से आपके दूसरे डिवाइस पर डेटा हटने से पहले इनकी समीक्षा करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Server address"
+msgstr "सर्वर का पता"
+
+#: src/ui/settings/sync/device.rs
+msgid "Server token"
+msgstr "सर्वर टोकन"
+
+#: src/ui/settings/sync/device.rs
+msgid "Set up here"
+msgstr "यहाँ सेट अप करें"
+
+#: src/ui/setup/words.rs
+msgid "Share watchlists and saved chart layouts across computers"
+msgstr "कंप्यूटरों के बीच वॉचलिस्ट और सहेजे गए चार्ट लेआउट साझा करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Shared workspace"
+msgstr "साझा वर्कस्पेस"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start syncing"
+msgstr "सिंक शुरू करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start with the selected data from this device."
+msgstr "इस डिवाइस के चुने हुए डेटा से शुरू करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync interrupted"
+msgstr "सिंक बाधित हुआ"
+
+#: src/ui/setup/words.rs
+msgid ""
+"Sync is free in Local Charts. Your storage or hosting provider may charge for "
+"usage."
+msgstr "Local Charts में सिंक मुफ़्त है। स्टोरेज या होस्टिंग प्रदाता उपयोग के लिए शुल्क ले सकता है।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync now"
+msgstr "अभी सिंक करें"
+
+#: src/ui/settings/sync/device.rs
+msgid "This storage holds a different workspace. Choose Join existing and use its pairing code, or choose other storage."
+msgstr "इस स्टोरेज में कोई दूसरा वर्कस्पेस है। \"मौजूदा से जुड़ें\" चुनकर उसका पेयरिंग कोड इस्तेमाल करें, या दूसरा स्टोरेज चुनें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Waiting for storage"
+msgstr "स्टोरेज का इंतज़ार है"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is {percent}% full. Start a new workspace before it fills up."
+msgstr "सिंक स्टोरेज {percent}% भर गया है। पूरा भरने से पहले नया वर्कस्पेस शुरू करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Could not copy the pairing code. Try again."
+msgstr "पेयरिंग कोड कॉपी नहीं हो सका। फिर से कोशिश करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is full. Local changes are still saved here."
+msgstr "सिंक स्टोरेज भर गया है। स्थानीय बदलाव यहाँ सहेजे हुए हैं।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Synced folder"
+msgstr "सिंक किया गया फ़ोल्डर"
+
+#: src/ui/settings/sync/device.rs
+msgid "The server is unavailable. Check the connection and try again."
+msgstr "सर्वर उपलब्ध नहीं है। कनेक्शन जाँचें और फिर कोशिश करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "The workspace changed. Pause sync and check the pairing."
+msgstr "वर्कस्पेस बदल गया है। सिंक रोकें और पेयरिंग जाँचें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "This database is linked to another sync service."
+msgstr "यह डेटाबेस दूसरी सिंक सेवा से जुड़ा है।"
+
+#: src/ui/settings/sync/device.rs
+msgid "This device"
+msgstr "यह डिवाइस"
+
+#: src/ui/settings/sync/device.rs
+msgid "Unlock your system credential store and try again."
+msgstr "सिस्टम का क्रेडेंशियल स्टोर अनलॉक करें और फिर कोशिश करें।"
+
+#: src/ui/settings/sync/device.rs
+msgid "Use a private Local Charts sync server you control. Hosting is separate."
+msgstr "अपने नियंत्रण वाले निजी Local Charts सिंक सर्वर का उपयोग करें। होस्टिंग अलग है।"
+
+#: src/ui/setup/words.rs
+msgid "Use your charts on another device"
+msgstr "अपने चार्ट दूसरे डिवाइस पर इस्तेमाल करें"
+
+#: src/ui/setup/words.rs
+msgid "Use your own storage"
+msgstr "अपना स्टोरेज इस्तेमाल करें"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Watchlists, saved layouts, drawings and templates are encrypted before upload."
+" Layouts may include indicator code and images."
+msgstr "अपलोड से पहले वॉचलिस्ट, सहेजे गए लेआउट, ड्रॉइंग और टेम्पलेट एन्क्रिप्ट होते हैं। लेआउट में इंडिकेटर का कोड और इमेज हो सकते हैं।"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I sync my laptop or Android phone?"
+msgstr "मैं अपना लैपटॉप या Android फ़ोन कैसे सिंक करूँ?"
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"New Windows profiles check GitHub every 30 minutes, download updates and "
+"install on exit. Change these options or back up local settings in Settings "
+"→ About."
+msgstr "नई Windows प्रोफ़ाइल हर 30 मिनट में GitHub की जाँच करती हैं, अपडेट डाउनलोड करती हैं और ऐप बंद करने पर उन्हें इंस्टॉल करती हैं। ये विकल्प बदलने या स्थानीय सेटिंग का बैकअप लेने के लिए सेटिंग → परिचय खोलें।"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"On one device, choose Set up here. Use a mirrored folder or your own server. "
+"Select what to share and finish the first sync.\n"
+"On your other device, choose Join existing. Use the same storage and pairing "
+"code. Check the counts before merging. Keep the code private.\n"
+"Android syncs Favorites both ways and previews desktop layouts. Each device "
+"connects to its own feeds."
+msgstr "एक डिवाइस पर यहाँ सेट अप करें चुनें। मिरर किए गए फ़ोल्डर या अपने सर्वर का इस्तेमाल करें। तय करें कि क्या साझा करना है और पहला सिंक पूरा करें।\nदूसरे डिवाइस पर मौजूदा से जुड़ें चुनें। वही स्टोरेज और पेयरिंग कोड इस्तेमाल करें। डेटा मिलाने से पहले संख्या जाँचें। कोड गोपनीय रखें।\nAndroid पर पसंदीदा दोनों दिशाओं में सिंक होते हैं और डेस्कटॉप लेआउट का पूर्वावलोकन मिलता है। हर डिवाइस अपने फ़ीड से जुड़ता है।"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"We receive no keys, charts, watchlists, usage reports or crash logs. If you "
+"enable Live updates, Cloudflare sees your IP address when the app connects for"
+" public version notices.\n"
+"Device sync sends encrypted changes to storage you choose. Your providers "
+"receive data needed for the features you use."
+msgstr "हमें कुंजियाँ, चार्ट, वॉचलिस्ट, उपयोग की रिपोर्ट या क्रैश लॉग नहीं मिलते। अगर आप लाइव अपडेट चालू करते हैं, तो ऐप के सार्वजनिक संस्करण सूचनाओं के लिए कनेक्ट होने पर Cloudflare को आपका IP पता दिखता है।\nडिवाइस सिंक बदलावों को एन्क्रिप्ट करके आपके चुने हुए स्टोरेज में भेजता है। आपके प्रदाताओं को आपके इस्तेमाल की सुविधाओं के लिए ज़रूरी डेटा मिलता है।"
 
 #: src/model/labels.rs
 msgctxt "trading session"
@@ -31382,6 +31483,4235 @@ msgstr "लाइव डेटा कहीं और इस्तेमाल �
 #: src/ui/chart/card/header.rs
 msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr "Interactive Brokers अपना लाइव डेटा आपके लॉगिन से साइन इन किसी दूसरे ऐप को दे रहा है, जैसे TWS, IBKR Desktop या फ़ोन ऐप। कीमतें और इस बीच छूटी कैंडल अपने आप लौट आती हैं।"
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "रात के सौदे {date} से गिने जाते हैं।"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "इतिहास 2007 से शुरू होता है।"
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "लाभांश समायोजन के साथ उपलब्ध नहीं, जो केवल नियमित समय को कवर करता है।"
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "केवल दैनिक और उससे लंबे अंतराल के वे चार्ट दिखाए गए हैं जिनके फ़ीड में यह समय है।"
+
+#: src/link/listen.rs
+msgid "No free port was found."
+msgstr "कोई खाली पोर्ट नहीं मिला।"
+
+#: src/link/roster.rs src/ui/settings/link/phones.rs
+msgid "Remove a phone before you add another."
+msgstr "दूसरा फ़ोन जोड़ने से पहले एक फ़ोन हटाएँ।"
+
+#: src/host/link/mod.rs
+msgid "Local Charts has no data folder."
+msgstr "Local Charts का कोई डेटा फ़ोल्डर नहीं है।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Phone link"
+msgstr "फ़ोन लिंक"
+
+#: src/ui/settings/link/mod.rs
+msgid "Let my phone read charts here"
+msgstr "मेरे फ़ोन को यहाँ से चार्ट पढ़ने दें"
+
+#: src/ui/settings/link/mod.rs
+msgid "Prices, history and symbol search only. Your phone gets no access to orders, accounts, files or settings."
+msgstr "केवल कीमतें, इतिहास और सिंबल खोज। आपके फ़ोन को ऑर्डर, खातों, फ़ाइलों या सेटिंग्स की पहुँच नहीं मिलती।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Works while Local Charts is open and this computer is awake."
+msgstr "यह तब काम करता है जब Local Charts खुला हो और यह कंप्यूटर चालू हो।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Windows may ask about network access when you turn this on. Allow private networks only."
+msgstr "इसे चालू करने पर Windows नेटवर्क एक्सेस के बारे में पूछ सकता है। केवल निजी नेटवर्क की अनुमति दें।"
+
+#: src/ui/settings/link/mod.rs
+msgid "The list of paired phones cannot be read, so nothing is served. Make a new identity to start over."
+msgstr "जोड़े गए फ़ोन की सूची नहीं पढ़ी जा सकती, इसलिए कुछ भी नहीं भेजा जा रहा। फिर से शुरू करने के लिए नई पहचान बनाएँ।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Not used yet"
+msgstr "अभी तक इस्तेमाल नहीं हुआ"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway is closed"
+msgstr "Gateway बंद है"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway needs a sign-in"
+msgstr "Gateway में साइन इन ज़रूरी"
+
+#: src/ui/settings/link/mod.rs
+msgid "Port in use"
+msgstr "पोर्ट उपयोग में"
+
+#: src/ui/settings/link/mod.rs
+msgid "None of the networks you picked is connected right now."
+msgstr "आपके चुने हुए नेटवर्क में से कोई भी अभी कनेक्ट नहीं है।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Another program is using this port. Local Charts keeps trying. With another port, your phones have to scan a new code."
+msgstr "कोई दूसरा प्रोग्राम इस पोर्ट का उपयोग कर रहा है। Local Charts कोशिश जारी रखता है। पोर्ट बदलने पर आपके फ़ोन को नया कोड स्कैन करना होगा।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Use another port"
+msgstr "दूसरा पोर्ट इस्तेमाल करें"
+
+#: src/ui/settings/link/mod.rs
+msgid "If your phone cannot connect"
+msgstr "अगर आपका फ़ोन कनेक्ट न हो"
+
+#: src/ui/settings/link/mod.rs
+msgid "Check that the phone is on the same network or signed in to your Tailscale. If Windows Firewall blocks Local Charts, allow it on private networks."
+msgstr "जाँचें कि फ़ोन उसी नेटवर्क पर है या आपके Tailscale में साइन इन है। अगर Windows फ़ायरवॉल Local Charts को रोकता है, तो निजी नेटवर्क पर इसकी अनुमति दें।"
+
+#: src/ui/settings/link/mod.rs
+msgid "This command allows only this app, this port and your own networks. Run it in PowerShell as administrator."
+msgstr "यह कमांड केवल इस ऐप, इस पोर्ट और आपके अपने नेटवर्क की अनुमति देता है। इसे PowerShell में व्यवस्थापक के रूप में चलाएँ।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Copy command"
+msgstr "कमांड कॉपी करें"
+
+#: src/ui/settings/link/mod.rs
+msgid "Identity"
+msgstr "पहचान"
+
+#: src/ui/settings/link/mod.rs
+msgid "Your phones recognize this computer by a certificate. Make a new one if this computer's data was copied or damaged. Every phone then has to be added again."
+msgstr "आपके फ़ोन इस कंप्यूटर को एक सर्टिफ़िकेट से पहचानते हैं। अगर इस कंप्यूटर का डेटा कॉपी या खराब हुआ हो, तो नया बनाएँ। इसके बाद हर फ़ोन को फिर से जोड़ना होगा।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity…"
+msgstr "नई पहचान बनाएँ…"
+
+#: src/ui/settings/link/mod.rs
+msgid "It is disconnected at once. To use it again, add it with a new code."
+msgstr "यह तुरंत डिस्कनेक्ट हो जाएगा। इसे फिर से इस्तेमाल करने के लिए नए कोड से जोड़ें।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity?"
+msgstr "नई पहचान बनाएँ?"
+
+#: src/ui/settings/link/mod.rs
+msgid "Every phone is removed and has to be added again."
+msgstr "सभी फ़ोन हटा दिए जाएँगे और उन्हें फिर से जोड़ना होगा।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Make new"
+msgstr "नई बनाएँ"
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows marks this network as public. If it is your own, change it to private in Windows Settings."
+msgstr "Windows इस नेटवर्क को सार्वजनिक मानता है। अगर यह आपका अपना है, तो Windows सेटिंग्स में इसे निजी बनाएँ।"
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows does not say whether this network is private."
+msgstr "Windows नहीं बताता कि यह नेटवर्क निजी है या नहीं।"
+
+#: src/ui/settings/link/networks.rs
+msgid "Not connected now"
+msgstr "अभी कनेक्ट नहीं है"
+
+#: src/ui/settings/link/networks.rs
+msgid "For phones on the same network"
+msgstr "उसी नेटवर्क के फ़ोन के लिए"
+
+#: src/ui/settings/link/networks.rs
+msgid "For your phone when you are away"
+msgstr "जब आप बाहर हों, तब आपके फ़ोन के लिए"
+
+#: src/ui/settings/link/networks.rs
+msgid "Networks"
+msgstr "नेटवर्क"
+
+#: src/ui/settings/link/networks.rs
+msgid "Phones can connect only through the networks you pick."
+msgstr "फ़ोन केवल आपके चुने हुए नेटवर्क से कनेक्ट हो सकते हैं।"
+
+#: src/ui/settings/link/networks.rs
+msgid "Looking for networks…"
+msgstr "नेटवर्क खोजे जा रहे हैं…"
+
+#: src/ui/settings/link/networks.rs
+msgid "No network found. Connect to your home network or Tailscale."
+msgstr "कोई नेटवर्क नहीं मिला। अपने घर के नेटवर्क या Tailscale से कनेक्ट करें।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Add a phone"
+msgstr "फ़ोन जोड़ें"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} is added."
+msgstr "{name} जोड़ा गया।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "This code has expired."
+msgstr "इस कोड की समय-सीमा समाप्त हो गई है।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "New code"
+msgstr "नया कोड"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Open Local Charts on your phone and scan this code. It works for one phone."
+msgstr "अपने फ़ोन पर Local Charts खोलें और यह कोड स्कैन करें। यह एक फ़ोन के लिए काम करता है।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Expires in {time}"
+msgstr "{time} में समाप्त"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone could not be saved: {error}"
+msgstr "फ़ोन सेव नहीं किया जा सका: {error}"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The code could not be copied. Try again."
+msgstr "कोड कॉपी नहीं किया जा सका। फिर कोशिश करें।"
+
+#: src/ui/settings/link/phones.rs
+msgid "Last connected {when}"
+msgstr "पिछला कनेक्शन {when}"
+
+#: src/ui/settings/link/phones.rs
+msgid "Never connected"
+msgstr "कभी कनेक्ट नहीं हुआ"
+
+#: src/ui/settings/link/phones.rs
+msgid "Phones"
+msgstr "फ़ोन"
+
+#: src/ui/settings/link/phones.rs
+msgid "Add phone"
+msgstr "फ़ोन जोड़ें"
+
+#: src/ui/settings/link/phones.rs
+msgid "Turn the link on to add a phone."
+msgstr "फ़ोन जोड़ने के लिए लिंक चालू करें।"
+
+#: src/ui/settings/window.rs
+msgid "Phone"
+msgstr "फ़ोन"
+
+#: src/ui/settings/window.rs
+msgid "See your Interactive Brokers charts on your own phone, read from this computer."
+msgstr "अपने Interactive Brokers चार्ट अपने फ़ोन पर देखें, जो इस कंप्यूटर से पढ़े जाते हैं।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} wants to read charts here."
+msgstr "{name} यहाँ के चार्ट पढ़ना चाहता है।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Allow it only if your phone shows the same number."
+msgstr "अनुमति तभी दें जब आपका फ़ोन यही नंबर दिखाए।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Do not allow"
+msgstr "अनुमति न दें"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone was not added, and its code no longer works."
+msgstr "फ़ोन नहीं जोड़ा गया और उसका कोड अब काम नहीं करता।"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Two phones used this code, so neither was added. Somebody else may have seen it."
+msgstr "दो फ़ोन ने यह कोड इस्तेमाल किया, इसलिए कोई भी नहीं जोड़ा गया। हो सकता है किसी और ने इसे देख लिया हो।"
+
+#: src/ui/settings/link/mod.rs
+msgid "Local Charts is open twice, and the phone link belongs to the other window. Change it there, or close that one first."
+msgstr "Local Charts दो बार खुला है और फ़ोन लिंक दूसरी विंडो के पास है। उसे वहीं बदलें, या पहले वह विंडो बंद करें।"
+
+#: src/host/link/mod.rs
+msgid "The phone is refused, but this could not be saved: {error}. Keep Local Charts open while it tries again."
+msgstr "फ़ोन को अब अनुमति नहीं है, लेकिन यह सेव नहीं किया जा सका: {error}. दोबारा कोशिश होने तक Local Charts खुला रखें।"
+
+#: src/host/link/mod.rs
+msgid "The certificate could not be made."
+msgstr "सर्टिफ़िकेट नहीं बनाया जा सका।"
+
+#: src/link/listen.rs
+msgid "Windows does not say which networks this computer is on."
+msgstr "Windows नहीं बता रहा कि यह कंप्यूटर किन नेटवर्क पर है।"
+
+#: src/ui/setup/words.rs
+msgid "Your Interactive Brokers charts on Android"
+msgstr "Android पर आपके Interactive Brokers चार्ट"
+
+#: src/ui/setup/words.rs
+msgid "Your phone reads these charts from this computer and never signs in to Interactive Brokers. Keep Local Charts and IB Gateway open here while you use it."
+msgstr "आपका फ़ोन ये चार्ट इस कंप्यूटर से पढ़ता है और कभी Interactive Brokers में साइन इन नहीं करता। इसका उपयोग करते समय यहाँ Local Charts और IB Gateway खुला रखें।"
+
+#: src/ui/setup/words.rs
+msgid "Live charts, their history and symbol search in Local Charts for Android"
+msgstr "Android के लिए Local Charts में लाइव चार्ट, उनका इतिहास और सिंबल खोज"
+
+#: src/ui/setup/words.rs
+msgid "At home on your own network, and away through your own Tailscale"
+msgstr "घर पर आपके अपने नेटवर्क से और बाहर आपके अपने Tailscale से"
+
+#: src/ui/setup/words.rs
+msgid "Prices only: no orders, accounts, files or settings"
+msgstr "केवल कीमतें: कोई ऑर्डर, खाता, फ़ाइल या सेटिंग नहीं"
+
+#: src/ui/alert/editor/options.rs
+msgid "Add condition"
+msgstr "शर्त जोड़ें"
+
+#: src/ui/alert/center.rs
+msgid "Alerts run while the app is open"
+msgstr "ऐप खुला रहने तक अलर्ट काम करते हैं"
+
+#: src/ui/alert/editor/options.rs
+msgid "All conditions must match at the same time."
+msgstr "सभी शर्तें एक साथ पूरी होनी चाहिए।"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "Change the expiry to watch again."
+msgstr "फिर से निगरानी शुरू करने के लिए समाप्ति का समय बदलें।"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Channel"
+msgstr "चैनल"
+
+#: src/ui/alert/monitor.rs
+msgid "Completed bars"
+msgstr "पूरी हुई बार"
+
+#: src/ui/alert/monitor.rs
+msgid "This market is checked on completed bars. Individual trades are not verified."
+msgstr "इस बाज़ार की जाँच पूरी हुई बार के आधार पर होती है। अलग-अलग सौदों की पुष्टि नहीं हुई है।"
+
+#: src/ui/alert/monitor.rs
+msgid "Checking price updates or completed bars in turn."
+msgstr "कीमत के अपडेट या बंद हो चुके बार बारी-बारी से जाँचे जा रहे हैं।"
+
+#: src/ui/alert/editor/options.rs
+msgid "Conditions and timing"
+msgstr "शर्तें और समय"
+
+#: src/model/alert/notification.rs
+msgid "Crossed between {start} and {end} UTC · Noticed {noticed} UTC"
+msgstr "{start} और {end} UTC के बीच स्तर पार हुआ · {noticed} UTC पर पता चला"
+
+#: src/model/alert/notification.rs
+msgid "Crossed {time} UTC · Noticed {noticed} UTC"
+msgstr "{time} UTC पर स्तर पार हुआ · {noticed} UTC पर पता चला"
+
+#: src/ui/alert/monitor.rs
+msgid "Data gap"
+msgstr "डेटा में अंतराल"
+
+#: src/ui/alert/editor/mod.rs
+msgid "Direction"
+msgstr "दिशा"
+
+#: src/model/alert/draft/mod.rs
+msgid "Each market is watched independently."
+msgstr "हर मार्केट की निगरानी अलग से होती है।"
+
+#: src/ui/alert/editor/mod.rs
+msgid "Each market starts from its first eligible price."
+msgstr "हर मार्केट की पहली मान्य कीमत को आधार बनाया जाता है।"
+
+#: src/model/alert/draft/mod.rs
+msgid "Enter a valid level for every condition."
+msgstr "हर शर्त के लिए मान्य स्तर दर्ज करें।"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Fibonacci level"
+msgstr "फ़िबोनाची स्तर"
+
+#: src/ui/alert/monitor.rs
+msgid "In turn"
+msgstr "बारी-बारी से"
+
+#: src/ui/alert/monitor.rs
+msgid "Keep alerts running when the app is closed"
+msgstr "ऐप बंद होने पर भी अलर्ट चालू रखें"
+
+#: src/ui/alert/monitor.rs
+msgid ""
+"Live {live} · In turn {rotating} · Waiting {waiting} · Not watched {off}"
+msgstr "लाइव {live} · बारी-बारी से {rotating} · प्रतीक्षा में {waiting} · निगरानी बंद {off}"
+
+#: src/ui/alert/editor/options.rs
+#: src/ui/alert/editor/mod.rs
+msgid "Minimum volume"
+msgstr "न्यूनतम वॉल्यूम"
+
+#: src/ui/alert/monitor.rs
+msgid "Not possible"
+msgstr "संभव नहीं"
+
+#: src/ui/alert/monitor.rs
+msgid "Not watching"
+msgstr "निगरानी बंद"
+
+#: src/ui/alert/delivery.rs
+msgid "Only prices during these hours can trigger this alert."
+msgstr "सिर्फ़ इस समय के दौरान की कीमतें इस अलर्ट को ट्रिगर कर सकती हैं।"
+
+#: src/ui/alert/monitor.rs
+msgid "Outside hours"
+msgstr "तय समय के बाहर"
+
+#: src/ui/alert/editor/options.rs
+msgid "Pause after a match (seconds)"
+msgstr "ट्रिगर होने के बाद विराम (सेकंड)"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price above"
+msgstr "कीमत इससे ऊपर"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price below"
+msgstr "कीमत इससे नीचे"
+
+#: src/ui/alert/monitor.rs
+msgid "Receiving individual trades."
+msgstr "हर ट्रेड की जानकारी अलग से मिल रही है।"
+
+#: src/platform.rs
+msgid "Send alerts as Windows notifications."
+msgstr "अलर्ट को Windows नोटिफ़िकेशन के रूप में भेजें।"
+
+#: src/ui/alert/banner.rs
+msgid "Snooze 15 min"
+msgstr "15 मिनट टालें"
+
+#: src/ui/alert/monitor.rs
+msgid "Snoozed"
+msgstr "टाला गया"
+
+#: src/model/alert/notification.rs
+#: src/ui/alert/banner.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/monitor.rs
+msgid "Test alert"
+msgstr "टेस्ट अलर्ट"
+
+#: src/ui/alert/monitor.rs
+msgid "The alert service has not checked in."
+msgstr "अलर्ट सेवा से कोई संकेत नहीं मिला है।"
+
+#: src/ui/alert/banner.rs
+msgid "The alert was saved and delivered."
+msgstr "अलर्ट सेव हो गया और पहुँच गया।"
+
+#: src/model/alert/draft/mod.rs
+msgid "The first matching market stops the whole alert."
+msgstr "किसी एक मार्केट में शर्तें पूरी होते ही पूरी सूची का अलर्ट बंद हो जाता है।"
+
+#: src/ui/alert/monitor.rs
+msgid "The watchlist is missing or has no markets."
+msgstr "वॉचलिस्ट मौजूद नहीं है या उसमें कोई मार्केट नहीं है।"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "This market or currency has no usable bars for this interval."
+msgstr "इस अंतराल में इस मार्केट या मुद्रा के लिए कोई उपयोगी बार नहीं है।"
+
+#: src/ui/alert/banner.rs
+msgid "Turn off"
+msgstr "बंद करें"
+
+#: src/ui/alert/editor/options.rs
+msgid "Uses the drawing as it was when you created the alert."
+msgstr "अलर्ट बनाते समय ड्रॉइंग जैसी थी, उसी का उपयोग होता है।"
+
+#: src/ui/alert/editor/options.rs
+msgid "Volume is checked at bar close."
+msgstr "हर बार बंद होने पर वॉल्यूम की जाँच होती है।"
+
+#: src/model/alert/notification.rs
+msgid "Volume reached {volume}"
+msgstr "वॉल्यूम {volume} तक पहुँचा"
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the next scheduled session."
+msgstr "अगले तय सत्र की प्रतीक्षा है।"
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the provider to fill missing bars."
+msgstr "प्रदाता से छूटे हुए बार मिलने की प्रतीक्षा है।"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watch"
+msgstr "निगरानी करें"
+
+#: src/ui/alert/monitor.rs
+msgid "Watching resumes after the snooze."
+msgstr "विराम खत्म होने के बाद निगरानी फिर शुरू हो जाएगी।"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist unavailable"
+msgstr "वॉचलिस्ट उपलब्ध नहीं है"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist · {name}"
+msgstr "वॉचलिस्ट · {name}"
+
+#: src/app/alert/window.rs
+msgid "Windows could not change the background alert setting."
+msgstr "Windows बैकग्राउंड अलर्ट की सेटिंग नहीं बदल सका।"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} volume alert"
+msgstr "{symbol} का वॉल्यूम अलर्ट"
+
+#: src/model/alert/draft/mod.rs
+msgid "{ticker} volume reaches {volume}"
+msgstr "{ticker} का वॉल्यूम {volume} तक पहुँचे"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Apply the selection in one undo step"
+msgstr "चुने हुए बदलाव ऐसे लागू करें कि उन्हें एक बार में पूर्ववत कर सकें"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Auto opens the review when a change compiles. You choose what to apply."
+msgstr "ऑटो मोड में बदलाव कंपाइल होने पर समीक्षा खुलती है। आप चुनते हैं कि क्या लागू करना है।"
+
+#: src/pine_studio/ai/host.rs
+msgid "Automatic review paused · {reason}"
+msgstr "अपने-आप समीक्षा रुकी · {reason}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Back to editor"
+msgstr "संपादक पर वापस जाएँ"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Manual lets you open the review when you are ready."
+msgstr "मैन्युअल मोड में आप जब चाहें समीक्षा खोल सकते हैं।"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Selection compiles"
+msgstr "चुने हुए बदलाव कंपाइल होते हैं"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Sent to {provider}  ·  Opens review automatically  ·  {context}"
+msgstr "{provider} को भेजा जाता है  ·  समीक्षा अपने-आप खुलती है  ·  {context}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "↑↓ move · Space toggles · Apply creates one undo step"
+msgstr "↑↓ आगे-पीछे · Space से चयन बदलें · एक बार में पूर्ववत करें"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Doji proposes {count} change"
+msgid_plural "Doji proposes {count} changes"
+msgstr[0] "Doji ने {count} बदलाव सुझाया है"
+msgstr[1] "Doji ने {count} बदलाव सुझाए हैं"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Keep original"
+msgstr "मूल रखें"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Whole layout"
+msgstr "पूरा लेआउट"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Layout & timeframes"
+msgstr "लेआउट और टाइमफ़्रेम"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose where the next indicator appears."
+msgstr "चुनें कि अगला इंडिकेटर कहाँ दिखे।"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Link settings, style and timeframes across compatible charts in this layout."
+msgstr "इस लेआउट के संगत चार्ट में सेटिंग, स्टाइल और टाइमफ़्रेम लिंक करें।"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Link across layout"
+msgstr "पूरे लेआउट में लिंक करें"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to layout"
+msgstr "लेआउट में जोड़ें"
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Show this indicator only on the timeframes you select."
+msgstr "इस इंडिकेटर को सिर्फ़ चुने हुए टाइमफ़्रेम पर दिखाएँ।"
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Script alerts stay active on hidden timeframes."
+msgstr "जिन टाइमफ़्रेम पर इंडिकेटर छिपा है, वहाँ भी स्क्रिप्ट अलर्ट चालू रहते हैं।"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe. Script alerts stay active."
+msgstr "इस टाइमफ़्रेम पर छिपा है। स्क्रिप्ट अलर्ट चालू रहते हैं।"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Whole layout · {count} linked chart"
+msgid_plural "Whole layout · {count} linked charts"
+msgstr[0] "पूरा लेआउट · {count} लिंक किया गया चार्ट"
+msgstr[1] "पूरा लेआउट · {count} लिंक किए गए चार्ट"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Turn off to unlink just this chart and keep its settings."
+msgstr "सिर्फ़ इस चार्ट को अलग करने और इसकी सेटिंग बनाए रखने के लिए इसे बंद करें।"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Add a linked copy to each other compatible chart. Existing copies stay separate."
+msgstr "हर दूसरे संगत चार्ट में एक लिंक की गई कॉपी जोड़ें। मौजूदा कॉपियाँ अलग रहेंगी।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add block"
+msgstr "ब्लॉक जोड़ें"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add the same block more than once to use different options."
+msgstr "अलग-अलग विकल्पों के लिए एक ही ब्लॉक कई बार जोड़ें।"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Advances and declines"
+msgstr "चढ़ने और गिरने वाले शेयर"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "All windows"
+msgstr "सभी विंडो"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Appears during Bar Replay."
+msgstr "बार रीप्ले के दौरान दिखता है।"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Bar countdown"
+msgstr "कैंडल बंद होने में समय"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Bar height"
+msgstr "पट्टी की ऊँचाई"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Block gallery"
+msgstr "ब्लॉक गैलरी"
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Each MCP client gets its own token. Only a hash is kept."
+msgstr "हर MCP क्लाइंट को अपना टोकन मिलता है। सिर्फ़ हैश सहेजा जाता है।"
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Copy the token before closing. It cannot be recovered."
+msgstr "बंद करने से पहले टोकन कॉपी करें। इसे वापस नहीं पाया जा सकता।"
+
+msgid "At {spot} · {pnl} {currency} before fees"
+msgstr "{spot} पर · शुल्क से पहले {pnl} {currency}"
+
+msgid "Based on the midpoint of the bid and ask"
+msgstr "बिड और आस्क के मध्य मूल्य पर आधारित"
+
+msgid "Both"
+msgstr "दोनों"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Chart events"
+msgstr "चार्ट की घटनाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Choose a block to see its options."
+msgstr "विकल्प देखने के लिए कोई ब्लॉक चुनें।"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Choose quotes"
+msgstr "भाव चुनें"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "City, time zone or UTC offset"
+msgstr "शहर, समय क्षेत्र या UTC से अंतर"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Clock"
+msgstr "घड़ी"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Clock seconds"
+msgstr "घड़ी में सेकंड"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Closes in {time}"
+msgstr "{time} में बंद होगा"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Company events"
+msgstr "कंपनी की घटनाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Company mark"
+msgstr "कंपनी का लोगो"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Connection warnings always stay visible. Other items move into More."
+msgstr "कनेक्शन की चेतावनियाँ हमेशा दिखती हैं। बाकी आइटम “और” में चले जाते हैं।"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Could not load events."
+msgstr "घटनाएँ लोड नहीं हो सकीं।"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not mark alerts as read. Try again."
+msgstr "अलर्ट पढ़े हुए के रूप में चिह्नित नहीं हो सके। फिर से कोशिश करें।"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not save your status bar. Check the latest settings and try again."
+msgstr "स्थिति पट्टी सेव नहीं हो सकी। मौजूदा सेटिंग जाँचकर फिर से कोशिश करें।"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Coverage"
+msgstr "कवरेज"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Create a watchlist first."
+msgstr "पहले एक वॉचलिस्ट बनाएँ।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Use All tools to show or hide the bar. F6 focuses it."
+msgstr "सभी टूल में स्टेटस बार दिखाएँ या छिपाएँ। F6 से उस पर फ़ोकस करें।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "{shortcut} shows or hides the bar. F6 focuses it."
+msgstr "{shortcut} से स्टेटस बार दिखाएँ या छिपाएँ। F6 से उस पर फ़ोकस करें।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Customize status bar"
+msgstr "स्थिति पट्टी अनुकूलित करें"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Customize status bar…"
+msgstr "स्थिति पट्टी अनुकूलित करें…"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Data sources"
+msgstr "डेटा स्रोत"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Date ranges"
+msgstr "तारीख की सीमाएँ"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Day P&L"
+msgstr "दिन का लाभ/हानि"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day change"
+msgstr "दैनिक बदलाव"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day profit needs a connected trading account that reports it."
+msgstr "दिन का मुनाफ़ा देखने के लिए ऐसा ट्रेडिंग खाता जोड़ें जो यह जानकारी देता हो।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day trading"
+msgstr "इंट्राडे ट्रेडिंग"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Display"
+msgstr "डिस्प्ले"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Drag or use Alt + ↑ / ↓ to move. Space shows or hides the selected item."
+msgstr "खिसकाने के लिए खींचें या Alt + ↑ / ↓ दबाएँ। स्पेस से चुना हुआ आइटम दिखाएँ या छिपाएँ।"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Event settings"
+msgstr "घटना सेटिंग"
+
+#: src/ui/workspace/bottom_bar/picks.rs
+msgid "Find a symbol or company"
+msgstr "सिंबल या कंपनी खोजें"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Fired"
+msgstr "ट्रिगर हुए"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "First visible close"
+msgstr "पहला दिखने वाला बंद भाव"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Gainers"
+msgstr "बढ़त"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Go to bar"
+msgstr "कैंडल पर जाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Group date ranges"
+msgstr "तारीख की सीमाएँ समूह में रखें"
+
+#: src/ui/workspace/bottom_bar/news.rs
+msgid "Headlines need a news feed for this market or portfolio."
+msgstr "सुर्खियों के लिए इस बाज़ार या पोर्टफ़ोलियो का समाचार फ़ीड चाहिए।"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Hide figures"
+msgstr "आँकड़े छिपाएँ"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Hide status bar"
+msgstr "स्थिति पट्टी छिपाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Index movers need a dated membership list licensed for this use and a local "
+"screener snapshot."
+msgstr "सूचकांक में सबसे ज़्यादा बदलाव वाले शेयर देखने के लिए तारीख और उपयोग की अनुमति वाली घटक सूची और स्थानीय स्क्रीनर स्नैपशॉट चाहिए।"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Installed"
+msgstr "इंस्टॉल किया गया"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Intraday sparkline"
+msgstr "दिन का छोटा चार्ट"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items"
+msgstr "आइटम"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items and order"
+msgstr "आइटम और क्रम"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items on the bar"
+msgstr "पट्टी में आइटम"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Keep when narrow"
+msgstr "कम जगह में भी रखें"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Layout status"
+msgstr "लेआउट की स्थिति"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Live preview"
+msgstr "लाइव पूर्वावलोकन"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Log"
+msgstr "लॉग"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Long term"
+msgstr "लंबी अवधि"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Losers"
+msgstr "गिरावट"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage alerts"
+msgstr "अलर्ट प्रबंधित करें"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage layouts"
+msgstr "लेआउट प्रबंधित करें"
+
+msgid "Calendar spread"
+msgstr "कैलेंडर स्प्रेड"
+
+msgid "Center on spot (C)"
+msgstr "हाजिर भाव पर केंद्रित करें (C)"
+
+#: src/ui/account/positions.rs
+msgid "52-week high"
+msgstr "52-सप्ताह का उच्च"
+
+#: src/ui/account/positions.rs
+msgid "52-week low"
+msgstr "52-सप्ताह का निम्न"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align left"
+msgstr "बाईं ओर रखें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align right"
+msgstr "दाईं ओर रखें"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "All {count} symbol"
+msgid_plural "All {count} symbols"
+msgstr[0] "कुल {count} सिंबल"
+msgstr[1] "कुल {count} सिंबल"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Ascending"
+msgstr "बढ़ते क्रम में"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Automatic width"
+msgstr "अपने आप चौड़ाई तय करें"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Change over period"
+msgstr "अवधि में बदलाव"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Collapse"
+msgstr "समेटें"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Collapse watchlist"
+msgstr "वॉचलिस्ट समेटें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Column options"
+msgstr "कॉलम के विकल्प"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Columns and rows"
+msgstr "कॉलम और पंक्तियाँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Columns in order"
+msgstr "कॉलम का क्रम"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Comfortable"
+msgstr "खुला"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company"
+msgstr "कंपनी"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Company blocks"
+msgstr "कंपनी के खंड"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy columns to all lists"
+msgstr "सभी सूचियों में कॉलम कॉपी करें"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Detailed"
+msgstr "विस्तृत"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Display as"
+msgstr "इस रूप में दिखाएँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Drag or use Alt+↑ and Alt+↓. Changes apply immediately."
+msgstr "खींचें या Alt+↑ और Alt+↓ का उपयोग करें। बदलाव तुरंत लागू होंगे।"
+
+#: src/ui/watchlist/appearance.rs
+msgid "EV/EBITDA"
+msgstr "EV/EBITDA"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Earnings history"
+msgstr "आय का इतिहास"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Expand"
+msgstr "फैलाएँ"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Expand watchlist"
+msgstr "वॉचलिस्ट फैलाएँ"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Financial statements"
+msgstr "वित्तीय विवरण"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Fit width"
+msgstr "चौड़ाई फ़िट करें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Follow the focused chart"
+msgstr "सक्रिय चार्ट का अनुसरण करें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Hide column"
+msgstr "कॉलम छिपाएँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Keep the quote visible"
+msgstr "भाव हमेशा दिखाएँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lead with"
+msgstr "पहले दिखाएँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lower numbers stay visible longer when space is tight."
+msgstr "जगह कम होने पर छोटी संख्या वाले कॉलम ज़्यादा देर तक दिखते हैं।"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Money"
+msgstr "राशि"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move left"
+msgstr "बाईं ओर खिसकाएँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move right"
+msgstr "दाईं ओर खिसकाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a compatible chart."
+msgstr "इसके लिए उपयुक्त चार्ट चाहिए।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a declared dividend for a holding."
+msgstr "पोर्टफ़ोलियो के किसी शेयर के लिए घोषित लाभांश चाहिए।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a portfolio with current prices."
+msgstr "मौजूदा भाव वाला पोर्टफ़ोलियो चाहिए।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs an economic calendar."
+msgstr "आर्थिक कैलेंडर चाहिए।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs upcoming company events for the chart."
+msgstr "चार्ट की कंपनी की आगामी घटनाओं का डेटा चाहिए।"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "New alert"
+msgstr "नया अलर्ट"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Next bar"
+msgstr "अगली कैंडल"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My alerts"
+msgstr "मेरे अलर्ट"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My position"
+msgstr "मेरी पोज़िशन"
+
+#: src/ui/watchlist/appearance.rs
+msgid "News"
+msgstr "समाचार"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Needs an API key"
+msgstr "{source} · API कुंजी चाहिए"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Not available in this version"
+msgstr "{source} · इस संस्करण में उपलब्ध नहीं"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Next earnings (expected)"
+msgstr "अगले नतीजे (अपेक्षित)"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "No matching columns"
+msgstr "कोई मेल खाता कॉलम नहीं"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Open in this workspace"
+msgstr "इस कार्यस्थान में खुले चार्ट"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Opening price"
+msgstr "शुरुआती भाव"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Period (days)"
+msgstr "अवधि (दिन)"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price reaction"
+msgstr "भाव की प्रतिक्रिया"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price to cash flow"
+msgstr "मूल्य और नकदी प्रवाह का अनुपात"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Priority"
+msgstr "प्राथमिकता"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Ranges and volume"
+msgstr "दायरे और वॉल्यूम"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Reorder"
+msgstr "क्रम बदलें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace columns in every list?"
+msgstr "क्या सभी सूचियों के कॉलम बदलें?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row height"
+msgstr "पंक्ति की ऊँचाई"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row style"
+msgstr "पंक्ति की शैली"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Save as preset"
+msgstr "प्रीसेट के रूप में सहेजें"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "Scroll"
+msgstr "स्क्रॉल"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid ""
+"Search for a market, import symbols or add a chart you already have open."
+msgstr "बाज़ार खोजें, सिंबल इंपोर्ट करें या पहले से खुला चार्ट जोड़ें।"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Show symbol subtitle"
+msgstr "सिंबल का उपशीर्षक दिखाएँ"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Sidebar appearance"
+msgstr "साइडबार का रूप"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Slim"
+msgstr "संकरा"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Sort by"
+msgstr "इसके अनुसार क्रमित करें"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Start a watchlist"
+msgstr "वॉचलिस्ट शुरू करें"
+
+#: src/workspace/watchlist/mod.rs
+msgid ""
+"The sidebar settings changed or could not be read. Your saved choices were "
+"kept."
+msgstr "साइडबार की सेटिंग बदल गई है या पढ़ी नहीं जा सकी। आपके सहेजे गए विकल्प सुरक्षित हैं।"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid ""
+"The whole list is sorted before it is divided into pages. Other pages keep "
+"their last quote and time. Alerts stay active on every page."
+msgstr "पूरी सूची को क्रम में लगाने के बाद पन्नों में बाँटा जाता है। दूसरे पन्नों पर आखिरी भाव और उसका समय दिखता है। सभी पन्नों के अलर्ट चालू रहते हैं।"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "This name is already in use."
+msgstr "यह नाम पहले से इस्तेमाल हो रहा है।"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Upcoming events"
+msgstr "आगामी घटनाएँ"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Use colour"
+msgstr "रंग का उपयोग करें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Visible blocks"
+msgstr "दिखने वाले खंड"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} row"
+msgid_plural "{count} rows"
+msgstr[0] "{count} पंक्ति"
+msgstr[1] "{count} पंक्तियाँ"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} symbol"
+msgid_plural "{count} symbols"
+msgstr[0] "{count} सिंबल"
+msgstr[1] "{count} सिंबल"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "{count} visible"
+msgstr "{count} दिखाई दे रहे हैं"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{start}–{end} of {total}"
+msgstr "{total} में से {start}–{end}"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1D"
+msgstr "1 दिन"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1M"
+msgstr "1 माह"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "5 days"
+msgstr "5 दिन"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "52 weeks"
+msgstr "52 हफ़्ते"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "All earnings"
+msgstr "सभी नतीजे"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Average cost"
+msgstr "औसत लागत"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Company only"
+msgstr "सिर्फ़ कंपनी"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses above {price}"
+msgstr "{price} से ऊपर जाए"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses below {price}"
+msgstr "{price} से नीचे जाए"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses {price}"
+msgstr "{price} को पार करे"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Day"
+msgstr "दिन"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Day range"
+msgstr "दिन की सीमा"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Edit alert"
+msgstr "अलर्ट बदलें"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Expected earnings"
+msgstr "नतीजों की संभावित तारीख"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Financial overview"
+msgstr "वित्तीय सारांश"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Financials"
+msgstr "वित्तीय आँकड़े"
+
+#: src/ui/account/flex_form.rs
+msgid "A query number has digits only."
+msgstr "क्वेरी नंबर में सिर्फ़ अंक होते हैं।"
+
+#: src/ui/account/settings.rs
+msgid "Account pages"
+msgstr "खाते के पेज"
+
+#: src/ui/account/bar.rs
+msgid "Account settings"
+msgstr "खाते की सेटिंग"
+
+#: src/ui/account/balances.rs
+msgid "Accrued dividends"
+msgstr "अर्जित डिविडेंड"
+
+#: src/ui/account/flex_form.rs
+msgid "Add your Flex token first."
+msgstr "पहले अपना Flex टोकन जोड़ें।"
+
+#: src/ui/account/balances.rs
+msgid "After expiry"
+msgstr "एक्सपायरी के बाद"
+
+#: src/ui/account/bar.rs
+msgid "All accounts"
+msgstr "सभी खाते"
+
+#: src/ui/account/trades.rs
+msgid "All time"
+msgstr "पूरा समय"
+
+#: src/ui/account/trades.rs
+msgid "All types"
+msgstr "सभी प्रकार"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/gallery_tests.rs
+msgid "All, in {currency}"
+msgstr "सभी, {currency} में"
+
+#: src/ui/account/orders.rs
+msgid "Also works outside regular hours"
+msgstr "नियमित समय के बाहर भी काम करता है"
+
+#: src/ui/account/bands.rs
+msgid "Another copy of Local Charts already reads this account."
+msgstr "Local Charts की दूसरी कॉपी पहले से यह खाता पढ़ रही है।"
+
+#: src/ui/account/trades.rs
+msgid "Assigned"
+msgstr "असाइन हुआ"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "24/7 trading awaits weekend verification."
+msgstr "24/7 ट्रेडिंग के लिए सप्ताहांत की जाँच बाक़ी है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A fresh live bid and ask are required."
+msgstr "रीयल टाइम की ताज़ा बिड और आस्क कीमतें चाहिए।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"A stop limit may trigger without filling. Early hours accept limit orders "
+"only."
+msgstr "स्टॉप लिमिट ट्रिगर होने के बाद भी पूरी नहीं हो सकती। शुरुआती सत्र में सिर्फ़ लिमिट ऑर्डर चलते हैं।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A verified stop for the full quantity is required."
+msgstr "पूरी मात्रा के लिए सत्यापित स्टॉप चाहिए।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Add a target or stop."
+msgstr "लक्ष्य या स्टॉप जोड़ें।"
+
+#: src/ui/trade/ticket/chart/mod.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Add exits"
+msgstr "निकासी ऑर्डर जोड़ें"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Adjust exits"
+msgstr "निकासी ऑर्डर बदलें"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "After"
+msgstr "बाद में"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "After entry ends"
+msgstr "प्रवेश ऑर्डर समाप्त होने के बाद"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "After the fill"
+msgstr "निष्पादन के बाद"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "All orders…"
+msgstr "सभी ऑर्डर…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An exit rounds to zero. Increase its size."
+msgstr "एक निकासी ऑर्डर की मात्रा राउंड करने पर शून्य है। मात्रा बढ़ाएँ।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An option exercise is unresolved."
+msgstr "एक ऑप्शन के एक्सरसाइज़ की पुष्टि बाक़ी है।"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "App estimate at {price} {currency}. The fill price may differ."
+msgstr "ऐप का अनुमान {price} {currency} के भाव पर है। सौदे का वास्तविक भाव अलग हो सकता है।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Available funds"
+msgstr "उपलब्ध राशि"
+
+#: src/ui/account/positions.rs
+msgid "Avg price"
+msgstr "औसत क़ीमत"
+
+#: src/ui/account/positions.rs
+msgid "Avg volume"
+msgstr "औसत वॉल्यूम"
+
+#: src/ui/account/trades.rs
+msgid "Bought"
+msgstr "ख़रीदा"
+
+#: src/ui/account/trades.rs
+msgid "Bought and sold"
+msgstr "ख़रीदा और बेचा"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Available funds are calculated from IBKR equity with loan minus initial "
+"margin."
+msgstr "उपलब्ध राशि की गणना IBKR के ऋण सहित इक्विटी मूल्य से शुरुआती मार्जिन घटाकर की जाती है।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds are unavailable for this account type."
+msgstr "इस खाता प्रकार के लिए उपलब्ध राशि नहीं दी जाती।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds fall to 5% of equity or less."
+msgstr "उपलब्ध धनराशि घटकर इक्विटी की 5% या उससे कम रह जाती है।"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid ""
+"Bid and ask buttons can send limit orders immediately for {account}. Market "
+"orders, USD amounts, short sales and changes to exits still require review. "
+"Reconnecting or switching accounts turns this off."
+msgstr "बिड और आस्क बटन {account} के लिमिट ऑर्डर तुरंत भेज सकते हैं। मार्केट ऑर्डर, USD में दी गई राशि, शॉर्ट सेल और निकासी ऑर्डर में बदलाव की समीक्षा ज़रूरी रहेगी। दोबारा कनेक्ट करने या खाता बदलने पर यह सुविधा बंद हो जाती है।"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Borrow fee"
+msgstr "उधार शुल्क"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Bracket"
+msgstr "ब्रैकेट"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy ask {price}"
+msgstr "आस्क {price} पर खरीदें"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy market"
+msgstr "बाज़ार भाव पर खरीदें"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Buying power"
+msgstr "क्रय शक्ति"
+
+#: src/ui/account/balances.rs
+msgid "By currency"
+msgstr "करेंसी के अनुसार"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Cancel pending · unprotected"
+msgstr "रद्द होना बाक़ी · असुरक्षित"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Change pending"
+msgstr "बदलाव बाक़ी"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Chart orders are unavailable on synthetic prices."
+msgstr "सिंथेटिक कीमतों वाले चार्ट पर ऑर्डर उपलब्ध नहीं हैं।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Check the target and stop prices against the entry or market."
+msgstr "लक्ष्य और स्टॉप की कीमतें एंट्री या बाज़ार भाव से मिलाएँ।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid ""
+"Check the trail. A trailing limit needs either a limit price or an offset."
+msgstr "ट्रेल जाँचें। ट्रेलिंग लिमिट के लिए लिमिट कीमत या ऑफ़सेट में से एक चाहिए।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose a supported trigger."
+msgstr "समर्थित ट्रिगर चुनें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose how to place the exits."
+msgstr "निकासी ऑर्डर देने का तरीका चुनें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Close this position before opening one in the opposite direction."
+msgstr "विपरीत दिशा की पोज़िशन खोलने से पहले यह पोज़िशन बंद करें।"
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Configure…"
+msgstr "कॉन्फ़िगर करें…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Confirm the IBKR account and whether it is live or paper."
+msgstr "IBKR खाते की पुष्टि करें और जाँचें कि यह लाइव है या पेपर खाता।"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Contracts"
+msgstr "कॉन्ट्रैक्ट"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+msgid "Current FX rate · IBKR"
+msgstr "मौजूदा विनिमय दर · IBKR"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Current position"
+msgstr "मौजूदा पोज़िशन"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "DRAFT"
+msgstr "ड्राफ़्ट"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Double bid / ask"
+msgstr "दोहरी बिड / आस्क"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Drag on chart"
+msgstr "चार्ट पर खींचें"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "Drag to modify · Esc to cancel"
+msgstr "बदलने के लिए खींचें · रद्द करने के लिए Esc"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Each trailing stop starts separately."
+msgstr "हर ट्रेलिंग स्टॉप अलग से शुरू होता है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Early + day"
+msgstr "शुरुआती + दिन"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Enable instant sending?"
+msgstr "तुरंत भेजना चालू करें?"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a positive whole quantity."
+msgstr "धनात्मक पूर्ण संख्या दर्ज करें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a valid price."
+msgstr "मान्य कीमत दर्ज करें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter whole units or a percentage with up to two decimal places."
+msgstr "पूरी इकाइयाँ या दो दशमलव स्थानों तक का प्रतिशत दर्ज करें।"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Entry orders"
+msgstr "एंट्री ऑर्डर"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Equity with loan"
+msgstr "ऋण सहित इक्विटी"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Excess liquidity"
+msgstr "अतिरिक्त तरलता"
+
+#: src/ui/account/balances.rs
+msgid "Excess liquidity as a share of net liquidation. At zero IBKR may close positions."
+msgstr "नेट लिक्विडेशन के हिस्से के रूप में अतिरिक्त लिक्विडिटी। शून्य पर IBKR पोज़िशन बंद कर सकता है।"
+
+#: src/ui/account/balances.rs
+msgid "Exchange rate"
+msgstr "विनिमय दर"
+
+#: src/ui/account/trades.rs
+msgid "Exercised"
+msgstr "एक्सरसाइज़ हुआ"
+
+#: src/ui/account/trades.rs
+msgid "Expiries and dividends"
+msgstr "एक्सपायरी और डिविडेंड"
+
+#: src/ui/account/balances.rs
+msgid "FX cash"
+msgstr "FX कैश"
+
+#: src/ui/account/bands.rs
+msgid "Fetch Flex Report"
+msgstr "Flex रिपोर्ट लाएँ"
+
+#: src/ui/account/flex_form.rs
+msgid "Fetch Now"
+msgstr "अभी लाएँ"
+
+#: src/ui/account/bar.rs
+msgid "Fetch a Flex report of past trades"
+msgstr "पुराने ट्रेड की Flex रिपोर्ट लाएँ"
+
+#: src/ui/account/trades.rs
+msgid "Fetching your Flex report…"
+msgstr "आपकी Flex रिपोर्ट लाई जा रही है…"
+
+#: src/ui/account/orders.rs
+msgid "Fill price"
+msgstr "फ़िल क़ीमत"
+
+#: src/ui/account/orders.rs
+msgid "Filled / Quantity"
+msgstr "फ़िल / मात्रा"
+
+#: src/ui/account/flex_form.rs
+msgid "Flex Web Service is switched off for this account. Turn it on in Client Portal."
+msgstr "इस खाते के लिए Flex Web Service बंद है। इसे Client Portal में चालू करें।"
+
+#: src/ui/account/bands.rs
+#: src/ui/account/mod.rs
+msgid "Follow It"
+msgstr "वहाँ जाएँ"
+
+#: src/ui/account/flex_form.rs
+msgid "Forget Token"
+msgstr "टोकन भूल जाएँ"
+
+#: src/ui/setup/words.rs
+msgid "Free with your IBKR account"
+msgstr "आपके IBKR खाते के साथ मुफ़्त"
+
+#: src/ui/account/balances.rs
+msgid "Futures options"
+msgstr "फ़्यूचर्स ऑप्शन"
+
+#: src/ui/account/balances.rs
+msgid "Gross position value"
+msgstr "पोज़िशन का कुल मूल्य"
+
+#: src/ui/account/balances.rs
+msgid "Heard from IBKR at {time}. It sends account values about every three minutes."
+msgstr "IBKR से {time} पर मिला। यह खाते के मान लगभग हर तीन मिनट में भेजता है।"
+
+#: src/ui/account/bar.rs
+msgid "Hide amounts and account numbers"
+msgstr "रक़म और खाता नंबर छिपाएँ"
+
+#: src/ui/account/bands.rs
+msgid "IBKR Is Right"
+msgstr "IBKR सही है"
+
+#: src/ui/workspace/quick_access.rs
+#: src/ui/workspace/toolbar.rs
+msgid "IBKR account"
+msgstr "IBKR खाता"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this Flex token."
+msgstr "IBKR इस Flex टोकन को नहीं पहचानता।"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this query number."
+msgstr "IBKR इस क्वेरी नंबर को नहीं पहचानता।"
+
+#: src/ui/account/positions.rs
+msgid "IBKR does not say which currency this amount is in, and it cannot be told from the figures yet."
+msgstr "IBKR नहीं बताता कि यह रक़म किस करेंसी में है, और आँकड़ों से अभी पता नहीं चलता।"
+
+#: src/ui/account/trades.rs
+msgid "IBKR has not sent it yet. For some trades it comes with the next Flex report."
+msgstr "IBKR ने इसे अभी नहीं भेजा। कुछ ट्रेड के लिए यह अगली Flex रिपोर्ट के साथ आता है।"
+
+#: src/ui/account/balances.rs
+msgid "IBKR has not sent the currencies yet."
+msgstr "IBKR ने अभी करेंसी नहीं भेजी हैं।"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR is still making the report. It is asked for again later."
+msgstr "IBKR अभी रिपोर्ट बना रहा है। इसे बाद में फिर माँगा जाएगा।"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR refused the report (code {code})."
+msgstr "IBKR ने रिपोर्ट देने से मना किया (कोड {code})।"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR takes no more requests for now."
+msgstr "IBKR फ़िलहाल और अनुरोध नहीं ले रहा।"
+
+#: src/ui/setup/words.rs
+msgid "IBKR trade history"
+msgstr "IBKR ट्रेड इतिहास"
+
+#: src/ui/account/positions.rs
+msgid "IBKR's average cost, commissions included. After a transfer or a corporate action it can be wrong; statements hold the official cost."
+msgstr "IBKR की औसत लागत, कमीशन सहित। ट्रांसफ़र या कॉर्पोरेट एक्शन के बाद यह ग़लत हो सकती है; आधिकारिक लागत स्टेटमेंट में होती है।"
+
+#: src/ui/account/orders.rs
+msgid "IBKR's lists no longer have this order and do not say what became of it. Check it in IBKR's app."
+msgstr "IBKR की सूचियों में यह ऑर्डर अब नहीं है और वे नहीं बतातीं कि इसका क्या हुआ। इसे IBKR के ऐप में देखें।"
+
+#: src/ui/account/balances.rs
+msgid "IBKR's server is resetting. These figures may be wrong for the moment."
+msgstr "IBKR का सर्वर रीसेट हो रहा है। ये आँकड़े फ़िलहाल ग़लत हो सकते हैं।"
+
+#: src/ui/account/flex_form.rs
+msgid "In Client Portal, open Performance & Reports ▸ Flex Queries and make an Activity Flex Query."
+msgstr "Client Portal में Performance & Reports ▸ Flex Queries खोलें और एक Activity Flex Query बनाएँ।"
+
+#: src/ui/account/bar.rs
+msgid "In the account's currency"
+msgstr "खाते की करेंसी में"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Exchange hours only"
+msgstr "सिर्फ़ एक्सचेंज के समय में"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exit duration"
+msgstr "निकासी की वैधता"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exits"
+msgstr "निकासी"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Exits exceed the available quantity."
+msgstr "निकासी ऑर्डर उपलब्ध मात्रा से अधिक हैं।"
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Exits {exits} exceed position {held}"
+msgstr "निकासी {exits} पोज़िशन {held} से अधिक है"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Exits · app estimates"
+msgstr "निकासी · ऐप के अनुमान"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Expires {date}"
+msgstr "समाप्ति {date}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Follow"
+msgstr "फ़ॉलो करें"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Futures margin not provided by IBKR"
+msgstr "IBKR ने फ़्यूचर्स मार्जिन नहीं दिया"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Held {held} · Reserved {reserved} · Available {free}"
+msgstr "होल्डिंग {held} · आरक्षित {reserved} · उपलब्ध {free}"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Hide quick buttons on all charts"
+msgstr "सभी चार्ट पर त्वरित बटन छिपाएँ"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept that up to {gap} of {total} ({percent}%) may have no stop between "
+"replies. An interruption can prolong this gap."
+msgstr "मैं स्वीकार करता हूँ कि दो जवाबों के बीच {total} में से {gap} तक ({percent}%) बिना स्टॉप के रह सकते हैं। किसी रुकावट से यह समय बढ़ सकता है।"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept the closest stop for all {qty} units at {price} until the other stops"
+" are in place."
+msgstr "बाक़ी स्टॉप लगने तक मैं सभी {qty} इकाइयों के लिए {price} पर सबसे नज़दीकी स्टॉप स्वीकार करता हूँ।"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "I understand that {qty} units have no stop until protected separately."
+msgstr "मैं समझता हूँ कि अलग से सुरक्षा लगाने तक {qty} इकाइयाँ बिना स्टॉप के रहेंगी।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR Canada blocks API orders on Canadian exchanges. Use an IBKR app."
+msgstr "IBKR Canada कनाडाई एक्सचेंजों पर API ऑर्डर रोकता है। IBKR ऐप का इस्तेमाल करें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR allows 15 working orders per side, including existing orders."
+msgstr "IBKR हर दिशा में मौजूदा ऑर्डर सहित 15 सक्रिय ऑर्डर की अनुमति देता है।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "IBKR does not preview buying power or excess liquidity after the order."
+msgstr "IBKR ऑर्डर के बाद की क्रय शक्ति या अतिरिक्त तरलता का प्रीव्यू नहीं देता।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR ignored extended hours"
+msgstr "IBKR ने विस्तारित समय को अनदेखा किया"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR refused the order."
+msgstr "IBKR ने ऑर्डर अस्वीकार कर दिया।"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "IBKR will cancel the linked order too. The position may lose its stop."
+msgstr "IBKR लिंक किया गया ऑर्डर भी रद्द करेगा। पोज़िशन का स्टॉप हट सकता है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Inactive"
+msgstr "निष्क्रिय"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes overnight trading, excluding the early session."
+msgstr "इसमें रात की ट्रेडिंग शामिल है, शुरुआती सत्र नहीं।"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes the early session. Limit orders only."
+msgstr "शुरुआती सत्र शामिल है। सिर्फ़ लिमिट ऑर्डर।"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes weekends. Limit orders only."
+msgstr "सप्ताहांत शामिल हैं। सिर्फ़ लिमिट ऑर्डर।"
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Initial margin"
+msgstr "शुरुआती मार्जिन"
+
+#: src/ui/account/flex_form.rs
+msgid "Interactive Brokers could not be reached."
+msgstr "Interactive Brokers से संपर्क नहीं हो सका।"
+
+#: src/ui/account/trades.rs
+msgid "Is this account live or paper?"
+msgstr "यह खाता लाइव है या पेपर?"
+
+#: src/ui/account/bands.rs
+msgid "Is this account live or paper? Show the amounts to see its number and answer."
+msgstr "यह खाता लाइव है या पेपर? इसका नंबर देखने और जवाब देने के लिए रक़म दिखाएँ।"
+
+#: src/ui/account/bands.rs
+msgid "Is {account} your live account or a paper account? IBKR does not say, so check the program you signed in to. Local Charts keeps the two apart."
+msgstr "क्या {account} आपका लाइव खाता है या पेपर खाता? IBKR नहीं बताता, इसलिए उस प्रोग्राम में देखें जिसमें आपने साइन इन किया है। Local Charts दोनों को अलग रखता है।"
+
+#: src/ui/account/trades.rs
+msgid "It comes with the next Flex report"
+msgstr "यह अगली Flex रिपोर्ट के साथ आएगा"
+
+#: src/ui/account/flex_form.rs
+msgid "It has accounts you have not called live or paper yet. Answer that on an account page and fetch it again."
+msgstr "इसमें ऐसे खाते हैं जिन्हें आपने अभी लाइव या पेपर नहीं बताया है। खाते के किसी पेज पर जवाब दें और इसे फिर लाएँ।"
+
+#: src/ui/setup/words.rs
+msgid "Kept on this computer and fetched once each morning"
+msgstr "इसी कंप्यूटर पर रखे जाते हैं और हर सुबह एक बार लाए जाते हैं"
+
+#: src/ui/account/bands.rs
+msgid "Last confirmed {time}."
+msgstr "आख़िरी पुष्टि {time}।"
+
+#: src/ui/account/flex_form.rs
+msgid "Last report {time}"
+msgstr "आख़िरी रिपोर्ट {time}"
+
+#: src/ui/settings/ibkr.rs
+msgid "Leave Read-Only API on: Local Charts reads prices and your account and never places orders."
+msgstr "Read-Only API चालू रहने दें: Local Charts क़ीमतें और आपका खाता पढ़ता है और कभी ऑर्डर नहीं देता।"
+
+#: src/ui/account/balances.rs
+msgid "Liquidity and buying power"
+msgstr "लिक्विडिटी और बाइंग पावर"
+
+#: src/ui/account/balances.rs
+msgid "Little is left above what IBKR requires. It may close positions without asking."
+msgstr "IBKR की ज़रूरत से ऊपर बहुत कम बचा है। वह बिना पूछे पोज़िशन बंद कर सकता है।"
+
+#: src/ui/account/bands.rs
+#: src/ui/account/gallery_tests.rs
+msgid "Live Account"
+msgstr "लाइव खाता"
+
+#: src/ui/account/trades.rs
+msgid "Local Charts was not connected for a while. Trades from then may be missing until a Flex report covers it."
+msgstr "Local Charts कुछ समय कनेक्ट नहीं था। उस समय के ट्रेड तब तक ग़ायब हो सकते हैं जब तक कोई Flex रिपोर्ट उन्हें शामिल न करे।"
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead"
+msgstr "आगे का अनुमान"
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead takes effect {time}"
+msgstr "आगे का अनुमान {time} से लागू"
+
+#: src/ui/book/sales.rs
+msgid "Average price"
+msgstr "औसत कीमत"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Best bid must be below best ask"
+msgstr "सबसे ऊँची खरीद बोली सबसे कम बिक्री भाव से कम होनी चाहिए"
+
+#: src/ui/book/input.rs
+msgid "BookTrader"
+msgstr "BookTrader"
+
+#: src/ui/book/sales.rs
+msgid "Bunched trade"
+msgstr "समूहबद्ध सौदा"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Buy Market"
+msgstr "बाज़ार भाव पर खरीदें"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy limit {qty} @ {price}"
+msgstr "लिमिट खरीद {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy stop {qty} @ {price}"
+msgstr "स्टॉप खरीद {qty} @ {price}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel all"
+msgstr "सभी रद्द करें"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel {symbol} orders"
+msgstr "{symbol} के ऑर्डर रद्द करें"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Check quote"
+msgstr "भाव जाँचें"
+
+#: src/ui/book/sales.rs
+msgid "Cond."
+msgstr "शर्त"
+
+#: src/ui/book/mod.rs
+msgid "Connection lost · {reason} · {time}"
+msgstr "कनेक्शन टूटा · {reason} · {time}"
+
+msgid "Contract no longer listed"
+msgstr "अनुबंध अब सूचीबद्ध नहीं है"
+
+msgid "Decrease ratio"
+msgstr "अनुपात घटाएँ"
+
+msgid "Delayed · Frozen"
+msgstr "देरी से · स्थिर"
+
+msgid "Double-click to open the contract"
+msgstr "अनुबंध खोलने के लिए डबल-क्लिक करें"
+
+msgid "Estimated IV at the nearest strike"
+msgstr "निकटतम स्ट्राइक पर अनुमानित IV"
+
+msgid "European estimate · 4% rate · no dividends"
+msgstr "यूरोपीय अनुमान · 4% दर · कोई लाभांश नहीं"
+
+msgid "Expiry P&L"
+msgstr "समाप्ति पर लाभ/हानि"
+
+msgid "First expiry · estimated"
+msgstr "पहली समाप्ति · अनुमानित"
+
+msgid "Gamma"
+msgstr "गामा"
+
+msgid "Guaranteed combo"
+msgstr "गारंटीकृत कॉम्बो"
+
+#: src/ui/book/depth.rs
+msgid "Cumulative depth"
+msgstr "संचयी गहराई"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Custom quantity"
+msgstr "अपनी मात्रा"
+
+#: src/ui/book/sales.rs
+msgid "Day volume"
+msgstr "दैनिक वॉल्यूम"
+
+#: src/ui/book/depth.rs
+msgid "Depth {used}/{max}"
+msgstr "गहराई {used}/{max}"
+
+#: src/ui/book/sales.rs
+msgid "Derivatively priced"
+msgstr "व्युत्पन्न कीमत"
+
+#: src/ui/book/sales.rs
+msgid "Earlier trades"
+msgstr "पहले के सौदे"
+
+#: src/ui/book/ladder/controls.rs
+#: src/ui/book/sales.rs
+msgid "Enter a positive whole number"
+msgstr "शून्य से बड़ी पूर्ण संख्या डालें"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Enter a quantity"
+msgstr "मात्रा दर्ज करें"
+
+#: src/ui/book/sales.rs
+msgid "Enter a whole number"
+msgstr "पूर्णांक दर्ज करें"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Follow price"
+msgstr "भाव का अनुसरण करें"
+
+#: src/ui/futures/details.rs
+msgid "1-contract margin (for your account)"
+msgstr "1 कॉन्ट्रैक्ट का मार्जिन (आपके खाते के लिए)"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "All roots"
+msgstr "सभी रूट"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "America Index"
+msgstr "अमेरिकी सूचकांक"
+
+#: src/ui/futures/words.rs
+msgid "Another computer is sending orders."
+msgstr "दूसरा कंप्यूटर ऑर्डर भेज रहा है।"
+
+#: src/ui/futures/words.rs
+msgid "Another session has market data. Last confirmed {time}."
+msgstr "बाज़ार डेटा दूसरे सत्र में है। आखिरी पुष्टि {time} पर हुई।"
+
+#: src/ui/futures/columns.rs
+msgid "Bid / Ask"
+msgstr "बिड / आस्क"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Calendar spreads"
+msgstr "कैलेंडर स्प्रेड"
+
+#: src/ui/futures/words.rs
+msgid "Cancel pending"
+msgstr "रद्द होना बाकी है"
+
+#: src/ui/futures/columns.rs
+msgid "Change from settlement. An asterisk means the previous close was used."
+msgstr "सेटलमेंट से बदलाव। तारे का मतलब है कि पिछला बंद भाव इस्तेमाल हुआ है।"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Charts only"
+msgstr "केवल चार्ट"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Check protection"
+msgstr "सुरक्षा जाँचें"
+
+#: src/ui/futures/details.rs
+msgid "Check the next contract month."
+msgstr "अगले महीने का कॉन्ट्रैक्ट जाँचें।"
+
+#: src/ui/futures/details.rs
+msgid "Check the next month before first notice or the last trade."
+msgstr "पहले नोटिस या आखिरी ट्रेड से पहले अगले महीने का कॉन्ट्रैक्ट जाँचें।"
+
+#: src/ui/futures/controls.rs
+msgid "Check the root on line {line}."
+msgstr "लाइन {line} पर रूट जाँचें।"
+
+#: src/ui/futures/columns.rs
+msgid "Chg %"
+msgstr "बदलाव %"
+
+#: src/host/account/flex.rs
+msgid "Choose a Flex report"
+msgstr "Flex रिपोर्ट चुनें"
+
+#: src/ui/account/bar.rs
+msgid "Choose a page"
+msgstr "पेज चुनें"
+
+#: src/ui/account/bar.rs
+msgid "Choose an account"
+msgstr "खाता चुनें"
+
+#: src/ui/account/flex_form.rs
+msgid "Choose how long it lasts, up to a year. A new token ends the old one."
+msgstr "चुनें कि यह कितने समय चले, ज़्यादा से ज़्यादा एक साल। नया टोकन पुराने को ख़त्म कर देता है।"
+
+#: src/ui/account/bar.rs
+msgid "Choose what is shown"
+msgstr "चुनें कि क्या दिखे"
+
+#: src/ui/account/orders.rs
+#: src/ui/account/trades.rs
+msgid "Combo ({legs} legs)"
+msgstr "कॉम्बो ({legs} लेग)"
+
+#: src/ui/account/trades.rs
+msgid "Commissions"
+msgstr "कमीशन"
+
+#: src/ui/setup/words.rs
+msgid "Commissions and results that IBKR only settles overnight"
+msgstr "कमीशन और नतीजे जो IBKR रात में ही सेटल करता है"
+
+#: src/ui/account/orders.rs
+msgid "Completed"
+msgstr "पूरे हुए"
+
+#: src/ui/account/mod.rs
+msgid "Confirmed {time}"
+msgstr "{time} पर पुष्टि"
+
+#: src/ui/account/mod.rs
+msgid "Connecting to Trader Workstation or IB Gateway…"
+msgstr "Trader Workstation या IB Gateway से कनेक्ट हो रहा है…"
+
+#: src/ui/account/bands.rs
+msgid "Connection lost. {reason}"
+msgstr "कनेक्शन टूट गया। {reason}"
+
+#: src/ui/account/list.rs
+msgid "Copy row"
+msgstr "पंक्ति कॉपी करें"
+
+#: src/ui/account/trades.rs
+msgid "Corrected"
+msgstr "सुधारा गया"
+
+#: src/ui/account/positions.rs
+msgid "Cost basis"
+msgstr "लागत"
+
+#: src/ui/futures/words.rs
+msgid "Confirm the live or paper account first."
+msgstr "पहले लाइव या पेपर खाते की पुष्टि करें।"
+
+#: src/ui/futures/words.rs
+msgid "Connection lost. Last confirmed {time}."
+msgstr "कनेक्शन टूट गया। आखिरी पुष्टि {time} पर हुई।"
+
+#: src/ui/futures/details.rs
+msgid "Continuous (charts only — orders use {front})"
+msgstr "सतत (केवल चार्ट — ऑर्डर के लिए {front})"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Contract"
+msgstr "कॉन्ट्रैक्ट"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/details.rs
+msgid "Contract details"
+msgstr "कॉन्ट्रैक्ट का विवरण"
+
+#: src/ui/futures/details.rs
+msgid "Contract value"
+msgstr "कॉन्ट्रैक्ट का मूल्य"
+
+#: src/ui/futures/words.rs
+msgid "Currencies"
+msgstr "मुद्राएँ"
+
+#: src/ui/account/balances.rs
+msgid "Current"
+msgstr "अभी"
+
+#: src/ui/account/trades.rs
+msgid "Custom dates"
+msgstr "अपनी तारीख़ें"
+
+#: src/ui/account/positions.rs
+msgid "Daily % of account"
+msgstr "दिन, खाते का %"
+
+#: src/ui/account/positions.rs
+#: src/ui/account/summary.rs
+msgid "Daily P&L"
+msgstr "दिन का P&L"
+
+#: src/ui/account/positions.rs
+msgid "Delayed price"
+msgstr "देरी वाली क़ीमत"
+
+#: src/ui/account/trades.rs
+msgid "Each trade"
+msgstr "हर ट्रेड"
+
+#: src/ui/account/flex_form.rs
+msgid "Enter the query's number and the token here."
+msgstr "क्वेरी का नंबर और टोकन यहाँ डालें।"
+
+#: src/ui/account/balances.rs
+msgid "Equity and cash"
+msgstr "इक्विटी और कैश"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Daily break"
+msgstr "रोज़ का विराम"
+
+#: src/ui/futures/words.rs
+msgid "Delayed and frozen"
+msgstr "देरी से और रुका हुआ"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Delete group"
+msgstr "ग्रुप हटाएँ"
+
+#: src/ui/futures/details.rs
+msgid "Double-click for contract details."
+msgstr "कॉन्ट्रैक्ट का विवरण देखने के लिए डबल-क्लिक करें।"
+
+#: src/ui/futures/controls.rs
+msgid "Duplicate root on line {line}."
+msgstr "लाइन {line} पर रूट दोबारा आया है।"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Edit group"
+msgstr "ग्रुप संपादित करें"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "Energy"
+msgstr "ऊर्जा"
+
+#: src/ui/futures/words.rs
+msgid "Exits exceed position"
+msgstr "निकासी की मात्रा पोज़िशन से ज़्यादा है"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Expired (2 years)"
+msgstr "समाप्त (2 साल)"
+
+#: src/ui/futures/details.rs
+msgid "Expires in {days}d"
+msgstr "{days} दिन में समाप्ति"
+
+#: src/ui/futures/words.rs
+msgid "Feed unconfirmed"
+msgstr "फ़ीड की पुष्टि बाकी है"
+
+#: src/ui/futures/controls.rs
+msgid "Find a futures root"
+msgstr "फ़्यूचर्स रूट खोजें"
+
+#: src/ui/futures/details.rs
+msgid "First notice day"
+msgstr "पहले नोटिस का दिन"
+
+#: src/ui/futures/cells.rs
+msgid "Front"
+msgstr "निकटतम"
+
+#: src/ui/futures/words.rs
+msgid "Frozen"
+msgstr "रुका हुआ"
+
+#: src/ui/book/depth.rs
+msgid "Group by price"
+msgstr "कीमत के अनुसार समूह बनाएँ"
+
+#: src/ui/book/sales.rs
+msgid "Highlight sweeps"
+msgstr "स्वीप उभारें"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "IBKR blocks orders on Canadian exchanges"
+msgstr "IBKR कनाडाई एक्सचेंजों पर ऑर्डर रोकता है"
+
+#: src/ui/book/sales.rs
+msgid "IBKR has no live option ticks. Recent trades refresh every 15 seconds."
+msgstr "IBKR पर ऑप्शन के लाइव टिक नहीं मिलते। हाल के सौदे हर 15 सेकंड में अपडेट होते हैं।"
+
+#: src/ui/book/sales.rs
+msgid "IBKR tick limit · RTVolume has no venue or conditions"
+msgstr "IBKR टिक सीमा · RTVolume में बाज़ार या शर्तें नहीं मिलतीं"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant OFF"
+msgstr "तुरंत बंद"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant ON"
+msgstr "तुरंत चालू"
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant sending is on for bid and ask."
+msgstr "बिड और आस्क के लिए तुरंत भेजना चालू है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Insufficient margin"
+msgstr "अपर्याप्त मार्जिन"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Largest temporary gap · {gap} units ({percent}%)"
+msgstr "अस्थायी रूप से अधिकतम असुरक्षित · {gap} इकाइयाँ ({percent}%)"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Last confirmed · {time}"
+msgstr "आखिरी पुष्टि · {time}"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Linked exits need paper verification. Use one stop and price alerts."
+msgstr "लिंक किए गए निकासी ऑर्डर के लिए पेपर ट्रेडिंग में जाँच ज़रूरी है। एक स्टॉप और कीमत के अलर्ट इस्तेमाल करें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Live trading needs successful paper tests and approval."
+msgstr "लाइव ट्रेडिंग के लिए सफल पेपर टेस्ट और मंज़ूरी ज़रूरी हैं।"
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Maintenance margin"
+msgstr "रखरखाव मार्जिन"
+
+#: src/ui/account/balances.rs
+msgid "Margin and buying power are shown for each account and never added up."
+msgstr "मार्जिन और बाइंग पावर हर खाते के लिए अलग दिखते हैं और कभी जोड़े नहीं जाते।"
+
+#: src/ui/account/balances.rs
+msgid "Margin cushion"
+msgstr "मार्जिन कुशन"
+
+#: src/ui/account/balances.rs
+msgid "Margin requirements"
+msgstr "मार्जिन की ज़रूरतें"
+
+#: src/ui/account/positions.rs
+msgid "Market value"
+msgstr "मार्केट वैल्यू"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Next payment"
+msgstr "अगला भुगतान"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Not enough history"
+msgstr "पिछले आँकड़े काफ़ी नहीं हैं"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Pin company"
+msgstr "कंपनी पिन करें"
+
+#: src/ui/account/trades.rs
+msgid "Mean price, by quantity"
+msgstr "मात्रा के अनुसार औसत क़ीमत"
+
+#: src/ui/account/balances.rs
+msgid "Month's interest"
+msgstr "महीने का ब्याज"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Net liquidation"
+msgstr "नेट लिक्विडेशन"
+
+#: src/ui/account/balances.rs
+msgid "Net liquidation uncertainty"
+msgstr "नेट लिक्विडेशन की अनिश्चितता"
+
+#: src/ui/account/positions.rs
+msgid "Next"
+msgstr "आगे"
+
+#: src/ui/account/mod.rs
+msgid "No Trader Workstation or IB Gateway found"
+msgstr "कोई Trader Workstation या IB Gateway नहीं मिला"
+
+#: src/ui/account/gallery_tests.rs
+#: src/ui/account/orders.rs
+msgid "No orders today"
+msgstr "आज कोई ऑर्डर नहीं"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Margin impact"
+msgstr "मार्जिन पर असर"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Market orders and buys at the ask"
+msgstr "मार्केट ऑर्डर और आस्क पर खरीद"
+
+#: src/ui/trade/ticket/editor/mod.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Master stop"
+msgstr "मुख्य स्टॉप"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send OFF"
+msgstr "तुरंत भेजना बंद"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send ON"
+msgstr "तुरंत भेजना चालू"
+
+#: src/ui/book/sales.rs
+msgid "Intermarket sweep"
+msgstr "अंतरबाज़ार स्वीप"
+
+#: src/ui/book/sales.rs
+msgid "Jump to latest"
+msgstr "नवीनतम सौदे पर जाएँ"
+
+#: src/ui/book/sales.rs
+msgid "Large trade size"
+msgstr "बड़े सौदे का साइज़"
+
+#: src/ui/book/mod.rs
+msgid "Level 2"
+msgstr "लेवल 2"
+
+#: src/ui/book/depth.rs
+msgid "Level 2 subscription required"
+msgstr "लेवल 2 की सदस्यता चाहिए"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "Listing not verified"
+msgstr "लिस्टिंग की पुष्टि नहीं हुई"
+
+#: src/ui/book/sales.rs
+msgid "Live ticks"
+msgstr "लाइव टिक"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Lock ladder"
+msgstr "लैडर लॉक करें"
+
+#: src/ui/book/input.rs
+msgid "Market depth"
+msgstr "बाज़ार की गहराई"
+
+#: src/ui/book/depth.rs
+msgid "Mid"
+msgstr "मध्य"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "New review after fill"
+msgstr "निष्पादन के बाद नई समीक्षा"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "No attached stop"
+msgstr "कोई स्टॉप संलग्न नहीं"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "No data"
+msgstr "डेटा नहीं है"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "No open orders"
+msgstr "कोई खुला ऑर्डर नहीं"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "No stop for {qty} units"
+msgstr "{qty} इकाइयों के लिए स्टॉप नहीं है"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/labels.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Not provided by IBKR"
+msgstr "IBKR ने नहीं दिया"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Offline"
+msgstr "ऑफ़लाइन"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Offset"
+msgstr "ऑफ़सेट"
+
+#: src/ui/trade/ticket/editor/exits.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "One stop + alerts"
+msgstr "एक स्टॉप + अलर्ट"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Order details changed. Request a new preview."
+msgstr "ऑर्डर का विवरण बदल गया है। नया प्रीव्यू माँगें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Outside session · unprotected"
+msgstr "सत्र के बाहर · असुरक्षित"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "PAPER"
+msgstr "पेपर"
+
+#: src/ui/account/bands.rs
+msgid "Paper Account"
+msgstr "पेपर खाता"
+
+#: src/ui/account/trades.rs
+msgid "Partial: {count} trade waits for its cost"
+msgid_plural "Partial: {count} trades wait for their cost"
+msgstr[0] "आंशिक: {count} ट्रेड की लागत बाक़ी है"
+msgstr[1] "आंशिक: {count} ट्रेड की लागत बाक़ी है"
+
+#: src/ui/account/orders.rs
+msgid "Partly filled"
+msgstr "आंशिक फ़िल"
+
+#: src/ui/account/flex_form.rs
+msgid "Past trades with Flex reports"
+msgstr "Flex रिपोर्ट से पुराने ट्रेड"
+
+#: src/ui/account/balances.rs
+msgid "Pending card charges"
+msgstr "कार्ड के बाक़ी शुल्क"
+
+#: src/ui/account/orders.rs
+msgid "Placed by another program, connection number {number}"
+msgstr "किसी दूसरे प्रोग्राम ने दिया, कनेक्शन नंबर {number}"
+
+#: src/ui/account/orders.rs
+msgid "Placed by {name}"
+msgstr "{name} ने दिया"
+
+#: src/ui/account/orders.rs
+msgid "Placed in one of IBKR's own apps"
+msgstr "IBKR के अपने किसी ऐप में दिया गया"
+
+#: src/ui/account/positions.rs
+msgid "Positions are not known during the outage"
+msgstr "कनेक्शन टूटे रहने तक पोज़िशन पता नहीं हैं"
+
+#: src/ui/account/settings.rs
+msgid "Positions, orders, trades and balances from your IBKR account. They only read. Off: nothing is connected, and trades already kept stay."
+msgstr "आपके IBKR खाते की पोज़िशन, ऑर्डर, ट्रेड और बैलेंस। ये सिर्फ़ पढ़ते हैं। बंद: कुछ कनेक्ट नहीं होता, और पहले से रखे ट्रेड बने रहते हैं।"
+
+#: src/ui/account/positions.rs
+msgid "Previous"
+msgstr "पीछे"
+
+#: src/ui/account/flex_form.rs
+msgid "Query number"
+msgstr "क्वेरी नंबर"
+
+#: src/ui/account/bar.rs
+msgid "Read everything again"
+msgstr "सब कुछ फिर से पढ़ें"
+
+#: src/ui/account/mod.rs
+msgid "Read-Only API is on in the program's settings."
+msgstr "प्रोग्राम की सेटिंग में Read-Only API चालू है।"
+
+#: src/ui/account/trades.rs
+msgid "Reading your trades…"
+msgstr "आपके ट्रेड पढ़े जा रहे हैं…"
+
+#: src/ui/account/trades.rs
+msgid "Reinvested dividend"
+msgstr "दोबारा निवेश किया डिविडेंड"
+
+#: src/ui/account/flex_form.rs
+msgid "Section Trades with Executions and all fields, format XML, date format yyyyMMdd, and every account you want."
+msgstr "Trades सेक्शन, Executions और सभी फ़ील्ड के साथ, फ़ॉर्मैट XML, तारीख़ का फ़ॉर्मैट yyyyMMdd, और हर वह खाता जो आप चाहें।"
+
+#: src/ui/account/trades.rs
+msgid "Security type"
+msgstr "सिक्योरिटी का प्रकार"
+
+#: src/ui/account/orders.rs
+msgid "Sending"
+msgstr "भेजा जा रहा है"
+
+#: src/ui/account/trades.rs
+msgid "Set Up Flex Reports…"
+msgstr "Flex रिपोर्ट सेट अप करें…"
+
+#: src/ui/account/balances.rs
+msgid "Settled cash"
+msgstr "सेटल हुआ कैश"
+
+#: src/ui/account/trades.rs
+msgid "Several"
+msgstr "कई"
+
+#: src/ui/account/bands.rs
+msgid "Show Amounts"
+msgstr "रक़म दिखाएँ"
+
+#: src/ui/account/bar.rs
+msgid "Show amounts and account numbers"
+msgstr "रक़म और खाता नंबर दिखाएँ"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Past trades"
+msgstr "पिछले ट्रेड"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Pinned"
+msgstr "पिन किया"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Profit"
+msgstr "लाभ"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "SEC EDGAR"
+msgstr "SEC EDGAR"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Show watchlist"
+msgstr "वॉचलिस्ट दिखाएँ"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Unpin company"
+msgstr "कंपनी अनपिन करें"
+
+#: src/ui/watchlist/frame.rs
+msgid "Dock in sidebar"
+msgstr "साइडबार में डॉक करें"
+
+#: src/ui/watchlist/frame.rs
+msgid "Open in a window"
+msgstr "विंडो में खोलें"
+
+#: src/ui/watchlist/frame.rs
+msgid "Show over chart"
+msgstr "चार्ट के ऊपर दिखाएँ"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Plain stops only work in regular hours. Use a stop limit outside them."
+msgstr "सामान्य स्टॉप सिर्फ़ नियमित समय में काम करते हैं। उसके बाहर स्टॉप लिमिट इस्तेमाल करें।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes a full fill before any attached exits."
+msgstr "पोज़िशन की गणना में माना गया है कि जुड़े हुए निकास ऑर्डर से पहले पूरा ऑर्डर निष्पादित होगा।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes each covered unit exits once."
+msgstr "पोज़िशन की गणना में हर कवर की गई इकाई का निकास एक बार गिना गया है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Position exits"
+msgstr "पोज़िशन से निकासी"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Preview valid for {seconds} s"
+msgstr "प्रीव्यू {seconds} सेकंड तक मान्य है"
+
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Previous quantity · {qty}"
+msgstr "पिछली मात्रा · {qty}"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Protected"
+msgstr "सुरक्षित"
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Protected {covered} / {held}"
+msgstr "सुरक्षित {covered} / {held}"
+
+#: src/ui/book/sales.rs
+msgid "Min size"
+msgstr "न्यूनतम साइज़"
+
+#: src/ui/book/depth.rs
+msgid "More venues available: {list}"
+msgstr "अन्य उपलब्ध बाज़ार: {list}"
+
+#: src/ui/book/depth.rs
+msgid "Move depth slot here"
+msgstr "गहराई स्लॉट यहाँ लाएँ"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My buy"
+msgstr "मेरी खरीद"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My sell"
+msgstr "मेरी बिक्री"
+
+#: src/ui/book/sales.rs
+msgid "No matching trades"
+msgstr "कोई मेल खाता सौदा नहीं"
+
+#: src/ui/book/mod.rs
+msgid "No quote · IBKR {code}"
+msgstr "भाव नहीं मिला · IBKR {code}"
+
+#: src/ui/book/depth.rs
+msgid "Odd"
+msgstr "ऑड"
+
+#: src/ui/book/sales.rs
+msgid "Odd lot"
+msgstr "ऑड लॉट"
+
+#: src/ui/book/depth.rs
+#: src/ui/book/sales.rs
+msgid "Odd lots"
+msgstr "ऑड लॉट"
+
+#: src/ui/book/sales.rs
+msgid "Option trades · 15 s"
+msgstr "ऑप्शन सौदे · 15 s"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Paper"
+msgstr "पेपर"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Pin to keep an item when space is short. Use the eye to show or hide it."
+msgstr "कम जगह में भी आइटम बनाए रखने के लिए उसे पिन करें। दिखाने या छिपाने के लिए आँख का इस्तेमाल करें।"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Pinned quotes"
+msgstr "पिन किए गए भाव"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio movers"
+msgstr "पोर्टफ़ोलियो में सबसे बड़े बदलाव"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio value"
+msgstr "पोर्टफ़ोलियो का मूल्य"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Positions and orders"
+msgstr "पोज़िशन और ऑर्डर"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Previous bar"
+msgstr "पिछली बार"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Previous month"
+msgstr "पिछला महीना"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Price scale"
+msgstr "मूल्य पैमाना"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Quote"
+msgstr "भाव"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Ready-made sets"
+msgstr "पहले से तैयार सेट"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Remind me"
+msgstr "मुझे याद दिलाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove block"
+msgstr "ब्लॉक हटाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove set"
+msgstr "सेट हटाएँ"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Replay is unavailable."
+msgstr "रीप्ले उपलब्ध नहीं है।"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Return to live"
+msgstr "लाइव चार्ट पर लौटें"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Rotate every five seconds"
+msgstr "हर पाँच सेकंड में बदलें"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Run the screener to see movers for a large list."
+msgstr "बड़ी सूची में सबसे ज़्यादा उतार-चढ़ाव वाले शेयर देखने के लिए स्क्रीनर चलाएँ।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Save as new set"
+msgstr "नए सेट के रूप में सहेजें"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Save failed"
+msgstr "सेव नहीं हो सका"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Save now"
+msgstr "अभी सहेजें"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Saved sets"
+msgstr "सहेजे गए सेट"
+
+#: src/ui/workspace/bottom_bar/mod.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Screener snapshot"
+msgstr "स्क्रीनर का स्नैपशॉट"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Sector funds"
+msgstr "सेक्टर फ़ंड"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Select markets from your charts, watchlists or ready picks. Quotes stay in the"
+" order you choose."
+msgstr "अपने चार्ट, वॉचलिस्ट या तैयार विकल्पों से बाज़ार चुनें। भाव आपके चुने हुए क्रम में दिखेंगे।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Set name"
+msgstr "सेट का नाम"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Shorten labels first"
+msgstr "पहले लेबल छोटे करें"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Show bar"
+msgstr "बार दिखाएँ"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Show figures"
+msgstr "आँकड़े दिखाएँ"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Show seconds"
+msgstr "सेकंड दिखाएँ"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Sign in for trading to see account figures."
+msgstr "खाते के आँकड़े देखने के लिए ट्रेडिंग में साइन इन करें।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Simple"
+msgstr "सरल"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Start date"
+msgstr "शुरुआत की तारीख"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Status bar"
+msgstr "स्टेटस बार"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Strongest and weakest of the 11 US sector funds."
+msgstr "अमेरिका के 11 सेक्टर फ़ंड में सबसे मज़बूत और सबसे कमज़ोर।"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "This layout"
+msgstr "यह लेआउट"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Trading panel"
+msgstr "ट्रेडिंग पैनल"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Unsaved"
+msgstr "सहेजा नहीं गया"
+
+#: src/pine_studio/ai/review_view.rs
+msgctxt "review line numbers"
+msgid "New"
+msgstr "नया"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Version & updates"
+msgstr "वर्शन और अपडेट"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Watchlist movers"
+msgstr "वॉचलिस्ट में बड़े बदलाव"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Working orders"
+msgstr "सक्रिय ऑर्डर"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "World clocks"
+msgstr "विश्व घड़ियाँ"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "YTD"
+msgstr "इस साल"
+
+#: src/ui/book/sales.rs
+msgid "Past limit"
+msgstr "सीमा से बाहर"
+
+#: src/ui/book/sales.rs
+msgid "Paused · +{count} new"
+msgstr "रुका · +{count} नए"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Pos {qty}"
+msgstr "पोज़ि. {qty}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty"
+msgstr "मात्रा"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Quick"
+msgstr "त्वरित"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Quick buttons"
+msgstr "त्वरित बटन"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Quote or quantity changed. Nothing was sent."
+msgstr "भाव या मात्रा बदल गई। कुछ नहीं भेजा गया।"
+
+#: src/ui/trade/ticket/confirmation/reading.rs
+msgid "Read the full review to continue."
+msgstr "आगे बढ़ने के लिए पूरी समीक्षा पढ़ें।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Reduce exits first, wait for IBKR, then close and restore exits for the "
+"remaining position."
+msgstr "पहले निकासी घटाएँ, IBKR की पुष्टि का इंतज़ार करें, फिर पोज़िशन बंद करके शेष मात्रा की निकासी बहाल करें।"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Refresh preview"
+msgstr "प्रीव्यू रीफ़्रेश करें"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Retained stop · {role} · #{pair}"
+msgstr "बरकरार स्टॉप · {role} · #{pair}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review"
+msgstr "समीक्षा"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review live order"
+msgstr "लाइव ऑर्डर की समीक्षा"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review paper order"
+msgstr "पेपर ऑर्डर की समीक्षा"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review {side} {qty} {symbol}"
+msgstr "समीक्षा करें · {side} {qty} {symbol}"
+
+#: src/ui/trade/ticket/editor/form.rs
+msgid "Route"
+msgstr "रूट"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a tradable contract with a real expiry."
+msgstr "वास्तविक समाप्ति वाला ट्रेड करने योग्य कॉन्ट्रैक्ट चुनें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a valid route."
+msgstr "मान्य रूट चुनें।"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell bid {price}"
+msgstr "बिड {price} पर बेचें"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell market"
+msgstr "बाज़ार भाव पर बेचें"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sells at the bid"
+msgstr "बिड पर बिक्री"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Shares"
+msgstr "शेयर"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Shares available to short"
+msgstr "शॉर्ट सेल के लिए उपलब्ध शेयर"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Shift+drag to move linked exits"
+msgstr "लिंक किए गए निकासी ऑर्डर खिसकाने के लिए Shift दबाकर खींचें"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Show amounts to trade."
+msgstr "ट्रेड करने के लिए रकम दिखाएँ।"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Show quick buttons on all charts"
+msgstr "सभी चार्ट पर त्वरित बटन दिखाएँ"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty {qty} ▾"
+msgstr "मात्रा {qty} ▾"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Re-centre"
+msgstr "फिर से केंद्रित करें"
+
+#: src/ui/book/mod.rs
+msgid "Read only · {reason}"
+msgstr "केवल पढ़ें · {reason}"
+
+msgid "Review combo"
+msgstr "कॉम्बो जाँचें"
+
+msgid "Risk reversal"
+msgstr "रिस्क रिवर्सल"
+
+msgid "Rotating · {time}"
+msgstr "बारी-बारी से · {time}"
+
+msgid "SMART combo legs may fill separately"
+msgstr "SMART कॉम्बो के लेग अलग-अलग निष्पादित हो सकते हैं"
+
+msgid "Select an ask to buy or a bid to sell."
+msgstr "खरीदने के लिए आस्क या बेचने के लिए बिड चुनें।"
+
+msgid "Select at least two legs."
+msgstr "कम से कम दो लेग चुनें।"
+
+#: src/ui/book/mod.rs
+msgid "Resetting depth…"
+msgstr "गहराई रीसेट हो रही है…"
+
+#: src/ui/book/sales.rs
+msgid "Sampled bid {bid} · ask {ask}"
+msgstr "दर्ज बिड {bid} · आस्क {ask}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Sell Market"
+msgstr "बाज़ार भाव पर बेचें"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell limit {qty} @ {price}"
+msgstr "लिमिट बिक्री {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell stop {qty} @ {price}"
+msgstr "स्टॉप बिक्री {qty} @ {price}"
+
+#: src/ui/futures/words.rs
+msgid "Gateway has automatic resubmission enabled."
+msgstr "Gateway में ऑर्डर अपने आप दोबारा भेजने का विकल्प चालू है।"
+
+#: src/ui/futures/words.rs
+msgid "Gateway has the read-only API enabled."
+msgstr "Gateway में केवल पढ़ने वाला API चालू है।"
+
+#: src/ui/futures/words.rs
+msgid "Grains"
+msgstr "अनाज"
+
+#: src/ui/futures/controls.rs
+msgid "Group name"
+msgstr "ग्रुप का नाम"
+
+#: src/ui/futures/words.rs
+msgid "IBKR Canada blocks orders on Canadian exchanges."
+msgstr "IBKR Canada कनाडाई एक्सचेंजों पर ऑर्डर की अनुमति नहीं देता।"
+
+msgid "Increase ratio"
+msgstr "अनुपात बढ़ाएँ"
+
+msgid "Iron condor"
+msgstr "आयरन कॉन्डोर"
+
+msgid "Lines {open}/{limit}"
+msgstr "लाइनें {open}/{limit}"
+
+msgid "Listing exchange unconfirmed"
+msgstr "सूचीबद्ध एक्सचेंज की पुष्टि नहीं हुई"
+
+msgid "Live US options require OPRA (USD 1.50/month) and underlying data."
+msgstr "अमेरिकी ऑप्शन के लाइव भाव के लिए OPRA (1.50 USD/माह) और अंतर्निहित परिसंपत्ति का डेटा चाहिए।"
+
+msgid "Live quotes required"
+msgstr "लाइव भाव ज़रूरी हैं"
+
+msgid "Net {bid} / {ask}"
+msgstr "शुद्ध {bid} / {ask}"
+
+msgid "No listed options"
+msgstr "कोई ऑप्शन सूचीबद्ध नहीं है"
+
+msgid "Option chain"
+msgstr "ऑप्शन चेन"
+
+msgid "Paused · lines freed"
+msgstr "रुका हुआ · लाइनें खाली"
+
+msgid "Paused · lines freed · {time}"
+msgstr "रुका हुआ · लाइनें खाली · {time}"
+
+msgid "Per calendar day"
+msgstr "प्रति कैलेंडर दिन"
+
+msgid "Per percentage point of volatility"
+msgstr "अस्थिरता के प्रति प्रतिशत अंक पर"
+
+msgid "Position {qty} · Average {price} · Working {working}"
+msgstr "स्थिति {qty} · औसत {price} · सक्रिय {working}"
+
+#: src/ui/futures/mod.rs
+msgid "IBKR has not identified the front month."
+msgstr "IBKR ने अभी तक निकटतम महीने की पहचान नहीं की है।"
+
+#: src/ui/futures/words.rs
+msgid "IBKR signed out. Last confirmed {time}."
+msgstr "IBKR से साइन आउट हो गया। आखिरी पुष्टि {time} पर हुई।"
+
+#: src/ui/futures/cells.rs
+msgid "Indicative"
+msgstr "सांकेतिक"
+
+#: src/ui/futures/details.rs
+msgid "Indicative spread. The near month minus the far month."
+msgstr "सांकेतिक स्प्रेड। नज़दीकी महीने के भाव में से दूर वाले महीने का भाव घटाया गया है।"
+
+#: src/ui/futures/details.rs
+msgid "Init {initial} / Maint {maintenance}"
+msgstr "आरंभ {initial} / रखरखाव {maintenance}"
+
+#: src/ui/futures/details.rs
+msgid "Initial {initial} · Maintenance {maintenance}"
+msgstr "प्रारंभिक {initial} · रखरखाव {maintenance}"
+
+#: src/ui/futures/words.rs
+msgid "Interest rates"
+msgstr "ब्याज दरें"
+
+#: src/ui/futures/columns.rs
+msgid "LTD"
+msgstr "अंतिम दिन"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Last price received"
+msgstr "पिछला प्राप्त भाव"
+
+#: src/ui/futures/details.rs
+msgid "Last trade in local time"
+msgstr "आखिरी ट्रेड का स्थानीय समय"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Last trading day"
+msgstr "ट्रेडिंग का आखिरी दिन"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable"
+msgstr "मार्जिन उपलब्ध नहीं"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable (read-only)"
+msgstr "मार्जिन उपलब्ध नहीं (केवल पढ़ने के लिए)"
+
+#: src/ui/futures/details.rs
+msgid "Market data"
+msgstr "बाज़ार डेटा"
+
+#: src/ui/futures/words.rs
+msgid "Metals"
+msgstr "धातुएँ"
+
+#: src/ui/futures/details.rs
+msgid "Mult {multiplier}"
+msgstr "गुणक {multiplier}"
+
+#: src/ui/futures/details.rs
+msgid "Multiplier {multiplier}"
+msgstr "गुणक {multiplier}"
+
+#: src/ui/futures/columns.rs
+msgid "Near − far"
+msgstr "नज़दीक − दूर"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "New group"
+msgstr "नया ग्रुप"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Next month"
+msgstr "अगला महीना"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Oldest quote"
+msgstr "सबसे पुराना भाव"
+
+#: src/ui/futures/details.rs
+msgid "Next session in local time"
+msgstr "अगले सत्र का स्थानीय समय"
+
+#: src/ui/futures/mod.rs
+msgid "No contracts to show."
+msgstr "दिखाने के लिए कोई कॉन्ट्रैक्ट नहीं है।"
+
+#: src/ui/futures/mod.rs
+msgid "No later months to compare."
+msgstr "तुलना के लिए आगे के महीने नहीं हैं।"
+
+#: src/ui/futures/words.rs
+msgid "No stop"
+msgstr "स्टॉप नहीं"
+
+#: src/ui/futures/columns.rs
+msgid "OI"
+msgstr "OI"
+
+#: src/ui/futures/controls.rs
+msgid "One root per line"
+msgstr "हर लाइन पर एक रूट"
+
+#: src/ui/futures/details.rs
+msgid "Open position"
+msgstr "खुली पोज़िशन"
+
+#: src/ui/futures/interaction.rs
+msgid "Open the order ticket"
+msgstr "ऑर्डर टिकट खोलें"
+
+#: src/ui/futures/words.rs
+msgid "Partly protected"
+msgstr "आंशिक सुरक्षा"
+
+#: src/ui/futures/words.rs
+msgid "Real-time"
+msgstr "रीयल-टाइम"
+
+#: src/ui/futures/cells.rs
+msgid "Roll"
+msgstr "रोल"
+
+#: src/ui/futures/cells.rs
+msgid "Roll · {days}d"
+msgstr "रोल · {days} दिन"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Session in local time"
+msgstr "सत्र का स्थानीय समय"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Settlement"
+msgstr "सेटलमेंट"
+
+#: src/ui/futures/interaction.rs
+msgid "Show contract months"
+msgstr "कॉन्ट्रैक्ट के महीने दिखाएँ"
+
+#: src/ui/futures/controls.rs
+msgid "Show expired contracts (2 years)"
+msgstr "समाप्त हो चुके कॉन्ट्रैक्ट दिखाएँ (2 साल)"
+
+#: src/ui/futures/words.rs
+msgid "Sign in to IBKR"
+msgstr "IBKR में साइन इन करें"
+
+#: src/ui/settings/market_data.rs src/ui/setup/words.rs
+msgid "Market news"
+msgstr "बाज़ार की खबरें"
+
+#: src/ui/settings/market_data.rs
+msgid "Use your free Finnhub key for market headlines. Your watchlists and positions stay private. For personal use only."
+msgstr "बाज़ार की सुर्खियों के लिए अपनी मुफ़्त Finnhub कुंजी इस्तेमाल करें। आपकी वॉचलिस्ट और पोज़िशन निजी रहती हैं। केवल निजी इस्तेमाल के लिए।"
+
+#: src/ui/setup/words.rs
+msgid "Market headlines alongside IBKR news"
+msgstr "IBKR की खबरों के साथ बाज़ार की सुर्खियाँ"
+
+#: src/ui/setup/words.rs
+msgid "Search and filter on this device"
+msgstr "इसी डिवाइस पर खोज और फ़िल्टर"
+
+#: src/ui/news/reader.rs
+msgid "Article unavailable"
+msgstr "लेख उपलब्ध नहीं है"
+
+#: src/ui/news/list.rs
+msgid "Copy headline"
+msgstr "शीर्षक कॉपी करें"
+
+#: src/ui/news/reader.rs
+msgid "Loading article…"
+msgstr "लेख लोड हो रहा है…"
+
+#: src/ui/news/list.rs
+msgid "Mark as read"
+msgstr "पढ़ा हुआ चिह्नित करें"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Market data settings"
+msgstr "बाज़ार डेटा सेटिंग"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Market sessions"
+msgstr "बाज़ार के सत्र"
+
+#: src/ui/news/list.rs
+msgid "Mark as unread"
+msgstr "अपठित चिह्नित करें"
+
+#: src/ui/news/reader.rs
+msgid "No article text available"
+msgstr "लेख का पाठ उपलब्ध नहीं है"
+
+#: src/ui/news/reader.rs
+msgid "Open SEDAR+"
+msgstr "SEDAR+ खोलें"
+
+#: src/ui/news/list.rs
+msgid "Open in browser"
+msgstr "ब्राउज़र में खोलें"
+
+#: src/ui/news/controls.rs
+msgid "Finnhub settings…"
+msgstr "Finnhub सेटिंग्स…"
+
+#: src/ui/news/controls.rs
+msgid "Gateway disconnected · IBKR news paused"
+msgstr "गेटवे डिस्कनेक्ट हुआ · IBKR समाचार रुके हैं"
+
+#: src/ui/news/controls.rs
+msgid "List"
+msgstr "सूची"
+
+#: src/ui/news/controls.rs
+msgid "News history unavailable"
+msgstr "समाचार इतिहास उपलब्ध नहीं है"
+
+#: src/ui/news/controls.rs
+msgid "Pos."
+msgstr "पोज़ि."
+
+#: src/ui/news/controls.rs
+msgid "Search headlines"
+msgstr "शीर्षक खोजें"
+
+#: src/ui/news/controls.rs
+msgid "Snapshot · {time}"
+msgstr "स्नैपशॉट · {time}"
+
+msgid "Straddle"
+msgstr "स्ट्रैडल"
+
+msgid "Strangle"
+msgstr "स्ट्रैंगल"
+
+msgid "Strikes"
+msgstr "स्ट्राइक"
+
+msgid "Strikes {value}"
+msgstr "स्ट्राइक {value}"
+
+msgid "The quote is stale."
+msgstr "भाव पुराना है।"
+
+msgid "These legs are not listed."
+msgstr "ये लेग सूचीबद्ध नहीं हैं।"
+
+msgid "Theta"
+msgstr "थीटा"
+
+msgid "Time value"
+msgstr "समय मूल्य"
+
+msgid "Unprotected short option"
+msgstr "असुरक्षित शॉर्ट ऑप्शन"
+
+msgid "Vega"
+msgstr "वेगा"
+
+msgid "Vertical spread"
+msgstr "वर्टिकल स्प्रेड"
+
+msgid "Waiting for a valid bid and ask"
+msgstr "मान्य बिड और आस्क का इंतज़ार है"
+
+msgid "{date} · {days}d"
+msgstr "{date} · {days} दिन"
+
+msgid "Leg limit reached"
+msgstr "लेग की सीमा पूरी हो गई"
+
+msgid "Spot {price}"
+msgstr "स्पॉट {price}"
+
+#: src/ui/account/trades.rs
+msgid "Sold"
+msgstr "बेचा"
+
+#: src/ui/account/positions.rs
+msgid "Sold short"
+msgstr "शॉर्ट बेचा"
+
+#: src/ui/account/mod.rs
+msgid "Start one of them on this computer and sign in."
+msgstr "इनमें से एक को इस कंप्यूटर पर शुरू करें और साइन इन करें।"
+
+#: src/ui/account/orders.rs
+msgid "Stop / Trail"
+msgstr "स्टॉप / ट्रेल"
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token has expired. Make a new one in Client Portal."
+msgstr "Flex टोकन की अवधि ख़त्म हो गई। Client Portal में नया बनाएँ।"
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token only works from another internet address."
+msgstr "Flex टोकन सिर्फ़ किसी दूसरे इंटरनेट पते से काम करता है।"
+
+#: src/ui/account/mod.rs
+msgid "The account pages are off"
+msgstr "खाते के पेज बंद हैं"
+
+#: src/ui/account/bands.rs
+msgid "The connection to the program broke."
+msgstr "प्रोग्राम से कनेक्शन टूट गया।"
+
+#: src/ui/account/flex_form.rs
+msgid "The file could not be read."
+msgstr "फ़ाइल पढ़ी नहीं जा सकी।"
+
+#: src/ui/account/bands.rs
+msgid "The program does not hand over its orders, so which ones are open is not known."
+msgstr "प्रोग्राम अपने ऑर्डर नहीं देता, इसलिए पता नहीं कि कौन-से खुले हैं।"
+
+#: src/ui/account/mod.rs
+msgid "The program does not hand over its orders."
+msgstr "प्रोग्राम अपने ऑर्डर नहीं देता।"
+
+#: src/ui/account/bands.rs
+msgid "The program does not let Local Charts in. In its API settings, turn on socket clients and accept this computer."
+msgstr "प्रोग्राम Local Charts को अंदर नहीं आने देता। इसकी API सेटिंग में सॉकेट क्लाइंट चालू करें और इस कंप्यूटर को स्वीकार करें।"
+
+#: src/ui/account/mod.rs
+msgid "The program does not say how its API is set."
+msgstr "प्रोग्राम नहीं बताता कि उसका API कैसे सेट है।"
+
+#: src/ui/account/bands.rs
+msgid "The program has lost its own connection to Interactive Brokers."
+msgstr "प्रोग्राम का Interactive Brokers से अपना कनेक्शन टूट गया है।"
+
+#: src/ui/account/bands.rs
+msgid "The program has not answered for some seconds. What is shown may be old."
+msgstr "प्रोग्राम ने कुछ सेकंड से जवाब नहीं दिया। जो दिख रहा है वह पुराना हो सकता है।"
+
+#: src/ui/account/bands.rs
+msgid "The program has stopped answering."
+msgstr "प्रोग्राम ने जवाब देना बंद कर दिया है।"
+
+#: src/ui/account/mod.rs
+msgid "The program is set to keep and resend orders after an outage."
+msgstr "प्रोग्राम कनेक्शन टूटने के बाद ऑर्डर रखने और दोबारा भेजने पर सेट है।"
+
+#: src/ui/account/bands.rs
+msgid "The program names no account."
+msgstr "प्रोग्राम कोई खाता नहीं बताता।"
+
+#: src/ui/account/bands.rs
+msgid "The program now listens at another address, which can be another account."
+msgstr "प्रोग्राम अब दूसरे पते पर सुनता है, जो दूसरा खाता हो सकता है।"
+
+#: src/ui/account/flex_form.rs
+msgid "The report has no single trades. In the query's Trades section, select Executions."
+msgstr "रिपोर्ट में अलग-अलग ट्रेड नहीं हैं। क्वेरी के Trades सेक्शन में Executions चुनें।"
+
+#: src/ui/account/flex_form.rs
+msgid "The report was read: {new} new trades, {completed} completed."
+msgstr "रिपोर्ट पढ़ी गई: {new} नए ट्रेड, {completed} पूरे किए गए।"
+
+#: src/ui/account/flex_form.rs
+msgid "The system's password storage did not keep the token. Enter it again."
+msgstr "सिस्टम के पासवर्ड स्टोरेज ने टोकन नहीं रखा। इसे फिर डालें।"
+
+#: src/ui/account/flex_form.rs
+msgid "The token can only read reports. Local Charts sends it to Interactive Brokers alone, once each morning and when you ask."
+msgstr "टोकन सिर्फ़ रिपोर्ट पढ़ सकता है। Local Charts इसे सिर्फ़ Interactive Brokers को भेजता है, हर सुबह एक बार और जब आप कहें।"
+
+#: src/ui/account/flex_form.rs
+msgid "The trades could not be saved."
+msgstr "ट्रेड सेव नहीं हो सके।"
+
+#: src/ui/account/flex_form.rs
+msgid "This is no Flex report. The query's format has to be XML."
+msgstr "यह Flex रिपोर्ट नहीं है। क्वेरी का फ़ॉर्मैट XML होना चाहिए।"
+
+#: src/ui/account/trades.rs
+msgid "This month"
+msgstr "इस महीने"
+
+#: src/ui/account/trades.rs
+msgid "This year"
+msgstr "इस साल"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Total cash"
+msgstr "कुल कैश"
+
+#: src/ui/account/balances.rs
+msgid "Total cash less settled cash"
+msgstr "कुल कैश में से सेटल हुआ कैश घटाकर"
+
+#: src/ui/account/trades.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Local Charts keeps them from now on; a free Flex report brings the older ones."
+msgstr "Trader Workstation और IB Gateway सिर्फ़ पिछले कुछ ट्रेड देते हैं। Local Charts अब से उन्हें रखता है; पुराने ट्रेड मुफ़्त Flex रिपोर्ट से आते हैं।"
+
+#: src/ui/setup/words.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Older ones come from IBKR's Flex Web Service, which needs a query and a token you make once in Client Portal. The token can only read reports."
+msgstr "Trader Workstation और IB Gateway सिर्फ़ पिछले कुछ ट्रेड देते हैं। पुराने ट्रेड IBKR की Flex Web Service से आते हैं, जिसके लिए एक क्वेरी और एक टोकन चाहिए जो आप Client Portal में एक बार बनाते हैं। टोकन सिर्फ़ रिपोर्ट पढ़ सकता है।"
+
+#: src/ui/account/bands.rs
+msgid "Trader Workstation or IB Gateway is not running, or nobody is signed in to it."
+msgstr "Trader Workstation या IB Gateway चल नहीं रहा, या उसमें किसी ने साइन इन नहीं किया है।"
+
+#: src/ui/account/trades.rs
+msgid "Trades are kept once you have answered above."
+msgstr "ऊपर जवाब देने के बाद ट्रेड रखे जाते हैं।"
+
+#: src/ui/account/positions.rs
+msgid "Unrealized %"
+msgstr "अनरियलाइज़्ड %"
+
+#: src/ui/account/balances.rs
+msgid "Unsettled cash"
+msgstr "सेटल न हुआ कैश"
+
+#: src/ui/account/orders.rs
+msgid "Until {time}"
+msgstr "{time} तक"
+
+#: src/ui/account/orders.rs
+msgid "Which orders there are is not known now"
+msgstr "अभी पता नहीं कि कौन-से ऑर्डर हैं"
+
+#: src/ui/account/balances.rs
+msgid "Without intraday discounts"
+msgstr "इंट्राडे छूट के बिना"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Stage inactive at IBKR"
+msgstr "IBKR में निष्क्रिय रखें"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Staging is unavailable."
+msgstr "ऑर्डर निष्क्रिय रखने की सुविधा उपलब्ध नहीं है।"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Stop losses"
+msgstr "स्टॉप लॉस"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Stop triggered, not filled"
+msgstr "स्टॉप ट्रिगर हुआ, ऑर्डर पूरा नहीं हुआ"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Syncing"
+msgstr "सिंक हो रहा है"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Take profits"
+msgstr "टेक प्रॉफ़िट"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Target / stop · app estimates"
+msgstr "लक्ष्य / स्टॉप · ऐप के अनुमान"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Targets are alerts only. They cannot sell your position."
+msgstr "लक्ष्य सिर्फ़ अलर्ट हैं। ये आपकी पोज़िशन नहीं बेच सकते।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Targets wait until the entry ends. The master stop covers the first fills."
+msgstr "लक्ष्य एंट्री ऑर्डर समाप्त होने तक रुकते हैं। मुख्य स्टॉप शुरुआती निष्पादनों को सुरक्षा देता है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The IBKR preview is incomplete."
+msgstr "IBKR का प्रीव्यू अधूरा है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The gap exceeds your limit. Use one stop and price alerts."
+msgstr "असुरक्षित मात्रा आपकी सीमा से अधिक है। एक स्टॉप और कीमत के अलर्ट इस्तेमाल करें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The order journal is unavailable. Only cancellations are allowed."
+msgstr "ऑर्डर जर्नल उपलब्ध नहीं है। सिर्फ़ रद्द कर सकते हैं।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "The order price is over 5% from the market."
+msgstr "ऑर्डर की कीमत बाज़ार भाव से 5% से ज़्यादा अलग है।"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "The position has no stop until the exits are placed."
+msgstr "निकासी ऑर्डर लगने तक पोज़िशन में स्टॉप नहीं है।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"The selected account {selected} differs from this order’s account {order}."
+msgstr "चुना गया खाता {selected} इस ऑर्डर के खाते {order} से अलग है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This bracket needs full stop coverage and paper verification."
+msgstr "इस ब्रैकेट के लिए पूरी स्टॉप सुरक्षा और पेपर ट्रेडिंग में जाँच ज़रूरी है।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This limit may fill immediately."
+msgstr "यह लिमिट ऑर्डर तुरंत पूरा हो सकता है।"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "This order can still fill until IBKR confirms cancellation."
+msgstr "IBKR से रद्द करने की पुष्टि मिलने तक यह ऑर्डर पूरा हो सकता है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This order type, duration or session is unavailable."
+msgstr "यह ऑर्डर प्रकार, अवधि या सत्र उपलब्ध नहीं है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This preset does not apply to this product."
+msgstr "यह प्रीसेट इस उत्पाद पर लागू नहीं होता।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review expired. Nothing was sent."
+msgstr "इस समीक्षा की अवधि समाप्त हो गई है। कुछ नहीं भेजा गया।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review has already been used."
+msgstr "इस समीक्षा का इस्तेमाल हो चुका है।"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "This review is void. Nothing was sent."
+msgstr "यह समीक्षा अब मान्य नहीं है। कुछ भी नहीं भेजा गया।"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This sale opens or increases a short position."
+msgstr "यह बिक्री शॉर्ट पोज़िशन खोलती या बढ़ाती है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This session is unavailable."
+msgstr "यह सत्र उपलब्ध नहीं है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trade the remaining fraction in an IBKR app."
+msgstr "शेष अंश का ट्रेड IBKR ऐप में करें।"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Trade {symbol} ({exchange}, {ccy})"
+msgstr "{symbol} का ट्रेड करें ({exchange}, {ccy})"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is disabled in replay."
+msgstr "रीप्ले में ट्रेडिंग बंद है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is unavailable."
+msgstr "ट्रेडिंग उपलब्ध नहीं है।"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Trading on chart"
+msgstr "चार्ट पर ट्रेडिंग"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trail"
+msgstr "ट्रेल"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop"
+msgstr "ट्रेलिंग स्टॉप"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop limit"
+msgstr "ट्रेलिंग स्टॉप लिमिट"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit live order"
+msgstr "लाइव ऑर्डर भेजें"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit paper order"
+msgstr "पेपर ऑर्डर भेजें"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trigger price"
+msgstr "ट्रिगर कीमत"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "USD sizing requires a USD stock and a price."
+msgstr "USD में मात्रा तय करने के लिए USD वाला शेयर और उसकी कीमत चाहिए।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Unconfirmed order. New entries are blocked."
+msgstr "ऑर्डर की पुष्टि नहीं हुई। नई एंट्री पर रोक है।"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Units"
+msgstr "इकाइयाँ"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Use stop limit"
+msgstr "स्टॉप लिमिट इस्तेमाल करें"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Use the price increment for this route."
+msgstr "इस रूट के लिए तय कीमत वृद्धि का इस्तेमाल करें।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "View only. Manage this order in IBKR."
+msgstr "सिर्फ़ देख सकते हैं। यह ऑर्डर IBKR में संभालें।"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Waiting for IBKR preview…"
+msgstr "IBKR के प्रीव्यू का इंतज़ार है…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for confirmed positions and open orders."
+msgstr "पोज़िशन और खुले ऑर्डर की पुष्टि का इंतज़ार है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for entry"
+msgstr "एंट्री का इंतज़ार"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for price increments."
+msgstr "कीमत वृद्धि की जानकारी का इंतज़ार है।"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for the listing exchange."
+msgstr "लिस्टिंग एक्सचेंज की जानकारी का इंतज़ार है।"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Whole shares {qty} at {price} · {left} USD unspent"
+msgstr "पूरे शेयर {qty}, भाव {price} · शेष {left} USD"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Working"
+msgstr "सक्रिय"
+
+#: src/ui/account/orders.rs
+msgid "Working ({count})"
+msgstr "सक्रिय ({count})"
+
+#: src/ui/account/settings.rs
+msgid "Your accounts"
+msgstr "आपके खाते"
+
+#: src/ui/setup/words.rs
+msgid "Your past trades from Interactive Brokers"
+msgstr "Interactive Brokers के आपके पुराने ट्रेड"
+
+#: src/ui/setup/words.rs
+msgid "Your trades of this year and the four before it, on the Trades page"
+msgstr "इस साल और पिछले चार साल के आपके ट्रेड, ट्रेड पेज पर"
+
+#: src/ui/account/bands.rs
+msgid "{account} changed while Local Charts was not connected, and no known trade explains it."
+msgstr "जब Local Charts कनेक्ट नहीं था तब {account} बदल गया, और कोई ज्ञात ट्रेड इसकी वजह नहीं बताता।"
+
+#: src/ui/account/bar.rs
+msgid "{account}, live"
+msgstr "{account}, लाइव"
+
+#: src/ui/account/bar.rs
+msgid "{account}, paper"
+msgstr "{account}, पेपर"
+
+#: src/ui/account/bar.rs
+msgid "{count} per page"
+msgstr "हर पेज पर {count}"
+
+#: src/ui/account/trades.rs
+msgid "{count} trade"
+msgid_plural "{count} trades"
+msgstr[0] "{count} ट्रेड"
+msgstr[1] "{count} ट्रेड"
+
+#: src/ui/account/flex_form.rs
+msgid "{count} trades could not be read. Check that the query's date format is yyyyMMdd and all fields are selected."
+msgstr "{count} ट्रेड पढ़े नहीं जा सके। देखें कि क्वेरी की तारीख़ का फ़ॉर्मैट yyyyMMdd है और सभी फ़ील्ड चुने गए हैं।"
+
+#: src/ui/account/positions.rs
+msgid "{first}–{last} of {all}"
+msgstr "{all} में से {first}–{last}"
+
+#: src/ui/account/bands.rs
+msgid "{name}: an open order is gone"
+msgstr "{name}: एक खुला ऑर्डर ग़ायब है"
+
+#: src/ui/account/bands.rs
+msgid "{name}: {expected} by the known trades, {found} at IBKR"
+msgstr "{name}: ज्ञात ट्रेड के अनुसार {expected}, IBKR पर {found}"
+
+#: src/ui/account/trades.rs
+msgid "{trades} trades: {bought} bought, {sold} sold"
+msgstr "{trades} ट्रेड: {bought} ख़रीद, {sold} बिक्री"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Columns"
+msgstr "कॉलम"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Figures"
+msgstr "आँकड़े"
+
+#: src/ui/account/orders.rs
+msgctxt "order"
+msgid "Filled"
+msgstr "फ़िल हुआ"
+
+#: src/ui/account/orders.rs
+msgctxt "orders"
+msgid "All"
+msgstr "सभी"
+
+#: src/ui/account/orders.rs
+msgctxt "outside regular hours"
+msgid "Ext"
+msgstr "अतिरिक्त"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Live"
+msgstr "लाइव"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Paper"
+msgstr "पेपर"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{amount} USD at {price} · {left} USD unspent"
+msgstr "{amount} USD, भाव {price} · शेष {left} USD"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+msgstr "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "— Not provided by IBKR"
+msgstr "— IBKR ने नहीं दिया"
+
+#: src/ui/book/sales.rs
+msgid "Tick stream unavailable · RTVolume has no venue or conditions"
+msgstr "टिक स्ट्रीम उपलब्ध नहीं है · RTVolume में एक्सचेंज या सौदे की शर्तें नहीं मिलतीं"
+
+#: src/ui/book/input.rs
+msgid "Time & Sales"
+msgstr "सौदों की सूची"
+
+#: src/ui/book/mod.rs
+msgid "Top of book only"
+msgstr "केवल सर्वोत्तम भाव"
+
+#: src/ui/book/sales.rs
+msgid "Trade data unavailable · IBKR {code}"
+msgstr "सौदों का डेटा उपलब्ध नहीं है · IBKR {code}"
+
+#: src/ui/futures/columns.rs
+msgid "Sort by delivery month"
+msgstr "डिलीवरी के महीने के अनुसार क्रम लगाएँ"
+
+#: src/ui/futures/words.rs
+msgid "Stop inactive outside regular hours"
+msgstr "नियमित समय के बाहर स्टॉप निष्क्रिय है"
+
+#: src/ui/futures/words.rs
+msgid "Stop triggered but not filled"
+msgstr "स्टॉप ट्रिगर हुआ लेकिन ऑर्डर पूरा नहीं हुआ"
+
+#: src/ui/futures/words.rs
+msgid "Take back session"
+msgstr "सत्र वापस लें"
+
+#: src/ui/futures/controls.rs
+msgid "The list is too long. Remove extra spaces or blank lines."
+msgstr "सूची बहुत लंबी है। अतिरिक्त स्पेस या खाली पंक्तियाँ हटाएँ।"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+msgid "The selected contract is unavailable."
+msgstr "चुना हुआ कॉन्ट्रैक्ट उपलब्ध नहीं है।"
+
+#: src/ui/futures/controls.rs
+msgid "This group changed. Save these edits as a new group."
+msgstr "यह समूह बदल गया है। इन बदलावों को नए समूह के रूप में सहेजें।"
+
+#: src/ui/futures/details.rs
+msgid "Tick value"
+msgstr "टिक का मूल्य"
+
+#: src/ui/futures/details.rs
+msgid "Tick {size} ({value})"
+msgstr "टिक {size} ({value})"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Trade"
+msgstr "ट्रेड करें"
+
+#: src/ui/futures/words.rs
+msgid "Trading is locked until IBKR confirms the listing."
+msgstr "IBKR से लिस्टिंग की पुष्टि होने तक ट्रेडिंग बंद है।"
+
+#: src/ui/futures/words.rs
+msgid "Trading is off."
+msgstr "ट्रेडिंग बंद है।"
+
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/words.rs
+msgid "Trading is unavailable for this contract."
+msgstr "इस कॉन्ट्रैक्ट के लिए ट्रेडिंग उपलब्ध नहीं है।"
+
+#: src/ui/futures/words.rs
+msgid "Unconfirmed order"
+msgstr "अपुष्ट ऑर्डर"
+
+#: src/ui/book/sales.rs
+msgid "Unreported"
+msgstr "रिपोर्ट नहीं हुआ"
+
+#: src/ui/book/mod.rs
+msgid "Unverified"
+msgstr "असत्यापित"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Volume at each price in the latest 5,000 trades"
+msgstr "पिछले 5,000 सौदों में हर भाव पर वॉल्यूम"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Volume at price"
+msgstr "कीमत पर वॉल्यूम"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for a current live quote"
+msgstr "ताज़ा लाइव भाव की प्रतीक्षा है"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current account data"
+msgstr "खाते के ताज़ा डेटा का इंतज़ार है"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current depth"
+msgstr "बाज़ार की गहराई के ताज़ा डेटा का इंतज़ार है"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for price increments"
+msgstr "मूल्य वृद्धि चरण की प्रतीक्षा है"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for prices"
+msgstr "भावों की प्रतीक्षा है"
+
+#: src/ui/book/sales.rs
+msgid "Waiting · {secs}s IBKR cooldown"
+msgstr "प्रतीक्षा · IBKR का {secs} सेकंड का विराम"
+
+#: src/ui/book/depth.rs
+msgid "{venue} · {time}\n"
+"Price {price} · Size {size}\n"
+"Cumulative {total} · {value} {currency}"
+msgstr "{venue} · {time}\nकीमत {price} · साइज़ {size}\nसंचयी {total} · {value} {currency}"
+
+#: src/ui/futures/columns.rs
+msgid "Up to 32 recent trade prices or daily closes"
+msgstr "हाल के अधिकतम 32 ट्रेड के भाव या दैनिक बंद भाव"
+
+#: src/ui/futures/controls.rs
+msgid "Use ES or a root, exchange and currency like HSI HKFE HKD."
+msgstr "ES या HSI HKFE HKD जैसा रूट, एक्सचेंज और मुद्रा लिखें।"
+
+#: src/ui/futures/controls.rs
+msgid "Use a unique group name of up to 36 characters."
+msgstr "ग्रुप का अलग नाम रखें जिसमें ज़्यादा से ज़्यादा 36 अक्षर हों।"
+
+#: src/ui/futures/controls.rs
+msgid "You can keep 24 groups of up to 64 roots each."
+msgstr "आप 24 ग्रुप रख सकते हैं, हर ग्रुप में अधिकतम 64 रूट।"
+
+#: src/ui/futures/words.rs
+msgid "{n}s"
+msgstr "{n} से."
+
+#: src/ui/futures/words.rs
+msgid "{size} · {warning}"
+msgstr "{size} · {warning}"
+
+#: src/ui/news/controls.rs
+msgid "Some headlines may be missing"
+msgstr "कुछ शीर्षक छूट गए होंगे"
+
+#: src/ui/news/controls.rs
+msgid "Sources"
+msgstr "स्रोत"
+
+#: src/ui/news/controls.rs
+msgid "Unavailable · {sources}"
+msgstr "अनुपलब्ध · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "Unread only"
+msgstr "केवल अपठित"
+
+#: src/ui/news/list.rs
+msgid "Add Finnhub…"
+msgstr "Finnhub जोड़ें…"
+
+#: src/ui/news/list.rs
+msgid "Choose a news source"
+msgstr "समाचार स्रोत चुनें"
+
+#: src/ui/news/list.rs
+msgid "Choose a symbol"
+msgstr "सिंबल चुनें"
+
+#: src/ui/news/list.rs
+msgid "Load more headlines"
+msgstr "और शीर्षक लोड करें"
+
+#: src/ui/news/list.rs
+msgid "Newer headlines"
+msgstr "नए शीर्षक"
+
+#: src/ui/news/list.rs
+msgid "No headlines yet"
+msgstr "अभी कोई शीर्षक नहीं है"
+
+#: src/ui/news/list.rs
+msgid "No matching headlines"
+msgstr "कोई मेल खाता शीर्षक नहीं है"
+
+#: src/ui/news/list.rs
+msgid "No positions"
+msgstr "कोई पोज़िशन नहीं है"
+
+#: src/ui/account/trades.rs
+msgid "No trades in this period"
+msgstr "इस अवधि में कोई ट्रेड नहीं"
+
+#: src/ui/account/orders.rs
+msgid "Not confirmed"
+msgstr "पुष्टि नहीं हुई"
+
+#: src/ui/account/balances.rs
+msgid "Nothing is about to expire."
+msgstr "जल्द कुछ एक्सपायर नहीं होने वाला।"
+
+#: src/ui/account/mod.rs
+msgid "Nothing is connected to your account."
+msgstr "आपके खाते से कुछ भी कनेक्ट नहीं है।"
+
+#: src/ui/account/orders.rs
+#: src/ui/account/positions.rs
+#: src/ui/account/trades.rs
+msgid "Nothing matches your search"
+msgstr "आपकी खोज से कुछ मेल नहीं खाता"
+
+#: src/ui/account/bands.rs
+msgid "Numbers that start with DU are usually paper accounts."
+msgstr "DU से शुरू होने वाले नंबर आम तौर पर पेपर खाते होते हैं।"
+
+#: src/ui/account/flex_form.rs
+msgid "On the same page, turn on Flex Web Service and make a token."
+msgstr "उसी पेज पर Flex Web Service चालू करें और एक टोकन बनाएँ।"
+
+#: src/ui/account/bar.rs
+msgid "One scrolling list"
+msgstr "एक ही स्क्रोल होने वाली सूची"
+
+#: src/ui/account/flex_form.rs
+msgid "Open a Report File…"
+msgstr "रिपोर्ट फ़ाइल खोलें…"
+
+#: src/ui/account/list.rs
+msgid "Open chart"
+msgstr "चार्ट खोलें"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Opens in {time}"
+msgstr "{time} में खुलेगा"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/trades.rs
+msgid "Options"
+msgstr "ऑप्शन"
+
+#: src/ui/account/bar.rs
+msgid "Options under their stock"
+msgstr "ऑप्शन अपने स्टॉक के नीचे"
+
+#: src/ui/account/trades.rs
+msgid "Order type"
+msgstr "ऑर्डर का प्रकार"
+
+#: src/ui/news/list.rs
+msgid "No unread headlines"
+msgstr "कोई अपठित शीर्षक नहीं है"
+
+#: src/ui/news/list.rs
+msgid "Older headlines"
+msgstr "पुराने शीर्षक"
+
+#: src/ui/news/list.rs
+msgid "Watchlist is empty"
+msgstr "वॉचलिस्ट खाली है"
+
+#: src/ui/news/controls.rs
+msgid "IBKR news paused · {time}"
+msgstr "IBKR समाचार रुके हुए हैं · {time}"
+
+#: src/ui/news/controls.rs
+msgid "Active · {sources}"
+msgstr "सक्रिय · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "IBKR · {sources}"
+msgstr "IBKR · {sources}"
+
+msgid "Watchlist settings"
+msgstr "वॉचलिस्ट सेटिंग"
+
+msgid "Scrolling list"
+msgstr "स्क्रॉल करने वाली सूची"
+
+msgid "Pages"
+msgstr "पेज"
+
+msgid "Rows per page"
+msgstr "हर पेज पर पंक्तियाँ"
+
+msgid "Waiting for a quote"
+msgstr "भाव का इंतज़ार है"
+
+msgid "Waiting for a line"
+msgstr "डेटा लाइन का इंतज़ार है"
+
+msgid "Received {time}"
+msgstr "{time} पर मिला"
+
+msgid "Quote time unknown"
+msgstr "भाव का समय अज्ञात है"
+
+#: src/ui/settings/appearance.rs
+msgid "Long lists"
+msgstr "लंबी सूचियाँ"
+
+#: src/ui/settings/appearance.rs
+msgid "Portfolio positions"
+msgstr "पोर्टफ़ोलियो पोज़िशन"
+
+#: src/ui/settings/appearance.rs
+msgid "One scrolling list, or pages of as many rows as you choose. Sorting and search always cover the whole list."
+msgstr "एक स्क्रॉल होने वाली सूची, या आपकी चुनी हुई पंक्तियों वाले पेज। क्रम बदलने और खोजने पर हमेशा पूरी सूची शामिल होती है।"
+
+#: src/ui/kit/pages.rs
+msgid "{count} row per page"
+msgid_plural "{count} rows per page"
+msgstr[0] "प्रति पेज {count} पंक्ति"
+msgstr[1] "प्रति पेज {count} पंक्तियाँ"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "अलर्ट का रंग"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "अलर्ट का रंग बदलें…"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "अलर्ट संपादित करें, {caption}"
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "हर अलर्ट की कीमत पर चार्ट के आर-पार एक डैश वाली लाइन। बंद होने पर कीमत अक्ष पर केवल उसका त्रिकोण दिखता है।"
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "पंक्ति {line}: शुल्क {currency} में होना चाहिए, जो कीमत की मुद्रा है।"
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "पंक्ति {line}: quote_currency ऐसी मुद्रा नहीं है जिसे पोर्टफ़ोलियो पहचानता हो।"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "टेक प्रॉफ़िट {price} से ऊपर और स्टॉप लॉस उससे नीचे होना चाहिए।"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "टेक प्रॉफ़िट {price} से नीचे और स्टॉप लॉस उससे ऊपर होना चाहिए।"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "हर चार्ट पर सभी अलर्ट के त्रिकोण और लाइनें।"
+
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · रुका हुआ"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} {price} को नीचे की ओर पार करे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} {price} को ऊपर की ओर पार करे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} {price} को पार करे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} {price} तक गिरे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} {price} तक बढ़े"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "अलर्ट लाइनें"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "मानक रंग"
+
+#: src/ui/settings/ibkr.rs
+msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
+msgstr "Trader Workstation, IB Gateway या IBKR Desktop से अमेरिकी शेयरों और फंड के चार्ट देखें, उन कीमतों के साथ जो आपके Interactive Brokers खाते में हैं।"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from Interactive Brokers."
+msgstr "Interactive Brokers से अनुबंधों की सूची का इंतज़ार है।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "अलर्ट लाइनें लागू करें"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "चार्ट पर अलर्ट लाइनें लागू करें…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "चुने हुए चार्टों पर अलर्ट लाइनें दिखाएँ।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "चुने हुए चार्टों पर अलर्ट लाइनें छिपाएँ।"
 
 msgid "Access token"
 msgstr "ऐक्सेस टोकन"
@@ -31538,3 +35868,412 @@ msgstr "आपके अनुरोध के बाद कनेक्शन �
 #: src/ui/broker/panel/mod.rs
 msgid "{name}: {text}"
 msgstr "{name}: {text}"
+
+#: src/ui/alert/lines.rs
+msgid "Hide details"
+msgstr "विवरण छिपाएँ"
+
+#: src/ui/settings/ibkr.rs
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
+msgstr "चार्ट और कीमतें प्रोग्राम के बाज़ार डेटा से आती हैं: जहाँ आपके Interactive Brokers खाते की सदस्यता है वहाँ रीयल-टाइम, वरना विलंबित। अमेरिकी शेयर और फंड, नियमित सत्र। इन दोनों प्रोग्राम के लिए Local Charts में किसी कुंजी या पासवर्ड की ज़रूरत नहीं है।"
+
+#: src/ui/workspace/portion_overlay.rs
+msgid "Open in Studio"
+msgstr "Studio में खोलें"
+
+#: src/ui/snapshot_studio/window/mod.rs
+msgid "Screenshot Studio"
+msgstr "स्क्रीनशॉट स्टूडियो"
+
+#: src/ui/snapshot_studio/window/toolbar.rs
+msgid "Aspect ratio"
+msgstr "आस्पेक्ट रेशियो"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Framing"
+msgstr "फ़्रेमिंग"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Time zoom"
+msgstr "समय का ज़ूम"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Price zoom"
+msgstr "मूल्य का ज़ूम"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Frozen at {time} UTC"
+msgstr "{time} UTC पर कैप्चर किया गया"
+
+#: src/ui/news/reaction.rs
+msgid "At publication"
+msgstr "प्रकाशन के समय"
+
+#: src/ui/news/reaction.rs
+msgid "Since publication"
+msgstr "प्रकाशन के बाद से"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Choose a price on a chart and get notified when the market reaches it."
+msgstr "चार्ट पर एक भाव चुनें। बाज़ार के उस भाव पर पहुँचने पर आपको सूचना मिलेगी।"
+
+#: src/ui/alert/dock/mod.rs
+msgid "Live {live} · In turn {rotating}"
+msgstr "लाइव {live} · बारी-बारी से {rotating}"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Open the alert editor from the chart"
+msgstr "चार्ट से अलर्ट एडिटर खोलें"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Current layout"
+msgstr "मौजूदा लेआउट"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Linked symbol"
+msgstr "लिंक किया गया सिंबल"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Independent symbols"
+msgstr "अलग-अलग सिंबल"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Save copy"
+msgstr "कॉपी सहेजें"
+
+#: src/ui/workspace/layout_switcher/mod.rs
+#: src/workspace/layout/switcher.rs
+msgid "The layout changed or is no longer available."
+msgstr "लेआउट बदल गया है या अब उपलब्ध नहीं है।"
+
+#: src/workspace/panel/draw.rs
+msgid "A newer version of the app made this panel. It is kept as it is."
+msgstr "यह पैनल ऐप के नए वर्शन ने बनाया है। इसे जैसा है वैसा ही रखा गया है।"
+
+#: src/workspace/panel/moving.rs
+msgid "A script alert runs on this chart, so it stays here."
+msgstr "इस चार्ट पर एक स्क्रिप्ट अलर्ट चल रहा है, इसलिए यह यहीं रहेगा।"
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Add panel"
+msgstr "पैनल जोड़ें"
+
+#: src/ui/panel/question.rs
+msgid "Add panels to “{layout}”?"
+msgstr "“{layout}” में पैनल जोड़ें?"
+
+#: src/ui/panel/bar.rs
+msgid "Add to this slot"
+msgstr "इस स्लॉट में जोड़ें"
+
+#: src/ui/panel/kept.rs
+msgid "As of {time}"
+msgstr "{time} तक"
+
+#: src/ui/panel/bar.rs
+msgid "Close tab"
+msgstr "टैब बंद करें"
+
+#: src/ui/panel/bar.rs
+msgid "Close {name}"
+msgstr "{name} बंद करें"
+
+#: src/ui/panel/question.rs
+msgid "Convert"
+msgstr "बदलें"
+
+#: src/ui/panel/bar.rs
+msgid "Copy of the chart in use"
+msgstr "मौजूदा चार्ट की कॉपी"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t delete the template: {error}"
+msgstr "टेम्पलेट डिलीट नहीं हो सका: {error}"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t save the template: {error}"
+msgstr "टेम्पलेट सहेजा नहीं जा सका: {error}"
+
+#: src/ui/panel/link.rs
+msgid "Follow tab"
+msgstr "टैब को फ़ॉलो करें"
+
+#: src/ui/panel/link.rs
+msgid "Follows its tab"
+msgstr "अपने टैब को फ़ॉलो करता है"
+
+#: src/ui/panel/link.rs
+msgid "Group {number}, {color}"
+msgstr "समूह {number}, {color}"
+
+#: src/workspace/panel/draw.rs
+msgid "It is open at the side."
+msgstr "यह साइड में खुला है।"
+
+#: src/workspace/panel/draw.rs
+msgid "It is open in another slot of this tab."
+msgstr "यह इस टैब के दूसरे स्लॉट में खुला है।"
+
+#: src/store/panel/mod.rs
+msgid "Layout {id} was saved by a newer version of the app."
+msgstr "लेआउट {id} को ऐप के नए वर्शन ने सहेजा है।"
+
+#: src/ui/panel/link.rs
+msgid "Link: {state}"
+msgstr "लिंक: {state}"
+
+#: src/ui/panel/bar.rs
+msgid "Move here"
+msgstr "यहाँ ले जाएँ"
+
+#: src/ui/panel/bar.rs
+msgid "Move to tab"
+msgstr "टैब में ले जाएँ"
+
+#: src/ui/panel/question.rs
+msgid "New Layout"
+msgstr "नया लेआउट"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "New layouts can start from it. Drawings are not part of a template."
+msgstr "नए लेआउट इससे शुरू हो सकते हैं। ड्रॉइंग टेम्पलेट का हिस्सा नहीं हैं।"
+
+#: src/ui/panel/bar.rs
+msgid "Pop out to window"
+msgstr "अलग विंडो में खोलें"
+
+#: src/ui/panel/bar.rs
+msgid "Put back in its layout"
+msgstr "वापस अपने लेआउट में रखें"
+
+#: src/ui/panel/bar.rs
+msgid "Replace with {panel}"
+msgstr "{panel} से बदलें"
+
+#: src/workspace/panel/draw.rs
+msgid "Run again"
+msgstr "फिर से चलाएँ"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Save as New Layout"
+msgstr "नए लेआउट के रूप में सहेजें"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Save as template"
+msgstr "टेम्पलेट के रूप में सहेजें"
+
+#: src/workspace/panel/draw.rs
+msgid "Show here"
+msgstr "यहाँ दिखाएँ"
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Stack on this chart"
+msgstr "इस चार्ट पर स्टैक करें"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "The new layout takes the panel. The one it came from stays as it is."
+msgstr "पैनल नए लेआउट में जाएगा। पुराना लेआउट वैसा ही रहेगा।"
+
+#: src/workspace/grid/preset.rs
+msgid "These leave this tab: {names}."
+msgstr "ये इस टैब से हट जाएँगे: {names}।"
+
+#: src/ui/panel/link.rs
+msgid "Unlinked"
+msgstr "लिंक नहीं है"
+
+#: src/model/panel/mod.rs
+msgid "Unsupported panel"
+msgstr "असमर्थित पैनल"
+
+#: src/workspace/grid/preset.rs
+msgid "Remove {count} slot?"
+msgid_plural "Remove {count} slots?"
+msgstr[0] "{count} स्लॉट हटाएँ?"
+msgstr[1] "{count} स्लॉट हटाएँ?"
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. Save a new layout and this one stays as it is, or convert this one."
+msgstr "पैनल वाला लेआउट एक नए प्रकार का है, जिसे ऐप के पुराने वर्शन नहीं खोल सकते। नया लेआउट सहेजें तो यह वैसा ही रहेगा, या इसी को बदलें।"
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. This layout is shared with your other devices, so it stays as it is and the panels go in a new one."
+msgstr "पैनल वाला लेआउट एक नए प्रकार का है, जिसे ऐप के पुराने वर्शन नहीं खोल सकते। यह लेआउट आपके दूसरे डिवाइस के साथ साझा है, इसलिए यह वैसा ही रहेगा और पैनल एक नए लेआउट में जाएँगे।"
+
+#: src/store/panel/mod.rs
+msgid "This layout is shared with your other devices, so it stays as it is."
+msgstr "यह लेआउट आपके दूसरे डिवाइस के साथ साझा है, इसलिए यह वैसा ही रहेगा।"
+
+#: src/ui/settings/search/mod.rs
+msgid "Find settings"
+msgstr "सेटिंग ढूँढें"
+
+#: src/ui/settings/search/mod.rs
+msgid "Search results"
+msgstr "खोज के नतीजे"
+
+#: src/ui/settings/search/mod.rs
+msgid "Matches {matches} · Pages {pages}"
+msgstr "मिलान {matches} · पेज {pages}"
+
+#: src/ui/settings/search/mod.rs
+msgid "Use the arrow keys to move, Enter to open and Esc to return."
+msgstr "आगे-पीछे जाने के लिए तीर वाली कुंजियाँ, खोलने के लिए Enter और वापस जाने के लिए Esc दबाएँ।"
+
+#: src/ui/settings/window.rs
+msgid "Workspace"
+msgstr "कार्यक्षेत्र"
+
+#: src/ui/settings/window.rs
+msgid "Data & connections"
+msgstr "डेटा और कनेक्शन"
+
+#: src/ui/settings/window.rs
+msgid "Devices & system"
+msgstr "डिवाइस और सिस्टम"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Only when expanded"
+msgstr "सिर्फ़ फैलाने पर"
+
+#: src/ui/shortcut/custom.rs
+msgid "Expand or collapse status bar"
+msgstr "स्टेटस बार फैलाएँ या समेटें"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Expand status bar ({count} hidden block)"
+msgid_plural "Expand status bar ({count} hidden blocks)"
+msgstr[0] "स्टेटस बार फैलाएँ ({count} छिपा हुआ ब्लॉक)"
+msgstr[1] "स्टेटस बार फैलाएँ ({count} छिपे हुए ब्लॉक)"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "One line"
+msgstr "एक पंक्ति"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Two lines"
+msgstr "दो पंक्तियाँ"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Three lines"
+msgstr "तीन पंक्तियाँ"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Tray"
+msgstr "पैनल"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Open to"
+msgstr "फैलाने पर दिखाएँ"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Overlay charts"
+msgstr "चार्ट के ऊपर दिखाएँ"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Materials"
+msgstr "कच्चा माल"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Communications"
+msgstr "संचार"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Finance"
+msgstr "वित्त"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Industrials"
+msgstr "उद्योग"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Technology"
+msgstr "प्रौद्योगिकी"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Staples"
+msgstr "आवश्यक वस्तुएँ"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Real estate"
+msgstr "रियल एस्टेट"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Utilities"
+msgstr "जन उपयोगिताएँ"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Health care"
+msgstr "स्वास्थ्य सेवा"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Discretionary"
+msgstr "गैर-ज़रूरी वस्तुएँ"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Ticker only"
+msgstr "सिर्फ़ टिकर"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Name only"
+msgstr "सिर्फ़ नाम"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Side by side"
+msgstr "अगल-बगल"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Logo size"
+msgstr "लोगो का साइज़"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Small chart"
+msgstr "छोटा चार्ट"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Quote status"
+msgstr "भाव की स्थिति"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Shade changes"
+msgstr "बदलाव की पृष्ठभूमि रंगें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Section counts"
+msgstr "हर सेक्शन में गिनती"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Daily advances and declines"
+msgstr "आज की बढ़त और गिरावट"
+
+#: src/ui/watchlist/rows.rs
+msgid "{up} advancing, {down} declining"
+msgstr "{up} में बढ़त, {down} में गिरावट"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy row style to all lists"
+msgstr "सभी सूचियों में पंक्ति की शैली कॉपी करें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace row styles in every list?"
+msgstr "क्या सभी सूचियों की पंक्ति शैलियाँ बदलें?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy company header to all lists"
+msgstr "सभी सूचियों में कंपनी का हेडर कॉपी करें"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace the company header in every list?"
+msgstr "क्या सभी सूचियों का कंपनी हेडर बदलें?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company header"
+msgstr "कंपनी का हेडर"

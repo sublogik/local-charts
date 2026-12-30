@@ -105,7 +105,7 @@ enum Copied {
     Fingerprint,
 }
 
-/// The `mcpServers` entry a client's config file takes. The token is shown only while it is
+/// The `mcpServers` entry a client's config file takes. The token is included only while it is
 /// still known; afterwards a placeholder stands in for it.
 pub fn connection_json(endpoint: &str, token: Option<&str>) -> String {
     let value = serde_json::json!({

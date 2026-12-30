@@ -332,6 +332,7 @@ fn gap_fill_on_hourly_bars_reports_the_bar_that_filled_it() {
 
 #[test]
 fn a_us_stock_session_is_the_regular_hours_in_new_york() {
+    use local_charts_market_core::DataSource;
     // January: New York is UTC-5, so 09:30 is 14:30 UTC. Hourly bars at 14:00 (covering the open)
     // through 20:00 UTC; 21:00 UTC (16:00 New York) and 13:00 UTC (08:00) are extended hours.
     let mut bars = vec![bar(ms(2024, 1, 2, 13, 0), HOUR, 1.0, 50.0, 0.5, 1.0)];
@@ -339,16 +340,18 @@ fn a_us_stock_session_is_the_regular_hours_in_new_york() {
         bars.push(bar(ms(2024, 1, 2, hour, 0), HOUR, 10.0, 11.0, 9.0, 10.5));
     }
     bars.push(bar(ms(2024, 1, 2, 21, 0), HOUR, 1.0, 60.0, 0.1, 1.0));
-    let days = sessions(&bars, MarketHours::UsStock, true);
-    assert_eq!(days.len(), 1);
-    let day = days[0];
-    assert_eq!(day.date, (2024, 1, 2));
-    assert_eq!(day.weekday, 1, "a Tuesday");
-    assert_eq!((day.start, day.end), (1, 8));
-    assert_eq!(
-        (day.open, day.high, day.low, day.close),
-        (10.0, 11.0, 9.0, 10.5)
-    );
+    for source in [DataSource::Alpaca, DataSource::Schwab, DataSource::Massive] {
+        let days = sessions(&bars, MarketHours::for_market(source, "AAPL"), true);
+        assert_eq!(days.len(), 1);
+        let day = days[0];
+        assert_eq!(day.date, (2024, 1, 2));
+        assert_eq!(day.weekday, 1, "a Tuesday");
+        assert_eq!((day.start, day.end), (1, 8), "{source:?}");
+        assert_eq!(
+            (day.open, day.high, day.low, day.close),
+            (10.0, 11.0, 9.0, 10.5)
+        );
+    }
 }
 
 #[test]
@@ -543,22 +546,6 @@ fn a_yahoo_future_or_currency_pair_keeps_trading_days_where_its_stocks_keep_the_
         MarketHours::for_market(DataSource::Binance, "GC=F"),
         MarketHours::Continuous
     );
-    for (source, symbol) in [
-        (DataSource::Yahoo, "000660.KS"),
-        (DataSource::Ibkr, "000660@KRX.KRW.123456"),
-        (DataSource::Yahoo, "2222.SR"),
-    ] {
-        let hours = MarketHours::for_market(source, symbol);
-        let grid = source.market_grid(symbol);
-        let day = ms(2026, 11, 30, 0, 0);
-        let midnight = grid.bucket_start_ms(local_charts_market_core::Timeframe::DAY_1, day);
-        assert!(midnight < day);
-        for (start, length, intraday) in [(midnight, DAY_MS, false), (day + HOUR * 3, HOUR, true)] {
-            let bars = [bar(start, length, 10., 11., 9., 10.)];
-            let result = sessions(&bars, hours, intraday);
-            assert_eq!(result[0].date, (2026, 11, 30), "{symbol}");
-        }
-    }
     // Twelve Data's shares keep the US session, its pairs and coins the UTC days.
     for (symbol, hours) in [
         ("AAPL", MarketHours::UsStock),
@@ -568,6 +555,68 @@ fn a_yahoo_future_or_currency_pair_keeps_trading_days_where_its_stocks_keep_the_
         assert_eq!(
             MarketHours::for_market(DataSource::TwelveData, symbol),
             hours,
+            "{symbol}"
+        );
+    }
+}
+
+#[test]
+fn a_monday_session_keeps_its_weekday_on_hourly_and_daily_charts() {
+    use local_charts_market_core::{DataSource, Timeframe};
+
+    // The daily candle opens on Sunday UTC, the intraday candle on Monday UTC.
+    let monday = ms(2026, 11, 30, 0, 0);
+    let markets = [
+        (DataSource::Yahoo, "000660.KS", 3),
+        (DataSource::Ibkr, "000660@KRX.KRW.123456", 3),
+        (DataSource::Yahoo, "2222.SR", 8),
+        (DataSource::Vci, "FPT", 3),
+        (DataSource::Moex, "SBER", 8),
+        (DataSource::Tiingo, "EURUSD", 8),
+        (DataSource::Yahoo, "EURUSD=X", 8),
+        (DataSource::Yahoo, "ES=F", 8),
+    ];
+    let dates = markets.map(|(source, symbol, hour)| {
+        let hours = MarketHours::for_market(source, symbol);
+        let open = source
+            .market_grid(symbol)
+            .bucket_start_ms(Timeframe::DAY_1, monday);
+        assert!(open < monday);
+        let stamps = [(open, DAY_MS, false), (monday + hour * HOUR, HOUR, true)];
+        let dates = stamps.map(|(start, length, intraday)| {
+            let bars = [bar(start, length, 10., 11., 9., 10.)];
+            let day = sessions(&bars, hours, intraday)[0];
+            (day.date, day.weekday)
+        });
+        (symbol, dates)
+    });
+    assert_eq!(
+        dates,
+        markets.map(|(_, symbol, _)| (symbol, [((2026, 11, 30), 0); 2]))
+    );
+}
+
+#[test]
+fn markets_on_the_same_feed_can_have_different_sessions() {
+    use local_charts_market_core::DataSource::{Massive, Schwab, Tiingo};
+
+    assert_eq!(
+        MarketHours::for_market(Massive, "AAPL"),
+        MarketHours::UsStock
+    );
+    assert_eq!(
+        MarketHours::for_market(Massive, "X:BTCUSD"),
+        MarketHours::Continuous
+    );
+    for (source, symbol) in [
+        (Massive, "C:EURUSD"),
+        (Schwab, "/ES"),
+        (Schwab, "/ZC"),
+        (Tiingo, "EURUSD"),
+    ] {
+        assert_eq!(
+            MarketHours::for_market(source, symbol),
+            MarketHours::TradingDay,
             "{symbol}"
         );
     }
@@ -605,7 +654,7 @@ fn bars_before_and_after_the_rollover_belong_to_the_trading_days_they_are_cut_by
 fn alpaca_is_a_us_stock_and_crypto_is_continuous() {
     use local_charts_market_core::DataSource;
     assert_eq!(
-        MarketHours::for_source(DataSource::Alpaca),
+        MarketHours::for_market(DataSource::Alpaca, "AAPL"),
         MarketHours::UsStock
     );
     // A share of Interactive Brokers trades in the same session: the picker says "Open 24/7" of a
@@ -615,7 +664,7 @@ fn alpaca_is_a_us_stock_and_crypto_is_continuous() {
         MarketHours::UsStock
     );
     assert_eq!(
-        MarketHours::for_source(DataSource::Binance),
+        MarketHours::for_market(DataSource::Binance, "BTCUSDT"),
         MarketHours::Continuous
     );
 }

@@ -7,12 +7,14 @@
 //! this Mac's own data queued to upload. An empty iCloud is never a reason to delete local data.
 
 use super::account::{disable, stash};
-use super::apply::{ApplyCtx, ApplyReport, apply_batch, remote_from_inbox};
-use super::core::RemoteBatch;
+use super::apply::{ApplyCtx, ApplyReport, DELETE_PENDING, apply_batch, remote_from_inbox};
+use super::core::{RemoteBatch, RemoteRecord};
+use crate::model::encoding::sha256_hex;
 use crate::store::Store;
 use crate::sync::engine::SyncError;
 use crate::sync::engine::scripts::scan_scripts;
 use crate::sync::record::policy::EntityKind;
+use crate::sync::record::project::canonical_json;
 use crate::sync::record::scripts::{ScriptCache, ScriptSink};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -44,19 +46,19 @@ impl Counts {
             + self.settings
     }
 
-    fn add(&mut self, kind: EntityKind) {
+    fn add(&mut self, kind: EntityKind, count: usize) {
         match kind {
-            EntityKind::Watchlist => self.watchlists += 1,
-            EntityKind::Layout => self.layouts += 1,
+            EntityKind::Watchlist => self.watchlists += count,
+            EntityKind::Layout => self.layouts += count,
             EntityKind::ChartTemplate
             | EntityKind::DrawingTemplate
             | EntityKind::EditorTheme
-            | EntityKind::AppTheme => self.templates += 1,
-            EntityKind::Script => self.scripts += 1,
-            EntityKind::Alert => self.alerts += 1,
-            EntityKind::Portfolio => self.portfolios += 1,
-            EntityKind::PaperAccount => self.paper_accounts += 1,
-            EntityKind::Setting => self.settings += 1,
+            | EntityKind::AppTheme => self.templates += count,
+            EntityKind::Script => self.scripts += count,
+            EntityKind::Alert => self.alerts += count,
+            EntityKind::Portfolio => self.portfolios += count,
+            EntityKind::PaperAccount => self.paper_accounts += count,
+            EntityKind::Setting => self.settings += count,
             // Counted with their portfolio and layout.
             EntityKind::LayoutDrawing
             | EntityKind::SyncedDrawing
@@ -99,26 +101,30 @@ pub enum JoinMode {
 pub fn summarize(store: &Store, local_scripts: usize) -> Result<JoinSummary, SyncError> {
     let mut cloud = Counts::default();
     let mut cloud_devices = BTreeSet::new();
-    for entry in store.inbox()?.into_iter().filter(|e| e.reason == PENDING) {
-        if let Some(kind) = EntityKind::from_prefix(&entry.entity_type) {
-            cloud.add(kind);
-            if !entry.origin_device.is_empty() {
-                cloud_devices.insert(entry.origin_device);
+    for (entity, device, count) in store.inbox_groups(PENDING)? {
+        if let Some(kind) = EntityKind::from_prefix(&entity) {
+            cloud.add(kind, count);
+            if !device.is_empty() {
+                cloud_devices.insert(device);
             }
         }
     }
-    let rows = |table: &str| store.raw_rows(table).map(|r| r.len());
+    let [
+        watchlists,
+        layouts,
+        templates,
+        alerts,
+        portfolios,
+        paper_accounts,
+    ] = store.sync_collection_sizes()?;
     let local = Counts {
-        watchlists: rows("watchlist")?,
-        layouts: rows("saved_view")?,
-        templates: rows("chart_template")?
-            + rows("drawing_template")?
-            + rows("editor_theme")?
-            + rows("app_theme")?,
+        watchlists,
+        layouts,
+        templates,
         scripts: local_scripts,
-        alerts: rows("price_alert")?,
-        portfolios: rows("portfolio")?,
-        paper_accounts: rows("paper_account")?,
+        alerts,
+        portfolios,
+        paper_accounts,
         settings: 0,
     };
     Ok(JoinSummary {
@@ -146,10 +152,12 @@ pub fn finish_join(
     ctx: &ApplyCtx,
 ) -> Result<JoinOutcome, SyncError> {
     if mode == JoinMode::KeepLocalOnly {
-        for entry in store.inbox()?.into_iter().filter(|e| e.reason == PENDING) {
-            store.remove_inbox(&entry.record_name)?;
-        }
-        disable(store)?;
+        store.in_transaction(|| {
+            for entry in store.inbox()?.into_iter().filter(|e| e.reason == PENDING) {
+                store.remove_inbox(&entry.record_name)?;
+            }
+            disable(store)
+        })?;
         return Ok(JoinOutcome {
             report: ApplyReport::default(),
             backup: None,
@@ -157,20 +165,38 @@ pub fn finish_join(
     }
 
     let mut backup = None;
-    if mode == JoinMode::UseCloud {
+    let portable = store.sync_state()?.is_some_and(|s| {
+        s.environment.as_deref() == Some(crate::sync::transport::portable::ENVIRONMENT)
+    });
+    let waiting = store.inbox_count(&[PENDING, DELETE_PENDING])? > 0;
+    if mode == JoinMode::UseCloud || (portable && waiting) {
         // The copy is a file and stays whatever happens next; that is what it is for.
         backup = Some(stash(store, backups_dir, ctx.now_ms)?);
     }
 
-    // Replacing this Mac's collections with iCloud's is one change: clearing and applying commit
-    // together or not at all, never a Mac with its own data gone and iCloud's not yet in.
-    let mut report = store.in_transaction(|| {
+    // Commit the inbox, local collections, outbox and completion flag together.
+    // A failed last write must leave the same review available for a fresh choice.
+    // Keep the uploader on its last committed snapshot if the final write fails.
+    let staged = ScriptCache::default();
+    if let Ok(current) = script_cache.lock() {
+        *staged.lock().expect("private script snapshot") = current.clone();
+    }
+    let report = store.in_transaction(|| {
         if mode == JoinMode::UseCloud {
             store.clear_replaceable_collections()?;
+        } else if store.restore_agreed()? {
+            // Joining a workspace again: what was changed or deleted here meanwhile meets what is
+            // there as it would have after a time offline.
+            store.reconcile_stored()?;
         }
         let mut records = Vec::new();
         for entry in store.inbox()?.into_iter().filter(|e| e.reason == PENDING) {
             match remote_from_inbox(&entry) {
+                // It is dealt with, and must not stand in for a copy the merge sets aside.
+                Some(record) if unchanged_since(store, &record)? => {
+                    store.hold_version(&record.record, &record.system_fields)?;
+                    store.remove_inbox(&entry.record_name)?;
+                }
                 Some(record) => records.push(record),
                 None => store.remove_inbox(&entry.record_name)?,
             }
@@ -180,26 +206,42 @@ pub fn finish_join(
             records,
             deletions: Vec::new(),
         };
-        let report = apply_batch(store, scripts, &batch, ctx)?;
+        // The deletions wait in the inbox, and are applied with these.
+        let mut report = apply_batch(store, scripts, &batch, ctx)?;
         // Whatever applied is done; anything that could not be applied was re-filed under its own
         // reason, so what still says "pending" has been dealt with.
         for entry in store.inbox()?.into_iter().filter(|e| e.reason == PENDING) {
             store.remove_inbox(&entry.record_name)?;
         }
+
+        // An untouched default paper account would only duplicate the one iCloud brought.
+        if !portable && store.drop_untouched_default_paper_account(ctx.now_ms)? {
+            report.tables.insert("paper_account".to_string());
+        }
+
+        // Now that iCloud's data is linked, queue what is only here or differs from iCloud.
+        scan_scripts(store, scripts, &staged)?;
+        store.reconcile_stored()?;
+        if let Some(mut state) = store.sync_state()? {
+            state.initial_sync_done = true;
+            store.save_sync_state(&state)?;
+        }
         Ok::<_, SyncError>(report)
     })?;
-
-    // An untouched default paper account would only duplicate the one iCloud brought.
-    if store.drop_untouched_default_paper_account(ctx.now_ms)? {
-        report.tables.insert("paper_account".to_string());
-    }
-
-    // Now that iCloud's data is linked, queue what is only here or differs from iCloud.
-    scan_scripts(store, scripts, script_cache)?;
-    store.reconcile_stored()?;
-    if let Some(mut state) = store.sync_state()? {
-        state.initial_sync_done = true;
-        store.save_sync_state(&state)?;
+    if let Ok(mut current) = script_cache.lock() {
+        *current = std::mem::take(&mut *staged.lock().expect("private script snapshot"));
     }
     Ok(JoinOutcome { report, backup })
+}
+
+/// Whether the workspace holds exactly what was agreed on, and the item is still here: nothing of
+/// it is to be applied, and what was changed here since is uploaded over it.
+fn unchanged_since(store: &Store, record: &RemoteRecord) -> Result<bool, SyncError> {
+    let name = &record.record.name;
+    store.recognise_own(&record.record, &record.value, &record.system_fields)?;
+    Ok(store.entity_meta(name.kind, &name.id)?.is_some_and(|meta| {
+        !meta.deleted
+            && meta.synced_hash.as_deref()
+                == Some(sha256_hex(&canonical_json(&record.value)).as_str())
+    }))
 }

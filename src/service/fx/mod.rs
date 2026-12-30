@@ -28,11 +28,10 @@ pub use rate::Conversion;
 
 use crate::model::portfolio::PortfolioCurrency;
 use bitcoin::close_on;
-use cache::{
-    BITCOIN_FILE, BitcoinCache, CURRENT_FILE, CurrentCache, HISTORICAL_FILE, HistoricalCache, load,
-};
+use cache::{BitcoinCache, CurrentCache, File, HistoricalCache};
 use current::binance_btc_spot;
 use day::{DAY_MS, historical_day};
+use local_charts_market_core::cache::Budget;
 use local_charts_market_core::lock::lock;
 use rate::{cross_rate, is_btc_or_usd};
 use std::collections::HashMap;
@@ -41,10 +40,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use transport::{FxTransport, UreqFxTransport};
 
+#[derive(Default)]
 struct State {
-    current: Option<CurrentCache>,
-    historical: HistoricalCache,
-    bitcoin: Option<BitcoinCache>,
+    current: File<CurrentCache>,
+    historical: File<HistoricalCache>,
+    bitcoin: File<BitcoinCache>,
     spot: Option<(i64, f64)>,
 }
 
@@ -55,6 +55,7 @@ pub struct FxRateService {
     sleep: Box<dyn Fn(f64) + Send + Sync>,
     directory: Option<PathBuf>,
     state: Mutex<State>,
+    pool: Budget,
 }
 
 fn system_now_ms() -> i64 {
@@ -82,19 +83,14 @@ impl FxRateService {
         sleep: Box<dyn Fn(f64) + Send + Sync>,
         directory: Option<PathBuf>,
     ) -> Self {
-        let state = State {
-            current: load(&directory, CURRENT_FILE),
-            historical: load(&directory, HISTORICAL_FILE).unwrap_or_default(),
-            bitcoin: load(&directory, BITCOIN_FILE),
-            spot: None,
-        };
         Self {
             transport,
             btc_spot,
             clock,
             sleep,
             directory,
-            state: Mutex::new(state),
+            state: Mutex::default(),
+            pool: crate::service::cache::memory().clone(),
         }
     }
 
@@ -153,7 +149,7 @@ impl FxRateService {
             match self.refresh_bitcoin(&mut state, false) {
                 Ok(history) => {
                     for day in &unique_days {
-                        if let Some(close) = close_on(&history, *day) {
+                        if let Some(close) = close_on(&history.closes, *day) {
                             bitcoin_by_day.insert(*day, close);
                         }
                     }
@@ -166,13 +162,24 @@ impl FxRateService {
 
         let needs_fiat = from != to && !(is_btc_or_usd(from) && is_btc_or_usd(to));
         let mut fresh: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        let mut history = if needs_fiat {
+            state.historical.read(self).unwrap_or_default()
+        } else {
+            Arc::default()
+        };
         if needs_fiat {
             let missing: Vec<i64> = unique_days
                 .iter()
                 .copied()
                 .filter(|day| {
-                    self.stored_historical(&state, from, to, *day, bitcoin_by_day.get(day).copied())
-                        .is_none()
+                    self.stored_historical(
+                        &history,
+                        from,
+                        to,
+                        *day,
+                        bitcoin_by_day.get(day).copied(),
+                    )
+                    .is_none()
                 })
                 .collect();
             // Each request includes its own lookback. Skip unasked years and let a
@@ -183,7 +190,8 @@ impl FxRateService {
                 let count = pending.partition_point(|day| *day <= start + 364 * DAY_MS);
                 let (batch, rest) = pending.split_at(count);
                 pending = rest;
-                let fetched = self.fetch_historical_fiat(&mut state, start, batch[count - 1]);
+                let fetched =
+                    self.fetch_historical_fiat(&mut state, &mut history, start, batch[count - 1]);
                 // Without a connection the other years fail too, each after its own retries.
                 if matches!(fetched, Err(FxError::Network(_))) {
                     break;
@@ -191,7 +199,7 @@ impl FxRateService {
                 if fetched.is_ok() {
                     fresh.extend(batch.iter().copied().filter(|day| {
                         self.stored_historical(
-                            &state,
+                            &history,
                             from,
                             to,
                             *day,
@@ -232,7 +240,7 @@ impl FxRateService {
                     observation_ms: day,
                     is_cached: false,
                 })
-            } else if let Some(found) = self.cached_historical(&state, from, to, day, btc) {
+            } else if let Some(found) = self.cached_historical(&history, from, to, day, btc) {
                 Ok(Conversion {
                     is_cached: !fresh.contains(&day),
                     ..found

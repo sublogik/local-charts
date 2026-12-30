@@ -689,9 +689,9 @@ fn alpaca_keys(ui: &mut egui::Ui, form: &mut AlpacaForm, store: &AlpacaCredentia
             None,
             "PK…",
             &mut form.credentials.key_id,
-            crate::paths::PERSONAL,
+            true,
         );
-        form.autosave.watch(&key_id, crate::paths::PERSONAL);
+        form.autosave.watch(&key_id, true);
         ui.add_space(12.0);
         let secret = field(
             ui,
@@ -785,9 +785,9 @@ fn oanda_credentials(ui: &mut egui::Ui, form: &mut OandaForm, store: &OandaCrede
                         OandaEnvironment::Practice => "101-…",
                     },
                     &mut form.credentials.account_id,
-                    false,
+                    true,
                 );
-                form.autosave.watch(&account_id, false);
+                form.autosave.watch(&account_id, true);
                 ui.add_space(12.0);
                 let token = field(
                     ui,

@@ -8,8 +8,8 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::model::portfolio::{
-    PortfolioAsset, PortfolioError, PortfolioHolding, PortfolioQuote, PortfolioSource,
-    PortfolioTransaction, PortfolioTransactionType,
+    PortfolioAsset, PortfolioCurrency, PortfolioError, PortfolioHolding, PortfolioQuote,
+    PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
 };
 
 #[derive(Clone)]
@@ -97,13 +97,20 @@ pub fn positions(
     portfolio_ids: &HashSet<u64>,
     through: Option<i64>,
 ) -> Result<Positions, PortfolioError> {
-    let mut positions: HashMap<String, Position> = HashMap::new();
-    let mut ordered: Vec<&PortfolioTransaction> = transactions
+    let selected = transactions
         .iter()
         .filter(|tx| {
             portfolio_ids.contains(&tx.portfolio_id) && through.is_none_or(|t| tx.timestamp <= t)
         })
         .collect();
+    selected_positions(selected)
+}
+
+/// Replay a preselected set of complete position histories without cloning the ledger.
+pub(crate) fn selected_positions(
+    mut ordered: Vec<&PortfolioTransaction>,
+) -> Result<Positions, PortfolioError> {
+    let mut positions: HashMap<String, Position> = HashMap::new();
     ordered.sort_by(|a, b| transaction_order(a, b));
     for transaction in ordered {
         apply(transaction, &mut positions)?;
@@ -208,11 +215,7 @@ impl<'a> HistoryReplay<'a> {
         self.pending.peek().map(|tx| tx.timestamp)
     }
 
-    pub(super) fn snapshot(
-        &mut self,
-        at: i64,
-        price: impl Fn(&str) -> Option<f64>,
-    ) -> PortfolioSnapshot {
+    pub(super) fn advance_positions(&mut self, at: i64) -> bool {
         let mut changed = false;
         while let Some(tx) = self.pending.next_if(|tx| tx.timestamp <= at) {
             changed = true;
@@ -227,6 +230,24 @@ impl<'a> HistoryReplay<'a> {
                 self.contributions = add_contribution(self.contributions, tx);
             }
         }
+        changed
+    }
+
+    pub(super) fn holds_only(&self, currency: PortfolioCurrency) -> bool {
+        let Some(positions) = &self.positions else {
+            return false;
+        };
+        positions
+            .values()
+            .all(|position| position.quantity == 0.0 || position.asset.quote_currency == currency)
+    }
+
+    pub(super) fn snapshot(
+        &mut self,
+        at: i64,
+        price: impl Fn(&str) -> Option<f64>,
+    ) -> PortfolioSnapshot {
+        let changed = self.advance_positions(at);
         if changed && let Some(ledger) = self.ledger_order {
             self.contributions = ledger
                 .iter()

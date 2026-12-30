@@ -13,7 +13,7 @@ pub(super) fn plots(source: &str, count: usize) -> Vec<Vec<Option<f64>>> {
         .output()
         .plots
         .into_iter()
-        .map(|plot| plot.values)
+        .map(|plot| plot.values.to_vec())
         .collect()
 }
 
@@ -149,7 +149,7 @@ plot(expectedDirection)
         .output()
         .plots
         .into_iter()
-        .map(|plot| plot.values)
+        .map(|plot| plot.values.to_vec())
         .collect();
     assert_same("line", &plotted[0], &plotted[1]);
     assert_same("direction", &plotted[2], &plotted[3]);
@@ -568,7 +568,7 @@ plot(b)
         .output()
         .plots
         .into_iter()
-        .map(|plot| plot.values)
+        .map(|plot| plot.values.to_vec())
         .collect();
     assert_same("request", &plotted[0], &plotted[1]);
     assert!(plotted[0].iter().flatten().count() > 100);
@@ -883,7 +883,7 @@ plot(adx)
     ];
     let output = session.output();
     for ((name, wanted), plot) in tradingview.iter().zip(&output.plots) {
-        for (bar, (&wanted, got)) in wanted.iter().zip(&plot.values).enumerate() {
+        for (bar, (&wanted, got)) in wanted.iter().zip(&plot.values.to_vec()).enumerate() {
             match got {
                 None => assert!(wanted.is_nan(), "{name}, bar {bar}: na against {wanted}"),
                 Some(got) => assert!(
@@ -1097,7 +1097,7 @@ plot(gAdx)
             if *name == "gSt" {
                 continue;
             }
-            let got = output.plots[k].values[bar];
+            let got = output.plots[k].values.at(bar);
             let w = wanted[k];
             let ok = match got {
                 None => w.is_nan(),
@@ -1155,7 +1155,7 @@ plot(wantedDirection)
         .output()
         .plots
         .into_iter()
-        .map(|plot| plot.values)
+        .map(|plot| plot.values.to_vec())
         .collect();
     let names = [
         "tr",
@@ -1263,7 +1263,7 @@ plot(dir)
     let mut mismatches = Vec::new();
     for (bar, wanted) in &rows {
         for ((name, wanted), plot) in names.iter().zip(wanted).zip(&output.plots) {
-            let ok = match plot.values[*bar] {
+            let ok = match plot.values.at(*bar) {
                 None => wanted.is_nan(),
                 // TradingView prints eight decimals.
                 Some(got) => (got - wanted).abs() <= 1e-9 * wanted.abs().max(1.0) + 6e-9,
@@ -1271,7 +1271,7 @@ plot(dir)
             if !ok {
                 mismatches.push(format!(
                     "bar {bar} {name}: {:?} against TradingView's {wanted}",
-                    plot.values[*bar]
+                    plot.values.at(*bar)
                 ));
             }
         }
@@ -1334,7 +1334,7 @@ plot(3 * ta.ema(f_tr(false), 8) / ta.ema(close, 8))
         .output()
         .plots
         .into_iter()
-        .map(|plot| plot.values)
+        .map(|plot| plot.values.to_vec())
         .collect();
     let names = [
         "tr",
@@ -1603,14 +1603,14 @@ pub(super) fn assert_matches_log(
     for (bar, wanted) in rows {
         assert!(wanted.len() >= columns.len(), "bar {bar}: a short row");
         for (((name, _), wanted), plot) in columns.iter().zip(wanted).zip(&output.plots) {
-            let ok = match plot.values[*bar] {
+            let ok = match plot.values.at(*bar) {
                 None => wanted.is_nan(),
                 Some(got) => (got - wanted).abs() <= 1e-8 * wanted.abs().max(1.0) + 6e-9,
             };
             if !ok {
                 mismatches.push(format!(
                     "bar {bar} {name}: {:?} against TradingView's {wanted}",
-                    plot.values[*bar]
+                    plot.values.at(*bar)
                 ));
             }
         }
@@ -2356,7 +2356,7 @@ plot(k)"
     for (index, (through, plain)) in through.plots.iter().zip(&plain.plots).enumerate() {
         let name = format!("plot {index}");
         assert!(plain.values.iter().flatten().count() > 5, "{name} ran");
-        assert_same(&name, &through.values, &plain.values);
+        assert_same(&name, &through.values.to_vec(), &plain.values.to_vec());
     }
 }
 
@@ -2396,7 +2396,7 @@ plot(d)"
     for (index, (through, plain)) in through.plots.iter().zip(&plain.plots).enumerate() {
         let name = format!("plot {index}");
         assert!(plain.values.iter().flatten().count() > 3, "{name} ran");
-        assert_same(&name, &through.values, &plain.values);
+        assert_same(&name, &through.values.to_vec(), &plain.values.to_vec());
     }
 }
 
@@ -2476,8 +2476,8 @@ fn a_live_bar_that_loses_and_regains_its_source_leaves_no_trace() {
         for ((name, ticked), fresh) in columns.iter().zip(&update.output.plots).zip(&fresh.plots) {
             assert_same(
                 &format!("tick {tick}: {name}"),
-                &ticked.values,
-                &fresh.values,
+                &ticked.values.to_vec(),
+                &fresh.values.to_vec(),
             );
         }
     }
@@ -2628,7 +2628,7 @@ plot(request.security(syminfo.tickerid, \"5\", f_stdev(bar_index % 7 == 3 ? na :
         .output()
         .plots
         .into_iter()
-        .map(|plot| plot.values)
+        .map(|plot| plot.values.to_vec())
         .collect();
     for (name, pair) in ["ema", "rma", "stdev"].iter().zip(plotted.chunks(2)) {
         assert_same(name, &pair[0], &pair[1]);
@@ -2696,14 +2696,14 @@ fn conditional_calls_over_a_missing_bar_match_tradingview() {
     let mut mismatches = Vec::new();
     for (bar, wanted) in &rows {
         for (((name, _), wanted), plot) in columns.iter().zip(wanted).zip(&output.plots) {
-            let ok = match plot.values[*bar] {
+            let ok = match plot.values.at(*bar) {
                 None => wanted.is_nan(),
                 Some(got) => (got - wanted).abs() <= 1e-8 * wanted.abs().max(1.0) + 6e-9,
             };
             if !ok {
                 mismatches.push(format!(
                     "bar {bar} {name}: {:?} against TradingView's {wanted}",
-                    plot.values[*bar]
+                    plot.values.at(*bar)
                 ));
             }
         }
@@ -2892,7 +2892,7 @@ fn flat_windows_give_what_tradingview_gives() {
     for (bar, wanted) in &rows {
         for (((name, _), wanted), plot) in FLAT_WINDOW_COLUMNS.iter().zip(wanted).zip(&output.plots)
         {
-            let ok = match plot.values[*bar] {
+            let ok = match plot.values.at(*bar) {
                 None => wanted.is_nan(),
                 // TradingView prints eight decimals.
                 Some(got) => (got - wanted).abs() <= 1e-8 * wanted.abs().max(1.0) + 6e-9,
@@ -2900,7 +2900,7 @@ fn flat_windows_give_what_tradingview_gives() {
             if !ok {
                 mismatches.push(format!(
                     "bar {bar} {name}: {:?} against TradingView's {wanted}",
-                    plot.values[*bar]
+                    plot.values.at(*bar)
                 ));
             }
         }
@@ -3011,14 +3011,14 @@ fn flat_window_edges_give_what_tradingview_gives() {
     let mut mismatches = Vec::new();
     for (bar, wanted) in &rows {
         for (((name, _), wanted), plot) in FLAT_EDGE_COLUMNS.iter().zip(wanted).zip(&output.plots) {
-            let ok = match plot.values[*bar] {
+            let ok = match plot.values.at(*bar) {
                 None => wanted.is_nan(),
                 Some(got) => (got - wanted).abs() <= 1e-8 * wanted.abs().max(1.0) + 6e-9,
             };
             if !ok {
                 mismatches.push(format!(
                     "bar {bar} {name}: {:?} against TradingView's {wanted}",
-                    plot.values[*bar]
+                    plot.values.at(*bar)
                 ));
             }
         }

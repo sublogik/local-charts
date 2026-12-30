@@ -193,3 +193,36 @@ fn copying_the_second_rsi_updates_the_right_instance_and_can_be_repeated() {
     );
     assert_eq!(book.entries[1].studies.count(), 1);
 }
+
+#[test]
+fn saving_as_a_template_takes_the_timeframes_but_no_links_to_another_layout() {
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    use crate::model::{BuiltIn, IndicatorConfig};
+    let mut native = IndicatorConfig::default();
+    let kind = BuiltIn::Vrvp;
+    let rule = Rule {
+        intervals: Intervals::Only([Timeframe::MINUTE_15].into()),
+        link: std::num::NonZeroU64::new(44),
+    };
+    kind.set_applied(&mut native, true);
+    kind.set_rule(&mut native, rule.clone());
+    let mut script = PineInstance::new(8, None, "Test", "plot(1)");
+    script.set_rule(rule.clone());
+    let template = Studies::from_chart(native.clone(), std::slice::from_ref(&script));
+    assert_eq!(kind.rule(&native), rule);
+    assert_eq!(script.rule(), Some(&rule));
+    let local = Rule { link: None, ..rule };
+    assert_eq!(kind.rule(&template.native), local);
+    assert_eq!(template.scripts[0].rule(), Some(&local));
+    let source = Studies {
+        native,
+        scripts: vec![script],
+    };
+    let updated = Studies::default()
+        .with_indicator(&source, Study::Profile)
+        .unwrap()
+        .with_indicator(&source, Study::Script(0))
+        .unwrap();
+    assert_eq!(updated, template);
+    assert_eq!(updated.copy_effect(&source, Study::Profile), None);
+}

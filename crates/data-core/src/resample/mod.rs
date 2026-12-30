@@ -76,7 +76,15 @@ fn contribution(
         Values::Trade { price, size } => Some(point(*price, size.unwrap_or(0.0))),
         Values::Tick { price } => Some(point(*price, 0.0)),
         Values::Quote { bid, ask, .. } => {
-            let mid = || Some((bid.as_ref()? + ask.as_ref()?) / 2.0);
+            let mid = || {
+                let (bid, ask) = (bid.as_ref()?, ask.as_ref()?);
+                let sum = bid + ask;
+                Some(if sum.is_finite() {
+                    sum / 2.0
+                } else {
+                    bid / 2.0 + ask / 2.0
+                })
+            };
             let price = match field.map(FieldName::as_str) {
                 Some("BID") => *bid,
                 Some("ASK") => *ask,
@@ -88,7 +96,9 @@ fn contribution(
                     QuoteSide::Mid => mid(),
                 },
             };
-            price.map(|price| point(price, 0.0))
+            price
+                .filter(|price| price.is_finite())
+                .map(|price| point(price, 0.0))
         }
         Values::Fields(fields) => {
             let wanted = field.or_else(|| definition.fields.first())?;

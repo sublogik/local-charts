@@ -125,7 +125,13 @@ pub(super) enum Part {
 /// A box's two corner anchors with `handle` dragged to `to`, the opposite edges left in place.
 /// Each axis is written to whichever stored anchor owns that edge, so the stored order survives
 /// and dragging past the opposite edge flips the box without a special case.
-pub(super) fn resize_box(a: Anchor, b: Anchor, handle: BoxHandle, to: Anchor) -> (Anchor, Anchor) {
+pub(super) fn resize_box(
+    a: Anchor,
+    b: Anchor,
+    handle: BoxHandle,
+    to: Anchor,
+    inverted: bool,
+) -> (Anchor, Anchor) {
     let (mut a, mut b) = (a, b);
     if let Some(left) = handle.horizontal() {
         if left == (a.time_ms <= b.time_ms) {
@@ -135,7 +141,12 @@ pub(super) fn resize_box(a: Anchor, b: Anchor, handle: BoxHandle, to: Anchor) ->
         }
     }
     if let Some(top) = handle.vertical() {
-        if top == (a.price >= b.price) {
+        let a_is_top = if inverted {
+            a.price <= b.price
+        } else {
+            a.price >= b.price
+        };
+        if top == a_is_top {
             a.price = to.price;
         } else {
             b.price = to.price;
@@ -282,7 +293,7 @@ pub(super) fn edited(
             Drawing::Shape {
                 geometry: Geometry::Rectangle { a, b } | Geometry::Ellipse { a, b },
                 ..
-            } => (*a, *b) = resize_box(*a, *b, handle, target),
+            } => (*a, *b) = resize_box(*a, *b, handle, target, proj.scale.inverted),
             Drawing::Shape {
                 geometry: Geometry::Image(image),
                 ..
@@ -318,7 +329,7 @@ pub(super) fn edited(
         }
         Part::Corner(corner) => {
             if let Drawing::Ruler { a, b, .. } = &mut result {
-                (*a, *b) = render::resize_ruler(*a, *b, corner, target);
+                (*a, *b) = render::resize_ruler(*a, *b, corner, target, proj.scale.inverted);
             }
         }
     }

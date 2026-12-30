@@ -9,10 +9,10 @@ use super::hardening::head;
 use super::{READ, client};
 use crate::mcp::bridge;
 use crate::mcp::state::{McpShared, McpStatus};
-use crate::mcp::transport::tls::TlsIdentity;
 use crate::mcp::transport::{ConnectionLimits, serve_with};
 use crate::mcp::{Listen, McpServer};
 use crate::model::mcp::{BindMode, Permission, PermissionSet};
+use crate::service::tls_identity::{MCP, TlsIdentity};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::Arc;
@@ -88,7 +88,7 @@ impl Tls {
             PermissionSet::of(Permission::ALL),
         );
         let (bridge, _inbox) = bridge::channel(shared.clone(), Arc::new(|| {}));
-        let identity = TlsIdentity::generate(LOCAL).unwrap();
+        let identity = TlsIdentity::generate(&MCP, LOCAL).unwrap();
         let server = McpServer::start_listening(
             shared.clone(),
             bridge,
@@ -162,7 +162,7 @@ fn an_address_that_could_not_have_been_chosen_is_refused_even_with_a_matching_ce
             Listen {
                 bind: BindMode::Interface(address),
                 port,
-                tls: Some(TlsIdentity::generate(address).unwrap()),
+                tls: Some(TlsIdentity::generate(&MCP, address).unwrap()),
             },
         )
         .err()
@@ -183,7 +183,7 @@ fn an_address_that_could_not_have_been_chosen_is_refused_even_with_a_matching_ce
 fn a_certificate_made_for_another_address_is_refused() {
     let shared = McpShared::new();
     let (bridge, _inbox) = bridge::channel(shared.clone(), Arc::new(|| {}));
-    let other = TlsIdentity::generate("192.0.2.2".parse().unwrap()).unwrap();
+    let other = TlsIdentity::generate(&MCP, "192.0.2.2".parse::<IpAddr>().unwrap()).unwrap();
     let error = McpServer::start_listening(
         shared.clone(),
         bridge,
@@ -232,7 +232,7 @@ fn the_endpoint_answers_over_tls_to_a_client_that_pins_the_certificate() {
 #[test]
 fn a_client_pinning_another_certificate_does_not_get_in() {
     let server = Tls::start();
-    let impostor = TlsIdentity::generate(LOCAL).unwrap();
+    let impostor = TlsIdentity::generate(&MCP, LOCAL).unwrap();
     assert_ne!(impostor.fingerprint(), server.identity.fingerprint());
     let port = server.port;
     let outcome = tls_request(port, pinned(&impostor), &mcp_request(&head(port, "tok")));
@@ -259,7 +259,7 @@ fn plain_http_to_a_tls_port_is_dropped_without_an_answer() {
 
 #[test]
 fn a_connection_that_never_finishes_the_handshake_is_dropped_and_its_slot_freed() {
-    let identity = TlsIdentity::generate(LOCAL).unwrap();
+    let identity = TlsIdentity::generate(&MCP, LOCAL).unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(identity.server_config().unwrap());
     let std_listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     std_listener.set_nonblocking(true).unwrap();

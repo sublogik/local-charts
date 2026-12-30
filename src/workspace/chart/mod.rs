@@ -12,6 +12,7 @@ pub(in crate::workspace) mod listing;
 pub(in crate::workspace) mod live;
 pub(in crate::workspace) mod market_state;
 pub(in crate::workspace) mod price;
+mod rest;
 #[cfg(test)]
 mod roll_tests;
 mod scope;
@@ -23,6 +24,7 @@ pub(in crate::workspace) mod symbol_picker;
 mod symbol_sync;
 
 use super::PersistedChart;
+use crate::host::pine::chart::history::ChartBars;
 use crate::host::portfolio::card::CardRuntime;
 use crate::model::IndicatorConfig;
 use crate::model::chart::countdown::{Countdown, CountdownInput};
@@ -95,7 +97,7 @@ pub(super) struct Chart {
     pub(super) source: DataSource,
     /// A timeframe of its own while the layout's are unlinked (see `workspace::timeframe`).
     pub(super) own_timeframe: Option<Timeframe>,
-    pub(super) candles: Vec<Kline>,
+    pub(super) candles: ChartBars,
     /// The candles are another choice's, standing in while the chart's own market has no history
     /// ([`Fetched::from_choices`]): drawn, but no price of this market (see `market_close`).
     borrowed_candles: bool,
@@ -109,6 +111,8 @@ pub(super) struct Chart {
     data_version: crate::service::custom::changes::Version,
     /// The `restated` of the version `candles` were read at.
     candles_restated: u64,
+    /// Monotonic token bumped whenever `candles` is replaced, cleared, extended, or patched.
+    candles_revision: u64,
     pub(super) inbox: Option<Receiver<Result<Fetched, ProviderError>>>,
     /// What is known of the history behind the oldest candle, and the request for it, if any.
     pub(super) older: OlderHistory,
@@ -141,7 +145,7 @@ pub(super) struct Chart {
     pub(super) last_data_ms: Option<i64>,
     /// When the provider gave the newest candles: [`Self::last_data_ms`], or earlier for an
     /// answer served from what is held.
-    provided_ms: Option<i64>,
+    pub(super) provided_ms: Option<i64>,
     /// Wall-clock time (epoch ms) the candles are known to be current as of: when the last fetch
     /// that reached them was begun, or the last live candle arrived. Alerts close a bar by the
     /// clock only once the data covers its close.
@@ -190,6 +194,13 @@ pub(super) struct Chart {
     /// The card's own price demand and feeds, made the first frame it is drawn with an app that
     /// has portfolios (`ChartWorkspace::set_card_env`). Dropping it releases the demand.
     pub(super) card_runtime: Option<CardRuntime>,
+    /// Hidden behind another content of its slot: it asks for nothing and takes nothing in.
+    pub(super) resting: bool,
+    /// Hidden long enough to give up its data ([`rest`]).
+    pub(super) falling_asleep: bool,
+    shelving: Option<rest::Shelving>,
+    /// Asleep: its candles are on disk.
+    shelved: Option<rest::Shelved>,
 }
 
 /// The market a chart shows, as undo puts it back: what names it and how it is titled, never the
@@ -275,7 +286,7 @@ impl Chart {
             symbol: symbol.into(),
             source,
             own_timeframe: None,
-            candles: Vec::new(),
+            candles: ChartBars::default(),
             borrowed_candles: false,
             loading: false,
             error: None,
@@ -283,6 +294,7 @@ impl Chart {
             reload: None,
             data_version: Default::default(),
             candles_restated: 0,
+            candles_revision: 0,
             inbox: None,
             older: OlderHistory::default(),
             older_inbox: None,
@@ -319,6 +331,10 @@ impl Chart {
             image_url: None,
             card: None,
             card_runtime: None,
+            resting: false,
+            falling_asleep: false,
+            shelving: None,
+            shelved: None,
         }
     }
 
@@ -480,7 +496,19 @@ impl Chart {
     /// Drops the candles held and all that came of asking for them: they answer a market or
     /// timeframe the chart is leaving, and so do the error shown and the request still out. The
     /// caller fetches.
+    pub(super) fn bump_candles_revision(&mut self) {
+        self.candles_revision = crate::model::chart::next_series_revision();
+    }
+
+    pub(super) fn displayed_revision(&self, cut: Option<i64>) -> u64 {
+        self.adjustment
+            .display_revision(cut)
+            .unwrap_or(self.candles_revision)
+    }
+
     pub(super) fn forget_candles(&mut self) {
+        self.shelving = None;
+        self.shelved = None;
         self.chart.opening_preview = None;
         self.chart.set_extended_quote(None);
         self.chart.set_broker_levels(None);
@@ -488,6 +516,7 @@ impl Chart {
         self.chart.set_feed_taken(false);
         self.gateway_range = None;
         self.candles.clear();
+        self.bump_candles_revision();
         self.adjustment.clear();
         self.chart.set_adjusted_history(None, false);
         self.series_publisher = None;
@@ -530,7 +559,7 @@ impl Chart {
             dividend_adjusted: self.adjustment.requested,
             extended_days: self.extended_days,
             y_zoom: self.chart.y_zoom(),
-            indicators: self.indicators,
+            indicators: self.indicators.clone(),
             appearance: self.chart.appearance(),
             drawings: self.stored_drawings(),
             pine_instances: self.chart.pine_instances().to_vec(),
@@ -554,6 +583,31 @@ impl Chart {
         let mut chart = Self::from_session(saved, timeframe);
         chart.fetch(view, ctx);
         chart
+    }
+
+    /// A library thumbnail can borrow only this exact series. A pending interval
+    /// change, a prediction's stand-in bars and another session are different data.
+    pub(super) fn layout_candles(
+        &self,
+        pane: &crate::model::LayoutPane,
+        cut: Option<i64>,
+    ) -> Option<&[Kline]> {
+        let pane = pane.market()?;
+        if pane.multi_series
+            || !self.is_market()
+            || self.borrowed_candles
+            || !self.pm_series.is_empty()
+            || self.source != pane.source
+            || self.symbol != pane.symbol
+            || self.data_timeframe != Some(pane.timeframe)
+            || self.session != pane.session
+            || self.extended_days != pane.extended_days
+            || self.adjustment.requested != pane.dividend_adjusted
+        {
+            return None;
+        }
+        let bars = self.adjustment.display(&self.candles, cut);
+        (!bars.is_empty()).then_some(bars)
     }
 
     pub(super) fn from_session(saved: PersistedChart, timeframe: Timeframe) -> Self {
@@ -625,12 +679,11 @@ impl Chart {
             } else {
                 None
             };
-        // One that is shown stays through every attempt until the candles come.
-        if !holds_none {
-            self.chart.opening_preview = None;
-        } else if self.chart.opening_preview.is_none() && reload.is_none() {
-            self.chart.opening_preview = preview.as_ref().and_then(|key| key.lookup(ctx.into()));
-        }
+        let previous = self.chart.opening_preview.take();
+        self.chart.opening_preview = preview
+            .as_ref()
+            .filter(|_| holds_none)
+            .and_then(|key| key.lookup(previous, ctx.into()));
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
@@ -654,6 +707,12 @@ impl Chart {
                 let answered = if source == DataSource::MetaTrader {
                     service::metatrader::bridge()
                         .chart_candles(&market, timeframe, count, holds_none, fetch)
+                } else if holds_none
+                    && reload.is_some()
+                    && let Some(first) =
+                        service::ibkr::first_continuous_count(&market, timeframe, count)
+                {
+                    fetch(first).map(|live| (live, Some(Opening::Newest)))
                 } else if holds_none
                     && reload.is_none()
                     && let (Some(first), served) = service::served::collect(|| {
@@ -722,8 +781,10 @@ impl Chart {
 
     /// Makes the chart's unconstructed bars available to alerts of the same live dataset.
     pub(super) fn publish_series(&mut self, timeframe: Timeframe, now: Instant) {
+        // A covered chart no longer acquires bars. Release its publication so
+        // alert readers can take over even when this tab keeps repainting.
         // A multi-choice chart can substitute another outcome's bars for its base symbol.
-        if !self.is_market() || !self.pm_series.is_empty() {
+        if self.resting || !self.is_market() || !self.pm_series.is_empty() {
             self.series_publisher = None;
             return;
         }
@@ -737,27 +798,26 @@ impl Chart {
                 market, timeframe, now,
             ));
         }
-        // A live tick can arrive before the nights do; alerts still wait for the whole series.
-        let bars = if self.data_timeframe == Some(timeframe)
-            && self.partial != Some(Opening::DaySession)
-        {
-            self.candles.as_slice()
-        } else {
-            &[]
-        };
+        // A live tick can arrive before the nights do. Alerts still wait for the whole series.
+        let ready =
+            self.data_timeframe == Some(timeframe) && self.partial != Some(Opening::DaySession);
+        if ready && !self.candles.is_empty() {
+            let ticker = crate::model::chart::session_choice::encode(
+                &format!("{}:{}", self.source.watchlist_slug(), self.symbol),
+                self.shown_session,
+            );
+            self.candles.publish(&ticker, timeframe, self.grid());
+        }
         if let Some(publisher) = &self.series_publisher {
-            let warmed = bars.len() >= market::history::SCRIPT_DEPTH
+            let warmed = (ready && self.candles.len() >= market::history::SCRIPT_DEPTH)
                 || self.older.is_exhausted()
                 || !service::pages_back(self.source, timeframe);
-            let start = bars
-                .len()
-                .saturating_sub(market::history::SCRIPT_DEPTH + market::history::PAGE);
             let stream_gap = self
                 .series_gap_since_ms
                 .map(|_| ProviderError::interrupted(self.source));
             publisher.publish(
                 now,
-                &bars[start..],
+                ready.then(|| self.candles.shared()),
                 self.candles_restated,
                 self.error.as_ref().or(stream_gap.as_ref()),
                 service::chart_series::Freshness {
@@ -829,8 +889,19 @@ impl Chart {
         replay: bool,
         now_ms: i64,
     ) -> Option<Countdown> {
-        let appearance = self.chart.appearance();
-        if !appearance.canvas.bar_countdown || self.data_timeframe != Some(timeframe) {
+        if !self.chart.appearance().canvas.bar_countdown {
+            return None;
+        }
+        self.market_countdown(timeframe, replay, now_ms)
+    }
+
+    pub(super) fn market_countdown(
+        &self,
+        timeframe: Timeframe,
+        replay: bool,
+        now_ms: i64,
+    ) -> Option<Countdown> {
+        if self.data_timeframe != Some(timeframe) {
             return None;
         }
         Countdown::resolve(&CountdownInput {
@@ -964,15 +1035,37 @@ impl Chart {
         replay_cut: Option<i64>,
         ctx: &egui::Context,
     ) {
-        // The history behind a first look is on its way: a page asked now would hold it up.
-        if !self.is_market()
-            || !self.pm_series.is_empty()
-            || self.partial.is_some()
-            || self
+        self.request_history(timeframe, replay_cut, false, ctx);
+    }
+
+    pub(super) fn range_waits_for_history(&self) -> bool {
+        self.partial.is_some() && self.error.is_none()
+    }
+
+    pub(super) fn range_pages_supported(&self) -> bool {
+        self.is_market()
+            && self.pm_series.is_empty()
+            && self.partial.is_none()
+            && !self
                 .error
                 .as_ref()
                 .is_some_and(|error| error.kind == ErrorKind::OvernightUnavailable)
-        {
+    }
+
+    /// A date-range pick can need a page before the viewport reaches the edge.
+    pub(super) fn request_range_history(&mut self, timeframe: Timeframe, ctx: &egui::Context) {
+        self.request_history(timeframe, None, true, ctx);
+    }
+
+    fn request_history(
+        &mut self,
+        timeframe: Timeframe,
+        replay_cut: Option<i64>,
+        range: bool,
+        ctx: &egui::Context,
+    ) {
+        // The history behind a first look is on its way: a page asked now would hold it up.
+        if !self.range_pages_supported() {
             return;
         }
         let Some(end) = market::history::page_end_of(self.source, &self.symbol, &self.candles)
@@ -984,13 +1077,14 @@ impl Chart {
         let short_for_replay = self.replay_wants_older(timeframe, replay_cut);
         let wanted = self.older.should_request(
             crate::service::pages_back(self.source, timeframe),
-            self.chart.near_oldest_bar()
+            range
+                || self.chart.near_oldest_bar()
                 || (self.older.untouched()
                     && !self.source.reads_terminal(&self.symbol)
                     && self.source != DataSource::Massive)
                 || (self.source != DataSource::Massive
                     && market::history::short_for_scripts(
-                        self.chart.runs_scripts()
+                        self.chart.runs_scripts(timeframe)
                             || self
                                 .series_publisher
                                 .as_ref()
@@ -1052,7 +1146,12 @@ impl Chart {
                     &mut self.candles,
                     page,
                 ) {
-                    Some(added) => self.older.arrived(added),
+                    Some(added) => {
+                        if added > 0 {
+                            self.bump_candles_revision();
+                        }
+                        self.older.arrived(added);
+                    }
                     None => self.older.failed(Instant::now()),
                 }
             }
@@ -1126,7 +1225,8 @@ impl Chart {
                 } else if rewritten {
                     self.older.rewritten();
                 }
-                self.candles = refreshed.candles;
+                self.candles = refreshed.candles.into();
+                self.bump_candles_revision();
                 self.borrowed_candles = fetched.borrowed;
                 self.candles_restated = self.data_version.restated;
                 if !self.pm_series.is_empty() {
@@ -1167,9 +1267,13 @@ impl Chart {
                 }
             }
             Err(error) => {
+                if !service::ibkr::preview::keeps_preview(&error) {
+                    self.chart.opening_preview = None;
+                }
                 // The user's data was cleared or replaced by nothing: what was drawn is gone.
                 if self.source.restates_history(&self.symbol) && error.kind == ErrorKind::NoData {
                     self.candles.clear();
+                    self.bump_candles_revision();
                     self.reset_history();
                 }
                 // Without the nights this is not the chart that was asked for. The card says so
@@ -1178,6 +1282,7 @@ impl Chart {
                     && self.partial == Some(Opening::DaySession)
                 {
                     self.candles.clear();
+                    self.bump_candles_revision();
                     self.reset_history();
                     self.partial = None;
                 }
@@ -1240,7 +1345,7 @@ mod tests {
             local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_5, NOW);
         let mut newest = candle(open, 1.0);
         newest.close_time = open + 5 * 60_000 - 1;
-        chart.candles = vec![newest];
+        chart.candles = vec![newest].into();
         chart.last_data_ms = Some(NOW - 1_000);
         chart.data_timeframe = Some(Timeframe::MINUTE_5);
         chart
@@ -1271,7 +1376,7 @@ mod tests {
             let mut chart = Chart::blank(1, symbol, DataSource::Ibkr);
             let mut newest = candle(at(open), 100.);
             newest.close_time = newest.open_time + timeframe.nominal_ms() - 1;
-            chart.candles = vec![newest];
+            chart.candles = vec![newest].into();
             chart.last_data_ms = Some(at(now));
             chart.data_timeframe = Some(timeframe);
             chart
@@ -1321,7 +1426,7 @@ mod tests {
             local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, NOW);
         let mut minute = candle(open, 1.0);
         minute.close_time = open + 60_000 - 1;
-        chart.candles = vec![minute];
+        chart.candles = vec![minute].into();
         assert!(seconds_left(&chart, Timeframe::MINUTE_1, false).is_some());
         chart.clear_market_data();
         assert_eq!(seconds_left(&chart, Timeframe::MINUTE_1, false), None);
@@ -1573,6 +1678,8 @@ mod tests {
         assert!(!chart.refresh_due());
         chart.publish_series(Timeframe::MINUTE_30, Instant::now());
         assert_eq!(given(), 5);
+        let snapshot = alert.chart(Instant::now()).unwrap().snapshot;
+        assert!(Arc::ptr_eq(&snapshot.bars, chart.candles.shared()));
 
         // The nights refused: the card with the sessions there are, not a day chart called 24-hour.
         let mut refused = Chart::blank(2, "NIGHTS", DataSource::Ibkr);
@@ -1799,7 +1906,7 @@ mod tests {
     fn refreshed_over_live_bar(live_after: Duration, quiet: bool) -> Chart {
         let begun = Instant::now();
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
-        chart.candles = vec![candle(1, 1.0), candle(2, 9.0)];
+        chart.candles = vec![candle(1, 1.0), candle(2, 9.0)].into();
         chart.last_fetch = begun;
         let arrived = if quiet {
             begun - live_after
@@ -1936,6 +2043,86 @@ mod tests {
         chart.inbox = Some(receiver);
         chart.loading = true;
         chart.receive_fetch(Timeframe::MINUTE_1);
+    }
+
+    #[test]
+    fn an_interrupted_ibkr_preview_survives_until_a_definitive_answer() {
+        use crate::service::ibkr::preview::Preview;
+
+        let tf = Timeframe::MINUTE_1;
+        let mut chart = Chart::blank(1, service::chart_fixture::INTERRUPTED, DataSource::Ibkr);
+        chart.show_session_of(tf);
+        let (preview, finish) = Preview::pending_sample(&chart.venue_symbol(), tf);
+        chart.chart.opening_preview = Some(preview);
+        answer_fetch(
+            &mut chart,
+            Err(ProviderError::interrupted(DataSource::Ibkr)),
+        );
+        assert!(finish(), "a timeout must not abandon a pending preview");
+        chart.receive_fetch(tf);
+        let picture = chart
+            .chart
+            .opening_preview
+            .as_ref()
+            .and_then(Preview::picture);
+        assert!(
+            picture.is_some(),
+            "the saved picture arrived after the timeout"
+        );
+        assert!(chart.candles.is_empty() && chart.data_timeframe.is_none());
+        assert!(chart.provided_ms.is_none() && chart.data_as_of_ms.is_none());
+        assert_eq!(chart.error.as_ref().unwrap().kind, ErrorKind::Interrupted);
+
+        for kind in [
+            ErrorKind::RateLimited,
+            ErrorKind::Interrupted,
+            ErrorKind::NotListening,
+        ] {
+            answer_fetch(&mut chart, Err(ProviderError::new(DataSource::Ibkr, kind)));
+            assert!(
+                chart
+                    .chart
+                    .opening_preview
+                    .as_ref()
+                    .and_then(Preview::picture)
+                    .is_some()
+            );
+        }
+        answer_fetch(&mut chart, Ok(vec![candle(60_000, 42.)]));
+        assert!(chart.chart.opening_preview.is_none() && chart.error.is_none());
+        assert_eq!(open_times(&chart), [60_000]);
+    }
+
+    #[test]
+    fn an_ibkr_retry_or_reload_keeps_the_same_pending_preview_read() {
+        use crate::service::chart_series::Reload;
+        use crate::service::ibkr::preview::Preview;
+        let tf = Timeframe::MINUTE_1;
+        let ctx = egui::Context::default();
+        for reload in [
+            None,
+            Some(Reload::Manual(Instant::now())),
+            Some(Reload::Restored(Instant::now())),
+        ] {
+            let mut chart = Chart::blank(1, service::chart_fixture::INTERRUPTED, DataSource::Ibkr);
+            chart.show_session_of(tf);
+            let (preview, finish) = Preview::pending_sample(&chart.venue_symbol(), tf);
+            chart.chart.opening_preview = Some(preview);
+            chart.error = Some(ProviderError::new(DataSource::Ibkr, ErrorKind::RateLimited));
+            chart.reload = reload;
+            chart.fetch(tf, &ctx);
+            assert!(finish(), "lost the outstanding disk read on {reload:?}");
+            chart.receive_fetch(tf);
+            assert!(
+                chart
+                    .chart
+                    .opening_preview
+                    .as_ref()
+                    .and_then(Preview::picture)
+                    .is_some()
+            );
+            assert!(chart.candles.is_empty());
+        }
     }
 
     #[test]

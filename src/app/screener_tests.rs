@@ -164,8 +164,8 @@ fn closing_its_window_closes_the_screener_and_not_the_app() {
     let windows = rig.tabs.windows().snapshot();
     let (charts, alone) = (windows[0].0.id, windows[1].0.id);
     let shared = rig.tabs.shared();
-    assert!(shared.is_screener_window(alone));
-    assert!(!shared.is_screener_window(charts));
+    assert!(shared.is_page_window(alone));
+    assert!(!shared.is_page_window(charts));
     rig.tabs.windows().request_close_window(alone, false);
     assert_eq!(
         rig.tabs.windows().take_requests(),
@@ -187,7 +187,7 @@ fn closing_its_window_closes_the_screener_and_not_the_app() {
         rig.close(tab);
     }
     let last = rig.tabs.windows().snapshot()[0].0.id;
-    assert!(!rig.tabs.shared().is_screener_window(last));
+    assert!(!rig.tabs.shared().is_page_window(last));
 }
 
 /// "Rows open in: New chart tab" and a row's "Open in new chart tab", from a window that holds
@@ -216,7 +216,7 @@ fn a_new_chart_tab_leaves_the_screeners_window_to_the_screener() {
     let shared = rig.tabs.shared();
     shared.note_screener_window(alone, &rig.screener);
     assert_eq!(rig.screener.placement().last, Place::Window);
-    assert!(shared.is_screener_window(alone), "its X closes it alone");
+    assert!(shared.is_page_window(alone), "its X closes it alone");
 
     // In a tab among the charts a new tab joins them there.
     rig.move_to(Destination::Tab);

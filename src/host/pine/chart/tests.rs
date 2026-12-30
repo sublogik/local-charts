@@ -111,6 +111,10 @@ fn another_background_runs_again_only_a_script_that_reads_it() {
     wait(&mut runs, &chart, &instances, 2);
     let epochs = |runs: &ChartRuns| [1, 2].map(|id| runs.runs[&id].epoch);
     let [plain, reading] = epochs(&runs);
+    assert!(std::ptr::eq(
+        runs.output(1).unwrap(),
+        runs.styled_for_tests(1).unwrap()
+    ));
 
     chart.theme.background = 0x2e34_40ff;
     let ctx = egui::Context::default();
@@ -122,7 +126,7 @@ fn another_background_runs_again_only_a_script_that_reads_it() {
         runs.update(&ctx, &chart, &instances);
         runs.styled_for_tests(2)
             .and_then(|output| output.plots.first())
-            .is_some_and(|plot| plot.values.contains(&Some(46.0)))
+            .is_some_and(|plot| plot.values.iter().any(|v| v == Some(46.0)))
     });
 }
 
@@ -173,15 +177,16 @@ fn the_same_bars_are_what_equal_fingerprints_say() {
 fn the_bars_are_copied_and_hashed_again_only_when_they_change() {
     let mut runs = ChartRuns::default();
     let bars = hourly(20);
-    let first = Arc::clone(&runs.handed_bars(&bars).bars);
-    let again = Arc::clone(&runs.handed_bars(&bars.clone()).bars);
+    let series = frame(&bars, &symbol()).series;
+    let first = Arc::clone(&runs.handed_bars(&series, &bars).bars);
+    let again = Arc::clone(&runs.handed_bars(&series, &bars.clone()).bars);
     assert!(
         Arc::ptr_eq(&first, &again),
         "the same bars are handed again"
     );
     let mut inner = bars.clone();
     inner[3].high += 1.0;
-    let handed = runs.handed_bars(&inner);
+    let handed = runs.handed_bars(&series, &inner);
     assert!(!Arc::ptr_eq(&first, &handed.bars));
     assert_eq!(handed.fingerprint, candles_fingerprint(&inner));
 }
@@ -231,16 +236,23 @@ fn a_restart_is_a_new_epoch_and_keeps_the_last_valid_output_up() {
     wait(&mut runs, &frame(&bars, &symbol), &instances, 1);
     let epoch = runs.logs(1).unwrap().epoch;
     assert!(runs.has_valid_output(1));
+    let ctx = egui::Context::default();
+    runs.refresh();
+    let shown = runs.update(&ctx, &frame(&bars, &symbol), &instances);
+    assert_eq!(shown.len(), 1);
+    let restarted = runs.logs(1).unwrap().epoch;
+    assert!(restarted > epoch, "manual refresh reruns unchanged bars");
+    wait(&mut runs, &frame(&bars, &symbol), &instances, 1);
+    assert_eq!(runs.logs(1).unwrap().epoch, restarted);
     instances[0].source =
         "//@version=6\nindicator(\"Broken\", overlay = true)\nplot(close / na_function())\n".into();
-    let ctx = egui::Context::default();
     let shown = runs.update(&ctx, &frame(&bars, &symbol), &instances);
     assert_eq!(
         shown.len(),
         1,
         "the old output stays while the new run goes"
     );
-    assert!(runs.logs(1).unwrap().epoch > epoch);
+    assert!(runs.logs(1).unwrap().epoch > restarted);
 }
 
 #[test]
@@ -678,6 +690,7 @@ fn a_late_first_history_plot_only_previews_unchanged_closed_bars() {
         &frame(&original, &symbol),
         std::slice::from_ref(&source),
     );
+    let original = Arc::new(BarSnapshot::new(original));
     let sma = include_str!("../../../model/chart/ib_desk/averages.pine").replace("PERIOD", "W");
     let mut instances = [PineInstance::new(1, None, "SMA 1W", &sma)];
     let mut runs = ChartRuns::default();
@@ -816,7 +829,7 @@ plot(request.financial(syminfo.tickerid, "TOTAL_REVENUE", "FY"))"#;
     assert_eq!(runs.runs[&1].epoch, plain);
     assert_ne!(runs.runs[&2].epoch, reader);
     assert_eq!(
-        runs.output(2).unwrap().plots[0].values,
+        runs.output(2).unwrap().plots[0].values.to_vec(),
         [Some(80.), Some(100.), Some(100.)]
     );
     runs.set_company(&instrument, Some(&snapshot.clone()));
@@ -827,4 +840,210 @@ plot(request.financial(syminfo.tickerid, "TOTAL_REVENUE", "FY"))"#;
     );
     assert!(runs.company_for(&stock, reads).is_none());
     assert!(runs.output(2).is_none());
+}
+
+#[test]
+fn views_and_alerts_share_each_version_only_within_a_market_interval_and_session() {
+    use local_charts_market_core::market::bucket::Grid;
+    let mut data = hourly(45);
+    let mut series = frame_in(&data, &symbol(), Timeframe::HOUR_1).series;
+    series.symbol.ticker_id = "FIXTURE:SHARING".into();
+    series.symbol.grid = Grid::Utc;
+    let mut first = ChartRuns::default();
+    let mut second = ChartRuns::default();
+    let initial = Arc::clone(&first.handed_bars(&series, &data).bars);
+    assert!(Arc::ptr_eq(
+        &initial,
+        &second.indicator_bars(&series, &data)
+    ));
+    assert!(Arc::ptr_eq(
+        &initial,
+        &second.handed_bars(&series, &data).bars
+    ));
+    data[44].volume += 1.;
+    let alert = history::for_alert(&series.symbol, Timeframe::HOUR_1, Arc::new(data.clone()));
+    let next = Arc::clone(&second.handed_bars(&series, &data).bars);
+    assert!(Arc::ptr_eq(&next, &alert));
+    assert!(Arc::ptr_eq(&next, &first.handed_bars(&series, &data).bars));
+    assert_ne!(initial.last(), next.last());
+
+    let mut other = series.clone();
+    other.symbol.ticker_id.push('B');
+    assert!(!Arc::ptr_eq(&next, &second.handed_bars(&other, &data).bars));
+    assert!(Arc::ptr_eq(&next, &second.handed_bars(&series, &data).bars));
+    other = series.clone();
+    other.timeframe = Some(Timeframe::DAY_1);
+    assert!(!Arc::ptr_eq(&next, &second.handed_bars(&other, &data).bars));
+    assert!(Arc::ptr_eq(&next, &second.handed_bars(&series, &data).bars));
+    other = series.clone();
+    other.symbol.grid = Grid::WeekdayUtc;
+    assert!(!Arc::ptr_eq(&next, &second.handed_bars(&other, &data).bars));
+    let last = Arc::downgrade(&second.handed_bars(&other, &data).bars);
+    drop(second);
+    assert!(last.upgrade().is_none());
+}
+
+#[test]
+fn equal_chart_inputs_share_storage_and_a_tick_detaches_from_an_older_reader() {
+    use history::ChartBars;
+    let mut data = ChartBars::from(hourly(25));
+    let mut series = frame_in(&data, &symbol(), Timeframe::HOUR_1).series;
+    series.symbol.ticker_id = "FIXTURE:INPUT".into();
+    let publish = |data: &mut ChartBars| {
+        data.publish(
+            &series.symbol.ticker_id,
+            Timeframe::HOUR_1,
+            series.symbol.grid,
+        )
+    };
+    let mut other = ChartBars::from(data.to_vec());
+    publish(&mut data);
+    publish(&mut other);
+    assert!(Arc::ptr_eq(data.shared(), other.shared()));
+    let mut runs = ChartRuns::default();
+    let original = Arc::clone(&runs.handed_bars(&series, &data).bars);
+    assert!(original.shares_buffer(data.shared()));
+    data[24].close += 1.0;
+    publish(&mut data);
+    assert!(!Arc::ptr_eq(data.shared(), other.shared()));
+    let latest = &runs.handed_bars(&series, &data).bars;
+    assert!(latest.shares_buffer(other.shared()));
+    assert!(original.matches(&other));
+    assert!(latest.matches(&data));
+    other[24].close += 1.0;
+    publish(&mut other);
+    assert!(Arc::ptr_eq(data.shared(), other.shared()));
+    assert_ne!(original.last(), latest.last());
+}
+
+#[test]
+fn a_new_candle_leaves_no_spare_room_in_the_shared_history() {
+    use history::ChartBars;
+    let hours = hourly(101);
+    let mut data = ChartBars::from(hours[..100].to_vec());
+    let mut series = frame_in(&data, &symbol(), Timeframe::HOUR_1).series;
+    series.symbol.ticker_id = "FIXTURE:GROWTH".into();
+    let mut runs = ChartRuns::default();
+    let mut publish = |data: &mut ChartBars| {
+        data.publish(
+            &series.symbol.ticker_id,
+            Timeframe::HOUR_1,
+            series.symbol.grid,
+        );
+        Arc::clone(&runs.handed_bars(&series, data).bars)
+    };
+    publish(&mut data);
+    data[99].close += 1.0;
+    publish(&mut data);
+    // The next candle opens: the buffer it grew becomes the base of every reader.
+    data.push(hours[100].clone());
+    let base = publish(&mut data);
+    assert!(base.shares_buffer(data.shared()));
+    assert_eq!((data.len(), data.shared().capacity()), (101, 101));
+    // The tick after it copies the candles once and keeps that base.
+    data[100].close += 1.0;
+    assert_eq!(data.shared().capacity(), 101);
+    assert!(publish(&mut data).before_last().as_ptr() == base.before_last().as_ptr());
+}
+
+#[test]
+fn a_timeframe_filter_does_not_leave_a_worker_or_output_even_with_a_visible_neighbor() {
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    let ctx = egui::Context::default();
+    let bars = hourly(10);
+    let symbol = symbol();
+    let hour = frame_in(&bars, &symbol, Timeframe::HOUR_1);
+    let day = frame_in(&bars, &symbol, Timeframe::DAY_1);
+    let mut runs = ChartRuns::default();
+    let mut instances = [
+        PineInstance::new(1, None, "Plain", PLAIN),
+        PineInstance::new(2, None, "Neighbor", PLAIN),
+    ];
+    wait(&mut runs, &hour, &instances, 1);
+    let epoch = runs.logs(1).unwrap().epoch;
+    let cache = SeriesCache::default();
+    cache.seed(&runs.held_series_for_tests(1).unwrap(), "OKX:ETH-USDT");
+    assert_eq!(cache.live(), 1);
+    instances[0].set_rule(Rule {
+        intervals: Intervals::Only([Timeframe::DAY_1].into()),
+        ..Default::default()
+    });
+    // A capture and a status read can come before the next frame.
+    let first = &instances[..1];
+    assert!(runs.last_outputs(first, &hour.series, &bars).is_empty());
+    assert!(runs.status_of(&first[0], &hour.series).is_none());
+    for _ in 0..10 {
+        let shown = runs.update(&ctx, &hour, &instances);
+        assert!(shown.iter().all(|(_, _, id)| *id == 2));
+        assert!(runs.generation_for_tests(1).is_none());
+        assert!(runs.generation_for_tests(2).is_some());
+    }
+    wait_until("a hidden run kept its additional series", || {
+        cache.live() == 0
+    });
+    assert!(runs.update(&ctx, &hour, first).is_empty());
+    assert!(runs.handed.is_none() && runs.runs.is_empty());
+    wait(&mut runs, &day, first, 1);
+    assert!(runs.logs(1).unwrap().epoch > epoch);
+    assert_eq!(
+        runs.output(1).unwrap().plots[0].values.iter().last(),
+        Some(Some(109.))
+    );
+    assert!(runs.update(&ctx, &hour, first).is_empty());
+    assert!(runs.output(1).is_none());
+}
+
+/// A public, synthetic fixture. Pine expresses hours in minutes. Exercise every
+/// combination of inputs with the chart host, including changes to a live copy.
+#[test]
+fn a_scripts_own_five_timeframe_switches_work_independently() {
+    let source = r#"//@version=6
+indicator("Timeframe switches")
+ten = input.bool(false, "10m")
+fifteen = input.bool(false, "15m")
+thirty = input.bool(false, "30m")
+hour = input.bool(false, "1h")
+four = input.bool(false, "4h")
+active = (ten and timeframe.period == "10") or (fifteen and timeframe.period == "15") or (thirty and timeframe.period == "30") or (hour and timeframe.period == "60") or (four and timeframe.period == "240")
+plot(active ? timeframe.multiplier : 0)
+"#;
+    let cases = [
+        ("ten", Timeframe::MINUTE_10, 10.),
+        ("fifteen", Timeframe::MINUTE_15, 15.),
+        ("thirty", Timeframe::MINUTE_30, 30.),
+        ("hour", Timeframe::HOUR_1, 60.),
+        ("four", Timeframe::HOUR_4, 240.),
+    ];
+    let symbol = symbol();
+    let mut runs = ChartRuns::default();
+    let mut script = PineInstance::new(1, None, "Switches", source);
+    let mut bars = hourly(4);
+    for (index, (_, timeframe, minutes)) in cases.iter().copied().enumerate() {
+        for (i, bar) in bars.iter_mut().enumerate() {
+            bar.open_time = i as i64 * timeframe.nominal_ms();
+            bar.close_time = bar.open_time + timeframe.nominal_ms() - 1;
+        }
+        let chart = frame_in(&bars, &symbol, timeframe);
+        for bits in 0..32 {
+            for (i, (key, ..)) in cases.iter().enumerate() {
+                script
+                    .inputs
+                    .insert((*key).into(), StoredInput::Bool(bits & (1 << i) != 0));
+            }
+            wait(&mut runs, &chart, std::slice::from_ref(&script), 1);
+            let expected = if bits & (1 << index) != 0 {
+                minutes
+            } else {
+                0.
+            };
+            let output = runs
+                .output(1)
+                .unwrap_or_else(|| panic!("{:?}", runs.error(1)));
+            assert_eq!(
+                output.plots[0].values,
+                vec![Some(expected); bars.len()].into(),
+                "{timeframe} inputs {bits:05b}"
+            );
+        }
+    }
 }

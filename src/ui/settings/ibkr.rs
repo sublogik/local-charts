@@ -97,7 +97,7 @@ pub fn body(ui: &mut egui::Ui, state: &mut IbkrState, saved: &Connection) -> Opt
                     "In its settings, open API ▸ Settings and turn on Enable ActiveX and Socket Clients."
                 ))
                 .detail(tr!(
-                    "Leave Read-Only API on: Local Charts only reads prices and never places orders."
+                    "Leave Read-Only API on: Local Charts reads prices and your account and never places orders."
                 )),
                 Step::new(tr!(
                     "The first time Local Charts connects, the program may ask you to accept it."

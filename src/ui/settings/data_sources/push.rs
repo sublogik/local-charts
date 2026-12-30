@@ -35,9 +35,9 @@ pub struct PushSheet {
     pub port: String,
     pub register: bool,
     pub delete: bool,
-    /// A token just made. While there is one the sheet shows it, this one time.
+    /// A token just made. Only available to the copy buttons while the sheet is open.
     pub token: Option<Secret>,
-    /// The program the source was made for, which the sheet that shows the token explains.
+    /// The program the source was made for, explained next to the copy buttons.
     pub preset: Option<Preset>,
     /// The source just added, whose card says what arrives while the sheet is open.
     pub created: Option<String>,
@@ -133,7 +133,7 @@ pub(super) fn show(
             });
             footer(ui, open, actions)
         });
-    // A token is shown once: a stray Escape does not throw it away.
+    // A token can only be copied here: a stray Escape does not throw it away.
     if close || (escaped && open.token.is_none()) {
         state.push = None;
     }
@@ -227,9 +227,9 @@ fn code(ui: &mut egui::Ui, text: &str) {
 fn how_to_send(ui: &mut egui::Ui, open: &PushSheet, token: &str) {
     note(
         ui,
-        tr!("Copy the token now. Local Charts does not keep it and cannot show it again."),
+        tr!("Copy the token before closing. It cannot be recovered."),
     );
-    code(ui, token);
+    code(ui, "•••• •••• ••••");
     if kit::push_button(ui, Some(Icon::CopyDoc), tr!("Copy token"), true).clicked() {
         ui.ctx().copy_text(token.to_owned());
     }
@@ -237,7 +237,7 @@ fn how_to_send(ui: &mut egui::Ui, open: &PushSheet, token: &str) {
     note(ui, tr!("To add a symbol and send it a value:"));
     let commands = example(&open.port);
     code(ui, &commands);
-    // Copied with the token, which is already shown above, so that they run as pasted.
+    // Only the explicit copy includes the token so the commands run as pasted.
     if kit::push_button(ui, Some(Icon::CopyDoc), tr!("Copy commands"), true).clicked() {
         ui.ctx().copy_text(format!("TOKEN={token}\n{commands}"));
     }
@@ -271,11 +271,11 @@ fn connect_metatrader(ui: &mut egui::Ui, open: &PushSheet, token: &str, input: &
     );
     note(
         ui,
-        tr!("Copy the token now. Local Charts does not keep it and cannot show it again."),
+        tr!("Copy the token before closing. It cannot be recovered."),
     );
-    code(ui, token);
+    code(ui, "•••• •••• ••••");
     // The two buttons are steps 1 and 3.
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if kit::push_button(ui, Some(Icon::CopyDoc), tr!("Copy token"), true).clicked() {
             ui.ctx().copy_text(token.to_owned());
         }
@@ -341,7 +341,7 @@ fn footer(ui: &mut egui::Ui, open: &mut PushSheet, actions: &mut Vec<Action>) ->
                 return;
             }
             let label = if open.editing.is_some() {
-                tr!("Save")
+                tr!("Update")
             } else {
                 tr!("Add")
             };
@@ -355,6 +355,19 @@ fn footer(ui: &mut egui::Ui, open: &mut PushSheet, actions: &mut Vec<Action>) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn push_setup_offers_copy_without_displaying_the_token() {
+        use crate::ui::render_tests::Screen;
+        let mut screen = Screen::new(eframe::egui::vec2(440.0, 600.0));
+        let output = screen.run(vec![], |ui| {
+            super::how_to_send(ui, &Default::default(), "sample-secret-value")
+        });
+        let words = Screen::words(&output);
+        assert!(words.iter().any(|s| s == "Copy token"));
+        assert!(!words.iter().any(|s| s.contains("sample-secret-value")));
+        assert!(output.platform_output.commands.is_empty());
+    }
+
     #[test]
     fn the_example_is_what_a_shell_takes() {
         let commands = super::example("8766");

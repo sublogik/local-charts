@@ -7,9 +7,11 @@ mod preset;
 #[cfg(test)]
 mod tests;
 
+use super::panel::SlotAsk;
 use super::{ChartWorkspace, events};
 use crate::host::paper::PaperHost;
 use crate::model::cursor::CursorMode;
+use crate::model::panel::slot::Content;
 use crate::model::{Drawing, DrawingCommand, DrawingStyle, Tool};
 use crate::ui::ViewMove;
 use crate::ui::chart::settings::ChartSettingsState;
@@ -58,7 +60,7 @@ impl ChartWorkspace {
         paper_host: &mut PaperHost,
         window: egui::Rect,
     ) {
-        if self.charts.is_empty() {
+        if self.is_blank() {
             egui::Frame::new()
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| self.show_empty_state(ui));
@@ -70,7 +72,7 @@ impl ChartWorkspace {
         // Before the cards are drawn, or a chart takes the Escape that ends the drag.
         splitter::settle(ui.ctx(), &mut self.grid_resize);
         // What is drawn: the grid, with the sizes of an edge being dragged.
-        if self.charts.len() <= 1 {
+        if self.charts.is_empty() || (self.charts.len() == 1 && !self.has_panels()) {
             self.solo_chart = false;
         }
         let mut plan = if self.solo_chart
@@ -149,8 +151,15 @@ impl ChartWorkspace {
         let link_view = self.link_view_settings();
         let link_focus = link_view
             .is_linked()
-            .then(|| self.resolved_focused_id())
+            .then(|| match self.resolved_focused_id() {
+                Some(focused) if self.is_as_tab(focused) => Some(focused),
+                _ => self.chart_for_tab().map(|chart| chart.id),
+            })
             .flatten();
+        let mut slot_asks: Vec<SlotAsk> = Vec::new();
+        let mut slot_bars: Vec<(u64, egui::Rect)> = Vec::new();
+        // The slots whose chart had no bars to follow its group with.
+        let mut slots_waiting: Vec<u64> = Vec::new();
         // The chart that follows the group had no bars to follow with this frame.
         let mut link_waiting = false;
 
@@ -167,7 +176,10 @@ impl ChartWorkspace {
         let mut drawing_properties_request: Option<(u64, u64)> = None;
         let mut drawing_style_copied: Option<(Tool, DrawingStyle)> = None;
         let style_clipboard = self.tools.style_clipboard();
-        let dialog_open = self.context_menu_open()
+        // The application can draw a modal (for example an update) after the entire workspace.
+        let modal = ui.memory(|m| m.top_modal_layer().is_some());
+        let dialog_open = modal
+            || self.context_menu_open()
             || self.tools.has_dialog()
             || self.content.sheet_open()
             || self.sheet_over_charts();
@@ -176,6 +188,7 @@ impl ChartWorkspace {
         let mut drawing_removal = None;
         let mut drawing_share = None;
         let mut drawing_alert: Option<(u64, f64)> = None;
+        let mut drawing_levels = None;
         self.reconcile_setups();
         self.reconcile_selection();
         // The point prompt floats above whatever it is drawn with: it steps aside for a sheet.
@@ -258,25 +271,55 @@ impl ChartWorkspace {
                 rect: column_rect,
                 cards: Vec::new(),
             };
-            for (row, (&chart_id, (top, bottom))) in
-                column.chart_ids().iter().zip(heights).enumerate()
+            for (row, (&place, (top, bottom))) in column.chart_ids().iter().zip(heights).enumerate()
             {
-                let Some(&index) = index_map.get(&chart_id) else {
-                    continue;
-                };
                 let rect = egui::Rect::from_x_y_ranges(
                     column_rect.x_range(),
                     column_rect.top() + top..=column_rect.top() + bottom,
                 );
-                zone.cards.push((chart_id, (rect.top(), rect.bottom())));
-                let rect = axes.rect(rect);
-                let is_focused = multi && focused == Some(chart_id);
+                zone.cards.push((place, (rect.top(), rect.bottom())));
+                let whole = axes.rect(rect);
                 let slot = axes.slot(card::Slot {
                     columns: column_total,
                     column: column_index,
                     rows: column.chart_ids().len(),
                     row,
                 });
+                let rect = self.draw_slot_bar(ui, place, whole, &mut slot_asks);
+                if rect != whole {
+                    slot_bars.push((place, whole.with_max_y(rect.top())));
+                    slot.seam_beside(ui, whole.with_max_y(rect.top()));
+                }
+                let chart_id = match self.panels.slots.shown_at(place) {
+                    Content::Chart(id) => id,
+                    Content::Panel(panel) => {
+                        let card = egui::UiBuilder::new()
+                            .id_salt(("grid-panel", panel.id))
+                            .max_rect(rect)
+                            .layout(egui::Layout::top_down(egui::Align::Min));
+                        ui.scope_builder(card, |ui| {
+                            ui.shrink_clip_rect(rect);
+                            if previewed == Some(place) {
+                                ui.multiply_opacity(0.35);
+                            }
+                            card::show(ui, slot, None, |ui| {
+                                self.draw_panel(ui, panel.id, &mut slot_asks);
+                            });
+                        });
+                        continue;
+                    }
+                };
+                let Some(&index) = index_map.get(&chart_id) else {
+                    continue;
+                };
+                self.note_drawn(chart_id);
+                let is_focused = multi && focused == Some(chart_id);
+                // Out of the tab's links, the chart answers to its slot's group alone.
+                let as_tab = self.is_as_tab(chart_id);
+                let linked = linked && as_tab;
+                let own_group = self
+                    .own_group(chart_id)
+                    .map(|(slot, group)| (slot, self.panels.slots.toggles(group).viewport()));
                 let outline = if replaying {
                     Some(ui::theme::REPLAY)
                 } else {
@@ -292,7 +335,7 @@ impl ChartWorkspace {
                 let scope = ui.scope_builder(card, |ui| {
                     ui.shrink_clip_rect(rect);
                     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                    if previewed == Some(chart_id) {
+                    if previewed == Some(place) {
                         ui.multiply_opacity(0.35);
                     }
                     let chart = &mut self.charts[index];
@@ -376,6 +419,9 @@ impl ChartWorkspace {
                         chart.adjustment.history(replay_ms),
                         adjustment_error.is_some(),
                     );
+                    chart
+                        .chart
+                        .set_market_revision(chart.displayed_revision(replay_ms));
                     let candles = chart.adjustment.display(&chart.candles, replay_ms);
                     // Settings being edited show on the charts they would go to before they do.
                     let previewed = self.context.previewed(chart_id, &chart.indicators);
@@ -401,6 +447,20 @@ impl ChartWorkspace {
                             (&chart.symbol, chart.source),
                             candles,
                         );
+                    }
+                    if let Some((slot, view)) = own_group {
+                        if candles.is_empty() {
+                            slots_waiting.push(slot);
+                        } else {
+                            let state = self.panels.links.entry(slot).or_default();
+                            chart.chart.follow_sync(
+                                &mut state.hub,
+                                chart_id,
+                                view,
+                                (&chart.symbol, chart.source),
+                                candles,
+                            );
+                        }
                     }
                     let instrument = InstrumentId::new(chart.source, &chart.symbol);
                     events::feed(
@@ -565,6 +625,17 @@ impl ChartWorkspace {
                                 .outbox
                                 .push(crate::model::tab::link::LinkSignal::View(change));
                         }
+                        if let Some((slot, view)) = own_group
+                            && view.is_linked()
+                            && let Some(change) = chart.chart.link_change()
+                        {
+                            self.panels
+                                .links
+                                .entry(slot)
+                                .or_default()
+                                .outbox
+                                .push(crate::model::tab::link::LinkSignal::View(change));
+                        }
                         if linked && chart.chart.publish_sync(&mut self.sync_hub, chart_id, sync) {
                             navigated = true;
                         }
@@ -595,6 +666,9 @@ impl ChartWorkspace {
                         }
                         if let Some(price) = frame.alert_price {
                             drawing_alert = Some((chart_id, price));
+                        }
+                        if let Some(levels) = frame.alert_levels.take() {
+                            drawing_levels = Some((chart_id, levels));
                         }
                         if frame.style_copied.is_some() {
                             drawing_style_copied = frame.style_copied;
@@ -726,13 +800,17 @@ impl ChartWorkspace {
 
         self.sync_hub.end_frame();
         self.link_state.end_frame(link_waiting);
+        for (slot, state) in &mut self.panels.links {
+            state.end_frame(slots_waiting.contains(slot));
+        }
         if navigated {
             // Charts drawn before the one being navigated hear of it one frame later: ask for it
             // at once.
             ctx.request_repaint();
         }
 
-        if !self.solo_chart {
+        let onto_bar = self.drive_drag_onto_bar(&ctx, dragged, &slot_bars, &mut slot_asks);
+        if !self.solo_chart && !onto_bar {
             self.drive_grid_drag(
                 &ctx,
                 dragged,
@@ -749,6 +827,7 @@ impl ChartWorkspace {
             commands.push(ChartCommand::Focus(id));
             ctx.request_repaint();
         }
+        self.apply_slot_asks(slot_asks, &ctx);
         drawing_escape |= self.drive_portion_selection(&ctx, grid_rect);
         self.show_favorites_bar(&ctx, grid_rect, window);
 
@@ -926,6 +1005,9 @@ impl ChartWorkspace {
         if let Some((chart_id, price)) = drawing_alert {
             self.start_alert_at(chart_id, Some(price));
         }
+        if let Some((chart_id, levels)) = drawing_levels {
+            self.start_drawing_alert(chart_id, levels);
+        }
         if let Some((tool, style)) = drawing_style_copied {
             self.tools.copy_style(tool, style);
         }
@@ -934,6 +1016,7 @@ impl ChartWorkspace {
         }
         let esc_pressed = ui::kit::focus::escape_below_popups(ui.ctx());
         if esc_pressed
+            && !modal
             && !drawing_escape
             && !self.replay.is_choosing_date()
             && !self.context_menu_open()

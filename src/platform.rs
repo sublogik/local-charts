@@ -490,10 +490,10 @@ pub fn desktop_notifications_title() -> &'static str {
     }
 }
 
-/// What the system-notifications switch does. Windows has no background agent: only while open.
+/// What the system-notifications switch does.
 pub fn desktop_notifications_hint() -> &'static str {
     if cfg!(windows) {
-        tr!("Send alerts as Windows notifications while Local Charts is open.")
+        tr!("Send alerts as Windows notifications.")
     } else {
         tr!("Send alerts through Notification Center, including in the background.")
     }
@@ -509,6 +509,14 @@ pub fn desktop_notifications_denied() -> &'static str {
         tr!(
             "Alerts still fire and are logged here, but macOS will not show them. Allow Local Charts in System Settings."
         )
+    }
+}
+
+/// Opens the Windows page of the networks this computer is on, where one is marked private.
+pub fn open_network_settings() {
+    if cfg!(windows) {
+        let mut command = std::process::Command::new("explorer");
+        let _ = command.arg("ms-settings:network-status").spawn();
     }
 }
 
@@ -572,9 +580,20 @@ pub const fn has_icloud_sync() -> bool {
     cfg!(all(target_os = "macos", feature = "icloud"))
 }
 
+/// Workspace sync keeps an OS-protected pairing on Windows and Linux.
+pub const fn has_device_sync() -> bool {
+    cfg!(any(windows, target_os = "linux"))
+}
+
 /// Whether this build can read a MetaTrader 5 terminal, which only runs on Windows. Settings
 /// hides the page otherwise.
 pub const fn reads_metatrader() -> bool {
+    cfg!(windows)
+}
+
+/// Whether this build can serve charts to the user's phone, which so far only Windows can: the link
+/// has to know which networks are private.
+pub const fn has_phone_link() -> bool {
     cfg!(windows)
 }
 

@@ -486,7 +486,7 @@ pub fn name_dialog(
 ) -> Outcome {
     let valid = !name.trim().is_empty() && problem.is_none();
     let mut outcome = Outcome::Stay;
-    sheet::show(ctx, Id::unique(id), DIALOG_WIDTH, |ui| {
+    let (_, escaped) = sheet::show_escapable(ctx, Id::unique(id), DIALOG_WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
             sheet::header(ui, Icon::Palette, title, subtitle, theme::accent());
@@ -534,7 +534,7 @@ pub fn name_dialog(
             }
         });
     });
-    if ctx.input(|input| input.key_pressed(Key::Escape)) {
+    if escaped {
         outcome = Outcome::Cancel;
     } else if matches!(outcome, Outcome::Stay)
         && valid
@@ -599,7 +599,7 @@ pub fn group_heading(ui: &mut Ui, label: &str, changed: usize) -> bool {
                 // As wide as its one row needs, not a guessed width.
                 kit::menu_scope(ui, 0.0);
                 kit::menu_fit(ui, &[&label]);
-                if kit::menu_item(ui, Icon::Undo, &label, changed > 0, false) {
+                if kit::menu_item(ui, Icon::ResetView, &label, changed > 0, false) {
                     reset = true;
                     ui.close();
                 }
@@ -672,7 +672,7 @@ fn color_line(ui: &mut Ui, row: &ColorRow) -> Option<ColorEdit> {
                     theme = row.base_name,
                     color = row.base_color.to_hex()
                 );
-                if icons::button(ui, Icon::Undo, 22.0, theme::text_secondary(), &back).clicked() {
+                if icons::button(ui, Icon::ResetView, 22.0, theme::text_secondary(), &back).clicked() {
                     edit = Some(ColorEdit::Reset);
                 }
             } else {

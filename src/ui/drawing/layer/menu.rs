@@ -75,7 +75,7 @@ pub(super) enum Action {
     Link(super::LinkRequest),
     Settings,
     EditText,
-    /// A price alert at a horizontal line's price.
+    /// An alert on a price line or one of a drawing’s levels.
     Alert,
     Copy,
     Duplicate,
@@ -308,13 +308,13 @@ impl DrawingLayer {
                                 if let Some(request) = link_controls(ui, drawing) {
                                     action = Some(Action::Link(request));
                                 }
-                                if is_price_line(drawing)
+                                if offers_alert(drawing)
                                     && icons::button(
                                         ui,
-                                        Icon::Bell,
+                                        Icon::BellPlus,
                                         26.0,
                                         theme::text_primary(),
-                                        tr!("Add alert at this price"),
+                                        alert_title(drawing),
                                     )
                                     .clicked()
                                 {
@@ -651,13 +651,13 @@ impl DrawingLayer {
                     Action::ReversePosition,
                 );
             }
-            if let Some(drawing) = first.filter(|d| single && is_price_line(d)) {
+            if let Some(drawing) = first.filter(|d| single && offers_alert(d)) {
                 item(
                     ui,
-                    Icon::Bell,
-                    tr!("Add alert at this price"),
+                    Icon::BellPlus,
+                    alert_title(drawing),
                     None,
-                    !drawing.locked(),
+                    true,
                     false,
                     Action::Alert,
                 );
@@ -823,7 +823,7 @@ impl DrawingLayer {
             );
             item(
                 ui,
-                Icon::CopyDoc,
+                Icon::Duplicate,
                 tr!("Duplicate"),
                 Some(shortcut::DUPLICATE_DRAWING.label()),
                 true,
@@ -833,7 +833,7 @@ impl DrawingLayer {
             kit::menu_separator(ui);
             item(
                 ui,
-                Icon::CopyDoc,
+                Icon::StyleRoller,
                 tr!("Copy style"),
                 None,
                 has_style,
@@ -919,7 +919,7 @@ impl DrawingLayer {
             );
             item(
                 ui,
-                Icon::BringForward,
+                Icon::BringToFront,
                 tr!("Bring to front"),
                 None,
                 true,
@@ -928,7 +928,7 @@ impl DrawingLayer {
             );
             item(
                 ui,
-                Icon::SendBackward,
+                Icon::SendToBack,
                 tr!("Send to back"),
                 None,
                 true,
@@ -1052,7 +1052,16 @@ impl DrawingLayer {
             }
             Action::Alert => {
                 if let [drawing] = &targets[..] {
-                    frame.alert_price = drawing.anchors().first().map(|anchor| anchor.price);
+                    if is_price_line(drawing) {
+                        frame.alert_price = drawing.anchors().first().map(|anchor| anchor.price);
+                    } else if crate::ui::alert::drawing::supports(drawing) {
+                        frame.alert_levels = Some(crate::ui::alert::drawing::levels(
+                            drawing,
+                            &proj.times,
+                            frame.timeframe,
+                            proj.scale.logarithmic,
+                        ));
+                    }
                 }
             }
             Action::Copy => {
@@ -1162,10 +1171,19 @@ impl DrawingLayer {
     }
 }
 
-/// The vertex limits of a path or polyline: its minimum and its current count.
-/// Whether the drawing marks one price: a horizontal line or ray, or a crossline. An alert needs
-/// a price that does not change with time, so a sloped line offers none. On a script pane the
-/// line marks a value of the script, not a price.
+pub(super) fn offers_alert(drawing: &Drawing) -> bool {
+    is_price_line(drawing) || crate::ui::alert::drawing::supports(drawing)
+}
+
+fn alert_title(drawing: &Drawing) -> &'static str {
+    if is_price_line(drawing) {
+        tr!("Add alert at this price")
+    } else {
+        tr!("Create Alert")
+    }
+}
+
+/// A horizontal line or ray, or a crossline, on the market price scale.
 pub(super) fn is_price_line(drawing: &Drawing) -> bool {
     drawing.pane().is_none()
         && matches!(

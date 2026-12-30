@@ -159,7 +159,12 @@ impl StyleOverrides {
             }
             if let Some(override_color) = self.color(StyleKind::Plot, plot.id) {
                 plot.color = recolored(plot.color, override_color);
-                for color in plot.colors.iter_mut().chain(&mut plot.ahead.colors) {
+                plot.colors = plot
+                    .colors
+                    .iter()
+                    .map(|color| recolored_optional(color, override_color))
+                    .collect();
+                for color in &mut plot.ahead.colors {
                     *color = recolored_optional(*color, override_color);
                 }
             }
@@ -273,7 +278,7 @@ pub fn style_rows(output: &VisualOutput) -> Vec<StyleRow> {
                 plot.id,
                 plot.title.as_deref(),
                 "Plot",
-                fixed_color(&plot.colors),
+                unique_color(plot.colors.iter()),
                 width,
             );
         }
@@ -453,15 +458,13 @@ fn width_styles(style: PlotStyle) -> bool {
 
 /// The one color every visible bar uses, or `None` when the script varies it (or never shows one).
 fn fixed_color(colors: &[Option<u32>]) -> Option<u32> {
-    let mut visible: Vec<u32> = colors
-        .iter()
-        .flatten()
-        .copied()
-        .filter(|color| color & 0xFF != 0)
-        .collect();
-    visible.sort_unstable();
-    visible.dedup();
-    (visible.len() == 1).then(|| visible[0])
+    unique_color(colors.iter().copied())
+}
+
+fn unique_color(colors: impl Iterator<Item = Option<u32>>) -> Option<u32> {
+    let mut visible = colors.flatten().filter(|color| color & 0xFF != 0);
+    let first = visible.next()?;
+    visible.all(|color| color == first).then_some(first)
 }
 
 /// A color the user picked replaces a visible one; `na` (nil) and fully transparent stay as they are.
@@ -503,11 +506,11 @@ mod tests {
             ahead: Default::default(),
             id,
             title: Some(format!("Plot {id}")),
-            values: vec![Some(1.0)],
+            values: vec![Some(1.0)].into(),
             color,
             line_width: 2,
             style: PlotStyle::Line,
-            colors: vec![Some(color)],
+            colors: vec![Some(color)].into(),
             display: DISPLAY_ALL,
             hist_base: 0.0,
             offset: 0,

@@ -22,6 +22,12 @@ yanked = "deny"
 # Each ignore needs a reason and a way out. These are "unmaintained" notices (nothing exploitable is
 # reported); revisit them when the owner of the dependency moves.
 ignore = [
+    # AccessKit on Linux still requires zbus 5. The maintainers shipped the fix in
+    # 5.19.1 after the advisory listed only >=6.9.0. The two bans below enforce
+    # both fixed versions. Review by 2027-01-31. Remove all three entries once
+    # RustSec lists the backport.
+    # https://github.com/z-galaxy/zbus/releases/tag/zbus-5.19.1
+    { id = "RUSTSEC-2026-0724", reason = "Upstream 5.19.1 backport, enforced by exact version bans below" },
     # Direct dependency (font family list in Settings). Last release still works; look for a
     # replacement (read-only name/post tables) before it stops parsing new fonts.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser: unmaintained, direct dependency, read-only font parsing" },
@@ -51,7 +57,11 @@ allow-git = []
 multiple-versions = "allow"
 wildcards = "deny"
 # Needed once something pulls in a C TLS stack: OpenSSL is not used, rustls is.
-deny = [{ crate = "openssl-sys" }, { crate = "openssl" }, { crate = "native-tls" }]
+deny = [
+    { crate = "openssl-sys" }, { crate = "openssl" }, { crate = "native-tls" },
+    { crate = "zbus:<5.19.1", reason = "RUSTSEC-2026-0724 requires the upstream fix" },
+    { crate = "zbus:>5.19.1, <6.9.0", reason = "Only the 5.19.1 backport and >=6.9.0 are cleared" },
+]
 
 [licenses]
 version = 2

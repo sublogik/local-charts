@@ -126,6 +126,15 @@ fn what_does_not_fit_one_run_is_read_in_several_or_refused() {
     pull_in_runs(&source, &series, &store, None, &gate, 4).unwrap();
     assert_eq!(held(&store), rows);
 
+    // An escaped JSON Pointer naming a slash-prefixed SQL column alias is unescaped before sorting.
+    let slash_alias =
+        "SELECT at AS \"/at\", value FROM price WHERE at > {since_ms} ORDER BY at DESC";
+    let (mut source, series) = sqlite(&file, slash_alias);
+    source.mapping.time = "/~1at".to_owned();
+    let store = MemoryStore::new();
+    pull_in_runs(&source, &series, &store, None, &gate, 4).unwrap();
+    assert_eq!(held(&store), rows);
+
     // Times written so that the database sorts them otherwise than by date.
     let as_text = "SELECT CAST(at AS TEXT) AS at, value FROM price \
                    WHERE price.at > {since_ms} -- by text";
@@ -281,4 +290,13 @@ fn a_missing_password_waits_for_the_person() {
     wait_for(|| {
         supervisor.standing(&source.id).status.state == ConnectionState::AuthenticationFailed
     });
+}
+
+#[test]
+fn a_row_above_the_line_limit_is_refused_before_appending() {
+    let mut table = Table::new(vec!["note".to_owned()]);
+    let huge = serde_json::Value::String("a".repeat(2 << 20));
+    assert!(!table.push(vec![huge], 10));
+    assert!(table.lines.is_empty());
+    assert_eq!(table.rows, 0);
 }

@@ -54,6 +54,27 @@ impl AlertRuntimeControl {
         self.status_probe = None;
     }
 
+    /// Only the worker takes the lease or transfers it to a save before yielding.
+    pub(super) fn turn(&mut self, decision: GuiRuntimeDecision) -> RuntimeTurn {
+        let mut released = None;
+        let mut took_lease = false;
+        if decision != GuiRuntimeDecision::Foreground {
+            released = self.lease.take();
+        } else if self.lease.is_none()
+            && let Some(directory) = crate::paths::data_dir()
+        {
+            self.lease = AlertRuntimeLease::try_acquire(&directory).ok().flatten();
+            took_lease = self.lease.is_some();
+        }
+        RuntimeTurn {
+            decision,
+            owns_lease: self.lease.is_some(),
+            took_lease,
+            released,
+            service_state: self.service_state,
+        }
+    }
+
     /// Whether the agent that owns the runtime is from another build than `own_build` and has not
     /// been restarted yet. True once per run: it records the request.
     pub(super) fn takes_restart_of_stale_agent(
@@ -136,9 +157,9 @@ impl AlertRegistration {
         alert: Box<PriceAlert>,
         baseline: Option<f64>,
         now: i64,
-    ) {
-        // The sheets have always ignored a failed save; the side effects below are skipped though.
-        let _ = self.commit_checked(store, alert, baseline, None, now);
+    ) -> rusqlite::Result<()> {
+        self.commit_checked(store, alert, baseline, None, now)
+            .map(|_| ())
     }
 
     /// [`Self::commit`] for a caller that must know whether the alert reached the queue: the MCP
@@ -171,6 +192,11 @@ impl AlertRegistration {
         std::thread::spawn(move || {
             let _ = notifier.request_authorization();
         });
+        // Saving a rule must never register a Windows login item or
+        // surrender this owner's lease. Only the switch changes consent.
+        if cfg!(windows) {
+            return;
+        }
         let service_state = self
             .background_service
             .lock()
@@ -179,6 +205,21 @@ impl AlertRegistration {
         if let Ok(mut control) = self.runtime_control.lock() {
             control.retrying(service_state, now);
         }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn set_enabled(&self, enabled: bool, now: i64) -> bool {
+        let mut control = lock(&self.runtime_control);
+        let state = lock(&self.background_service).set_enabled(enabled);
+        control.service_state = state;
+        control.status_probe = None;
+        control.last_status_check_ms = now;
+        state
+            == if enabled {
+                AlertServiceState::Enabled
+            } else {
+                AlertServiceState::Disabled
+            }
     }
 
     /// Settings ▸ Alerts' Retry: registers the background service again.
@@ -207,7 +248,7 @@ impl AlertRegistration {
         self.poll_restart(&mut control, now);
         control.poll_service_status();
         if control.status_probe.is_none()
-            && now.saturating_sub(control.last_status_check_ms) >= 1_000
+            && !(0..1_000).contains(&now.saturating_sub(control.last_status_check_ms))
         {
             match self.background_service.lock() {
                 Ok(service) => {
@@ -224,34 +265,24 @@ impl AlertRegistration {
             }
             control.last_status_check_ms = now;
         }
-        let decision = gui_runtime_decision(
-            control.service_state,
-            health,
-            now,
-            control.registration_attempted_at_ms,
-        );
+        // Windows has the reverse priority of a macOS login item. The
+        // helper yields when the app opens. Only the lease grants ownership.
+        let decision = if cfg!(windows) {
+            GuiRuntimeDecision::Foreground
+        } else {
+            gui_runtime_decision(
+                control.service_state,
+                health,
+                now,
+                control.registration_attempted_at_ms,
+            )
+        };
         if decision == GuiRuntimeDecision::Agent
             && control.takes_restart_of_stale_agent(health, now, own_build)
         {
             self.restart_agent(&mut control);
         }
-        let mut released = None;
-        let mut took_lease = false;
-        if decision != GuiRuntimeDecision::Foreground {
-            released = control.lease.take();
-        } else if control.lease.is_none()
-            && let Some(directory) = crate::paths::data_dir()
-        {
-            control.lease = AlertRuntimeLease::try_acquire(&directory).ok().flatten();
-            took_lease = control.lease.is_some();
-        }
-        RuntimeTurn {
-            decision,
-            owns_lease: control.lease.is_some(),
-            took_lease,
-            released,
-            service_state: control.service_state,
-        }
+        control.turn(decision)
     }
 
     /// Stops the login item that an update left running from the replaced bundle and registers it

@@ -10,21 +10,20 @@
 //! controls use. Only the rows on screen are laid out.
 
 use crate::i18n::{tr, tr_c, tr_n};
+use crate::model::IndicatorKey;
 use crate::model::chart::object_tree::{
     DrawingOrder, Key, Mark, Row, Section, covered, draggable, drop_over, landing, siblings,
     targets, unfolded, wholly_in, without,
 };
 use crate::model::drawings::groups::{Item, Place};
 use crate::model::drawings::synced::Reach;
-use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::drawing::sync;
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
 use crate::ui::{accessibility, kit, theme};
-use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align, Pos2, Rect, Sense, Ui, pos2, vec2};
 use std::collections::HashSet;
 
-const TOOLBAR_HEIGHT: f32 = 44.0;
 const ROW_HEIGHT: f32 = 32.0;
 /// Space between the panel's edge and a row's hover or selection pill.
 const INSET: f32 = 8.0;
@@ -290,61 +289,30 @@ fn tool_button(ui: &mut Ui, icon: Icon, tip: &str, enabled: bool) -> bool {
 }
 
 fn toolbar(ui: &mut Ui, title: &str, selection: &Selection, actions: &mut Vec<TreeAction>) {
-    let width = ui.available_width();
-    ui.allocate_ui_with_layout(
-        vec2(width, TOOLBAR_HEIGHT),
-        Layout::left_to_right(Align::Center),
+    if crate::ui::watchlist::frame::head(
+        ui,
+        Icon::Layers,
+        tr!("Object tree"),
+        tr!("Close object tree"),
+        title,
+        52.,
         |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            ui.add_space(16.0);
-            ui.label(kit::text(
-                tr!("Object tree"),
-                kit::size::HEADLINE,
-                kit::SEMIBOLD,
-                theme::text_primary(),
-            ));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(12.0);
-                let close = icons::button(
-                    ui,
-                    Icon::Xmark,
-                    26.0,
-                    theme::text_secondary(),
-                    tr!("Close object tree"),
-                );
-                if close.clicked() {
-                    actions.push(TreeAction::Close);
-                }
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let some = !selection.ids.is_empty();
-                if tool_button(ui, Icon::CopyDoc, tr!("Duplicate"), some) {
-                    actions.push(TreeAction::Clone(selection.ids.clone()));
-                }
-                if tool_button(
-                    ui,
-                    Icon::FolderPlus,
-                    tr!("Create a group of drawings"),
-                    some,
-                ) {
-                    actions.push(TreeAction::Group(selection.targets.clone()));
-                }
-                ui.add_space(6.0);
-                // What the tree is of, quietly, in the space between.
-                let room = (ui.available_width() - 8.0).max(0.0);
-                let galley = kit::galley(
-                    ui,
-                    title,
-                    kit::size::SUBHEADLINE,
-                    kit::REGULAR,
-                    theme::text_tertiary(),
-                    room,
-                );
-                let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
-                ui.painter()
-                    .galley(rect.min, galley, theme::text_tertiary());
-            });
+            let some = !selection.ids.is_empty();
+            if tool_button(ui, Icon::Duplicate, tr!("Duplicate"), some) {
+                actions.push(TreeAction::Clone(selection.ids.clone()));
+            }
+            if tool_button(
+                ui,
+                Icon::FolderPlus,
+                tr!("Create a group of drawings"),
+                some,
+            ) {
+                actions.push(TreeAction::Group(selection.targets.clone()));
+            }
         },
-    );
+    ) {
+        actions.push(TreeAction::Close);
+    }
 }
 
 /// The keyboard action is available even when the Drawings section is folded.
@@ -983,11 +951,7 @@ fn button_slot(row: Rect, index: usize) -> Rect {
 fn row_icon(row: &Row) -> Icon {
     match row.key {
         Key::Symbol | Key::Heading(_) => Icon::ChartLine,
-        Key::Indicator(IndicatorKey::BuiltIn(indicator)) => match indicator {
-            BuiltIn::Volume => Icon::BarChart,
-            BuiltIn::Vrvp => Icon::ProfileFixed,
-            BuiltIn::Ema | BuiltIn::Bollinger | BuiltIn::TrendFlips => Icon::ChartUptrend,
-        },
+        Key::Indicator(IndicatorKey::BuiltIn(indicator)) => indicator.icon(),
         Key::Indicator(IndicatorKey::Script(_)) => Icon::AngleBrackets,
         Key::Overlay(_) => Icon::Compare,
         Key::Group(_) => Icon::Folder,
@@ -1464,12 +1428,12 @@ fn menu_entries(row: &Row, view: &View) -> Vec<Vec<Entry>> {
     if let Some(Key::Drawing(id)) = single {
         groups.push(
             [
-                (tr!("Bring forward"), 1),
-                (tr!("Send backward"), -1),
-                (tr!("Bring to front"), i32::MAX / 2),
-                (tr!("Send to back"), i32::MIN / 2),
+                (tr!("Bring forward"), 1, Icon::BringForward),
+                (tr!("Send backward"), -1, Icon::SendBackward),
+                (tr!("Bring to front"), i32::MAX / 2, Icon::BringToFront),
+                (tr!("Send to back"), i32::MIN / 2, Icon::SendToBack),
             ]
-            .map(|(label, step)| Entry::new(Icon::Layers, label, TreeAction::Reorder(id, step)))
+            .map(|(label, step, glyph)| Entry::new(glyph, label, TreeAction::Reorder(id, step)))
             .into(),
         );
     }
@@ -1483,12 +1447,12 @@ fn menu_entries(row: &Row, view: &View) -> Vec<Vec<Entry>> {
     )];
     if !matches!(single, Some(Key::Group(_))) {
         make.push(Entry::new(
-            Icon::CopyDoc,
+            Icon::Duplicate,
             tr!("Duplicate"),
             TreeAction::Clone(ids.clone()),
         ));
         make.push(Entry::new(
-            Icon::Clipboard,
+            Icon::CopyDoc,
             tr!("Copy"),
             TreeAction::Copy(ids.clone()),
         ));

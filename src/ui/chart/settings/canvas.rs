@@ -132,7 +132,7 @@ pub fn show(
     ui.add_space(12.0);
     let changed = multiple || *canvas != canvas.canvas_defaults();
     ui.horizontal(|ui| {
-        let reset = kit::push_button(ui, Some(Icon::Undo), tr!("Reset Canvas to Defaults"), changed)
+        let reset = kit::push_button(ui, Some(Icon::ResetView), tr!("Reset Canvas to Defaults"), changed)
             .on_hover_text(tr!(
                 "Puts every setting on this page back. Candle colors and the chart type are not touched."
             ))

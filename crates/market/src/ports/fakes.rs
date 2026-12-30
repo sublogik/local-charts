@@ -8,7 +8,7 @@ use super::context::MarketContext;
 use super::credentials::{AlpacaAuth, Credentials};
 use super::diagnostics::Diagnostics;
 use super::dxlink::{self, Connection, DxLink};
-use super::gateway::{self, Bar, BarsRequest, Gateway, OptionMark, Price, Share};
+use super::gateway::{self, Bar, BarsRequest, Gateway, OptionMark, Price, Priced, Share};
 use super::http::{Answer, Error, Http, Pace, Request, Retry};
 use super::ledger::RequestLedger;
 use super::legs::Legs;
@@ -313,6 +313,7 @@ impl Credentials for FakeCredentials {
 /// Lookups kept in memory, aged by the clock they are built with. Two catalogs over one of these
 /// are a launch and a relaunch.
 pub struct MemoryCache {
+    pub pool: local_charts_market_core::cache::Budget,
     clock: Arc<FixedClock>,
     entries: Mutex<HashMap<(String, String), (i64, Value)>>,
 }
@@ -320,6 +321,7 @@ pub struct MemoryCache {
 impl MemoryCache {
     pub fn new(clock: Arc<FixedClock>) -> Self {
         Self {
+            pool: local_charts_market_core::cache::Budget::new(8 * 1024 * 1024),
             clock,
             entries: Mutex::default(),
         }
@@ -327,6 +329,10 @@ impl MemoryCache {
 }
 
 impl CacheStore for MemoryCache {
+    fn memory(&self) -> local_charts_market_core::cache::Budget {
+        self.pool.clone()
+    }
+
     fn get_value(&self, namespace: &str, key: &str, ttl: Duration) -> Option<Cached<Value>> {
         let (at_ms, value) = lock(&self.entries)
             .get(&(namespace.to_owned(), key.to_owned()))?
@@ -430,7 +436,7 @@ struct FakeOptions {
 pub struct FakeGateway {
     bars: Mutex<VecDeque<Result<Vec<Bar>, gateway::Error>>>,
     shares: Mutex<VecDeque<Result<Vec<Share>, gateway::Error>>>,
-    prices: Mutex<VecDeque<Result<Vec<Price>, gateway::Error>>>,
+    prices: Mutex<VecDeque<Result<Priced, gateway::Error>>>,
     asked: Mutex<Vec<GatewayAsked>>,
     /// The option contracts listed and their marks; none until given.
     options: Mutex<FakeOptions>,
@@ -480,7 +486,15 @@ impl FakeGateway {
 
     /// The next request for prices is answered `prices`.
     pub fn answer_prices(&self, prices: Vec<Price>) -> &Self {
-        lock(&self.prices).push_back(Ok(prices));
+        self.answer_priced(Priced {
+            prices,
+            ..Priced::default()
+        })
+    }
+
+    /// The next request for prices is answered `priced`, waiting markets included.
+    pub fn answer_priced(&self, priced: Priced) -> &Self {
+        lock(&self.prices).push_back(Ok(priced));
         self
     }
 
@@ -553,7 +567,7 @@ impl Gateway for FakeGateway {
         Self::next(&self.shares)
     }
 
-    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, gateway::Error> {
+    fn priced(&self, tickers: &[&str]) -> Result<Priced, gateway::Error> {
         lock(&self.asked).push(GatewayAsked::Prices(
             tickers.iter().map(|ticker| (*ticker).to_owned()).collect(),
         ));

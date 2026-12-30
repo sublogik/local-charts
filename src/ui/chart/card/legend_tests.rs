@@ -52,6 +52,22 @@ fn a_row_names_the_indicator_its_inputs_and_the_last_value() {
     for words in ["EMA", "20 close", value.as_str()] {
         at(&mut harness, words);
     }
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    BuiltIn::Ema.set_rule(
+        &mut harness.indicators,
+        Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            link: None,
+        },
+    );
+    harness.card.set_timeframe(Timeframe::MINUTE_5);
+    at(&mut harness, "EMA");
+    assert!(
+        find(&mut harness, &value).is_none(),
+        "the hidden row has no stale value"
+    );
+    harness.card.set_timeframe(Timeframe::HOUR_1);
+    at(&mut harness, &value);
 }
 
 #[test]
@@ -437,6 +453,27 @@ fn a_market_that_states_no_volume_reads_none_in_the_volume_row() {
     let value = crate::model::watchlist::quote::compact_number(last);
     at(&mut harness, &value);
 
+    // The legend gets volume directly from the candle, even when there
+    // are no computed indicator series. Keep the separate readout off.
+    use crate::model::chart::canvas::StatusItem;
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    harness
+        .card
+        .appearance_mut()
+        .canvas
+        .toggle(StatusItem::Volume);
+    BuiltIn::Volume.set_rule(
+        &mut harness.indicators,
+        Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            link: None,
+        },
+    );
+    harness.card.set_timeframe(Timeframe::MINUTE_5);
+    at(&mut harness, "Vol");
+    assert_eq!(find(&mut harness, &value), None);
+    harness.card.set_timeframe(Timeframe::HOUR_1);
+    at(&mut harness, &value);
     harness.card.set_market_volume(false);
     at(&mut harness, "Vol");
     assert_eq!(find(&mut harness, &value), None, "the row stays, unread");

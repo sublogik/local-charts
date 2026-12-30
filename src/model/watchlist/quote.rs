@@ -129,6 +129,11 @@ pub struct WatchlistQuote {
     pub volume_kind: Option<VolumeKind>,
     pub timestamp_ms: Option<i64>,
     pub freshness: Freshness,
+    /// What the provider last said of the market, once its price was marked stale: a price goes
+    /// stale by not being asked for as well as by not being answered.
+    pub last_said: Option<Freshness>,
+    /// A price slot was unavailable. The last confirmed value and its time stay intact.
+    pub waiting_for_line: bool,
     /// The original broker response, never refreshed by painting the chart.
     pub delivery: Option<QuoteDelivery>,
     pub broker_levels: Option<std::sync::Arc<BrokerLevels>>,
@@ -165,6 +170,8 @@ impl Default for WatchlistQuote {
             volume_kind: None,
             timestamp_ms: None,
             freshness: Freshness::Unavailable,
+            last_said: None,
+            waiting_for_line: false,
             delivery: None,
             broker_levels: None,
             delayed: false,
@@ -203,6 +210,58 @@ impl WatchlistQuote {
                 }
                 None => source != DataSource::Ibkr,
             }
+    }
+
+    /// A reference close may be displayed but cannot replace a position's valuation.
+    /// The profit sort needs the same deadline as the rows, even without another tick.
+    pub(crate) fn position_window(
+        &self,
+        source: DataSource,
+    ) -> Option<std::ops::RangeInclusive<i64>> {
+        if self.previous_close_only
+            || !matches!(
+                self.freshness,
+                Freshness::Live | Freshness::Delayed | Freshness::MarketClosed
+            )
+            || !self.shown().last.is_some_and(f64::is_finite)
+        {
+            return None;
+        }
+        let delayed = self.delayed || self.freshness == Freshness::Delayed;
+        if self.delivery.is_none() && source != DataSource::Ibkr && !delayed {
+            // The quote reader already ages ordinary rows according to their market.
+            return Some(i64::MIN..=i64::MAX);
+        }
+        // During extended hours shown() uses the regular close, with its own time.
+        let traded = self
+            .extended
+            .as_ref()
+            .map_or(self.timestamp_ms, |extended| {
+                Some(extended.regular_close_ms)
+            })?;
+        // As for delayed futures spreads, allow a delayed exchange stamp up to 30 minutes old.
+        // A delayed stream still has to have answered as recently as a live one.
+        let age_ms = maximum_age_secs(source) * 1_000;
+        let trade_limit = if delayed { 30 * 60_000 } else { age_ms };
+        let expires = traded.saturating_add(trade_limit);
+        let Some(delivery) = self.delivery else {
+            return (source != DataSource::Ibkr).then_some(traded..=expires);
+        };
+        let expected = if delayed {
+            MarketDataKind::Delayed
+        } else {
+            MarketDataKind::Realtime
+        };
+        let received = delivery.received_at_ms;
+        if delivery.kind != expected || traded > received || expires < received {
+            return None;
+        }
+        Some(received..=expires.min(received.saturating_add(age_ms)))
+    }
+
+    pub(crate) fn can_value_position(&self, source: DataSource, now_ms: i64) -> bool {
+        self.position_window(source)
+            .is_some_and(|window| window.contains(&now_ms))
     }
 
     pub fn shown(&self) -> ShownFigures {
@@ -311,10 +370,19 @@ impl WatchlistQuote {
 
     /// The same quote re-labelled, for the last known value of a source that stopped answering.
     pub fn with_freshness(&self, freshness: Freshness) -> Self {
+        let last_said = (freshness == Freshness::Stale)
+            .then(|| self.said())
+            .filter(|said| *said != Freshness::Stale);
         Self {
             freshness,
+            last_said,
             ..self.clone()
         }
+    }
+
+    /// The state the provider last gave, whether or not the price has aged since.
+    pub fn said(&self) -> Freshness {
+        self.last_said.unwrap_or(self.freshness)
     }
 
     /// A provider's answer as a row value. Change is the provider's own reference (rolling
@@ -360,6 +428,8 @@ impl WatchlistQuote {
             volume_kind: quote.volume_kind,
             timestamp_ms,
             delivery: quote.delivery,
+            last_said: None,
+            waiting_for_line: false,
             broker_levels: quote.broker_levels.clone(),
             freshness: match evaluate_freshness(
                 (symbol, source),
@@ -440,6 +510,26 @@ fn trading_day((symbol, source): (&str, DataSource), t_ms: i64) -> i64 {
         Grid::UsEquities | Grid::Toronto | Grid::CboeFull => session::local_day(t_ms),
         grid => grid.trading_day(t_ms),
     }
+}
+
+/// The most rows of a watchlist's other pages one round of `source` reads beside the `shown` rows
+/// it asks for anyway, so that a sort by a live column finds the right ones for the first page.
+/// They fill up the last request of the round (one more where that is full, `batch` markets
+/// each), and are fewer where every market costs on its own.
+pub fn page_samples(source: DataSource, shown: usize, batch: usize) -> usize {
+    let most = match source {
+        // Eight short streams at a time, before the lines are free for a chart again.
+        DataSource::Ibkr => 24,
+        // A request for every market, out of 220 a minute, and for every leg.
+        DataSource::Deriv => 20,
+        DataSource::Formula => 8,
+        // A credit for every market, out of the plan's 8 a minute: what the page leaves of them,
+        // and one at least or the other rows would never be read.
+        DataSource::TwelveData => 8_usize.saturating_sub(shown).max(1),
+        _ => 100,
+    };
+    let batch = batch.max(1);
+    most.min(batch - shown % batch)
 }
 
 // MARK: Freshness
@@ -755,6 +845,7 @@ pub fn percent_text(quote: Option<&WatchlistQuote>, source: Option<DataSource>) 
 
 /// The extended-hours column: the move from the regular close and which way it went. `None`,
 /// an empty cell, for a market with no extended-hours price.
+#[cfg(test)]
 pub fn extended_percent(quote: Option<&WatchlistQuote>) -> Option<(String, Direction)> {
     let (_, percent) = quote?.extended?.change();
     Some((format!("{percent:+.2}%"), direction_of(Some(percent))))

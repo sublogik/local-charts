@@ -10,6 +10,8 @@ pub struct Stats {
     pub allocations: u64,
     /// Bytes requested since the process started.
     pub bytes: u64,
+    /// Bytes live at the time of the snapshot.
+    pub live: u64,
     /// The most bytes live at once since the last [`reset_peak`].
     pub peak: u64,
 }
@@ -64,6 +66,7 @@ mod counting {
         super::Stats {
             allocations: ALLOCATIONS.load(Relaxed),
             bytes: BYTES.load(Relaxed),
+            live: LIVE.load(Relaxed),
             peak: PEAK.load(Relaxed),
         }
     }

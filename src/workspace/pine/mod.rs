@@ -1,5 +1,7 @@
 //! Pine scripts and built-in indicators on a chart: the views the app and MCP take, and applying, changing and removing them.
 
+pub(super) mod join_history;
+mod linked;
 pub(in crate::workspace) mod logs;
 mod picker;
 mod preset_editor;
@@ -187,7 +189,7 @@ impl ChartWorkspace {
     ) -> Result<(IndicatorOutcome, IndicatorConfig), IndicatorError> {
         let chart = self
             .charts
-            .iter_mut()
+            .iter()
             .find(|chart| chart.id == chart_id)
             .ok_or(IndicatorError::NoSuchChart)?;
         if !chart.takes_indicators() {
@@ -201,19 +203,21 @@ impl ChartWorkspace {
                 return Err(IndicatorError::InvalidEmaPeriod);
             }
         }
-        let before = chart.indicators;
-        kind.set_applied(&mut chart.indicators, true);
+        let before = chart.indicators.clone();
+        let mut after = before.clone();
+        kind.set_applied(&mut after, true);
         if let Some(period) = ema_period {
-            chart.indicators.ema_period = period;
+            after.ema_period = period;
         }
         let outcome = if !kind.applied(&before) {
             IndicatorOutcome::Added
-        } else if chart.indicators != before {
+        } else if after != before {
             IndicatorOutcome::Updated
         } else {
             IndicatorOutcome::AlreadyApplied
         };
-        Ok((outcome, chart.indicators))
+        self.edit_built_ins(chart_id, |config| config.clone_from(&after));
+        Ok((outcome, after))
     }
 
     /// Takes a built-in indicator off a chart (its chip's close button). A hidden indicator
@@ -225,14 +229,16 @@ impl ChartWorkspace {
     ) -> Result<(RemoveOutcome, IndicatorConfig), IndicatorError> {
         let chart = self
             .charts
-            .iter_mut()
+            .iter()
             .find(|chart| chart.id == chart_id)
             .ok_or(IndicatorError::NoSuchChart)?;
         if !kind.applied(&chart.indicators) {
-            return Ok((RemoveOutcome::NotApplied, chart.indicators));
+            return Ok((RemoveOutcome::NotApplied, chart.indicators.clone()));
         }
-        kind.set_applied(&mut chart.indicators, false);
-        Ok((RemoveOutcome::Removed, chart.indicators))
+        let mut after = chart.indicators.clone();
+        kind.set_applied(&mut after, false);
+        self.edit_built_ins(chart_id, |config| config.clone_from(&after));
+        Ok((RemoveOutcome::Removed, after))
     }
 
     /// Applies a bundled indicator the way a built-in one is applied: once per chart, shown again
@@ -431,6 +437,12 @@ impl ChartWorkspace {
                 .logs
                 .ask(WorkspaceAction::OpenPineSource(target));
         }
+    }
+
+    /// The focused chart's identity for the Pine integration (alert subscription creation).
+    /// The watchlist picked beside this tab's charts, if one was.
+    pub(crate) fn selected_watchlist(&self) -> Option<crate::model::watchlist::EntryId> {
+        self.watchlist_pane.selected_list_id()
     }
 
     /// The focused chart's identity for the Pine integration (alert subscription creation).
@@ -735,7 +747,7 @@ mod tests {
         let chart = workspace.add_chart_for(&btc, &ctx).chart_id;
         let ema = IndicatorKey::BuiltIn(BuiltIn::Ema);
         workspace.apply_indicator_action(chart, &Action::Add(BuiltIn::Ema));
-        let added = workspace.charts[0].indicators;
+        let added = workspace.charts[0].indicators.clone();
         let steps = workspace.history.steps();
 
         // The period it already has is no change, so no step.
@@ -1263,6 +1275,7 @@ mod tests {
                 .find(|c| c.id == id)
                 .unwrap()
                 .indicators
+                .clone()
         };
         assert!(of(a).show_bollinger);
         assert!(!of(b).show_bollinger);

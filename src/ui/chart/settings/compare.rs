@@ -573,7 +573,7 @@ fn subtitle_row(
             }
             _ => match input.card.overlay_last_price(overlay.id) {
                 Some(price) => {
-                    let format = input.card.appearance().price_format();
+                    let format = input.card.overlay_price_format(overlay);
                     tr!(
                         "{exchange} · {price}",
                         exchange = exchange,

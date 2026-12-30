@@ -3,6 +3,7 @@
 //! handed and returns what it was asked to change.
 
 mod filters;
+mod week_view;
 use crate::i18n::{datetime, tr, tr_c};
 use crate::model::chart::moment_format;
 use crate::model::timezone::effective_offset_secs;
@@ -101,18 +102,52 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
     // The content fills the panel however short it is.
     ui.set_min_height(ui.available_height());
     ui.spacing_mut().item_spacing = Vec2::ZERO;
-    header(ui, &mut action, &mut state.filter_view, input.reminders);
-    kit::panel_divider(ui);
-    if state.filter_view.open {
-        if let Some(filters) = state.filter_view.show(ui, input) {
+    let area = ui.available_rect_before_wrap();
+    ui.painter().rect_filled(area, 0., theme::floating());
+    let room = area.left() - ui.ctx().content_rect().left();
+    let beside = room >= 300.;
+    if state.filter_view.open && !beside {
+        let change = state.filter_view.show(ui, input);
+        if change.is_some() {
             state.reveal = state.top.or(state.reveal);
-            return Some(Action::SetFilters(filters));
         }
-        return action;
+        return change.map(Action::SetFilters);
     }
+    header(ui, &mut action, input);
     week_bar(ui, state, input);
-    filters::summary(ui, input, &mut state.filter_view);
     kit::panel_divider(ui);
+    if state.filter_view.open && beside && action.is_none() {
+        // Cover the neighbouring chart only while editing. Keep the actual week in its
+        // dock, with the same scroll state and live filter preview.
+        let width = room.min(area.width().max(480.));
+        let size = vec2(width, area.height());
+        let choice = egui::Area::new(Id::unique(("calendar-filters", input.tab)))
+            .order(egui::Order::Foreground)
+            .movable(false)
+            .fade_in(false)
+            .fixed_pos(area.min - vec2(width, 0.))
+            .default_size(size)
+            .show(ui.ctx(), |ui| {
+                ui.set_min_size(size);
+                ui.set_max_size(size);
+                ui.set_clip_rect(ui.max_rect());
+                ui.painter()
+                    .rect_filled(ui.max_rect(), 0., theme::surface());
+                ui.painter().vline(
+                    ui.max_rect().right() - 0.5,
+                    ui.max_rect().y_range(),
+                    egui::Stroke::new(1., theme::separator()),
+                );
+                state.filter_view.show(ui, input)
+            })
+            .inner;
+        if let Some(filters) = choice {
+            action = Some(Action::SetFilters(filters));
+        }
+    }
+    if matches!(action, Some(Action::SetFilters(_))) {
+        state.reveal = state.top.or(state.reveal);
+    }
     if input.failed && !input.releases.is_empty() {
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(16, 8))
@@ -136,77 +171,37 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
         input.filters,
         effective_offset_secs,
     );
-    if days.is_empty() {
-        empty(ui, input, state.monday);
-        return action;
-    }
-    let today = week::local_day(input.now_ms, effective_offset_secs);
-    let time_width = time_width(ui);
-    egui::ScrollArea::vertical()
-        .id_salt(("economic-calendar", state.monday))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
-            let reveal = state.reveal.take();
-            let mut listed = days.iter().peekable();
-            // Omit empty dates except for the requested day. This keeps weekends from
-            // burying the last release and acknowledges a deliberately chosen empty date.
-            state.top = None;
-            for day in state.monday..state.monday + 7 {
-                if !listed.peek().is_some_and(|(of, _)| *of == day) && state.picked_day != Some(day)
-                {
-                    continue;
-                }
-                let heading = day_heading(ui, day, day == today);
-                if reveal == Some(day) {
-                    ui.scroll_to_rect(heading, Some(Align::TOP));
-                }
-                // The clip reaches a little past the list, and a scroll stops a little short.
-                let slack = heading.height() / 2.0;
-                if heading.top() <= ui.clip_rect().top() + slack || state.top.is_none() {
-                    state.top = Some(day);
-                }
-                match listed.next_if(|(of, _)| *of == day) {
-                    Some((_, releases)) => {
-                        for release in releases {
-                            row(ui, release, input, time_width);
-                            kit::divider(ui);
-                        }
-                    }
-                    None => no_events(ui),
-                }
-            }
-        });
+    week_view::show(ui, state, input, &days);
     action
 }
 
-fn header(
-    ui: &mut Ui,
-    action: &mut Option<Action>,
-    filters: &mut filters::View,
-    reminders: &Reminders,
-) {
+fn header(ui: &mut Ui, action: &mut Option<Action>, input: &Input) {
+    let reminders = input.reminders;
     let width = ui.available_width();
+    if !input.replay {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(
+                60_000 - input.now_ms.rem_euclid(60_000) as u64,
+            ));
+    }
     ui.allocate_ui_with_layout(
         vec2(width, TOOLBAR_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.add_space(MARGIN);
-            ui.label(kit::text(
+            let height = kit::size::TITLE2;
+            let words = kit::galley_fitted(
+                ui,
                 tr!("Economic calendar"),
-                kit::size::HEADLINE,
+                height,
                 kit::SEMIBOLD,
                 theme::text_primary(),
-            ));
+                (width - 98. - crate::ui::watchlist::frame::controls_width(ui)).max(1.),
+            );
+            let (rect, _) = ui.allocate_exact_size(words.size(), Sense::hover());
+            ui.painter().galley(rect.min, words, theme::text_primary());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(12.0);
-                if filters.open {
-                    if kit::push_button(ui, None, tr!("Done"), true).clicked() {
-                        filters.open = false;
-                        filters.query.clear();
-                    }
-                    return;
-                }
                 let close = icons::button(
                     ui,
                     Icon::Xmark,
@@ -217,6 +212,7 @@ fn header(
                 if close.clicked() {
                     *action = Some(Action::Close);
                 }
+                crate::ui::watchlist::frame::controls(ui);
                 let bell_tint = if reminders.enabled {
                     theme::text_primary()
                 } else {
@@ -266,6 +262,25 @@ fn header(
                         ui.close();
                     }
                 });
+                let mut time = week_view::clock(input.now_ms);
+                if width >= 460. {
+                    time.push_str("  ");
+                    time.push_str(&week_view::zone());
+                }
+                let text = kit::galley(
+                    ui,
+                    &time,
+                    kit::size::CALLOUT,
+                    kit::REGULAR,
+                    theme::text_secondary(),
+                    f32::INFINITY,
+                );
+                if ui.available_width() > text.size().x + 12. {
+                    ui.add_space(8.);
+                    let (area, response) = ui.allocate_exact_size(text.size(), Sense::hover());
+                    ui.painter().galley(area.min, text, theme::text_secondary());
+                    response.on_hover_text(week_view::zone());
+                }
             });
         },
     );
@@ -274,6 +289,14 @@ fn header(
 /// One click for either adjacent week or today. The date opens the month picker.
 fn week_bar(ui: &mut Ui, state: &mut PanelState, input: &Input) {
     let width = ui.available_width();
+    let range = tr!(
+        "{from} – {to}",
+        from = short_date(state.monday),
+        to = short_date(state.monday + 6)
+    );
+    let today = kit::push_button_width(ui, None, tr!("Today"));
+    let range_width = kit::push_button_width(ui, None, &range);
+    let inline = width >= 2. * MARGIN + BUTTON * 2. + range_width + today + 148.;
     ui.allocate_ui_with_layout(
         vec2(width, WEEK_HEIGHT + 8.),
         Layout::left_to_right(Align::Center),
@@ -283,27 +306,42 @@ fn week_bar(ui: &mut Ui, state: &mut PanelState, input: &Input) {
                 icons::button(ui, icon, BUTTON, theme::text_secondary(), title).clicked()
             };
             if nav(ui, Icon::ChevronLeft, tr!("Previous week")) {
-                *state = PanelState::at(state.monday - 7);
-                state.reveal = None;
-                state.picked_day = None;
+                state.move_week(-7);
             }
-            week_button(ui, state, input.now_ms, input.tab);
+            week_button(ui, state, input.now_ms, input.tab, &range);
             if nav(ui, Icon::ChevronRight, tr!("Next week")) {
-                *state = PanelState::at(state.monday + 7);
-                state.reveal = None;
-                state.picked_day = None;
+                state.move_week(7);
             }
-            if ui.available_width() >= kit::push_button_width(ui, None, tr!("Today")) + MARGIN {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_space(MARGIN);
-                    if kit::push_button(ui, None, tr!("Today"), true).clicked() {
-                        *state =
-                            PanelState::at(week::local_day(input.now_ms, effective_offset_secs));
-                    }
-                });
+            if ui.available_width() >= today + MARGIN + 4. {
+                ui.add_space(6.);
+                if kit::push_button(ui, None, tr!("Today"), true).clicked() {
+                    state.pick(week::local_day(input.now_ms, effective_offset_secs));
+                }
+            } else if nav(ui, Icon::Calendar, tr!("Today")) {
+                state.pick(week::local_day(input.now_ms, effective_offset_secs));
+            }
+            if inline {
+                filters::summary(ui, input, &mut state.filter_view, true);
             }
         },
     );
+    if !inline {
+        filters::summary(ui, input, &mut state.filter_view, false);
+    }
+}
+
+impl PanelState {
+    fn pick(&mut self, day: i64) {
+        let filters = std::mem::take(&mut self.filter_view);
+        *self = Self::at(day);
+        self.filter_view = filters;
+    }
+
+    fn move_week(&mut self, days: i64) {
+        self.pick(self.monday + days);
+        self.reveal = None;
+        self.picked_day = None;
+    }
 }
 
 fn short_date(day: i64) -> String {
@@ -311,20 +349,24 @@ fn short_date(day: i64) -> String {
     datetime::month_day(year, month, day)
 }
 
-fn week_button(ui: &mut Ui, state: &mut PanelState, now_ms: i64, tab: u64) {
-    let range = tr!(
-        "{from} – {to}",
-        from = short_date(state.monday),
-        to = short_date(state.monday + 6)
+fn week_button(ui: &mut Ui, state: &mut PanelState, now_ms: i64, tab: u64, range: &str) {
+    let response = ui.add(
+        egui::Button::new(kit::text(
+            range,
+            kit::size::BODY,
+            kit::SEMIBOLD,
+            theme::text_primary(),
+        ))
+        .frame(false)
+        .min_size(vec2(0., BUTTON)),
     );
-    let response = kit::push_button(ui, Some(Icon::Calendar), &range, true);
     let id = Id::unique(("calendar-week", tab));
     let today = week::local_day(now_ms, effective_offset_secs);
     let picked =
         date_picker::show_week_popover(ui, id, &response, date_of(state.monday), date_of(today));
     if let Some(day) = picked {
         let day = days_from_civil(day.year, day.month, day.day);
-        *state = PanelState::at(day);
+        state.pick(day);
     }
 }
 
@@ -351,19 +393,28 @@ fn sector_label(sector: Sector) -> &'static str {
 
 /// The day's name over its releases, today's with a bar at its side; returns where it was drawn.
 fn day_heading(ui: &mut Ui, day: i64, today: bool) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme::quaternary(0.35));
     if today {
         let bar = Rect::from_min_size(rect.min, vec2(3.0, rect.height()));
         ui.painter().rect_filled(bar, 0.0, theme::text_primary());
     }
     let name = datetime::weekday_month_day(civil_from_days(day), false);
+    let name = if today {
+        format!("{} · {}", name, tr!("Today"))
+    } else {
+        name
+    };
     let galley = kit::galley(
         ui,
         &name,
         kit::size::SUBHEADLINE,
         kit::SEMIBOLD,
-        theme::text_primary(),
+        if today {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        },
         rect.width() - 2.0 * MARGIN,
     );
     ui.painter().galley(
@@ -382,11 +433,7 @@ pub(crate) fn time_of(release: &EconomicEvent) -> String {
     if !release.exact_time {
         return "—".to_owned();
     }
-    let offset_ms = effective_offset_secs(release.at_ms).saturating_mul(1_000);
-    let seconds = (release.at_ms + offset_ms)
-        .div_euclid(1_000)
-        .rem_euclid(86_400) as u32;
-    moment_format::active().time_text(seconds / 3_600, seconds % 3_600 / 60, None)
+    week_view::clock(release.at_ms)
 }
 
 /// What stands under the heading of a day with nothing listed.
@@ -425,60 +472,10 @@ fn time_width(ui: &Ui) -> f32 {
         .fold(TIME_WIDTH, f32::max)
 }
 
-fn row(ui: &mut Ui, release: &EconomicEvent, input: &Input, time_width: f32) {
-    egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(MARGIN as i8, 8))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(time_width);
-                    ui.label(kit::text(
-                        time_of(release),
-                        kit::size::SUBHEADLINE,
-                        kit::MEDIUM,
-                        theme::text_primary(),
-                    ))
-                    .on_hover_text({
-                        use crate::model::timezone::{self, ChartTimezone};
-                        crate::ui::settings::timezone_label(match timezone::active_timezone() {
-                            ChartTimezone::Exchange => ChartTimezone::System,
-                            other => other,
-                        })
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 5.0;
-                        ui.label(kit::text(
-                            release.country.to_ascii_uppercase(),
-                            kit::size::CAPTION,
-                            kit::MEDIUM,
-                            theme::text_secondary(),
-                        ));
-                        super::importance_bars(ui, release.importance);
-                    });
-                });
-                ui.vertical(|ui| {
-                    ui.set_width(ui.available_width());
-                    ui.add(
-                        egui::Label::new(kit::text(
-                            release.name.as_str(),
-                            kit::size::CALLOUT,
-                            kit::MEDIUM,
-                            theme::text_primary(),
-                        ))
-                        .wrap(),
-                    );
-                    super::figures(ui, release, input.now_ms, input.replay);
-                });
-            });
-        });
-}
-
 /// What stands where the rows would: loading, a failure, or a week with nothing to list.
 fn empty(ui: &mut Ui, input: &Input, monday: i64) {
     let area = ui.available_rect_before_wrap();
-    if !input.answered {
+    if !input.answered && !input.failed {
         kit::loading::message(ui, area, tr!("Loading the economic calendar…"));
         return;
     }
@@ -509,214 +506,4 @@ fn empty(ui: &mut Ui, input: &Input, monday: i64) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Monday 2026-12-21, in days from 1970.
-    const MONDAY: i64 = 20_808;
-
-    /// Thirty releases on each of `days`, at noon UTC.
-    fn releases_on(days: &[i64]) -> Vec<EconomicEvent> {
-        days.iter()
-            .flat_map(|&day| std::iter::repeat_n(day, 30))
-            .map(|day| EconomicEvent {
-                at_ms: day * 86_400_000 + 43_200_000,
-                country: "us".into(),
-                name: "CPI".into(),
-                actual: None,
-                forecast: None,
-                prior: None,
-                unit: Default::default(),
-                digits: 1,
-                exact_time: true,
-                importance: Default::default(),
-                sector: None,
-            })
-            .collect()
-    }
-
-    /// Draws the panel for a few frames with the releases of the week from `monday`.
-    fn draw(state: &mut PanelState, releases: &[EconomicEvent], monday: i64) {
-        let filters = Filters::default();
-        let reminders = Reminders::default();
-        let input = Input {
-            releases,
-            answered: true,
-            failed: false,
-            countries: &[],
-            filters: &filters,
-            reminders: &reminders,
-            now_ms: MONDAY * 86_400_000,
-            replay: false,
-            monday,
-            tab: 1,
-        };
-        let ctx = egui::Context::default();
-        crate::ui::theme::install_offscreen(&ctx);
-        for frame in 0..6 {
-            let raw = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Default::default(), vec2(340.0, 600.0))),
-                time: Some(f64::from(frame)),
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(raw, |ui| {
-                show(ui, state, &input);
-            });
-            output.textures_delta.clear();
-        }
-    }
-
-    #[test]
-    fn the_day_asked_for_is_the_one_a_change_of_filters_keeps() {
-        let mut state = PanelState::at(MONDAY + 1);
-        draw(&mut state, &releases_on(&[MONDAY, MONDAY + 1]), MONDAY);
-        assert_eq!(state.top, Some(MONDAY + 1));
-    }
-
-    /// The frame a week is picked in still has the last week's releases, which reach into the
-    /// next Monday: listing them would scroll to a day that is about to move.
-    #[test]
-    fn a_picked_day_waits_for_its_own_week() {
-        let thursday = MONDAY + 10;
-        let mut state = PanelState::at(thursday);
-        draw(&mut state, &releases_on(&[MONDAY + 1, MONDAY + 7]), MONDAY);
-        assert_eq!(state.reveal, Some(thursday));
-        draw(
-            &mut state,
-            &releases_on(&[MONDAY + 7, thursday]),
-            MONDAY + 7,
-        );
-        assert_eq!(state.top, Some(thursday));
-    }
-
-    #[test]
-    fn calendar_controls_filter_the_list_and_keep_future_actuals_private_in_replay() {
-        use crate::model::timezone::{ChartTimezone, with_timezone};
-        use crate::store::Store;
-        use crate::ui::render_tests::Clicker;
-        use local_charts_calendar::Importance::{High, Low, Medium};
-        with_timezone(ChartTimezone::NewYork, || {
-            let data = [
-                (0, 13, 30, "Core CPI m/m", High, Some(0.3), Some(0.2), true),
-                (0, 13, 30, "CPI y/y", High, Some(2.9), Some(2.7), true),
-                (
-                    0,
-                    15,
-                    0,
-                    "Business inventories",
-                    Low,
-                    Some(0.2),
-                    Some(0.3),
-                    true,
-                ),
-                (
-                    1,
-                    13,
-                    30,
-                    "Initial Jobless Claims",
-                    High,
-                    Some(999.0),
-                    Some(218.),
-                    false,
-                ),
-                (
-                    1,
-                    13,
-                    30,
-                    "Continuing Jobless Claims",
-                    Medium,
-                    None,
-                    Some(1850.),
-                    false,
-                ),
-                (
-                    2,
-                    19,
-                    0,
-                    "Fed Interest Rate Decision",
-                    High,
-                    None,
-                    Some(4.0),
-                    true,
-                ),
-                (2, 19, 30, "FOMC Press Conference", High, None, None, false),
-            ];
-            let releases: Vec<_> = data
-                .into_iter()
-                .map(
-                    |(day, hour, minute, name, importance, actual, forecast, percent)| {
-                        EconomicEvent {
-                            at_ms: (MONDAY + day) * 86_400_000 + hour * 3_600_000 + minute * 60_000,
-                            name: name.into(),
-                            importance,
-                            actual,
-                            forecast,
-                            prior: forecast.map(|v| if percent { v - 0.1 } else { v + 4. }),
-                            unit: local_charts_calendar::Unit {
-                                percent,
-                                scale: if percent { None } else { Some('K') },
-                            },
-                            digits: if percent { 1 } else { 0 },
-                            sector: Some(Sector::Prices),
-                            ..releases_on(&[MONDAY]).pop().unwrap()
-                        }
-                    },
-                )
-                .collect();
-            for width in [402., 300.] {
-                let mut screen = Clicker::new(vec2(width, 760.));
-                let db = Store::open_in_memory().unwrap();
-                let mut state = PanelState::at(MONDAY);
-                let mut body = |ui: &mut Ui| {
-                    let filters = db.calendar_filters();
-                    let reminders = Reminders::default();
-                    let input = Input {
-                        releases: &releases,
-                        answered: true,
-                        failed: false,
-                        countries: &[],
-                        filters: &filters,
-                        reminders: &reminders,
-                        now_ms: MONDAY * 86_400_000 + 60_000_000,
-                        replay: true,
-                        monday: state.monday,
-                        tab: 5,
-                    };
-                    if let Some(Action::SetFilters(next)) = show(ui, &mut state, &input) {
-                        db.set_calendar_filters(&next).unwrap();
-                    }
-                };
-                for _ in 0..4 {
-                    screen.frame(vec![], &mut body);
-                }
-                assert!(screen.words().iter().any(|s| s == "Business inventories"));
-                assert!(!screen.words().iter().any(|s| s.contains("999K")));
-                screen.save(&format!("calendar-week-{width}"), &mut body);
-                let label = screen
-                    .words()
-                    .into_iter()
-                    .find(|w| w.contains("All impact"))
-                    .unwrap();
-                screen.click_text(&label, &mut body);
-                screen.click_text("U.S. highlights", &mut body);
-                assert_eq!(*db.calendar_filters(), Filters::us_highlights());
-                screen.save(&format!("calendar-preset-{width}"), &mut body);
-                screen.click_text("High", &mut body);
-                assert_eq!(db.calendar_filters().impacts, [High].into());
-                screen.click_text("Medium", &mut body);
-                assert_eq!(db.calendar_filters().impacts, [High, Medium].into());
-                screen.frame(vec![egui::Event::PointerGone], &mut body);
-                screen.save(&format!("calendar-filters-{width}"), &mut body);
-                screen.click_text("Done", &mut body);
-                assert!(
-                    screen
-                        .words()
-                        .iter()
-                        .any(|s| s == "Continuing Jobless Claims")
-                );
-                assert!(!screen.words().iter().any(|s| s == "Business inventories"));
-                assert!(!screen.words().iter().any(|s| s.contains("999K")));
-            }
-        });
-    }
-}
+mod tests;

@@ -679,3 +679,17 @@ fn a_drawing_can_be_renumbered_inside_its_chart() {
     assert!(!renumber_drawing(&mut layout, 3, 1, 9));
     assert!(!renumber_drawing(&mut layout, 77, 1, 9));
 }
+
+#[test]
+fn an_unanswered_upload_counts_as_known_only_where_it_is_seen_to_have_arrived() {
+    let base = json!({"red": ["A"], "blue": ["B"], "deep": {"x": 1}});
+    let sent = json!({"red": ["A", "C"], "deep": {"x": 1, "y": 2}});
+    // Nothing of it is there: the version from before stands.
+    let other = json!({"red": ["A", "D"], "blue": ["B"], "deep": {"x": 5}});
+    let known = base_with_unanswered(Some(base.clone()), std::slice::from_ref(&sent), &other);
+    assert_eq!(known, Some(base.clone()));
+    // It arrived, and somebody added to it.
+    let other = json!({"red": ["A", "C"], "deep": {"x": 1, "y": 2, "z": 3}});
+    let known = base_with_unanswered(Some(base), std::slice::from_ref(&sent), &other);
+    assert_eq!(known, Some(sent));
+}

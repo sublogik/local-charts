@@ -10,6 +10,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
 const KEY_SELECTED: &str = "portfolio.selectedPortfolioID";
+pub(crate) const PRIVACY_KEY: &str = "portfolio.privacyMode";
 const KEY_INVALIDATED_AFTER: &str = "portfolio.invalidatedAfter";
 const KEY_UNPRICED_HISTORY: &str = "portfolio.unpricedHistory";
 
@@ -20,6 +21,17 @@ impl Document for Portfolio {
 }
 
 impl Store {
+    /// One switch for every surface that can reveal account or portfolio amounts.
+    /// An unreadable choice must never make a previously hidden figure visible.
+    pub(crate) fn privacy_mode(&self) -> bool {
+        *self.frame_caches.privacy.get(self.change_stamp(), || {
+            !matches!(
+                self.setting_strict::<bool>(PRIVACY_KEY),
+                Ok(None | Some(false))
+            )
+        })
+    }
+
     /// Unlike the document list, a transaction or snapshot that no longer decodes fails the
     /// read: dropping one would silently change every balance after it. The stale days and the
     /// unpriced marks are not the person's data but what the app worked out about it: see

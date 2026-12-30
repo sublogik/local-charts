@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 
 use crate::i18n::{tr, tr_c};
+use crate::ui::account;
 use crate::ui::icons::Icon;
 use crate::ui::kit::Tone;
 use crate::ui::settings::api_keys::{self, KeyPage};
@@ -22,6 +23,7 @@ pub enum Service {
     Ibkr,
     Schwab,
     Massive,
+    Finnhub,
     TwelveData,
     DxFeed,
     Oanda,
@@ -33,12 +35,13 @@ pub enum Service {
 
 impl Service {
     /// In the order the page lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Alpaca,
         Self::SecEdgar,
         Self::Ibkr,
         Self::Schwab,
         Self::Massive,
+        Self::Finnhub,
         Self::TwelveData,
         Self::DxFeed,
         Self::Oanda,
@@ -58,6 +61,7 @@ impl Service {
             Self::Ibkr => "Interactive Brokers",
             Self::Schwab => "Charles Schwab",
             Self::Massive => "Massive (Polygon)",
+            Self::Finnhub => "Finnhub",
             Self::CoinMarketCap => "CoinMarketCap",
             Self::SecEdgar => "SEC EDGAR",
         }
@@ -75,9 +79,17 @@ impl Service {
             Self::Ibkr => Icon::IbkrMark,
             Self::Schwab => Icon::BuildingColumns,
             Self::Massive => Icon::ChartLine,
+            Self::Finnhub => Icon::DocText,
             Self::CoinMarketCap => Icon::CoinMarketCapMark,
             Self::SecEdgar => Icon::SecEdgarMark,
         }
+    }
+
+    /// A feed links to the same card that displays its logo.
+    pub(crate) fn for_source(source: DataSource) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|card| card.source() == Some(source))
     }
 
     /// The market data source whose logo the card wears; the SEC is not one.
@@ -93,12 +105,12 @@ impl Service {
             Self::Massive => DataSource::Massive,
             Self::CoinMarketCap => DataSource::CoinMarketCap,
             Self::DxFeed => DataSource::DxFeed,
-            Self::SecEdgar => return None,
+            Self::SecEdgar | Self::Finnhub => return None,
         })
     }
 
     /// The line under the name: what the service is for.
-    fn summary(self) -> &'static str {
+    pub(super) fn summary(self) -> &'static str {
         match self {
             Self::Alpaca => tr!("US stocks and ETFs"),
             Self::Oanda => tr!("Forex, metals and index CFDs"),
@@ -108,6 +120,7 @@ impl Service {
             Self::Bitpanda => tr!("Crypto markets"),
             Self::Ibkr | Self::Schwab | Self::Massive => tr!("US shares and funds"),
             Self::CoinMarketCap => tr!("Market sentiment charts"),
+            Self::Finnhub => tr!("Market news"),
             Self::SecEdgar => tr!("Earnings dates and filings"),
         }
     }
@@ -121,6 +134,7 @@ impl Service {
             | Self::Oanda
             | Self::Tiingo
             | Self::CoinMarketCap
+            | Self::Finnhub
             | Self::SecEdgar => Some(tr_c!("price", "Free")),
             Self::DxFeed => Some(tr!("Free demo")),
             Self::Ibkr | Self::Bitpanda | Self::Schwab | Self::Massive => None,
@@ -163,6 +177,9 @@ impl Service {
             Self::CoinMarketCap => {
                 tr!("Market sentiment charts, with optional higher API rate limits.")
             }
+            Self::Finnhub => tr!(
+                "Use your free Finnhub key for market headlines. Your watchlists and positions stay private. For personal use only."
+            ),
             Self::SecEdgar => tr!("Load earnings dates and company filings from the SEC."),
         }
     }
@@ -176,7 +193,12 @@ impl Service {
             Self::TwelveData => Some(KeyPage::TwelveData),
             Self::Bitpanda => Some(KeyPage::Bitpanda),
             Self::CoinMarketCap => Some(KeyPage::CoinMarketCap),
-            Self::DxFeed | Self::Ibkr | Self::SecEdgar | Self::Schwab | Self::Massive => None,
+            Self::DxFeed
+            | Self::Ibkr
+            | Self::SecEdgar
+            | Self::Schwab
+            | Self::Massive
+            | Self::Finnhub => None,
         }
     }
 }
@@ -185,6 +207,8 @@ impl Service {
 #[derive(Default)]
 pub struct MarketDataState {
     open: HashSet<Service>,
+    /// Folded by the click of the last frame: drawn once more, for what its form has not saved.
+    folding: Option<Service>,
     /// The card to bring into view, set by whoever asked for one service.
     reveal: Option<Service>,
 }
@@ -196,14 +220,15 @@ impl MarketDataState {
 
     /// Unfolds `service` and scrolls to it at the next draw.
     pub fn open(&mut self, service: Service) {
-        self.open.insert(service);
+        self.unfold(service);
         self.reveal = Some(service);
     }
 
-    fn toggle(&mut self, service: Service) {
-        if !self.open.remove(&service) {
-            self.open.insert(service);
-        }
+    /// A search inside a card scrolls to the control, not the card's header.
+    pub(super) fn unfold(&mut self, service: Service) {
+        self.reveal = None;
+        self.open.insert(service);
+        self.folding.take_if(|folding| *folding == service);
     }
 }
 
@@ -239,7 +264,8 @@ pub(in crate::ui) fn body(ui: &mut egui::Ui, page: &mut Page<'_>) -> Asked {
 
 fn card(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mut Asked) {
     let open = page.state.is_open(service);
-    let badge = badge(page, service);
+    let folding = page.state.folding.take_if(|folding| *folding == service);
+    let badge = badge(ui.ctx(), page, service);
     let chips = service.chips();
     let head = fold_card::Header {
         name: service.title(),
@@ -255,10 +281,21 @@ fn card(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mut As
             Some(source) => fold_card::brand_mark(ui, source, tile),
             None => kit::paint_card_badge(ui, tile, service.icon()),
         },
-        |ui| unfolded(ui, page, service, asked),
+        |ui| {
+            if folding.is_some() {
+                kit::last_look(&ui.ctx().clone(), || unfolded(ui, page, service, asked));
+            } else {
+                unfolded(ui, page, service, asked);
+            }
+        },
     );
-    if response.clicked() {
-        page.state.toggle(service);
+    if folding.is_some() {
+        page.state.open.remove(&service);
+    } else if response.clicked() && open {
+        page.state.folding = Some(service);
+        ui.ctx().request_repaint();
+    } else if response.clicked() {
+        page.state.open.insert(service);
     }
     if page.state.reveal == Some(service) {
         page.state.reveal = None;
@@ -266,22 +303,24 @@ fn card(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mut As
     }
 }
 
-/// How the service is doing, where the app knows without asking it.
-fn badge(page: &mut Page<'_>, service: Service) -> Option<(String, Tone)> {
+fn saved_badge(saved: bool) -> (String, Tone) {
+    if saved {
+        (tr!("Saved").to_owned(), Tone::Good)
+    } else {
+        (tr!("Not configured").to_owned(), Tone::Neutral)
+    }
+}
+
+/// How the service is doing, where the app knows without asking it. Nothing until it has looked.
+fn badge(ctx: &egui::Context, page: &mut Page<'_>, service: Service) -> Option<(String, Tone)> {
     if let Some(key_page) = service.key_page() {
         let (text, tone) = api_keys::saved_badge(&page.forms.api_keys, key_page);
         return Some((text.to_owned(), tone));
     }
     match service {
+        Service::Finnhub => page.forms.finnhub.saved(ctx).map(saved_badge),
         Service::Schwab | Service::Massive => {
-            let source = service.source()?;
-            crate::service::equity_access::configured(source).map(|saved| {
-                if saved {
-                    (tr!("Saved").to_owned(), Tone::Good)
-                } else {
-                    (tr!("Not configured").to_owned(), Tone::Neutral)
-                }
-            })
+            crate::service::equity_access::configured(service.source()?).map(saved_badge)
         }
         Service::DxFeed => Some(match &page.inputs.dxfeed {
             settings if !settings.enabled => (tr!("Off").to_owned(), Tone::Neutral),
@@ -315,6 +354,7 @@ fn unfolded(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mu
     }
     match service {
         Service::Schwab => page.forms.schwab.show(ui, DataSource::Schwab),
+        Service::Finnhub => page.forms.finnhub.show(ui),
         Service::Massive => page.forms.massive.show(ui, DataSource::Massive),
         Service::DxFeed => {
             if let Some((settings, token)) =
@@ -337,7 +377,9 @@ fn unfolded(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mu
             let saved = crate::service::ibkr::preview::enabled();
             let mut keep = saved;
             ui.add_space(12.);
-            kit::switch_row(ui, tr!("Keep chart previews on this device"), &mut keep);
+            let title = tr!("Keep chart previews on this device");
+            super::window::reveal(ui, title);
+            kit::switch_row(ui, title, &mut keep);
             if keep != saved {
                 asked.forms.push(FormAction::SetIbkrPreviews(keep));
             }
@@ -345,6 +387,11 @@ fn unfolded(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mu
                 tr!("Show up to 300 recent candles while a chart loads. Previews expire after three days. Clear the cache to remove them."),
                 kit::size::CALLOUT, kit::REGULAR, theme::text_secondary(),
             )).wrap());
+            if let Some(ask) =
+                account::settings::body(ui, &mut page.forms.flex, &page.inputs.account)
+            {
+                asked.forms.push(FormAction::Account(ask));
+            }
         }
         Service::SecEdgar => {
             if let Some(contact) =
@@ -360,19 +407,47 @@ fn unfolded(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::render_tests::{Clicker, Screen, gallery_dir};
     use crate::ui::settings::window::{SIDEBAR_WIDTH, SettingsSection, WINDOW_SIZE, page_shell};
     use crate::ui::theme::{AppTheme, RestoreDefaultTheme, apply};
 
     #[test]
-    fn asking_for_a_service_unfolds_its_card_and_a_click_folds_it() {
+    fn asking_for_a_service_unfolds_its_card() {
         let mut state = MarketDataState::default();
         assert!(!state.is_open(Service::Tiingo));
         state.open(Service::Tiingo);
         state.open(Service::Tiingo);
         assert!(state.is_open(Service::Tiingo));
-        state.toggle(Service::Tiingo);
-        assert!(!state.is_open(Service::Tiingo));
+    }
+
+    #[test]
+    fn folding_a_card_saves_what_was_typed_in_it() {
+        let mut clicker = Clicker::new(WINDOW_SIZE - egui::Vec2::new(SIDEBAR_WIDTH, -900.0));
+        egui_extras::install_image_loaders(&clicker.context());
+        let mut state = MarketDataState::default();
+        state.open(Service::SecEdgar);
+        let (mut forms, mut tiingo) = (KeyForms::default(), TiingoState::default());
+        let inputs = FormInputs::default();
+        let mut asked = Vec::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            let mut page = Page {
+                state: &mut state,
+                forms: &mut forms,
+                tiingo: &mut tiingo,
+                inputs: &inputs,
+            };
+            asked.extend(body(ui, &mut page).forms);
+        };
+        clicker.frame(Vec::new(), &mut draw);
+        let field = kit::field_id("sec-contact");
+        let ctx = clicker.context();
+        ctx.memory_mut(|memory| memory.request_focus(field));
+        clicker.frame(Vec::new(), &mut draw);
+        let typed = "jane@example.com".to_owned();
+        clicker.frame(vec![egui::Event::Text(typed.clone())], &mut draw);
+        clicker.click_text("SEC EDGAR", &mut draw);
+        assert_eq!(asked, [FormAction::SetSecContact(typed)]);
+        assert!(!state.is_open(Service::SecEdgar));
     }
 
     /// The page folded and with cards open, in both themes; with `DEGENVIEW_GALLERY_DIR` set it
@@ -389,6 +464,7 @@ mod tests {
                 ("ibkr", vec![Service::Ibkr]),
                 ("dxfeed", vec![Service::DxFeed]),
                 ("sec", vec![Service::SecEdgar]),
+                ("finnhub", vec![Service::Finnhub]),
             ] {
                 let mut screen = Screen::new(WINDOW_SIZE - egui::Vec2::new(SIDEBAR_WIDTH, -500.0));
                 egui_extras::install_image_loaders(&screen.ctx);

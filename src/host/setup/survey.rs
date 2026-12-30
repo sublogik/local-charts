@@ -3,6 +3,8 @@
 //! because a Keychain question, a folder scan and the database are not for a frame; and read again
 //! each frame, from what is already known, while the sheet is open (`done_now`).
 
+use crate::host::account::FlexSettings;
+use crate::host::link::LinkHost;
 use crate::host::sync::{SyncHost, SyncView};
 use crate::model::setup::{StepKey, StepSet};
 use crate::platform;
@@ -43,7 +45,12 @@ impl Survey {
     /// nothing set up. The sheet opened by hand shows this much while the look runs.
     pub fn provisional() -> Self {
         Self {
-            available: available(platform::has_icloud_sync(), false, false),
+            available: available(
+                platform::has_icloud_sync() || platform::has_device_sync(),
+                false,
+                false,
+                false,
+            ),
             ..Self::default()
         }
     }
@@ -52,8 +59,8 @@ impl Survey {
     /// store is locked only while it is read. Of TradingView it asks only whether the app is here
     /// (`tradingview::installed`, a folder that exists): its data is read when the person chooses
     /// to import, never before.
-    pub fn look(store: &SharedStore, sync: &SyncHost) -> Self {
-        Self::look_with(store, sync, tradingview::installed)
+    pub fn look(store: &SharedStore, sync: &SyncHost, link: &LinkHost) -> Self {
+        Self::look_with(store, sync, link, tradingview::installed)
     }
 
     /// [`Survey::look`] with the answer to "is TradingView's app on this computer" given. It is
@@ -62,6 +69,7 @@ impl Survey {
     pub fn look_with(
         store: &SharedStore,
         sync: &SyncHost,
+        link: &LinkHost,
         tradingview_installed: impl FnOnce() -> bool,
     ) -> Self {
         let tradingview_installed = tradingview_installed();
@@ -79,17 +87,31 @@ impl Survey {
             }
         }
 
-        let (contact, sync_enabled, reads_terminal, dxfeed) = {
+        if api_keys::ApiKeyStore::finnhub().is_configured() {
+            done.insert(StepKey::Finnhub);
+        }
+
+        let (contact, sync_enabled, reads_terminal, dxfeed, has_account, flex) = {
             let store = lock(store);
             (
                 store.setting::<String>(fundamentals::CONTACT_KEY),
                 store.sync_enabled(),
                 store.metatrader().enabled,
                 store.dxfeed(),
+                // Known from an earlier run: the program is looked for only after this look.
+                store
+                    .account_standings()
+                    .is_ok_and(|known| known.known().next().is_some()),
+                store
+                    .setting::<FlexSettings>(crate::host::account::FLEX_KEY)
+                    .unwrap_or_default(),
             )
         };
         if dxfeed.enabled && dxfeed.is_ready() {
             done.insert(StepKey::DxFeed);
+        }
+        if flex.is_ready() {
+            done.insert(StepKey::IbkrFlex);
         }
         if desktop::sample_token() {
             done.insert(StepKey::IbkrDesktop);
@@ -105,14 +127,18 @@ impl Survey {
             done.insert(StepKey::SecEdgar);
         }
 
-        if sync_enabled && sync.view().prompt.is_none() {
+        if sync_enabled && sync_ready(&sync.view()) {
             done.insert(StepKey::Sync);
+        }
+        if link.has_phone() {
+            done.insert(StepKey::PhoneLink);
         }
         Self {
             available: available(
-                platform::has_icloud_sync(),
+                platform::has_icloud_sync() || platform::has_device_sync(),
                 tradingview_installed,
                 metatrader::found(),
+                has_account,
             ),
             done,
             from_env,
@@ -120,16 +146,29 @@ impl Survey {
     }
 }
 
-/// The steps a computer has: iCloud Sync only where there is any, the TradingView import only when
-/// the TradingView app is on this computer, MetaTrader only where a terminal is running.
+fn sync_ready(sync: &SyncView) -> bool {
+    sync.prompt.is_none()
+        && (sync.environment.as_deref() != Some(crate::sync::transport::portable::ENVIRONMENT)
+            || sync.joined)
+}
+
+/// The steps a computer has: the phone link only on a build that can serve it, sync only where a backend is available, the TradingView import only when
+/// the TradingView app is on this computer, MetaTrader only where a terminal is running, past IBKR trades only where an IBKR account is read.
 /// Everything else is on every computer.
-fn available(icloud_sync: bool, tradingview_installed: bool, metatrader: bool) -> Vec<StepKey> {
+fn available(
+    icloud_sync: bool,
+    tradingview_installed: bool,
+    metatrader: bool,
+    has_account: bool,
+) -> Vec<StepKey> {
     StepKey::ORDER
         .into_iter()
         .filter(|step| match step {
+            StepKey::PhoneLink => platform::has_phone_link(),
             StepKey::Sync => icloud_sync,
             StepKey::TradingView => tradingview_installed,
             StepKey::MetaTrader => metatrader,
+            StepKey::IbkrFlex => has_account,
             _ => true,
         })
         .collect()
@@ -147,6 +186,7 @@ pub fn done_now(
     inputs: &FormInputs,
     sync_enabled: bool,
     sync: &SyncView,
+    has_phone: bool,
 ) -> StepSet {
     let mut done = StepSet::new();
     for (step, source) in KEY_STEPS {
@@ -154,6 +194,9 @@ pub fn done_now(
         if saved || from_env.contains(&step) {
             done.insert(step);
         }
+    }
+    if api_keys::ApiKeyStore::finnhub().stamp().configured == Some(true) {
+        done.insert(StepKey::Finnhub);
     }
     if inputs.ibkr_desktop.token {
         done.insert(StepKey::IbkrDesktop);
@@ -164,11 +207,17 @@ pub fn done_now(
     if inputs.dxfeed.enabled && inputs.dxfeed.is_ready() {
         done.insert(StepKey::DxFeed);
     }
+    if inputs.account.flex.settings.is_ready() {
+        done.insert(StepKey::IbkrFlex);
+    }
+    if has_phone {
+        done.insert(StepKey::PhoneLink);
+    }
     if !inputs.sec_contact.trim().is_empty() || from_env.contains(&StepKey::SecEdgar) {
         done.insert(StepKey::SecEdgar);
     }
     // A switch that is on but waits for the person to agree to the account is not done yet.
-    if sync_enabled && sync.prompt.is_none() {
+    if sync_enabled && sync_ready(sync) {
         done.insert(StepKey::Sync);
     }
     done
@@ -187,6 +236,10 @@ mod tests {
         view
     }
 
+    fn link(store: &SharedStore) -> LinkHost {
+        LinkHost::load(store.clone(), crate::service::notify::Notify::new(|| {}))
+    }
+
     fn inputs(sec_contact: &str) -> FormInputs {
         FormInputs {
             sec_contact: sec_contact.to_owned(),
@@ -196,22 +249,27 @@ mod tests {
 
     #[test]
     fn sync_is_a_step_only_where_there_is_sync_and_the_import_only_with_the_app_here() {
-        let everything = StepKey::ORDER.to_vec();
-        assert_eq!(available(true, true, true), everything);
+        let everything: Vec<StepKey> = StepKey::ORDER
+            .into_iter()
+            .filter(|step| *step != StepKey::PhoneLink || platform::has_phone_link())
+            .collect();
+        assert_eq!(available(true, true, true, true), everything);
 
-        let no_sync = available(false, true, true);
+        let no_sync = available(false, true, true, true);
         assert!(!no_sync.contains(&StepKey::Sync));
         assert!(no_sync.contains(&StepKey::TradingView));
 
-        let no_terminal = available(true, true, false);
+        let no_terminal = available(true, true, false, true);
         assert!(!no_terminal.contains(&StepKey::MetaTrader));
 
-        let no_app = available(true, false, true);
+        assert!(!available(true, true, true, false).contains(&StepKey::IbkrFlex));
+
+        let no_app = available(true, false, true, true);
         assert!(!no_app.contains(&StepKey::TradingView));
         assert!(no_app.contains(&StepKey::Sync));
 
         assert_eq!(
-            available(true, true, true).last(),
+            available(true, true, true, true).last(),
             Some(&StepKey::TradingView),
             "the import is last"
         );
@@ -223,9 +281,10 @@ mod tests {
         assert!(provisional.done.is_empty());
         assert!(!provisional.available.contains(&StepKey::TradingView));
         assert!(provisional.available.contains(&StepKey::Alpaca));
+        assert!(provisional.available.contains(&StepKey::Finnhub));
         assert_eq!(
             provisional.available.contains(&StepKey::Sync),
-            platform::has_icloud_sync()
+            platform::has_icloud_sync() || platform::has_device_sync()
         );
     }
 
@@ -233,16 +292,17 @@ mod tests {
     fn a_contact_address_sets_up_sec_whether_typed_or_from_the_environment() {
         let none = StepSet::new();
         let off = view(None);
-        assert!(!done_now(&none, &inputs(""), false, &off).contains(&StepKey::SecEdgar));
+        assert!(!done_now(&none, &inputs(""), false, &off, false).contains(&StepKey::SecEdgar));
         assert!(
-            !done_now(&none, &inputs("  "), false, &off).contains(&StepKey::SecEdgar),
+            !done_now(&none, &inputs("  "), false, &off, false).contains(&StepKey::SecEdgar),
             "blanks are no address"
         );
         assert!(
-            done_now(&none, &inputs("me@example.com"), false, &off).contains(&StepKey::SecEdgar)
+            done_now(&none, &inputs("me@example.com"), false, &off, false)
+                .contains(&StepKey::SecEdgar)
         );
         let env: StepSet = [StepKey::SecEdgar].into();
-        assert!(done_now(&env, &inputs(""), false, &off).contains(&StepKey::SecEdgar));
+        assert!(done_now(&env, &inputs(""), false, &off, false).contains(&StepKey::SecEdgar));
     }
 
     #[test]
@@ -251,7 +311,7 @@ mod tests {
             let mut inputs = inputs("");
             inputs.dxfeed.enabled = enabled;
             inputs.dxfeed.account = account;
-            done_now(&StepSet::new(), &inputs, false, &view(None)).contains(&StepKey::DxFeed)
+            done_now(&StepSet::new(), &inputs, false, &view(None), false).contains(&StepKey::DxFeed)
         };
         assert!(!done(false, false));
         assert!(done(true, false), "the demo needs nothing");
@@ -261,7 +321,7 @@ mod tests {
     #[test]
     fn the_environment_alone_sets_up_a_key() {
         let env: StepSet = [StepKey::Alpaca, StepKey::Oanda].into();
-        let done = done_now(&env, &inputs(""), false, &view(None));
+        let done = done_now(&env, &inputs(""), false, &view(None), false);
         assert!(done.contains(&StepKey::Alpaca) && done.contains(&StepKey::Oanda));
         assert!(
             !done.contains(&StepKey::Tiingo),
@@ -273,7 +333,7 @@ mod tests {
     fn sync_is_set_up_once_it_is_on_and_nothing_waits_for_an_answer() {
         let none = StepSet::new();
         let done = |enabled, prompt| {
-            done_now(&none, &inputs(""), enabled, &view(prompt)).contains(&StepKey::Sync)
+            done_now(&none, &inputs(""), enabled, &view(prompt), false).contains(&StepKey::Sync)
         };
         assert!(!done(false, None));
         assert!(done(true, None));
@@ -282,12 +342,53 @@ mod tests {
             "the account was not agreed to"
         );
         assert!(!done(false, Some(SyncPrompt::ConfirmAccount)));
+        let mut paired = view(None);
+        paired.environment = Some(crate::sync::transport::portable::ENVIRONMENT.to_owned());
+        assert!(
+            !sync_ready(&paired),
+            "setting up credentials is not approving the merge"
+        );
+        paired.joined = true;
+        assert!(sync_ready(&paired));
+    }
+
+    /// The switch alone is not it: a phone has to have been paired.
+    #[test]
+    fn the_phone_link_is_set_up_once_a_phone_is_paired_and_it_is_on() {
+        use crate::model::link::{LinkSettings, PHONES_KEY, Phone, SETTINGS_KEY};
+        let phone = Phone {
+            id: "a".to_owned(),
+            name: "Pixel 9".to_owned(),
+            key: "00".to_owned(),
+            added_ms: 0,
+            last_connected_ms: None,
+        };
+        for (enabled, phones, wanted) in [
+            (true, vec![phone.clone()], true),
+            (true, Vec::new(), false),
+            (false, vec![phone], false),
+        ] {
+            let store: SharedStore =
+                Arc::new(Mutex::new(Store::open_in_memory().expect("a store")));
+            let settings = LinkSettings {
+                enabled,
+                ..LinkSettings::default()
+            };
+            lock(&store).set_setting(SETTINGS_KEY, &settings).unwrap();
+            lock(&store).set_setting(PHONES_KEY, &phones).unwrap();
+            assert_eq!(link(&store).has_phone(), wanted);
+        }
+        let done = |has_phone| {
+            done_now(&StepSet::new(), &inputs(""), false, &view(None), has_phone)
+                .contains(&StepKey::PhoneLink)
+        };
+        assert!(done(true) && !done(false));
     }
 
     #[test]
     fn the_import_is_never_set_up() {
         let all: StepSet = StepKey::ORDER.into_iter().collect();
-        let done = done_now(&all, &inputs("me@example.com"), true, &view(None));
+        let done = done_now(&all, &inputs("me@example.com"), true, &view(None), false);
         assert!(!done.contains(&StepKey::TradingView));
     }
 
@@ -301,7 +402,8 @@ mod tests {
             std::env::temp_dir().join("degenview-host-setup-survey"),
             Arc::new(|| {}),
         );
-        let before = Survey::look_with(&store, &sync, || false);
+        let link = link(&store);
+        let before = Survey::look_with(&store, &sync, &link, || false);
         assert!(!before.done.contains(&StepKey::SecEdgar));
         assert!(!before.done.contains(&StepKey::Sync));
         assert!(!before.available.is_empty());
@@ -309,7 +411,7 @@ mod tests {
         lock(&store)
             .set_setting(fundamentals::CONTACT_KEY, &"me@example.com")
             .expect("saved");
-        let after = Survey::look_with(&store, &sync, || false);
+        let after = Survey::look_with(&store, &sync, &link, || false);
         assert!(after.done.contains(&StepKey::SecEdgar));
         assert!(
             !after.from_env.contains(&StepKey::SecEdgar),
@@ -327,14 +429,15 @@ mod tests {
             std::env::temp_dir().join("degenview-host-setup-survey-probe"),
             Arc::new(|| {}),
         );
+        let link = link(&store);
         let asked = std::cell::Cell::new(0);
-        let here = Survey::look_with(&store, &sync, || {
+        let here = Survey::look_with(&store, &sync, &link, || {
             asked.set(asked.get() + 1);
             true
         });
         assert_eq!(asked.get(), 1, "one existence check");
         assert!(here.available.contains(&StepKey::TradingView));
-        let away = Survey::look_with(&store, &sync, || false);
+        let away = Survey::look_with(&store, &sync, &link, || false);
         assert!(!away.available.contains(&StepKey::TradingView));
     }
 

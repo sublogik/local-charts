@@ -17,7 +17,7 @@ pub enum NativeStyle {
 }
 
 /// Store multipliers as hundredths so a style sheet compares and round-trips exactly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub struct StudyParameters {
     pub period: u16,
     pub multiplier: u16,

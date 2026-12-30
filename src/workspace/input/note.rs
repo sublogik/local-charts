@@ -86,8 +86,8 @@ impl ChartWorkspace {
         let id = egui::Id::unique(("symbol-note", self.id));
         let width = (ctx.content_rect().width() - 36.).clamp(252., 512.);
         let mut save = ctx.input_mut(|i| shortcut::ACCEPT_EDITS.consume_once(i));
-        let mut close = kit::focus::escape_below_popups(ctx);
-        kit::sheet::show(ctx, id, width, |ui| {
+        let mut close = false;
+        let (_, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {
             egui::Frame::new().inner_margin(20).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(8., 10.);
                 ui.label(kit::text(
@@ -149,14 +149,14 @@ impl ChartWorkspace {
                 });
             });
         });
-        if save && !close {
+        if save && !close && !escaped {
             match note.save(&lock(&self.store)){
                 Ok(true)=>close=true,
                 Ok(false)=>note.error=Some(tr!("This note changed in another window. Copy your edits, then reopen the note.").to_owned()),
                 Err(e)=>note.error=Some(tr!("Could not save it: {error}",error=e)),
             }
         }
-        if close {
+        if close || escaped {
             self.symbol_note = None;
         }
     }
@@ -166,6 +166,24 @@ impl ChartWorkspace {
 mod tests {
     use super::*;
     use local_charts_market_core::DataSource;
+    #[test]
+    fn a_covered_symbol_note_keeps_its_draft() {
+        let mut workspace = crate::workspace::test_support::empty_workspace(1);
+        let store = Store::open_in_memory().unwrap();
+        workspace.symbol_note = Some(
+            Note::load(
+                &store,
+                &InstrumentId::new(DataSource::Binance, "BTCUSDT"),
+                "Example".into(),
+            )
+            .unwrap(),
+        );
+        kit::sheet::under_another_sheet("min-note", egui::vec2(960.0, 620.0), |ctx| {
+            workspace.show_symbol_note(ctx);
+            assert!(workspace.symbol_note.is_some());
+        });
+    }
+
     #[test]
     fn notes_are_local_to_a_listing_and_concurrent_edits_never_overwrite_newer_text() {
         let store = Store::open_in_memory().unwrap();

@@ -1,13 +1,7 @@
-//! Fonts for every other writing system: Arabic, Hebrew, Thai, Tamil, Bengali and the rest.
-//!
-//! The interface's own fonts cover Latin, Cyrillic, Greek and Devanagari, and Han, kana and Hangul
-//! have their own lookup (`han_fallback`). For any other character the operating system knows which
-//! installed font draws it (CoreText, DirectWrite, fontconfig), and egui ships that lookup as
-//! `egui_system_font_provider`. Nothing is bundled: a machine without a font for a script still
-//! shows boxes, which on macOS and Windows does not happen for the scripts they list as languages.
-//!
-//! The one thing added here is the baseline: a system font has its own line metrics, so it is moved
-//! onto Inter's, as every other fallback font is.
+//! Installed fonts for user text beyond the bundled catalog glyphs.
+//! egui's system provider enumerates faces on a background thread and
+//! shares mapped bytes on demand. Choose a regional face where possible
+//! and align its baseline with Inter.
 //!
 //! egui lays text out left to right by runs of one font and has no bidirectional algorithm, so text
 //! of a right-to-left script is shaped right within a word, and its words stay in the order typed.
@@ -32,6 +26,7 @@ struct SystemBaseline(SystemFontProvider);
 impl egui::FontProvider for SystemBaseline {
     fn font_for(&self, request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
         let mut found = self.0.font_for(request)?;
+        super::han_fallback::select_face(&mut found, request.cluster.chars().next()?);
         let offset = baseline_offset(found.data.bytes(), found.data.index, INTER);
         found.data = shifted(found.data, offset.unwrap_or_default());
         Some(found)

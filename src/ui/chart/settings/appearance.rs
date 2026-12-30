@@ -94,7 +94,7 @@ pub(super) fn axes(
             } else {
                 tr!("Reset lines")
             };
-            let reset = kit::push_button(ui, Some(Icon::Undo), label, true)
+            let reset = kit::push_button(ui, Some(Icon::ResetView), label, true)
                 .clicked()
                 .then_some(if labels {
                     ChartSettingsAction::ResetLabels

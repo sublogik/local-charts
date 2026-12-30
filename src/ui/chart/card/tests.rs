@@ -1384,10 +1384,10 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
     let candles = [bar];
     for (width, whole) in [(500.0, true), (230.0, false)] {
         let mut screen = Screen::new(egui::vec2(width, 60.0));
-        let mut output = None;
-        for _ in 0..4 {
+        let mut frame = |events| {
+            let mut action = ChartCardAction::default();
             let height = card.header_height();
-            output = Some(screen.run(Vec::new(), |ui| {
+            let output = screen.run(events, |ui| {
                 theme::sync(ui.ctx());
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
@@ -1401,17 +1401,23 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
                                 false,
                                 false,
                                 &[],
-                                &mut ChartCardAction::default(),
+                                &mut action,
                                 1,
                             );
                         });
                     });
-            }));
+            });
+            (output, action)
+        };
+        for _ in 0..3 {
+            frame(Vec::new());
         }
+        let (output, _) = frame(Vec::new());
         assert_eq!(card.header_height(), HEADER_HEIGHT, "at {width}");
-        let (mut handle, mut name, mut glyphs) = (Vec::new(), None, Vec::new());
+        let (mut handle, mut name) = (Vec::new(), None);
+        let mut icon = egui::Rect::NOTHING;
         let (mut name_end, mut change_start) = (0.0_f32, None);
-        for clipped in output.expect("ran").shapes {
+        for clipped in output.shapes {
             let rect = clipped.shape.visual_bounding_rect();
             match &clipped.shape {
                 egui::Shape::Circle(circle) if circle.radius == 1.0 => handle.push(rect.center().y),
@@ -1422,35 +1428,54 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
                 egui::Shape::Text(text) if text.galley.text().starts_with('+') => {
                     change_start = Some(text.pos);
                 }
-                egui::Shape::Path(_) => glyphs.push(rect),
+                egui::Shape::Path(_) => icon = icon.union(rect),
                 _ => {}
             }
         }
         // The handle's two columns of three dots, centred on the middle pair.
         let handle = handle.iter().sum::<f32>() / handle.len() as f32;
-        for (what, at) in [("handle", handle), ("name", name.expect("a name"))]
+        // The watchlist icon has several strokes at different heights. The button that
+        // contains them is the control that must line up with the handle and name.
+        assert!(icon.is_positive(), "missing watchlist icon at {width}");
+        let button = card
+            .header_control_rects()
             .into_iter()
-            .chain(glyphs.iter().map(|rect| ("button", rect.center().y)))
-        {
+            .find(|rect| rect.contains_rect(icon))
+            .expect("one button contains the entire watchlist icon");
+        assert!(icon.contains(button.center()), "{icon:?} off {button:?}");
+        for (what, at) in [
+            ("handle", handle),
+            ("name", name.expect("a name")),
+            ("button", button.center().y),
+        ] {
             assert!(
                 (at - header_buttons::TITLE_LINE).abs() < 0.6,
                 "the {what} is at {at} at {width}"
             );
         }
-        // The star follows the title.
-        let star = glyphs
-            .iter()
-            .min_by(|a, b| a.left().total_cmp(&b.left()))
-            .expect("a star");
-        assert!(star.left() > name_end, "{star:?} over the name at {width}");
         assert!(
-            star.right() < width - 40.0,
-            "{star:?} in the corner at {width}"
+            button.left() > name_end,
+            "{button:?} over the name at {width}"
+        );
+        assert!(
+            button.right() < width - 40.0,
+            "{button:?} in the corner at {width}"
         );
         if whole {
             let change = change_start.expect("the change on the title row");
-            assert!(star.right() < change.x, "{star:?} after the change");
+            assert!(button.right() < change.x, "{button:?} after the change");
         }
+        let at = icon.center();
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(at)]);
+        frame(vec![click(true)]);
+        let (_, action) = frame(vec![click(false)]);
+        assert!(action.toggle_favorite && !action.settings_requested);
     }
 }
 

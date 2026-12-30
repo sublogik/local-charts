@@ -177,7 +177,14 @@ impl LocalChartsApp {
                     }
                 }
                 AppAction::OpenPortfolio => self.open_portfolio(ctx),
+                AppAction::OpenAccount(page) => self.open_account(page, ctx),
+                AppAction::OpenNews { window } => self.tabs.open_news(window, ctx),
+                AppAction::ReadNews(target) => self.tabs.read_news(target, ctx),
+                AppAction::OpenFinnhubSettings => {
+                    self.open_settings_page(ctx, SettingsHost::open_finnhub);
+                }
                 AppAction::OpenPine => self.open_pine(ctx),
+                AppAction::Panel { tab, request } => self.panel_request(tab, request, ctx),
                 AppAction::Screener(request) => self.screener_request(request, ctx),
                 AppAction::NewEditor { window } => {
                     self.create_editor_tab(Some(crate::pine_studio::Document::Library), window)
@@ -223,6 +230,9 @@ impl LocalChartsApp {
                     self.graphics_prefs = prefs;
                     ctx.request_repaint();
                 }
+                AppAction::OpenSyncSettings => {
+                    self.open_settings_page(ctx, SettingsHost::open_sync);
+                }
                 AppAction::OpenShortcutSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_shortcuts);
                 }
@@ -233,42 +243,65 @@ impl LocalChartsApp {
                     self.open_settings_page(ctx, SettingsHost::open_editor_themes);
                 }
                 AppAction::OpenAlerts => self.alerts.open_window(ctx),
+                AppAction::ShowAlertCenter(target) => self.alerts.show_center(ctx, target),
                 AppAction::OpenFinancials(instrument, place) => {
                     self.financials.open(ctx, instrument, place);
                 }
                 AppAction::SavePriceAlert { alert, baseline } => {
                     if let Ok(store) = self.store.lock() {
-                        self.alerts
-                            .registration()
-                            .commit(&store, alert, baseline, now_ms());
+                        if let Err(error) =
+                            self.alerts
+                                .registration()
+                                .commit(&store, alert, baseline, now_ms())
+                        {
+                            self.alerts.show_save_error(ctx, error);
+                        }
+                    }
+                }
+                AppAction::AlertFromCard { event_id, snooze } => {
+                    let now = now_ms();
+                    let command = AlertRuntimeCommand::new(
+                        AlertRuntimeCommandPayload::FromCard {
+                            event_id,
+                            snooze_until_ms: snooze.then(|| now.saturating_add(15 * 60_000)),
+                        },
+                        now,
+                    );
+                    if let Err(error) = local_charts_market_core::lock::lock(&self.store)
+                        .enqueue_alert_command(&command)
+                    {
+                        self.alerts.show_save_error(ctx, error);
                     }
                 }
                 AppAction::SetAlertState { id, state } => {
                     if let Ok(store) = self.store.lock() {
-                        let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
+                        if let Err(error) = store.enqueue_alert_command(&AlertRuntimeCommand::new(
                             AlertRuntimeCommandPayload::SetState {
                                 id,
                                 state,
                                 baseline: None,
                             },
                             now_ms(),
-                        ));
+                        )) {
+                            self.alerts.show_save_error(ctx, error);
+                        }
                     }
                 }
                 AppAction::MoveAlert { alert, baseline } => {
                     if let Ok(store) = self.store.lock() {
-                        let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
+                        if let Err(error) = store.enqueue_alert_command(&AlertRuntimeCommand::new(
                             AlertRuntimeCommandPayload::Save { alert, baseline },
                             now_ms(),
-                        ));
+                        )) {
+                            self.alerts.show_save_error(ctx, error);
+                        }
                     }
                 }
-                AppAction::DeleteAlert(id) => {
+                AppAction::DeleteAlert(original) => {
                     if let Ok(store) = self.store.lock() {
-                        let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
-                            AlertRuntimeCommandPayload::Delete(id),
-                            now_ms(),
-                        ));
+                        if let Err(error) = store.enqueue_alert_delete(original, now_ms()) {
+                            self.alerts.show_save_error(ctx, error);
+                        }
                     }
                 }
                 AppAction::OpenWebhookSettings => {
@@ -321,7 +354,8 @@ impl LocalChartsApp {
                 }
             }
         }
-        for request in self.tabs.windows().take_requests() {
+        let mut requests = self.tabs.windows().take_requests().into_iter().peekable();
+        while let Some(request) = requests.next() {
             match request {
                 TabRequest::New(window) => {
                     self.add_tab(Some(window));
@@ -339,15 +373,22 @@ impl LocalChartsApp {
                         self.restore_chart_tab(window, saved, ctx);
                     }
                 }
-                TabRequest::Close(tab) => self.tabs.request_close(ctx, tab),
+                TabRequest::Close(tab) => {
+                    // Close Others and Close to the Right enqueue one request per tab.
+                    let mut tabs = vec![tab];
+                    while let Some(TabRequest::Close(tab)) = requests.peek() {
+                        tabs.push(*tab);
+                        requests.next();
+                    }
+                    self.tabs.request_close_tabs(ctx, &tabs);
+                }
                 TabRequest::OpenSettings => self.open_settings(ctx),
                 TabRequest::Exit => self.request_quit(ctx),
                 TabRequest::CloseWindow(window) => match self.tabs.windows().close_window(window) {
                     WindowClose::Quit => self.request_quit(ctx),
                     WindowClose::CloseTabs => {
-                        for tab in self.tabs.windows().tabs_of(window) {
-                            self.tabs.request_close(ctx, tab);
-                        }
+                        self.tabs
+                            .request_close_tabs(ctx, &self.tabs.windows().tabs_of(window));
                     }
                 },
             }
@@ -379,7 +420,7 @@ impl LocalChartsApp {
     }
 
     /// Cancel or a failed save: the quit stays off and no window keeps asking.
-    fn call_off_quit(&mut self) {
+    pub(super) fn call_off_quit(&mut self) {
         // A restart was waiting on this quit; the app keeps running, so it must not start again
         // when it exits some other time.
         self.updates.disarm_relaunch();

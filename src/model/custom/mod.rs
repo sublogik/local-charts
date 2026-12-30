@@ -146,6 +146,7 @@ pub struct Draft {
     pub decimal_comma: bool,
     /// As typed; empty means 1.
     pub scale: String,
+    parallel_pointers: bool,
 
     pub series: Vec<SeriesDraft>,
     pub resolution: Option<Timeframe>,
@@ -202,6 +203,7 @@ impl Draft {
             key: None,
             decimal_comma: false,
             scale: String::new(),
+            parallel_pointers: true,
             series: Vec::new(),
             resolution: found.resolution,
             currency: String::new(),
@@ -237,11 +239,15 @@ impl Draft {
     ) -> Self {
         // The rows the source was set up on, where the data still has them.
         let found = found.preferring(&setup.format);
+        let parallel = found.parallel;
         let mut draft = Self::new(connector, found, taken);
         // The setup says how to read; what the file looks like only supplies columns and rows.
         draft.roles = Default::default();
         draft.fields.clear();
-        let mapping = setup.mapping;
+        let mut mapping = setup.mapping;
+        if parallel && !mapping.parallel_pointers {
+            mapping.escape_parallel_columns();
+        }
         draft.time_zone = mapping.time_zone.clone();
         draft.time_is_close = mapping.time_is_close;
         if mapping.scale != 1.0 {
@@ -361,6 +367,7 @@ impl Draft {
         self.time = Some(mapping.time);
         self.time_format = mapping.time_format;
         self.decimal_comma = mapping.decimal_comma;
+        self.parallel_pointers = mapping.parallel_pointers;
         self.symbol_column = mapping.symbol;
         self.published = mapping.published;
         self.key = mapping.key;
@@ -432,6 +439,7 @@ impl Draft {
         self.time = None;
         self.time_format = TimeFormat::default();
         self.decimal_comma = false;
+        self.parallel_pointers = true;
         self.symbol_column = None;
         self.published = None;
         self.key = None;
@@ -616,6 +624,7 @@ impl Draft {
         mapping.key = self.key.clone().filter(|_| self.kind == DataKind::Trades);
         mapping.decimal_comma = self.decimal_comma;
         mapping.scale = self.scale_value().unwrap_or(1.0);
+        mapping.parallel_pointers = self.parallel_pointers;
         Ok(mapping)
     }
 

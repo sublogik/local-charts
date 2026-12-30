@@ -148,6 +148,37 @@ mod tests {
         }
     }
 
+    /// A ticker shared with an enabled broker must still belong to IBKR. Supply a live,
+    /// writable snapshot so that a missing connection cannot explain the refusal.
+    #[test]
+    fn no_registered_broker_accepts_an_ibkr_chart_for_live_trading() {
+        use local_charts_market_core::DataSource;
+
+        let source = DataSource::Ibkr.watchlist_slug().to_lowercase();
+        let brokers = registry::all();
+        assert!(!brokers.is_empty());
+        for broker in brokers {
+            let descriptor = broker.descriptor();
+            assert_ne!(
+                DataSource::from_watchlist_slug(descriptor.market_source),
+                Some(DataSource::Ibkr),
+                "{} names IBKR as its trading source",
+                descriptor.display_name
+            );
+            for symbol in ["AAPL", "BTC-USD", "BTCUSDT"] {
+                let mut live = snapshot(Status::Live, true, Some(symbol), true);
+                live.broker = descriptor.id;
+                let chart = market(&source, symbol);
+                assert_eq!(
+                    chart_trading(broker, Some(&chart), Some(&live), false).reason(),
+                    Some(Unavailable::OtherSource),
+                    "{} on {symbol}",
+                    descriptor.display_name
+                );
+            }
+        }
+    }
+
     /// Bitvavo's charts are `BTC-EUR`-style markets of the `bitvavo` source: the chart's own
     /// symbol is the broker's product, an euro chart is never a USDC market, and another venue's
     /// chart is not Bitvavo's.

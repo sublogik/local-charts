@@ -193,6 +193,21 @@ impl PreviewState {
         self.picked_bar.take()
     }
 
+    /// Let an offline picture step past the edit delay, but still wait for the
+    /// diagnostics and the chart worker for this source.
+    #[cfg(test)]
+    pub(in crate::pine_studio) fn settled_for_test(&mut self, source: &str) -> bool {
+        if let Some(at) = &mut self.changed_at {
+            *at = Instant::now() - APPLY_DELAY;
+            return false;
+        }
+        self.latest_source.as_deref() == Some(source)
+            && (self.compile_failed
+                || (self.applied_source.as_deref() == Some(source)
+                    && self.visual().is_some()
+                    && !self.evaluating()))
+    }
+
     /// Stands in for the candles the preview would fetch.
     #[cfg(test)]
     pub(crate) fn set_candles_for_test(&mut self, candles: Vec<Kline>) {

@@ -106,13 +106,26 @@ pub fn show(ui: &mut Ui, appearance: &ChartAppearance, chart_type: ChartType) {
 
 fn paint(ui: &Ui, plot: Rect, appearance: &ChartAppearance, chart_type: ChartType) {
     let (bars, series) = preview_bars(appearance, chart_type);
-    if bars.is_empty() {
-        return;
+    paint_bars(ui, plot, appearance, chart_type, &bars, series.as_ref());
+}
+
+/// The style picker and the template manager use the chart's series painter. The caller
+/// supplies matching bars and construction details, so template previews never use samples.
+pub(super) fn paint_bars(
+    ui: &Ui,
+    plot: Rect,
+    appearance: &ChartAppearance,
+    chart_type: ChartType,
+    bars: &[Kline],
+    series: Option<&SyntheticSeries>,
+) -> Option<PriceScale> {
+    if bars.is_empty() || !plot.is_positive() {
+        return None;
     }
     let (low, high) = bars.iter().fold((f64::MAX, f64::MIN), |(low, high), bar| {
         (low.min(bar.low), high.max(bar.high))
     });
-    let padding = ((high - low) * 0.06).max(f64::EPSILON);
+    let padding = ((high - low) * 0.06).max(low.abs().max(1.) * f64::EPSILON);
     let scale = PriceScale::linear(low - padding, high + padding, plot.top(), plot.height());
     let slot = plot.width() / bars.len() as f32;
     let x_for = |index: usize| plot.left() + slot * (index as f32 + 0.5);
@@ -120,9 +133,9 @@ fn paint(ui: &Ui, plot: Rect, appearance: &ChartAppearance, chart_type: ChartTyp
     series::paint(&SeriesFrame {
         painter: &painter,
         plot,
-        bars: &bars,
-        synthetic: series.as_ref().map(|series| series.bars.as_slice()),
-        box_size: series.as_ref().and_then(|series| series.size),
+        bars,
+        synthetic: series.map(|series| &series.bars[series.bars.len() - bars.len()..]),
+        box_size: series.and_then(|series| series.size),
         previous_close: None,
         slot_width: slot,
         width_for: &|_| slot,
@@ -134,6 +147,7 @@ fn paint(ui: &Ui, plot: Rect, appearance: &ChartAppearance, chart_type: ChartTyp
         recolor: None,
         price_format: appearance.price_format(),
     });
+    Some(scale)
 }
 
 #[cfg(test)]

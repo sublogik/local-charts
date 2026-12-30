@@ -34,6 +34,69 @@ fn city_search_is_offset_sorted_and_respects_dst_and_aliases() {
     assert_eq!(offset_text(-12_600), "UTC−03:30");
 }
 
+#[test]
+fn fixed_zone_picker_pins_only_utc_above_the_separator() {
+    let ctx = egui::Context::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 700.0));
+    let mut time = 0.0;
+    let mut run = |events: Vec<egui::Event>| {
+        time += 0.1;
+        let raw = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            let _ = fixed_zone(ui, ChartTimezone::Utc);
+        });
+        out.textures_delta.clear();
+        out.shapes
+    };
+    let at = egui::pos2(80.0, 14.0);
+    run(vec![egui::Event::PointerMoved(at)]);
+    run(vec![egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    }]);
+    run(vec![egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    let shapes = run(Vec::new());
+    let mut separator_y = None;
+    let mut texts = Vec::new();
+    for clipped in &shapes {
+        match &clipped.shape {
+            egui::Shape::Text(text) => {
+                texts.push((text.pos.y, text.galley.text().to_owned()));
+            }
+            egui::Shape::LineSegment { points, .. }
+                if (points[0].y - points[1].y).abs() < 0.5
+                    && (points[1].x - points[0].x).abs() > 40.0 =>
+            {
+                separator_y = Some(points[0].y);
+            }
+            _ => {}
+        }
+    }
+    let sep = separator_y.expect("menu separator line");
+    let pinned_rows: Vec<_> = texts
+        .into_iter()
+        .filter(|(y, text)| *y < sep && !text.contains("Search") && !text.starts_with("UTC+0"))
+        .collect();
+    assert!(
+        !pinned_rows
+            .iter()
+            .any(|(_, text)| text.contains("Midway") || text.contains("Niue")),
+        "cities must not sit above the pinned separator in fixed mode: {pinned_rows:?}"
+    );
+}
+
 fn key(key: Key) -> egui::Event {
     egui::Event::Key {
         key,

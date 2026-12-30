@@ -1,6 +1,8 @@
 //! Pine chart output types: the data structs `PineRuntimeState` holds and the view renders,
 //! ported from `Pine/Model/*.swift`.
 
+mod column;
+pub use column::Column;
 pub mod drawings;
 pub mod fill_gaps;
 pub mod rebase;
@@ -442,11 +444,11 @@ pub struct FillAhead {
 pub struct PlotOutput {
     pub id: usize,
     pub title: Option<String>,
-    pub values: Vec<Option<f64>>,
+    pub values: Column<f64>,
     pub color: u32,
     pub line_width: usize,
     pub style: PlotStyle,
-    pub colors: Vec<Option<u32>>,
+    pub colors: Column<u32>,
     pub display: u32,
     pub hist_base: f64,
     /// `plot(offset = n)`: bars the plot is shifted by (positive moves it later). Applied when the
@@ -463,6 +465,13 @@ pub struct PlotOutput {
     pub force_overlay: bool,
     /// `editable = false` keeps the output out of the Style settings.
     pub editable: bool,
+}
+
+#[cfg(all(feature = "test-support", feature = "alloc-count"))]
+impl PlotOutput {
+    pub fn buffer_bytes(&self) -> usize {
+        self.values.buffer_bytes() + self.colors.buffer_bytes()
+    }
 }
 
 /// A line, label, box or polyline with `time_anchored` has its x in Unix milliseconds while the
@@ -773,7 +782,7 @@ impl FillOutput {
     }
 
     /// The index of a `fillgaps` fill between plots with these values.
-    pub fn index_gaps(&self, top: &[Option<f64>], bottom: &[Option<f64>]) -> fill_gaps::GapIndex {
+    pub fn index_gaps(&self, top: &Column<f64>, bottom: &Column<f64>) -> fill_gaps::GapIndex {
         fill_gaps::GapIndex::new(top, bottom, &self.run_keys())
     }
 
@@ -781,8 +790,8 @@ impl FillOutput {
     /// more bars after them, as [`fill_gaps::bridge`] makes them in the coordinate `axis` gives.
     pub fn bridged(
         &self,
-        top: &[Option<f64>],
-        bottom: &[Option<f64>],
+        top: &Column<f64>,
+        bottom: &Column<f64>,
         count: usize,
         tail: usize,
         axis: &dyn Fn(f64) -> f64,
@@ -950,13 +959,13 @@ impl PlotOutput {
 
     /// The value in slot `slot` of `values`, unless there is none or `show_last` hides it.
     pub fn drawn_value(&self, slot: usize) -> Option<f64> {
-        let value = self.values.get(slot).copied().flatten();
+        let value = self.values.at(slot);
         value.filter(|_| self.draws(slot))
     }
 
     /// The values of every bar and then those past the last, padded to `ahead` of them.
     pub fn through(&self, ahead: usize) -> Vec<Option<f64>> {
-        let mut values = self.values.clone();
+        let mut values = self.values.to_vec();
         values.extend_from_slice(&self.ahead.values);
         values.resize(self.values.len() + ahead, None);
         values
@@ -971,8 +980,8 @@ impl PlotOutput {
             first.saturating_add(offset).max(0) as usize
         });
         self.ahead = PlotAhead {
-            values: displace(&mut self.values, offset, None),
-            colors: displace(&mut self.colors, offset, None),
+            values: self.values.shift(offset),
+            colors: self.colors.shift(offset),
         };
         self
     }

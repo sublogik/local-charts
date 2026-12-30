@@ -54,6 +54,25 @@ fn indicators_hidden_in_the_chart_and_hidden_drawings_do_not_count() {
         !capture.has_indicators(),
         "nor an indicator the chart hides"
     );
+
+    use crate::model::BuiltIn;
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    use local_charts_market_core::Timeframe;
+    let filtered = |timeframe| {
+        let mut data = parts(&fixture, CHART_ID);
+        data.timeframe = timeframe;
+        BuiltIn::Vrvp.set_applied(&mut data.indicators, true);
+        BuiltIn::Vrvp.set_rule(
+            &mut data.indicators,
+            Rule {
+                intervals: Intervals::Only([Timeframe::MINUTE_15].into()),
+                ..Default::default()
+            },
+        );
+        ChartCapture::new(fixture.card(), data, 1.0, None).unwrap()
+    };
+    assert!(!filtered(Timeframe::HOUR_1).has_indicators());
+    assert!(filtered(Timeframe::MINUTE_15).has_indicators());
 }
 
 #[test]

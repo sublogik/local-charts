@@ -49,6 +49,7 @@ pub struct Alpaca {
     extended: Mutex<HashMap<String, quotes::HeldExtended>>,
     /// The option contracts of the stocks whose chains were opened lately.
     contracts: Mutex<options::HeldContracts>,
+    pool: local_charts_market_core::cache::Budget,
 }
 
 impl Alpaca {
@@ -59,6 +60,7 @@ impl Alpaca {
 
     pub(crate) fn with_directory(context: &MarketContext, directory: Arc<Directory>) -> Self {
         Self {
+            pool: context.cache.memory(),
             http: context.http.clone(),
             clock: context.clock.clone(),
             credentials: context.credentials.clone(),

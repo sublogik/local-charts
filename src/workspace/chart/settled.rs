@@ -259,7 +259,7 @@ mod tests {
         let began = Instant::now();
         let at = |ms: u64| began + Duration::from_millis(ms);
         if held > 0 {
-            chart.candles = candles(held);
+            chart.candles = candles(held).into();
             chart.last_data_ms = Some(1);
             chart.data_timeframe = Some(Timeframe::MINUTE_1);
             chart.last_fetch = began;
@@ -483,7 +483,7 @@ mod tests {
     fn a_countdown_does_not_wait_for_the_delay_mark_to_go() {
         let mut chart = Chart::blank(1, SYMBOL, DataSource::Ibkr);
         let now_ms = 1_797_435_000_000 + 60_000;
-        chart.candles = candles(1);
+        chart.candles = candles(1).into();
         chart.candles[0].open_time = 1_797_435_000_000;
         chart.candles[0].close_time = 1_797_435_000_000 + 1_799_999;
         chart.data_timeframe = Some(Timeframe::MINUTE_30);
@@ -503,7 +503,7 @@ mod tests {
     #[test]
     fn a_reload_lets_older_candles_be_asked_for_again() {
         let mut chart = Chart::blank(1, SYMBOL, DataSource::Ibkr);
-        chart.candles = candles(40);
+        chart.candles = candles(40).into();
         chart.older.started();
         chart.older_inbox = Some(crate::workspace::chart::OlderRequest {
             receiver: mpsc::channel().1,

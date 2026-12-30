@@ -15,7 +15,7 @@
 use crate::model::chart::look::drawn_extremes;
 use crate::ui::chart::canvas;
 use crate::ui::chart::series::{
-    WICK_WIDTH, candle_half_width, snap_candle, snap_column, snap_rows,
+    WICK_WIDTH, candle_half_width, push_step, snap_candle, snap_column, snap_rows,
 };
 use crate::ui::pine::geometry::{
     self as geometry, LabelGlyph, LabelShape, arrowhead, arrowheads, band_triangles,
@@ -341,6 +341,19 @@ impl PineLayer<'_> {
         }
     }
 
+    fn plot_slot<T: Copy>(
+        &self,
+        column: &local_charts_pine::outputs::Column<T>,
+        ahead: &[Option<T>],
+        i: usize,
+    ) -> Option<T> {
+        let slot = self.position(column.len(), i)?;
+        match slot.checked_sub(column.len()) {
+            None => column.at(slot),
+            Some(past) => ahead.get(past).copied().flatten(),
+        }
+    }
+
     fn slot_opt<T: Copy>(&self, series: &[Option<T>], ahead: &[Option<T>], i: usize) -> Option<T> {
         self.slot(series, ahead, i).copied().flatten()
     }
@@ -503,7 +516,7 @@ impl PineLayer<'_> {
         {
             let ahead = &output.ahead;
             let point = |i: usize| {
-                self.slot_opt(&output.values, &ahead.values, i)
+                self.plot_slot(&output.values, &ahead.values, i)
                     .filter(|_| {
                         self.position(output.values.len(), i)
                             .is_some_and(|at| output.draws(at))
@@ -511,7 +524,7 @@ impl PineLayer<'_> {
                     .map(|value| Pos2::new(self.x_at(i), self.y(value)))
             };
             let color = |i: usize| {
-                self.slot_opt(&output.colors, &ahead.colors, i)
+                self.plot_slot(&output.colors, &ahead.colors, i)
                     .unwrap_or(output.color)
             };
             if matches!(
@@ -536,6 +549,9 @@ impl PineLayer<'_> {
             start: mut i,
             end: count,
         } = self.drawn(output.ahead.values.len(), output.line_width as f32);
+        let diamonds = output.style == PlotStyle::SteplineDiamond;
+        let stepped = diamonds || output.style == PlotStyle::Stepline;
+        let compact = stepped && !crate::ui::chart::snapshot_scene::is_export(painter.ctx());
         while i < count {
             let Some(start) = point(i) else {
                 i += 1;
@@ -549,39 +565,34 @@ impl PineLayer<'_> {
             let mut path = vec![start];
             // Where the value is new: a run's first bar when no earlier run owns it (a run that
             // follows another starts on that one's last bar), and each bar whose value differs.
-            let mut changes = if i == 0 || point(i - 1).is_none() {
+            let mut changes = if diamonds && (i == 0 || point(i - 1).is_none()) {
                 vec![start]
             } else {
                 Vec::new()
             };
             let mut j = i;
             let mut previous = start;
-            let stepped = matches!(
-                output.style,
-                PlotStyle::Stepline | PlotStyle::SteplineDiamond
-            );
             while j + 1 < count
                 && let Some(next) = point(j + 1)
                 && color(j + 1) == run_color
             {
                 if stepped {
-                    path.push(Pos2::new(next.x, previous.y));
+                    push_step(&mut path, next, compact);
+                } else {
+                    path.push(next);
                 }
-                if next.y != previous.y {
+                if diamonds && next.y != previous.y {
                     changes.push(next);
                 }
-                path.push(next);
                 previous = next;
                 j += 1;
             }
             if is_visible(run_color) {
-                stroke_path(
-                    painter,
-                    &path,
-                    Stroke::new(output.line_width as f32, rgba(run_color)),
-                    &[],
-                );
-                if output.style == PlotStyle::SteplineDiamond {
+                if path.len() >= 2 {
+                    let stroke = Stroke::new(output.line_width as f32, rgba(run_color));
+                    painter.add(Shape::line(path, stroke));
+                }
+                if diamonds {
                     let radius = (output.line_width as f32 * 2.0).max(DIAMOND_RADIUS);
                     for centre in changes {
                         draw_diamond(painter, centre, radius, rgba(run_color));
@@ -842,7 +853,13 @@ impl PineLayer<'_> {
                     tail => (self.count(), tail + ahead),
                 };
                 let axis = |price| f64::from(self.y(price));
-                unindexed.bridged(&a.through(ahead), &b.through(ahead), count, tail, &axis)
+                unindexed.bridged(
+                    &a.through(ahead).into(),
+                    &b.through(ahead).into(),
+                    count,
+                    tail,
+                    &axis,
+                )
             };
             let pair = |i: usize| -> Option<(f32, f32, f32)> {
                 let (top, bottom) = bridged.get(i).copied().flatten().filter(|_| shown(i))?;
@@ -852,9 +869,9 @@ impl PineLayer<'_> {
         }
         let pair = |i: usize| -> Option<(f32, f32, f32)> {
             let top = self
-                .slot_opt(&a.values, &a.ahead.values, i)
+                .plot_slot(&a.values, &a.ahead.values, i)
                 .filter(|_| shown(i))?;
-            let bottom = self.slot_opt(&b.values, &b.ahead.values, i)?;
+            let bottom = self.plot_slot(&b.values, &b.ahead.values, i)?;
             Some((self.x_at(i), self.y(top), self.y(bottom)))
         };
         self.draw_fill_strips(painter, fill, self.slots(ahead), &pair, edges);
@@ -2148,11 +2165,11 @@ mod tests {
             ahead: Default::default(),
             id: 0,
             title: None,
-            values,
+            values: values.into(),
             color: 0xFF00_00FF,
             line_width: 2,
             style,
-            colors: Vec::new(),
+            colors: Default::default(),
             display: DISPLAY_PANE,
             hist_base: 100.0,
             offset: 0,
@@ -2281,7 +2298,7 @@ mod tests {
             "one stroke per run"
         );
         let mut single = output.clone();
-        single.plots[0].values = vec![Some(1.0); 5];
+        single.plots[0].values = vec![Some(1.0); 5].into();
         let layer = self::layer(&single, &candles, &x, &y);
         assert_eq!(shapes_drawn(|painter| layer.draw_plots(painter)), 1);
         let mut hidden = single.clone();
@@ -2331,11 +2348,12 @@ mod tests {
             Some(0xFF00_00FF),
             Some(0x00FF_00FF),
             Some(0x00FF_00FF),
-        ];
+        ]
+        .into();
         output.plots.push(plot);
         let layer = layer(&output, &candles, &x, &y);
         assert_eq!(shapes_drawn(|painter| layer.draw_plots(painter)), 2);
-        output.plots[0].colors = vec![Some(0); 4];
+        output.plots[0].colors = vec![Some(0); 4].into();
         let layer = self::layer(&output, &candles, &x, &y);
         assert_eq!(
             shapes_drawn(|painter| layer.draw_plots(painter)),
@@ -4521,5 +4539,189 @@ mod tests {
             let back = reach(&output, paint, 4);
             assert!(back < x_of(6), "{name} reaches {back} when scrolled back");
         }
+    }
+
+    /// The four higher-timeframe averages in ib_desk/averages.pine. Only the
+    /// painter and egui tessellation are timed. The 5,000 prices already exist.
+    #[test]
+    #[ignore = "offline desk benchmark, run with --nocapture --test-threads=1"]
+    fn light_bench_steps() {
+        use std::time::Instant;
+
+        let bars = candles(5_000);
+        let ctx = egui::Context::default();
+        for visible in [520, 5_000] {
+            let mut output = VisualOutput {
+                bar_count: bars.len(),
+                ..empty()
+            };
+            for (line, color) in [0x9E60_EDFF, 0xF6DA_24FF, 0xF2F3_F5FF, 0x0BA5_41FF]
+                .into_iter()
+                .enumerate()
+            {
+                let values = (0..bars.len())
+                    .map(|i| Some(112. + 14. * line as f64 + ((i / 26) as f64 * 0.39).sin() * 6.))
+                    .collect();
+                let mut plot = plot_output(values, PlotStyle::Stepline);
+                plot.color = color;
+                output.plots.push(plot);
+            }
+            let x = |i| i as f32 * 400. / visible as f32;
+            let layer = layer(&output, &bars[..visible], &x, &y_of);
+            let draw = || {
+                let mut frame = ctx.run_ui(Default::default(), |ui| {
+                    for _ in 0..12 {
+                        layer.draw_plots(ui.painter());
+                    }
+                });
+                frame.textures_delta.clear();
+                let primitives = ctx.tessellate(frame.shapes, frame.pixels_per_point);
+                let mut vertices = 0;
+                for primitive in &primitives {
+                    if let egui::epaint::Primitive::Mesh(mesh) = &primitive.primitive {
+                        vertices += mesh.vertices.len();
+                    }
+                }
+                std::hint::black_box(vertices)
+            };
+            let vertices = draw();
+            assert_ne!(vertices, 0);
+            let mut samples = [0; 15];
+            for elapsed in &mut samples {
+                let start = Instant::now();
+                assert_eq!(draw(), vertices);
+                *elapsed = start.elapsed().as_micros();
+            }
+            samples.sort_unstable();
+            eprintln!(
+                "steps 12 × 4 × {visible}: {vertices} vertices, median {} µs",
+                samples[7]
+            );
+        }
+    }
+
+    /// Draw the same points via the painter and via an independently expanded
+    /// reference. Every returned byte also covers joins, gaps, clipping,
+    /// changes of colour and the final cap of a horizontal run.
+    #[test]
+    fn step_runs_keep_the_pixels_of_the_full_path() {
+        use crate::service::snapshot::raster::rasterize;
+        use crate::ui::chart::snapshot_scene;
+
+        let bars = candles(95);
+        let mut output = VisualOutput {
+            bar_count: bars.len(),
+            ..empty()
+        };
+        let mut plot = plot_output(
+            (0..bars.len())
+                .map(|i| (i != 26 && i != 27).then_some(142.0 + ((i / 11) % 3) as f64 * 12.0))
+                .collect(),
+            PlotStyle::Stepline,
+        );
+        plot.drawn_from = 3;
+        let ink = [0x9E60_EDFF, 0x159F_20B6, 0, 0xE981_08FF];
+        plot.colors = (0..bars.len()).map(|i| Some(ink[i / 24])).collect();
+        plot.ahead.values = vec![Some(166.0); 12];
+        plot.ahead.colors = vec![Some(ink[3]); 12];
+        output.plots.push(plot);
+        let x = |i: i64| 2.5 + i as f32 * 2.875;
+        let y = |price| y_of(price) + 0.12345;
+        let layer = layer(&output, &bars, &x, &y);
+        let compact = shapes_of(|p| layer.draw_plots(p));
+        let reference = |p: &Painter| {
+            let at = |i: usize| {
+                let price = if i >= bars.len() {
+                    166.0
+                } else {
+                    142.0 + ((i / 11) % 3) as f64 * 12.0
+                };
+                Pos2::new(x(i as i64), y(price))
+            };
+            for (start, end, color) in [
+                (3, 23, ink[0]),
+                (23, 25, ink[1]),
+                (28, 47, ink[1]),
+                (71, 106, ink[3]),
+            ] {
+                let mut path = vec![at(start)];
+                for i in start + 1..=end {
+                    path.push(Pos2::new(at(i).x, at(i - 1).y));
+                    path.push(at(i));
+                }
+                p.add(Shape::line(path, Stroke::new(2.0, rgba(color))));
+            }
+        };
+        let points = |paths: &[Shape]| {
+            paths
+                .iter()
+                .map(|s| match s {
+                    Shape::Path(path) => path.points.len(),
+                    _ => 0,
+                })
+                .sum::<usize>()
+        };
+        assert!(points(&compact) * 2 < points(&shapes_of(reference)));
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let paint = |draw: &dyn Fn(&Painter)| {
+                let scene = snapshot_scene::render(
+                    (644, 160),
+                    scale,
+                    Color32::from_rgb(21, 22, 24),
+                    None,
+                    |p, _| {
+                        draw(p);
+                        Ok::<_, ()>(())
+                    },
+                )
+                .unwrap();
+                rasterize(&scene).unwrap()
+            };
+            let expected = paint(&reference);
+            let screen = paint(&|p| p.extend(compact.clone()));
+            assert!(screen.pixels == expected.pixels, "screen {scale}×");
+            let export = paint(&|p| layer.draw_plots(p));
+            assert!(export.pixels == expected.pixels, "export {scale}×");
+        }
+    }
+
+    #[test]
+    fn an_export_keeps_the_rounding_of_half_covered_step_edges() {
+        use crate::service::snapshot::raster::rasterize;
+        use crate::ui::chart::snapshot_scene;
+        let bars = candles(160);
+        let mut output = VisualOutput {
+            bar_count: bars.len(),
+            ..empty()
+        };
+        let mut plot = plot_output(vec![Some(175.0); bars.len()], PlotStyle::Stepline);
+        plot.color = 0x9E60_EDFF;
+        plot.line_width = 1;
+        output.plots.push(plot);
+        let x = |i: i64| 2.5 + i as f32 * 0.35;
+        let layer = layer(&output, &bars, &x, &y_of);
+        let pixels = |reference| {
+            let scene = snapshot_scene::render(
+                (70, 45),
+                1.0,
+                Color32::from_rgb(21, 22, 24),
+                None,
+                |p, _| {
+                    if reference {
+                        let mut dense = vec![Pos2::new(x(0), 25.0)];
+                        for i in 1..160 {
+                            dense.extend([Pos2::new(x(i), 25.0); 2]);
+                        }
+                        p.add(Shape::line(dense, Stroke::new(1.0, rgba(0x9E60_EDFF))));
+                    } else {
+                        layer.draw_plots(p);
+                    }
+                    Ok::<_, ()>(())
+                },
+            )
+            .unwrap();
+            rasterize(&scene).unwrap().pixels
+        };
+        assert!(pixels(true) == pixels(false));
     }
 }

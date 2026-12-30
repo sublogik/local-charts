@@ -3,6 +3,7 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::CandleSource;
 use crate::venue::quotes::QuoteSource;
 use crate::venue::search::SymbolSearch;
+use local_charts_market_core::cache::{Budget, Class};
 use local_charts_market_core::exchange::Market;
 use local_charts_market_core::{DataSource, VenueSymbol};
 
@@ -162,7 +163,7 @@ fn the_forming_candle_is_read_on_with_the_finest_samples() {
 
 #[test]
 fn a_reading_seen_while_a_candle_formed_stays_in_it() {
-    let cache = SampleCache::default();
+    let cache = SampleCache::new(Budget::new(65_536));
     let asked = std::cell::RefCell::new(Vec::new());
     let read = |now: i64| {
         cache
@@ -171,6 +172,7 @@ fn a_reading_seen_while_a_candle_formed_stays_in_it() {
                 Timeframe::MINUTE_5,
                 (NOON, now),
                 now,
+                None,
                 |from, to| {
                     asked.borrow_mut().push((from, to));
                     Ok(if from <= NOON {
@@ -226,12 +228,17 @@ fn a_contract_binance_answers_with_nothing_is_refused() {
 
 #[test]
 fn the_newest_samples_are_read_right_after_an_older_span() {
-    let cache = SampleCache::default();
+    let cache = SampleCache::new(Budget::new(65_536));
     let read = |span: (i64, i64)| {
         cache
-            .read("BTCUSDT.P", Timeframe::MINUTE_5, span, NOON, |from, _| {
-                Ok(vec![sample(from, 1.0)])
-            })
+            .read(
+                "BTCUSDT.P",
+                Timeframe::MINUTE_5,
+                span,
+                NOON,
+                None,
+                |from, _| Ok(vec![sample(from, 1.0)]),
+            )
             .expect("samples")
     };
     read((NOON - 2 * HOUR, NOON - HOUR));
@@ -268,4 +275,174 @@ fn a_candle_keeps_after_a_relaunch_what_was_seen_while_it_formed() {
     )
     .expect("candles");
     assert_eq!(relaunched[0].high, 130.0);
+}
+
+#[test]
+fn an_unwritten_peak_survives_a_quote_and_is_retried_before_eviction() {
+    use crate::ports::archive::{Coverage, Error, Merge};
+    struct Full;
+    impl CandleArchive for Full {
+        fn candles(&self, _: &Series, _: i64, _: i64, _: usize) -> Result<Vec<Kline>, Error> {
+            Ok(Vec::new())
+        }
+        fn store(&self, _: &Series, _: &[Kline], _: Option<Coverage>) -> Result<(), Error> {
+            Err(Error("disk full".into()))
+        }
+        fn merge(&self, _: &Series, _: i64, _: &mut Merge<'_>) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn coverage(&self, _: &Series) -> Result<Option<Coverage>, Error> {
+            unreachable!()
+        }
+    }
+    let rig = Rig::new();
+    let pool = Budget::new(0);
+    let cache = SampleCache::new(pool.clone());
+    let key = kept_series(DataSource::Binance, "ABC.P_OI");
+    let step = key.length.nominal_ms();
+    let first = (NOON, NOON + step);
+    let before = [sample(NOON, 5.), sample(NOON + step, 23.)];
+    let seen = cache
+        .read(
+            "ABC.P",
+            key.length,
+            first,
+            first.1,
+            Some((&Full, &key)),
+            |_, _| Ok(before.to_vec()),
+        )
+        .unwrap();
+    assert_eq!(seen, before);
+    pool.trim();
+    assert!(pool.bytes() >= size_of_val(&before));
+    assert_eq!(cache.pending("ABC.P", first), before);
+    let span = (NOON, NOON + step * 2);
+    let after = cache
+        .read("ABC.P", key.length, span, span.1, None, |from, to| {
+            assert_eq!((from, to), (first.1 + 1, span.1));
+            Ok(vec![sample(to, 7.)])
+        })
+        .unwrap();
+    pool.trim();
+    assert_eq!(cache.pending("ABC.P", span), after);
+    let read = || {
+        cache
+            .read(
+                "ABC.P",
+                key.length,
+                span,
+                span.1,
+                Some((rig.archive.as_ref(), &key)),
+                |_, _| panic!("the complete span is available"),
+            )
+            .unwrap()
+    };
+    assert_eq!(read(), after);
+    assert_eq!(kept(rig.archive.as_ref(), &key, span), after);
+    assert!(cache.pending("ABC.P", span).is_empty());
+    pool.trim();
+    assert_eq!(pool.bytes(), 0);
+    assert_eq!(read(), after);
+}
+
+#[test]
+fn an_archived_hole_still_asks_for_the_missing_samples_and_keeps_the_peak() {
+    use std::sync::Arc;
+    let rig = Rig::new();
+    let pool = Budget::new(1024);
+    let cache = SampleCache::new(pool.clone());
+    let key = kept_series(DataSource::Bybit, "ABC.P_OI");
+    let step = key.length.nominal_ms();
+    let span = (NOON, NOON + step * 2);
+    let disk = [sample(NOON, 1.), sample(span.1, 12.)];
+    assert!(keep(rig.archive.as_ref(), &key, disk.iter()));
+    let small = pool.keep(Class::Text, 640, Arc::new(String::from("other")));
+    let rows = cache
+        .read(
+            "ABC.P",
+            key.length,
+            span,
+            span.1,
+            Some((rig.archive.as_ref(), &key)),
+            |from, to| {
+                assert_eq!((from, to), (NOON + 1, span.1));
+                Ok(vec![sample(NOON + step, 27.)])
+            },
+        )
+        .unwrap();
+    assert_eq!(rows, [disk[0], sample(NOON + step, 27.), disk[1]]);
+    assert_eq!(kept(rig.archive.as_ref(), &key, span), rows);
+    let pressure = pool.keep(Class::Parsed, 380, Arc::new("other data"));
+    assert!(small.is_resident() && pressure.is_resident());
+    assert_eq!(pool.bytes(), 1020, "the newly saved samples leave first");
+}
+
+#[test]
+fn a_partial_quote_cannot_mask_archived_peaks_or_rewrite_them() {
+    use crate::ports::archive::{Coverage, Error, Merge};
+    struct ReadOnly<'a>(&'a dyn CandleArchive);
+    impl CandleArchive for ReadOnly<'_> {
+        fn candles(
+            &self,
+            series: &Series,
+            start: i64,
+            end: i64,
+            max: usize,
+        ) -> Result<Vec<Kline>, Error> {
+            self.0.candles(series, start, end, max)
+        }
+        fn store(&self, _: &Series, _: &[Kline], _: Option<Coverage>) -> Result<(), Error> {
+            panic!("all the requested samples are already on disk")
+        }
+        fn merge(&self, _: &Series, _: i64, _: &mut Merge<'_>) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn coverage(&self, _: &Series) -> Result<Option<Coverage>, Error> {
+            unreachable!()
+        }
+    }
+    let rig = Rig::new();
+    let pool = Budget::new(0);
+    let cache = SampleCache::new(pool.clone());
+    let key = kept_series(DataSource::Bybit, "ABC.P_OI");
+    let step = key.length.nominal_ms();
+    let span = (NOON, NOON + 2 * step);
+    let disk = [
+        sample(NOON, 1.),
+        sample(NOON + step, 26.),
+        sample(span.1, 9.),
+    ];
+    assert!(keep(rig.archive.as_ref(), &key, disk.iter()));
+    let archive = ReadOnly(rig.archive.as_ref());
+
+    // A quote refills the evicted series first, missing a former peak.
+    let quote = [disk[0], disk[2]];
+    assert_eq!(
+        cache
+            .read("ABC.P", key.length, span, span.1, None, |_, _| Ok(
+                quote.to_vec()
+            ))
+            .unwrap(),
+        quote
+    );
+    let chart = || {
+        cache
+            .read(
+                "ABC.P",
+                key.length,
+                span,
+                span.1,
+                Some((&archive, &key)),
+                |_, _| panic!("the archive covers this interval"),
+            )
+            .unwrap()
+    };
+    assert_eq!(chart(), disk);
+    pool.trim();
+    assert_eq!(pool.bytes(), 0);
+    assert_eq!(
+        chart(),
+        disk,
+        "a cold chart can also use the complete archive"
+    );
 }

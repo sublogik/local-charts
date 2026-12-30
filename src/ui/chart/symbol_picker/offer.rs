@@ -54,6 +54,9 @@ impl Offer {
             add: false,
             overlay: Overlay::Unavailable,
         };
+        if item.is_none() || matches!(item, Some(Item::List(_))) {
+            return plain(Primary::Select);
+        }
         if let Some(Item::Family(family)) = item
             && family.market().is_none()
         {

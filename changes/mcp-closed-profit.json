@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 3,
+    "text": {
+      "en": "MCP portfolio reports now show profit and loss on closed positions separately for each currency. For open positions, costs and realized profit are shown only when the transaction currency is clear.",
+      "de": "MCP-Portfolioberichte zeigen Gewinne und Verluste aus geschlossenen Positionen jetzt für jede Währung getrennt an. Bei offenen Positionen werden Kosten und realisierte Gewinne nur angezeigt, wenn die Transaktionswährung eindeutig ist.",
+      "es": "Los informes de cartera de MCP ahora muestran las ganancias y pérdidas de las posiciones cerradas por separado para cada divisa. En las posiciones abiertas, los costes y las ganancias realizadas solo se muestran si la divisa de las transacciones está clara.",
+      "hi": "MCP पोर्टफ़ोलियो रिपोर्ट में अब बंद पोज़िशन का लाभ और हानि हर मुद्रा के लिए अलग-अलग दिखते हैं। खुली पोज़िशन की लागत और वसूल किया गया लाभ तभी दिखते हैं जब लेनदेन की मुद्रा स्पष्ट हो।",
+      "pl": "Raporty portfela w MCP pokazują teraz zyski i straty z zamkniętych pozycji osobno dla każdej waluty. W przypadku otwartych pozycji koszty i zrealizowany zysk są widoczne tylko wtedy, gdy można jednoznacznie ustalić walutę transakcji.",
+      "ru": "В отчётах MCP о портфеле прибыль и убытки по закрытым позициям теперь показаны отдельно для каждой валюты. Для открытых позиций затраты и реализованная прибыль отображаются только при однозначно определённой валюте сделок.",
+      "zh": "MCP 投资组合报告现按币种分别显示已平仓头寸的盈亏。只有交易币种明确时，才会显示未平仓头寸的成本和已实现盈亏。",
+      "zh-Hant": "MCP 投資組合報告現按幣別分別顯示已平倉部位的損益。只有交易幣別明確時，才會顯示未平倉部位的成本和已實現損益。"
+    }
+  }
+]

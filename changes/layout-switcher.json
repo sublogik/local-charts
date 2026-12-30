@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 6,
+    "text": {
+      "en": "Preview saved layouts before opening them. See the symbols, timeframes and chart arrangement, then open, rename, copy or delete a layout.",
+      "de": "Sieh dir gespeicherte Layouts vor dem Öffnen an. Die Vorschau zeigt Symbole, Zeiteinheiten und die Anordnung der Charts. Du kannst das Layout öffnen, umbenennen, kopieren oder löschen.",
+      "es": "Consulta los símbolos, los marcos temporales y la disposición de los gráficos en la vista previa de los diseños guardados. Desde ahí puedes abrir, renombrar, copiar o eliminar un diseño.",
+      "hi": "सहेजे गए लेआउट खोलने से पहले उनका प्रीव्यू देखें। सिंबल, टाइमफ़्रेम और चार्ट की व्यवस्था देखकर लेआउट खोलें, उसका नाम बदलें, कॉपी बनाएँ या उसे हटाएँ।",
+      "pl": "W podglądzie zapisanych układów zobaczysz symbole, interwały i rozmieszczenie wykresów. Możesz otworzyć układ, zmienić jego nazwę, utworzyć kopię lub go usunąć.",
+      "ru": "В предварительном просмотре сохранённых макетов видны символы, таймфреймы и расположение графиков. Отсюда можно открыть, переименовать, скопировать или удалить макет.",
+      "zh": "打开已保存的布局前，可以先预览标的、周期和图表排列，再打开、重命名、复制或删除布局。",
+      "zh-Hant": "開啟已儲存的版面配置前，可以先預覽標的、週期和圖表排列，再開啟、重新命名、複製或刪除版面配置。"
+    }
+  }
+]

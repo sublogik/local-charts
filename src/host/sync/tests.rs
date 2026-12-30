@@ -219,6 +219,93 @@ fn turning_sync_on_asks_before_using_the_account_and_before_merging() {
 }
 
 #[test]
+fn a_due_script_scan_defers_while_the_library_is_locked_and_keeps_its_last_snapshot() {
+    use crate::model::pine::script::ScriptType;
+
+    let a = rig(&MockCloud::new(), "locked-scripts");
+    let metadata = a.scripts_dir.join("ScriptMetadata");
+    let mut library = ScriptStore::new(a.scripts_dir.join("Scripts"), metadata.clone());
+    let first = library
+        .create("First", ScriptType::Indicator, Some("plot(close)"), false)
+        .unwrap();
+    a.set_up(JoinMode::Merge);
+    let cache = || lock(&a.host.script_cache).clone();
+    let before = cache();
+    assert!(before.contains_key(&first.id));
+    let second = library
+        .create("Second", ScriptType::Indicator, Some("plot(high)"), false)
+        .unwrap();
+    let file = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open(metadata.join("library.lock"))
+        .unwrap();
+    file.lock().unwrap();
+    lock(&a.host.shared).last_script_scan = None;
+    let (done, signals) = mpsc::channel();
+    let returned = std::thread::scope(|scope| {
+        let holder = scope.spawn(move || {
+            let early = signals.recv_timeout(Duration::from_secs(2)).is_ok();
+            drop(file);
+            early
+        });
+        a.host.tick();
+        let _ = done.send(());
+        holder.join().unwrap()
+    });
+    assert!(returned, "the app tick waited for the script library");
+    assert_eq!(cache(), before);
+    a.wait("the deferred script scan", |_| {
+        cache().contains_key(&second.id)
+    });
+    assert!(cache().contains_key(&first.id));
+}
+
+#[test]
+fn a_due_script_scan_defers_while_sqlite_is_busy_and_retries_the_current_files() {
+    use crate::model::pine::script::ScriptType;
+
+    let path = crate::store::other_writer::database("sync-script-writer");
+    let a = rig(&MockCloud::new(), "script-writer");
+    *lock(&a.store) = Store::open(&path).unwrap();
+    a.set_up(JoinMode::Merge);
+    let before = lock(&a.host.script_cache).clone();
+    let mut library = ScriptStore::new(
+        a.scripts_dir.join("Scripts"),
+        a.scripts_dir.join("ScriptMetadata"),
+    );
+    let script = library
+        .create("New", ScriptType::Indicator, Some("plot(high)"), false)
+        .unwrap();
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    lock(&a.host.shared).last_script_scan = None;
+    let (done, signals) = mpsc::channel();
+    let returned = std::thread::scope(|scope| {
+        let holder = scope.spawn(move || {
+            let early = signals.recv_timeout(Duration::from_secs(2)).is_ok();
+            writer.execute_batch("ROLLBACK").unwrap();
+            early
+        });
+        a.host.tick();
+        let _ = done.send(());
+        holder.join().unwrap()
+    });
+    assert!(returned, "the scan waited for a database writer");
+    assert_eq!(*lock(&a.host.script_cache), before);
+
+    // Read the files again on retry, since the user kept editing meanwhile.
+    library.delete(&script.id).unwrap();
+    let last = library
+        .create("Last", ScriptType::Indicator, Some("plot(low)"), false)
+        .unwrap();
+    a.wait("the deferred script scan", |_| {
+        lock(&a.host.script_cache).contains_key(&last.id)
+    });
+    assert!(!lock(&a.host.script_cache).contains_key(&script.id));
+}
+
+#[test]
 fn a_second_mac_receives_the_first_macs_data_through_the_app_thread() {
     let cloud = MockCloud::new();
     let a = rig(&cloud, "Mac A");
@@ -779,4 +866,659 @@ fn the_worker_applying_for_a_covered_window_does_not_acknowledge_a_failed_batch_
         b.host.tell(WorkerMsg::SyncNow);
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn device_pairing_actions_return_while_settings_still_holds_the_store() {
+    use crate::sync::transport::portable::{Destination, Fault, Location};
+
+    let mut blocked = Vec::new();
+    for (button, create) in [
+        ("create", Some(true)),
+        ("check", Some(false)),
+        ("remove", None),
+    ] {
+        let mut rig = rig(&MockCloud::new(), button);
+        let expected = if create.is_some() {
+            rig.host.device = Some(Arc::default());
+            // An invalid code stops the job before it can open any storage.
+            Fault::Code
+        } else {
+            rig.host.test_device(Destination {
+                location: Location::Folder,
+                address: "fixture".into(),
+                vault: "test".into(),
+            });
+            // Test builds disable the credential store.
+            Fault::Secret
+        };
+
+        // Settings holds this lock while it runs the button handler. Let a
+        // second thread hold it so a regression releases the lock on timeout.
+        let returned = std::thread::scope(|scope| {
+            let (ready, started) = mpsc::sync_channel(0);
+            let (done, returned) = mpsc::channel();
+            let store = rig.store.clone();
+            let settings = scope.spawn(move || {
+                let _guard = lock(&store);
+                ready.send(()).unwrap();
+                returned.recv_timeout(Duration::from_secs(2)).is_ok()
+            });
+            started.recv_timeout(JOB_DEADLINE).unwrap();
+            if let Some(create) = create {
+                rig.host.pair(
+                    Location::Folder,
+                    String::new(),
+                    Default::default(),
+                    Default::default(),
+                    create,
+                );
+            } else {
+                rig.host.unpair();
+            }
+            let _ = done.send(());
+            settings.join().unwrap()
+        });
+        if !returned {
+            blocked.push(button);
+        }
+        // The action must be processed after Settings releases the lock.
+        rig.wait("pairing result", |_| rig.host.device_job().1.is_some());
+        assert_eq!(rig.host.device_job().1, Some(expected));
+    }
+    assert!(
+        blocked.is_empty(),
+        "waited for Settings to release the store: {blocked:?}"
+    );
+}
+
+#[test]
+fn two_independent_databases_merge_through_a_mirror_while_the_first_device_is_off() {
+    use crate::sync::transport::portable::{Key, tests::folder_factory};
+    let key = Key::generate().unwrap();
+    let path = scratch("portable");
+    std::fs::create_dir(&path).unwrap();
+    let factory = folder_factory(path.clone(), &key);
+    let make = |device: &str, store: SharedStore| {
+        let root = scratch(device);
+        let host = SyncHost::new(
+            store.clone(),
+            Some(factory.clone()),
+            None,
+            root.join("Backups"),
+            Arc::new(|| {}),
+        );
+        Rig {
+            host,
+            store,
+            scripts_dir: root,
+        }
+    };
+    let db = || Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let first = db();
+    {
+        let a = make("desktop", first.clone());
+        a.put_watchlist(10, "Desktop picks");
+        a.store
+            .lock()
+            .unwrap()
+            .set_setting("symbolPicker.feeds", &json!({"private":"choice"}))
+            .unwrap();
+        a.set_up(JoinMode::Merge);
+        let off = a.store.lock().unwrap().disabled_categories();
+        assert!(off.contains(&Category::Scripts) && off.contains(&Category::PaperTrading));
+        assert!(off.contains(&Category::Preferences) && !off.contains(&Category::Watchlists));
+    }
+    assert!(std::fs::read_dir(&path).unwrap().next().is_some());
+    {
+        let b = make("laptop", db());
+        b.put_watchlist(20, "Laptop picks");
+        b.set_up(JoinMode::Merge);
+        assert_eq!(b.rows("watchlist").len(), 2);
+        assert!(
+            b.store
+                .lock()
+                .unwrap()
+                .setting::<Value>("symbolPicker.feeds")
+                .is_none()
+        );
+        // Recoverable local copy before the first merge.
+        assert!(
+            std::fs::read_dir(b.scripts_dir.join("Backups"))
+                .unwrap()
+                .next()
+                .is_some()
+        );
+        b.host.act(SyncAction::SyncNow);
+        b.wait("desktop tag", |v| {
+            v.phase == Phase::UpToDate && v.pending == 0
+        });
+    }
+    {
+        let a = make("desktop", first);
+        a.wait("laptop watchlist", |_| a.rows("watchlist").len() == 2);
+        a.host.act(SyncAction::Disable);
+        a.wait("paused", |v| !v.enabled);
+        assert_eq!(a.rows("watchlist").len(), 2);
+    }
+    for item in std::fs::read_dir(&path).unwrap() {
+        let bytes = std::fs::read(item.unwrap().path()).unwrap();
+        assert!(bytes.starts_with(b"LCJ1"));
+        assert!(!bytes.windows(5).any(|w| w == b"picks"));
+    }
+    std::fs::remove_dir_all(&path).unwrap();
+}
+
+#[test]
+#[ignore = "manual timing of idle app frames against a synthetic profile"]
+fn profile_workspace_sync_idle_frames() {
+    let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let root = scratch("timing");
+    let host = SyncHost::for_app(store, None, None, root, Arc::new(|| {}));
+    host.tick();
+    for _ in 0..3 {
+        let start = Instant::now();
+        for _ in 0..10_000 {
+            std::hint::black_box(host.tick());
+        }
+        eprintln!("10000 idle sync ticks {:?}", start.elapsed());
+    }
+
+    // Count-only preview, held open while the user is deciding what to sync.
+    // No disk cache, network round trips or worker activity in the timing.
+    let entries: Vec<_> = (1..=5_000)
+        .map(|id| json!({"Instrument":{"id":id,"instrument":{"source":"yahoo","symbol":format!("STK{id}")},"name":"Test","label":"S"}})).collect();
+    let list = json!({"id":1,"name":"Research","entries":entries,"display":{},
+                    "is_favorites":false,"created_at_ms":1,"updated_at_ms":2});
+    {
+        let db = lock(&host.store);
+        db.write_raw_rows("watchlist", &[list]).unwrap();
+        account::enable(
+            &db,
+            "desktop",
+            "hash",
+            crate::sync::transport::portable::ENVIRONMENT,
+        )
+        .unwrap();
+    }
+    for (phase, n) in [(Phase::AwaitingJoin, 100), (Phase::UpToDate, 10_000)] {
+        lock(&host.shared).view.as_mut().unwrap().phase = phase;
+        host.refresh_view();
+        host.tick();
+        for _ in 0..3 {
+            let start = Instant::now();
+            for _ in 0..n {
+                std::hint::black_box(host.tick());
+            }
+            eprintln!("{n} {phase:?} sync ticks {:?}", start.elapsed());
+        }
+    }
+}
+
+#[test]
+fn approving_a_merge_does_not_wait_for_an_unrelated_sqlite_writer() {
+    use crate::sync::transport::portable::{self, Destination, Location};
+
+    let path = crate::store::other_writer::database("sync-review-writer");
+    let db: SharedStore = Arc::new(Mutex::new(Store::open(&path).unwrap()));
+    let mut host = SyncHost::new(db.clone(), None, None, scratch("preview"), Arc::new(|| {}));
+    host.test_device(Destination {
+        location: Location::Folder,
+        address: "fixture".into(),
+        vault: "test".into(),
+    });
+    {
+        let store = lock(&db);
+        account::enable(&store, "Test", "test", portable::ENVIRONMENT).unwrap();
+        account::bind(&store, "test", 1).unwrap();
+    }
+    lock(&host.shared).view.as_mut().unwrap().phase = Phase::AwaitingJoin;
+    host.refresh_view();
+    assert!(matches!(host.view().prompt, Some(SyncPrompt::Join(_))));
+    host.act(SyncAction::ChooseJoin(JoinMode::Merge));
+
+    let timeout = || -> u32 {
+        lock(&db)
+            .raw_connection()
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .unwrap()
+    };
+    let original = timeout();
+    // The competing writer holds its lock until the frame returns. The deadline
+    // is a safety release so the broken implementation fails instead of hanging.
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (done, signals) = mpsc::channel();
+    let (returned, reports) = std::thread::scope(|scope| {
+        let holder = scope.spawn(move || {
+            let early = signals.recv_timeout(Duration::from_secs(2)).is_ok();
+            writer.execute_batch("ROLLBACK").unwrap();
+            early
+        });
+        let reports = host.tick();
+        let _ = done.send(());
+        (holder.join().unwrap(), reports)
+    });
+    assert!(returned, "the app tick waited for the database writer");
+    assert_eq!(timeout(), original);
+    assert!(reports.is_empty());
+    assert!(!lock(&db).sync_state().unwrap().unwrap().initial_sync_done);
+    assert!(!host.view().joined);
+    // Scope changes supersede the waiting decision. Only a fresh choice may
+    // approve the new set of categories.
+    host.act(SyncAction::SetCategory(Category::Watchlists, false));
+    assert!(host.tick().is_empty());
+    assert!(lock(&host.shared).merge_retry.is_none());
+    assert!(!host.view().joined);
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    host.act(SyncAction::ChooseJoin(JoinMode::Merge));
+    assert!(host.tick().is_empty());
+    writer.execute_batch("ROLLBACK").unwrap();
+    let mut applied = 0;
+    crate::service::work_queue::wait_until("the approved merge", || {
+        applied += host.tick().len();
+        host.view().joined
+    });
+    assert_eq!(applied, 1);
+    assert!(host.tick().is_empty());
+    assert!(lock(&db).sync_state().unwrap().unwrap().initial_sync_done);
+    assert_eq!(timeout(), original);
+}
+
+fn check_stale_merge_retry(expired: bool) {
+    let a = rig(&MockCloud::new(), "retry-review");
+    let state = {
+        let db = lock(&a.store);
+        account::enable(&db, "Test", "test", "Development").unwrap();
+        account::bind(&db, "acct", 1).unwrap();
+        db.sync_state().unwrap().unwrap()
+    };
+    lock(&a.host.shared).view.as_mut().unwrap().phase = Phase::AwaitingJoin;
+    a.host.refresh_view();
+    let Some(SyncPrompt::Join(review)) = a.host.view().prompt else {
+        panic!("expected a join review");
+    };
+    assert_eq!(review.local.scripts, 0);
+    if !expired {
+        // Another process adds a script after the busy tick, before the next frame.
+        let mut library = ScriptStore::new(
+            a.scripts_dir.join("Scripts"),
+            a.scripts_dir.join("ScriptMetadata"),
+        );
+        library
+            .create(
+                "Second",
+                crate::model::pine::script::ScriptType::Indicator,
+                Some("plot(high)"),
+                false,
+            )
+            .unwrap();
+    }
+    let now = Instant::now();
+    lock(&a.host.shared).merge_retry = Some(MergeRetry {
+        next: now,
+        until: if expired {
+            now
+        } else {
+            now + Duration::from_secs(5)
+        },
+        state,
+        review,
+    });
+
+    assert!(a.host.tick().is_empty(), "a stale approval was reused");
+    assert!(lock(&a.host.shared).merge_retry.is_none());
+    assert!(!a.host.view().joined);
+    let Some(SyncPrompt::Join(current)) = a.host.view().prompt else {
+        panic!("the user should be able to review the current data");
+    };
+    assert_eq!(current.local.scripts, usize::from(!expired));
+    a.host.act(SyncAction::ChooseJoin(JoinMode::Merge));
+    assert_eq!(a.host.tick().len(), 1);
+    assert!(a.host.view().joined);
+}
+
+#[test]
+fn a_deferred_merge_needs_a_fresh_choice_after_expiry() {
+    check_stale_merge_retry(true);
+}
+
+#[test]
+fn a_deferred_merge_needs_a_fresh_choice_after_the_script_count_changes() {
+    check_stale_merge_retry(false);
+}
+
+#[test]
+fn review_tracks_storage_and_phase_changes_and_prevents_approving_a_scope_by_toggling_it() {
+    use crate::sync::transport::portable::{self, Destination, Location};
+    let db: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let mut host = SyncHost::new(db.clone(), None, None, scratch("preview"), Arc::new(|| {}));
+    let dest = Destination {
+        location: Location::Folder,
+        address: "fixture".to_owned(),
+        vault: "test".to_owned(),
+    };
+    host.test_device(dest);
+    {
+        let store = lock(&db);
+        account::enable(&store, "Test", "test", portable::ENVIRONMENT).unwrap();
+        account::bind(&store, "test", 1).unwrap();
+    }
+    lock(&host.shared).view.as_mut().unwrap().phase = Phase::AwaitingJoin;
+    host.refresh_view();
+    assert!(matches!(host.view().prompt, Some(SyncPrompt::Join(_))));
+    host.act(SyncAction::SetCategory(Category::Watchlists, false));
+    host.tick();
+    {
+        let store = lock(&db);
+        assert!(store.disabled_categories().contains(&Category::Watchlists));
+        let list = json!({"id":2,"name":"Private","entries":[],"display":{},"is_favorites":false,
+            "created_at_ms":1,"updated_at_ms":2});
+        store.write_raw_rows("watchlist", &[list]).unwrap();
+    }
+    host.tick();
+    let Some(SyncPrompt::Join(summary)) = host.view().prompt else {
+        panic!()
+    };
+    assert_eq!(summary.local.watchlists, 1);
+    host.act(SyncAction::SetCategory(Category::Watchlists, true));
+    host.tick();
+    assert!(lock(&db).outbox().unwrap().is_empty());
+    assert!(!host.view().joined);
+    lock(&host.shared).view.as_mut().unwrap().phase = Phase::Ready;
+    host.tick();
+    assert_eq!(host.view().prompt, None);
+}
+
+/// Two computers whose synced folders catch up with each other only when told.
+struct Mirrors {
+    paths: [PathBuf; 2],
+    rigs: [Rig; 2],
+}
+
+impl Mirrors {
+    /// Both hold the layout "Desk": chart 1 with drawing 11.
+    fn new() -> Self {
+        use crate::sync::transport::portable::{Key, tests::folder_factory};
+        let key = Key::generate().unwrap();
+        let paths = ["here", "there"].map(|side| {
+            let path = scratch(side);
+            std::fs::create_dir(&path).unwrap();
+            path
+        });
+        let rigs = [0, 1].map(|side| {
+            let store = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+            let root = scratch("device");
+            let host = SyncHost::new(
+                store.clone(),
+                Some(folder_factory(paths[side].clone(), &key)),
+                None,
+                root.join("Backups"),
+                Arc::new(|| {}),
+            );
+            Rig {
+                host,
+                store,
+                scripts_dir: root,
+            }
+        });
+        let both = Self { paths, rigs };
+        both.put(0, &[desk("Desk", &[(1, "AMD", &[11])])]);
+        both.rigs[0].set_up(JoinMode::Merge);
+        both.catch_up();
+        both.rigs[1].set_up(JoinMode::Merge);
+        both.agree_on(&[vec![("AMD".to_owned(), vec![11])]]);
+        both
+    }
+
+    fn vault(&self) -> String {
+        let state = lock(&self.rigs[0].store).sync_state().unwrap().unwrap();
+        state.account_hash.unwrap()
+    }
+
+    fn put(&self, side: usize, layouts: &[Value]) {
+        let store = self.rigs[side].store.lock().unwrap();
+        store.write_raw_rows("saved_view", layouts).unwrap();
+    }
+
+    fn catch_up(&self) {
+        for (from, to) in [(0, 1), (1, 0)] {
+            for file in std::fs::read_dir(&self.paths[from]).unwrap() {
+                let file = file.unwrap();
+                let copy = self.paths[to].join(file.file_name());
+                if !copy.exists() {
+                    std::fs::copy(file.path(), copy).unwrap();
+                }
+            }
+        }
+    }
+
+    fn sync(&self, side: usize) {
+        let rig = &self.rigs[side];
+        rig.host.act(SyncAction::SyncNow);
+        std::thread::sleep(Duration::from_millis(20));
+        rig.wait("a quiet device", |v| {
+            v.phase == Phase::UpToDate && v.pending == 0
+        });
+    }
+
+    fn files(&self, side: usize) -> usize {
+        std::fs::read_dir(&self.paths[side]).unwrap().count()
+    }
+
+    /// As removing the pairing does: the worker ends with it.
+    fn leave(&self, side: usize) {
+        let rig = &self.rigs[side];
+        rig.host.act(SyncAction::Disable);
+        rig.wait("paused", |v| !v.enabled);
+        rig.host.shutdown();
+        account::leave_workspace(&lock(&rig.store), &self.vault()).unwrap();
+    }
+
+    /// Changes the layouts on `side` and waits until its own folder has the change.
+    fn change(&self, side: usize, layouts: &[Value]) {
+        let before = self.files(side);
+        self.put(side, layouts);
+        let deadline = Instant::now() + JOB_DEADLINE;
+        while self.files(side) == before {
+            assert!(Instant::now() < deadline, "the change was never written");
+            self.sync(side);
+        }
+    }
+
+    /// Lets the folders catch up until both computers show `layouts`, and checks that they
+    /// still do once nothing is left to say.
+    fn agree_on(&self, layouts: &[Vec<(String, Vec<u64>)>]) {
+        let deadline = Instant::now() + JOB_DEADLINE;
+        let round = || {
+            self.catch_up();
+            self.sync(0);
+            self.sync(1);
+        };
+        while self.shown(0) != layouts || self.shown(1) != layouts {
+            assert!(
+                Instant::now() < deadline,
+                "expected {layouts:?}, got {:?} and {:?}",
+                self.shown(0),
+                self.shown(1)
+            );
+            round();
+        }
+        let mut quiet = 0;
+        while quiet < 20 {
+            let before = self.files(0) + self.files(1);
+            round();
+            quiet = if self.files(0) + self.files(1) == before {
+                quiet + 1
+            } else {
+                0
+            };
+            assert!(Instant::now() < deadline, "the two never stop answering");
+        }
+        assert_eq!(self.shown(0), layouts);
+        assert_eq!(self.shown(1), layouts);
+    }
+
+    /// Every layout on `side`: its symbols and each chart's drawings, sorted.
+    fn shown(&self, side: usize) -> Vec<Vec<(String, Vec<u64>)>> {
+        let mut layouts: Vec<Vec<_>> = self.rigs[side]
+            .rows("saved_view")
+            .iter()
+            .map(|row| {
+                let charts = row["charts"].as_array().unwrap();
+                charts
+                    .iter()
+                    .map(|chart| {
+                        let mut ids: Vec<_> = chart["drawings"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|d| d["TrendLine"]["id"].as_u64().unwrap())
+                            .collect();
+                        ids.sort_unstable();
+                        (chart["symbol"].as_str().unwrap().to_owned(), ids)
+                    })
+                    .collect()
+            })
+            .collect();
+        layouts.sort();
+        layouts
+    }
+}
+
+impl Drop for Mirrors {
+    fn drop(&mut self) {
+        for rig in &self.rigs {
+            rig.host.shutdown();
+        }
+        for path in &self.paths {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
+}
+
+fn desk(name: &str, charts: &[(u64, &str, &[u64])]) -> Value {
+    let indicators = serde_json::to_value(crate::model::IndicatorConfig::default()).unwrap();
+    let charts: Vec<_> = charts
+        .iter()
+        .map(|(id, symbol, drawings)| {
+            let drawings: Vec<_> = drawings
+                .iter()
+                .map(|id| {
+                    let end = |time_ms| json!({"time_ms": time_ms, "price": 10.0});
+                    json!({"TrendLine": {"id": id, "a": end(1), "b": end(2)}})
+                })
+                .collect();
+            json!({"id": id, "symbol": symbol, "source": "yahoo", "log_scale": false,
+                "y_zoom": 1.0, "indicators": indicators, "drawings": drawings})
+        })
+        .collect();
+    let row = json!({"id": 5, "name": name, "timeframe": "Day", "created_at_ms": 1,
+        "charts": charts, "candle_count": 0, "last_opened_at_ms": 5, "autosave": true});
+    assert!(crate::store::sync::row_decodes(
+        "saved_view",
+        &row.to_string()
+    ));
+    row
+}
+
+#[test]
+fn a_layout_deleted_on_one_computer_and_edited_on_the_other_keeps_its_drawings_on_both() {
+    let both = Mirrors::new();
+    both.change(0, &[]);
+    both.change(1, &[desk("Desk", &[(1, "NVDA", &[11])])]);
+    both.agree_on(&[vec![("NVDA".to_owned(), vec![11])]]);
+}
+
+#[test]
+fn a_layout_edited_on_two_computers_is_kept_twice_with_all_its_drawings() {
+    let both = Mirrors::new();
+    // The later of three edits wins; the other computer added a chart and drew on it.
+    for symbol in ["AAPL", "MSFT", "NVDA"] {
+        both.change(0, &[desk("Desk", &[(1, symbol, &[11])])]);
+    }
+    both.change(1, &[desk("Desk", &[(1, "AMD", &[11]), (2, "TSLA", &[22])])]);
+    both.agree_on(&[
+        vec![("AMD".to_owned(), vec![11]), ("TSLA".to_owned(), vec![22])],
+        vec![("NVDA".to_owned(), vec![11])],
+    ]);
+}
+
+fn moved(mut layout: Value, drawing: u64, price: f64) -> Value {
+    for line in layout["charts"][0]["drawings"].as_array_mut().unwrap() {
+        if line["TrendLine"]["id"] == json!(drawing) {
+            line["TrendLine"]["a"]["price"] = json!(price);
+        }
+    }
+    layout
+}
+
+#[test]
+fn joining_the_same_workspace_again_does_not_double_what_one_side_changed_meanwhile() {
+    let both = Mirrors::new();
+    let start = desk("Desk", &[(1, "AMD", &[11, 12])]);
+    both.change(0, std::slice::from_ref(&start));
+    both.agree_on(&[vec![("AMD".to_owned(), vec![11, 12])]]);
+    both.leave(1);
+    // Each side moves a line of its own, and the one still paired changes the symbol too.
+    let there = moved(desk("Desk", &[(1, "NVDA", &[11, 12])]), 11, 20.0);
+    both.change(0, &[there]);
+    both.put(1, &[moved(start, 12, 30.0)]);
+    both.catch_up();
+    both.rigs[1].set_up(JoinMode::Merge);
+    both.agree_on(&[vec![("NVDA".to_owned(), vec![11, 12])]]);
+    for side in [0, 1] {
+        let rows = both.rigs[side].rows("saved_view");
+        let lines = rows[0]["charts"][0]["drawings"].as_array().unwrap();
+        let price = |id: u64| {
+            let line = lines.iter().find(|l| l["TrendLine"]["id"] == json!(id));
+            line.unwrap()["TrendLine"]["a"]["price"].as_f64().unwrap()
+        };
+        assert_eq!((price(11), price(12)), (20.0, 30.0));
+    }
+}
+
+#[test]
+fn layouts_deleted_on_either_side_while_unpaired_stay_deleted_after_joining_again() {
+    let both = Mirrors::new();
+    let numbered = |id: u64, symbol, drawing| {
+        let mut row = desk(symbol, &[(1, symbol, &[drawing])]);
+        row["id"] = json!(id);
+        row
+    };
+    let there = numbered(5, "AMD", 11);
+    let here = numbered(6, "NVDA", 12);
+    let kept = numbered(7, "TSLA", 13);
+    let one = |symbol: &str, drawing| vec![(symbol.to_owned(), vec![drawing])];
+    both.change(0, &[there.clone(), here.clone(), kept.clone()]);
+    both.agree_on(&[one("AMD", 11), one("NVDA", 12), one("TSLA", 13)]);
+    both.leave(1);
+    both.change(0, &[here, kept.clone()]);
+    both.put(1, &[there, kept]);
+    both.catch_up();
+    both.rigs[1].set_up(JoinMode::Merge);
+    both.agree_on(&[one("TSLA", 13)]);
+}
+
+#[test]
+fn an_edit_that_is_being_gathered_is_sent_before_the_app_exits() {
+    use crate::sync::transport::portable::{Destination, Location};
+    let mut both = Mirrors::new();
+    both.change(0, &[desk("Desk", &[(1, "NVDA", &[11])])]);
+    // One pass after it, the sync that was asked for there is over.
+    std::thread::sleep(Duration::from_millis(1500));
+    let before = both.files(0);
+    both.put(0, &[desk("Desk", &[(1, "TSLA", &[11])])]);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(both.files(0), before, "a second change waits for more");
+    let dest = Destination {
+        location: Location::Folder,
+        address: both.paths[0].to_string_lossy().into_owned(),
+        vault: both.vault(),
+    };
+    both.rigs[0].host.test_device(dest);
+    both.rigs[0].host.flush_before_exit(JOB_DEADLINE);
+    assert_eq!(both.files(0), before + 1);
+    assert_eq!(lock(&both.rigs[0].store).outbox_counts().unwrap().0, 0);
 }

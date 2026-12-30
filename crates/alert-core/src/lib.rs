@@ -1,5 +1,7 @@
 //! Signal selection and notification frequency, independent of the Pine VM and its host.
 
+pub mod price;
+
 use serde::{Deserialize, Serialize};
 
 /// How the script produced a signal.

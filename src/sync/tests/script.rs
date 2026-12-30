@@ -302,6 +302,124 @@ fn temp_store(tag: &str) -> (ScriptStore, std::path::PathBuf) {
 }
 
 #[test]
+fn index_recovery_cannot_queue_a_deletion_for_an_unmatched_script() {
+    for lose_record in [false, true] {
+        check_unmatched_script(lose_record);
+    }
+}
+
+fn check_unmatched_script(lose_record: bool) {
+    use crate::sync::engine::scripts::scan_scripts;
+    use std::fs;
+
+    let (_cloud, mut a, mut b) = pair();
+    let id = a.library.add("Mine", V1);
+    let other = a.library.add("Other", V3);
+    settle(&mut a, &mut b);
+    assert!(b.library.scripts.contains_key(&id));
+    let (mut library, root) = temp_store("recover-sync");
+    library.adopt(&id, "Mine", V1, false).unwrap();
+    library.adopt(&other, "Other", V3, false).unwrap();
+    let scripts = root.join("Scripts");
+    let metadata = root.join("ScriptMetadata");
+    // The editor replaced the file, so its old text and any file attribute are gone.
+    fs::remove_file(scripts.join("Mine.pine")).unwrap();
+    fs::write(scripts.join("Mine.pine"), V2).unwrap();
+    if lose_record {
+        fs::remove_file(metadata.join(&id).join("script.json")).unwrap();
+    }
+    fs::remove_file(metadata.join("index.backup.json")).unwrap();
+    fs::write(metadata.join("index.json"), [0; 64]).unwrap();
+    let scan = || {
+        let mut cold = ScriptStore::new(scripts.clone(), metadata.clone());
+        let mut sink = StoreScriptSink {
+            store: &mut cold,
+            unsaved: HashSet::new(),
+        };
+        scan_scripts(&a.store.lock().unwrap(), &mut sink, &a.script_cache).unwrap()
+    };
+    assert_eq!(scan().deletes, 0, "a missing binding is not a deletion");
+    assert_eq!(scan().deletes, 0, "a restart keeps that protection");
+    fs::remove_file(scripts.join("Other.pine")).unwrap();
+    assert_eq!(scan().deletes, 1, "other scripts still sync");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn index_recovery_checks_a_readable_primary_that_omits_a_synced_script() {
+    use crate::sync::engine::scripts::scan_scripts;
+    use std::fs;
+
+    let (_cloud, mut a, mut b) = pair();
+    let mine = a.library.add("Mine", V1);
+    let other = a.library.add("Other", V3);
+    a.library.scripts.get_mut(&other).unwrap().is_favorite = true;
+    settle(&mut a, &mut b);
+    assert!(b.library.scripts[&other].is_favorite);
+    let (mut library, root) = temp_store("partial-index");
+    let scripts = root.join("Scripts");
+    let meta = root.join("ScriptMetadata");
+    let index = meta.join("index.json");
+    library.adopt(&mine, "Mine", V1, false).unwrap();
+    let older = fs::read(&index).unwrap();
+    let saved = library.adopt(&other, "Other", V3, true).unwrap();
+    fs::remove_file(scripts.join("Other.pine")).unwrap();
+    fs::write(scripts.join("Other.pine"), V3).unwrap();
+    fs::write(&index, older).unwrap();
+    for _ in 0..2 {
+        let mut cold = ScriptStore::new(scripts.clone(), meta.clone());
+        let mut sink = StoreScriptSink {
+            store: &mut cold,
+            unsaved: HashSet::new(),
+        };
+        let done = scan_scripts(&a.store.lock().unwrap(), &mut sink, &a.script_cache).unwrap();
+        assert_eq!((done.deletes, done.upserts), (0, 0));
+        let found = cold.script(&other).unwrap().unwrap();
+        assert!(found.is_favorite);
+        assert_eq!(found.latest_revision_id, saved.latest_revision_id);
+        assert_eq!(found.source, V3);
+        assert_eq!(cold.all_scripts().unwrap().len(), 2);
+    }
+    assert_eq!(outbox(&a), 0);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn index_recovery_uses_a_saved_revision_when_the_record_is_missing() {
+    use crate::sync::engine::scripts::scan_scripts;
+    use std::fs;
+
+    let (_cloud, mut a, mut b) = pair();
+    let id = a.library.add("Mine", V1);
+    settle(&mut a, &mut b);
+    let (mut library, root) = temp_store("missing-record");
+    let scripts = root.join("Scripts");
+    let meta = root.join("ScriptMetadata");
+    let saved = library.adopt(&id, "Mine", V1, false).unwrap();
+    assert!(saved.latest_revision_id.is_some());
+    fs::remove_file(scripts.join("Mine.pine")).unwrap();
+    fs::write(scripts.join("Mine.pine"), V1).unwrap();
+    fs::write(meta.join("index.json"), [0; 64]).unwrap();
+    fs::remove_file(meta.join("index.backup.json")).unwrap();
+    fs::remove_file(meta.join(&id).join("script.json")).unwrap();
+    for _ in 0..2 {
+        let mut cold = ScriptStore::new(scripts.clone(), meta.clone());
+        let mut sink = StoreScriptSink {
+            store: &mut cold,
+            unsaved: HashSet::new(),
+        };
+        let done = scan_scripts(&a.store.lock().unwrap(), &mut sink, &a.script_cache).unwrap();
+        assert_eq!((done.deletes, done.upserts), (0, 0));
+        let found = cold.script(&id).unwrap().unwrap();
+        assert_eq!(found.source, V1);
+        assert_eq!(found.latest_revision_id, saved.latest_revision_id);
+        assert_eq!(cold.all_scripts().unwrap().len(), 1);
+    }
+    assert_eq!(outbox(&a), 0);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn the_real_store_adopts_a_script_with_the_given_id_and_compiles_it() {
     let (mut store, root) = temp_store("adopt");
     let id = ScriptStore::fresh_id();

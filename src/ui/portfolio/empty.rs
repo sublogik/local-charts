@@ -6,14 +6,14 @@
 use crate::i18n::{tr, tr_n};
 use crate::ui::icons::Icon;
 use crate::ui::kit::art::{Art, ghost};
-use crate::ui::pine::logs_view::{centered, intro, step};
+use crate::ui::pine::logs_view::centered;
 use crate::ui::{kit, theme};
 use eframe::egui::{
     self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2,
 };
 
 const COIN: Color32 = Color32::from_rgb(247, 147, 26);
-const COIN_BLUE: Color32 = Color32::from_rgb(98, 126, 234);
+const COIN_MINT: Color32 = Color32::from_rgb(31, 161, 128);
 const COIN_PURPLE: Color32 = Color32::from_rgb(191, 90, 242);
 
 /// The pictures. The first five head a page, the rest fill a panel.
@@ -48,7 +48,7 @@ impl Scene {
 
     fn tint(self) -> Color32 {
         match self {
-            Scene::Portfolios | Scene::Overview | Scene::Allocation => kit::ACCENT,
+            Scene::Portfolios | Scene::Overview | Scene::Allocation => theme::text_secondary(),
             Scene::Holdings => COIN_PURPLE,
             Scene::Transactions => kit::ORANGE,
             Scene::Statistics | Scene::Results | Scene::History => kit::GREEN,
@@ -63,7 +63,7 @@ pub fn paint(ui: &Ui, rect: Rect, scene: Scene) {
         painter: ui.painter(),
         tint: scene.tint(),
         centre: rect.center(),
-        flat: false,
+        flat: true,
     };
     match scene {
         Scene::Portfolios => art.pf_portfolios(),
@@ -127,7 +127,7 @@ impl Art<'_> {
     /// A donut cut in three colours; `fade` dims it for a panel that has no data.
     fn pf_ring(&self, centre: Pos2, radius: f32, width: f32, strength: f32) {
         let start = -std::f32::consts::FRAC_PI_2;
-        let colours = [kit::ACCENT, kit::ORANGE, kit::GREEN];
+        let colours = [theme::text_secondary(), kit::ORANGE, kit::GREEN];
         let shares = [0.46, 0.30, 0.24];
         let gap = 0.16;
         let mut from = start;
@@ -147,7 +147,7 @@ impl Art<'_> {
     /// Three positions: a coin, its name and its size.
     fn pf_holdings(&self) {
         let card = self.scene();
-        let coins = [COIN, COIN_BLUE, COIN_PURPLE];
+        let coins = [COIN, COIN_MINT, COIN_PURPLE];
         let sizes = [0.62, 0.40, 0.24];
         for (index, (colour, size)) in coins.into_iter().zip(sizes).enumerate() {
             let y = card.top() + 13.0 + index as f32 * 14.0;
@@ -159,7 +159,7 @@ impl Art<'_> {
                 vec2(14.0 * size + 3.0, 4.0),
             );
             self.painter
-                .rect_filled(bar, 2.0, kit::ACCENT.gamma_multiply(0.7));
+                .rect_filled(bar, 2.0, theme::text_secondary().gamma_multiply(0.7));
         }
         self.pf_badge(card.right_top() + vec2(2.0, -2.0), Icon::Layers);
     }
@@ -306,19 +306,28 @@ pub fn compact(ui: &Ui, area: Rect, scene: Scene, title: &str, detail: &str) {
         (area.width() - 32.0).min(320.0),
     );
     let picture = crate::ui::kit::art::SIZE;
-    let total = picture.y + 8.0 + heading.size().y + 4.0 + body.size().y;
-    let top = area.center().y - total / 2.0;
-    paint(
-        ui,
-        Rect::from_center_size(pos2(area.center().x, top + picture.y / 2.0), picture),
-        scene,
-    );
-    let mut y = top + picture.y + 8.0;
+    let words = heading.size().y + 4. + body.size().y;
+    let draw_picture = words + picture.y + 12. <= area.height() && picture.x <= area.width();
+    let draw_body = words <= area.height();
+    let mut y = area.center().y - if draw_body { words } else { heading.size().y } / 2.;
+    if draw_picture {
+        y += (picture.y + 8.) / 2.;
+        paint(
+            ui,
+            Rect::from_center_size(pos2(area.center().x, y - 8. - picture.y / 2.), picture),
+            scene,
+        );
+    }
     ui.painter().galley(
         pos2(area.center().x - heading.size().x / 2.0, y),
         heading.clone(),
         Color32::PLACEHOLDER,
     );
+    if !draw_body {
+        ui.interact(area, ui.next_auto_id().with(title), Sense::hover())
+            .on_hover_text(detail);
+        return;
+    }
     y += heading.size().y + 4.0;
     ui.painter()
         .galley(pos2(area.center().x, y), body, Color32::PLACEHOLDER);
@@ -357,7 +366,6 @@ fn sample(
         }
         Lead::Trade(buy) => {
             let colour = if buy { kit::GREEN } else { kit::RED };
-            painter.circle_filled(mark, 12.0, colour.gamma_multiply(0.18));
             crate::ui::icons::paint(
                 &painter,
                 Rect::from_center_size(mark, vec2(13.0, 13.0)),
@@ -370,8 +378,6 @@ fn sample(
             );
         }
         Lead::Icon(icon, colour) => {
-            let badge = Rect::from_center_size(mark, vec2(26.0, 26.0));
-            painter.rect_filled(badge, 7.0, colour.gamma_multiply(0.16));
             crate::ui::icons::paint(
                 &painter,
                 Rect::from_center_size(mark, vec2(14.0, 14.0)),
@@ -448,7 +454,7 @@ fn muted(text: &str) -> egui::RichText {
 }
 
 /// The introduction to one page of a portfolio that has nothing in it yet: what the page is for,
-/// three steps, an example row, and `actions` (the buttons that fill it) under the words.
+/// the actions to get started, three steps and an example row.
 pub fn page(ui: &mut Ui, scene: Scene, actions: impl FnOnce(&mut Ui)) {
     let (heading, subheading, steps): (&str, &str, [&str; 3]) = match scene {
         Scene::Portfolios => (
@@ -500,26 +506,44 @@ pub fn page(ui: &mut Ui, scene: Scene, actions: impl FnOnce(&mut Ui)) {
             unreachable!("a panel picture has no page")
         }
     };
+    let short = ui.available_height() < 440.;
     centered(ui, |ui| {
-        intro(
-            ui,
-            heading,
-            subheading,
-            |ui| {
-                for (index, text) in steps.into_iter().enumerate() {
-                    step(ui, index + 1, |ui| {
-                        ui.label(muted(text));
-                    });
-                }
-            },
-            |ui, width| example(ui, width, scene),
-            |ui, rect| paint(ui, rect, scene),
-            |ui| {
-                ui.add_space(16.0);
-                ui.spacing_mut().item_spacing.y = 8.0;
-                actions(ui);
-            },
+        let width = ui.available_width().min(420.);
+        ui.set_max_width(width);
+        ui.spacing_mut().item_spacing.y = 6.;
+        if !short {
+            let (picture, _) = ui.allocate_exact_size(kit::art::SIZE, Sense::hover());
+            paint(ui, picture, scene);
+        }
+        ui.add(
+            egui::Label::new(kit::text(
+                heading,
+                kit::size::TITLE2 + 2.,
+                kit::SEMIBOLD,
+                theme::text_primary(),
+            ))
+            .wrap(),
         );
+        ui.add(egui::Label::new(muted(subheading)).wrap());
+        ui.add_space(9.);
+        actions(ui);
+        ui.add_space(14.);
+        ui.separator();
+        ui.add_space(6.);
+        for (index, text) in steps.into_iter().enumerate() {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.;
+                ui.label(kit::text(
+                    (index + 1).to_string(),
+                    kit::size::SUBHEADLINE,
+                    kit::SEMIBOLD,
+                    theme::text_primary(),
+                ));
+                ui.add(egui::Label::new(muted(text)).wrap());
+            });
+        }
+        ui.add_space(8.);
+        example(ui, width, scene);
     });
 }
 
@@ -530,14 +554,14 @@ fn example(ui: &mut Ui, width: f32, scene: Scene) {
         Scene::Portfolios => sample(
             ui,
             width,
-            Lead::Icon(Icon::Briefcase, kit::ACCENT),
+            Lead::Icon(Icon::Briefcase, theme::text_secondary()),
             (tr!("Main"), &tr_n!(3, "{count} asset", "{count} assets")),
             ("$12,480.20", "USD", theme::text_primary()),
         ),
         Scene::Overview => sample(
             ui,
             width,
-            Lead::Icon(Icon::PieChart, kit::ACCENT),
+            Lead::Icon(Icon::PieChart, theme::text_secondary()),
             (tr!("Total value"), tr!("Live market value")),
             ("$12,480.20", "\u{25B2} 3.21%", green),
         ),

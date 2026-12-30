@@ -12,7 +12,7 @@ use crate::candles::{market_plan, normalize};
 use crate::error::{ErrorKind, ProviderError};
 use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
-use crate::ports::gateway::{Bar, BarFeed, BarsRequest, Stamp};
+use crate::ports::gateway::{Bar, BarFeed, BarFeeds, BarsRequest, Stamp};
 use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
@@ -174,16 +174,8 @@ impl<const PAGE: usize> Session<'_, PAGE> {
         let ticker = wire::ticker(id);
         let listing = local_charts_market_core::market::ibkr_listing::parse(id);
         let foreign = listing.is_some();
-        let extended_rth_off = listing.is_some_and(|l| l.uses_extended_rth_off());
-        let hours = if foreign {
-            if extended_rth_off {
-                SessionMode::Extended
-            } else {
-                SessionMode::Regular
-            }
-        } else {
-            self.hours
-        };
+        let feeds = BarFeeds::for_chart(listing, self.hours);
+        let hours = feeds.hours;
         let earliest = if hours == SessionMode::ExtendedDays {
             EXTENDED_DAYS_FROM * DAY_MS
         } else {
@@ -202,13 +194,7 @@ impl<const PAGE: usize> Session<'_, PAGE> {
             limit
         };
         let request = BarsRequest {
-            feed: if extended_rth_off {
-                BarFeed::Extended
-            } else if hours.is_regular() {
-                BarFeed::Regular
-            } else {
-                BarFeed::Extended
-            },
+            feed: feeds.primary,
             ticker: &ticker,
             length: base,
             before_ms: before,
@@ -228,11 +214,8 @@ impl<const PAGE: usize> Session<'_, PAGE> {
         // The additional venue can include weekend trading as well as the 20:00 ET
         // gap in SMART. Keep only the chart's trading days. In overlapping history
         // the consolidated candle wins as a whole, including its volume.
-        let night = if hours == SessionMode::Hours24 {
-            match self.venue.gateway.bars(&BarsRequest {
-                feed: BarFeed::Overnight,
-                ..request
-            }) {
+        let night = if let Some(feed) = feeds.night {
+            match self.venue.gateway.bars(&BarsRequest { feed, ..request }) {
                 Ok(bars) => bars,
                 Err(error) => {
                     let error = provider_error(error);
@@ -259,7 +242,7 @@ impl<const PAGE: usize> Session<'_, PAGE> {
             night
                 .into_iter()
                 .chain(bars)
-                .filter_map(|bar| kline(bar, base, grid))
+                .filter_map(|bar| bar.candle(base, grid))
                 .filter(|candle| {
                     foreign || !base.is_intraday() || grid.is_trading(candle.open_time)
                 })
@@ -280,32 +263,34 @@ fn is_no_data(error: &crate::ports::gateway::Error) -> bool {
     provider_error(error.clone()).kind == ErrorKind::NoData
 }
 
-/// A bar as a candle of `length`, or `None` for one with a price that is no number.
-fn kline(bar: Bar, length: Timeframe, grid: Grid) -> Option<Kline> {
-    let open_time = bar.stamp.open_ms(grid)?;
-    let close_time = if matches!(bar.stamp, Stamp::Day(_))
-        && (grid.is_forex_day() || matches!(grid, Grid::Zoned(_)))
-    {
-        grid.next_bucket_start_ms(length, open_time)
-            .checked_sub(1)?
-    } else {
-        open_time.checked_add(length.nominal_ms() - 1)?
-    };
-    [bar.open, bar.high, bar.low, bar.close]
-        .iter()
-        .all(|price| price.is_finite())
-        .then_some(Kline {
-            open_time,
-            close_time,
-            open: bar.open,
-            high: bar.high,
-            low: bar.low,
-            close: bar.close,
-            volume: bar
-                .volume
-                .filter(|volume| volume.is_finite() && *volume >= 0.0)
-                .unwrap_or(f64::NAN),
-        })
+impl Bar {
+    /// A bar as a candle of `length`, or `None` for one with a price that is no number.
+    pub fn candle(self, length: Timeframe, grid: Grid) -> Option<Kline> {
+        let open_time = self.stamp.open_ms(grid)?;
+        let close_time = if matches!(self.stamp, Stamp::Day(_))
+            && (grid.is_forex_day() || matches!(grid, Grid::Zoned(_)))
+        {
+            grid.next_bucket_start_ms(length, open_time)
+                .checked_sub(1)?
+        } else {
+            open_time.checked_add(length.nominal_ms() - 1)?
+        };
+        [self.open, self.high, self.low, self.close]
+            .iter()
+            .all(|price| price.is_finite())
+            .then_some(Kline {
+                open_time,
+                close_time,
+                open: self.open,
+                high: self.high,
+                low: self.low,
+                close: self.close,
+                volume: self
+                    .volume
+                    .filter(|volume| volume.is_finite() && *volume >= 0.0)
+                    .unwrap_or(f64::NAN),
+            })
+    }
 }
 
 impl CandleSource for Ibkr {
@@ -336,7 +321,8 @@ impl CandleSource for Ibkr {
                     if !matches!(bar.stamp, Stamp::Day(_)) {
                         return Err(malformed());
                     }
-                    kline(bar, Timeframe::DAY_1, Grid::UsEquities).ok_or_else(malformed)
+                    bar.candle(Timeframe::DAY_1, Grid::UsEquities)
+                        .ok_or_else(malformed)
                 })
                 .collect()
         })
@@ -633,12 +619,9 @@ mod tests {
     #[test]
     fn a_globex_daily_candle_starts_in_the_same_bucket_as_sunday_evening() {
         let monday = days_from_civil(2026, 12, 28);
-        let candle = kline(
-            daily_bar(monday, 7000., Some(19.)),
-            Timeframe::DAY_1,
-            Grid::Globex,
-        )
-        .unwrap();
+        let candle = daily_bar(monday, 7000., Some(19.))
+            .candle(Timeframe::DAY_1, Grid::Globex)
+            .unwrap();
         let sunday_night = monday * 86_400_000 - 30 * 60_000;
         assert_eq!(
             candle.open_time,

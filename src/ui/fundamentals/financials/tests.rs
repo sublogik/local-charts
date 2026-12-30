@@ -96,6 +96,52 @@ fn a_statement_shows_the_company_its_metrics_and_only_reported_periods() {
 }
 
 #[test]
+#[ignore = "manual idle frame timings"]
+fn idle_statement_frame_cost() {
+    let snapshot = snapshot();
+    let mut screen = Screen::new(vec2(1280.0, 480.0));
+    let mut state = FinancialsState {
+        page: Page::Statements,
+        ..Default::default()
+    };
+    let input = Input {
+        symbol: "AAPL",
+        snapshot: &snapshot,
+        price: Some((232.5, "USD")),
+        today: day("2026-02-02"),
+    };
+    let mut draw = || {
+        let frame = screen.run(vec![], |ui| {
+            egui::Frame::new()
+                .inner_margin(egui::Margin::same(20))
+                .show(ui, |ui| show(ui, &mut state, &input));
+        });
+        frame.viewport_output[&egui::ViewportId::ROOT]
+            .repaint_delay
+            .is_zero()
+    };
+    for _ in 0..10 {
+        draw();
+    }
+    // At 60 Hz the 250 ms quote lease wakes the window every fifteenth tick.
+    let start = std::time::Instant::now();
+    let mut immediate = false;
+    let mut frames = 0;
+    for tick in 0..600 {
+        if immediate || tick % 15 == 0 {
+            immediate = draw();
+            frames += 1;
+        }
+    }
+    let elapsed = start.elapsed();
+    eprintln!(
+        "{frames} draws, {:?} per draw, {:?} per display tick",
+        elapsed / frames,
+        elapsed / 600
+    );
+}
+
+#[test]
 fn the_grid_stops_requesting_frames_once_the_newest_period_is_visible() {
     let snapshot = snapshot();
     for page in [Page::Statements, Page::Statistics] {

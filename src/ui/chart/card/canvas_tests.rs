@@ -1003,7 +1003,7 @@ fn desk_hit_cost() {
             chart.size = vec2(480.0, 500.0);
             chart.card.set_timeframe(Timeframe::HOUR_1);
             chart.candles = series(5_000);
-            chart.indicators = studies.native;
+            chart.indicators = studies.native.clone();
             chart.card.set_pine_instances(studies.scripts.clone());
             for script in studies.scripts.iter().filter(|script| script.visible) {
                 wait_for_run(&mut chart, script.id);
@@ -1014,7 +1014,7 @@ fn desk_hit_cost() {
     let outputs = studies.scripts.iter().filter_map(|script| {
         let output = charts[0].card.pine.output(script.id)?;
         let drawn = output.plots.iter();
-        Some(drawn.filter(|plot| plot.values.iter().any(Option::is_some)))
+        Some(drawn.filter(|plot| plot.values.iter().any(|v| v.is_some())))
     });
     let lines = outputs.map(Iterator::count).sum::<usize>();
     eprintln!("{} scripts, {lines} lines a chart", studies.scripts.len());
@@ -2398,14 +2398,62 @@ pub(super) fn wait_for_run(harness: &mut Harness, id: u64) {
 #[test]
 fn a_chart_runs_scripts_only_while_one_is_visible() {
     let mut harness = Harness::new(ChartCanvas::default());
-    assert!(!harness.card.runs_scripts());
+    assert!(!harness.card.runs_scripts(Timeframe::HOUR_1));
     let id = harness
         .card
         .add_pine_instance(None, "Overlay", OVERLAY_SCRIPT);
-    assert!(harness.card.runs_scripts());
+    assert!(harness.card.runs_scripts(Timeframe::HOUR_1));
+    wait_until("overlay did not finish", || {
+        harness.frame();
+        harness.card.pine_status(id).is_some()
+    });
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    harness.card.update_pine_instances(|instance| {
+        instance.set_rule(Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            ..Default::default()
+        });
+        true
+    });
+    harness.card.set_timeframe(Timeframe::MINUTE_15);
+    assert!(!harness.card.runs_scripts(Timeframe::MINUTE_15));
+    assert!(
+        harness.card.pine_status(id).is_none(),
+        "release the worker before any new bars"
+    );
+    harness.card.add_pine_instance(
+        None,
+        "Finance",
+        "plot(request.financial(syminfo.tickerid, 'REVENUE', 'FY'))",
+    );
+    harness.card.update_pine_instances(|instance| {
+        instance.set_rule(Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            ..Default::default()
+        });
+        true
+    });
+    assert!(!harness.card.needs_company_data());
+    let warm = harness.card.declarations.len();
+    let finance = harness.card.pine_instances()[1].id;
+    harness.frame();
+    assert!(!harness.card.has_point_inputs(finance));
+    let capture = super::snapshot_tests::input(&harness, false);
+    assert!(harness.card.snapshot_outputs(&capture).is_empty());
+    assert_eq!(
+        harness.card.declarations.len(),
+        warm,
+        "no compilation for a hidden row"
+    );
+    // Restoring a chart sets its market before the first fetch or frame.
+    harness
+        .card
+        .set_market(DataSource::Alpaca, "TEST", Timeframe::HOUR_1);
+    assert!(harness.card.needs_company_data());
+    harness.card.remove_pine_instance(finance);
     harness.card.set_pine_visible(id, false);
     assert!(
-        !harness.card.runs_scripts(),
+        !harness.card.runs_scripts(Timeframe::HOUR_1),
         "a hidden script does not run, so it asks for no history"
     );
 }
@@ -2881,6 +2929,27 @@ fn a_hidden_scripts_pane_keeps_the_scale_its_drawings_stand_on() {
         levels_of(&pane_levels(&mut harness), hidden),
         "a removed script's pane keeps its scale for the undo"
     );
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    harness.card.pane_focus = PaneFocus::Script(hidden);
+    harness.card.update_pine_instances(|script| {
+        if script.id != hidden {
+            return false;
+        }
+        script.set_rule(Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            ..Default::default()
+        });
+        true
+    });
+    harness.card.set_timeframe(Timeframe::MINUTE_15);
+    assert_eq!(harness.card.pane_focus, PaneFocus::Normal);
+    assert!(!harness.card.pane_scales.contains_key(&hidden));
+    harness.draw();
+    assert!(!harness.card.pane_ids.contains(&hidden));
+    harness.card.set_timeframe(Timeframe::HOUR_1);
+    harness.draw();
+    assert!(harness.card.pane_ids.contains(&hidden));
+    assert!(!harness.card.pane_scales.contains_key(&hidden));
 }
 
 /// A pane stands on its remembered scale only while it has no output of its own: a script shown
@@ -3601,6 +3670,85 @@ fn a_restored_card_heals_a_canvas_with_out_of_range_values() {
     let healed = card.appearance().canvas;
     assert_eq!(healed, healed.sanitized());
     assert!(healed.margins.top + healed.margins.bottom <= ChartMargins::MAX_COMBINED);
+}
+
+fn ibkr_preview_chart() -> Harness {
+    use crate::service::ibkr::preview::Preview;
+    use local_charts_market_core::VenueSymbol;
+
+    let mut chart = Harness::new(ChartCanvas::default());
+    chart.candles.clear();
+    chart.source = DataSource::Ibkr;
+    chart.symbol = crate::service::chart_fixture::INTERRUPTED;
+    let market = VenueSymbol::new(chart.source, chart.symbol);
+    let (mut preview, finish) = Preview::pending_sample(&market, Timeframe::HOUR_1);
+    assert!(finish());
+    preview.poll();
+    chart.card.opening_preview = Some(preview);
+    chart
+}
+
+#[test]
+fn a_failed_ibkr_preview_keeps_its_age_and_try_again_without_offering_a_price() {
+    use local_charts_market::error::ErrorKind;
+
+    for kind in [
+        ErrorKind::Interrupted,
+        ErrorKind::RateLimited,
+        ErrorKind::NotListening,
+    ] {
+        let mut chart = ibkr_preview_chart();
+        chart.error = Some(ProviderError::new(chart.source, kind));
+        chart.pointer = Some(Pos2::new(300., 130.));
+        let (drawn, pointer) = chart.draw();
+        let text: Vec<_> = drawn.texts.iter().map(|(_, t, _)| t.as_str()).collect();
+        assert!(
+            text.iter().any(|s| s.contains("min. ago")),
+            "preview age missing: {text:?}"
+        );
+        assert!(
+            !text.iter().any(|s| s.contains("Updating")),
+            "no retry is in flight"
+        );
+        assert!(pointer.hover_level.is_none() && pointer.context.is_none());
+        assert!(price_labels(&drawn).is_empty());
+        let (at, _, _) = drawn
+            .texts
+            .iter()
+            .find(|(_, t, _)| t == "Try again")
+            .expect("a preview must not block recovery");
+        chart.pointer = Some(*at);
+        chart.draw();
+        chart.tap = true;
+        let (_, pointer) = chart.frame();
+        assert_eq!(pointer.error_action, Some(ErrorAction::Retry));
+
+        chart.waited = Some(std::time::Duration::ZERO);
+        let (drawn, _) = chart.draw();
+        assert!(drawn.texts.iter().any(|(_, t, _)| t.contains("Updating")));
+        assert!(!drawn.texts.iter().any(|(_, t, _)| t == "Try again"));
+    }
+}
+
+#[test]
+fn an_ibkr_preview_does_not_cover_sign_in_or_a_refusal_even_on_retry() {
+    use local_charts_market::error::ErrorKind;
+
+    let mut chart = ibkr_preview_chart();
+    chart.waited = Some(std::time::Duration::ZERO);
+    for kind in [
+        ErrorKind::SignedOut,
+        ErrorKind::NotInPlan,
+        ErrorKind::Refused(None),
+        ErrorKind::NoData,
+    ] {
+        let error = ProviderError::new(chart.source, kind);
+        let notice = error_state::notice(&error);
+        chart.error = Some(error);
+        let (drawn, _) = chart.draw();
+        assert!(drawn.texts.iter().any(|(_, t, _)| t == &notice.title));
+        assert!(!drawn.texts.iter().any(|(_, t, _)| t.contains("min. ago")));
+    }
 }
 
 #[test]

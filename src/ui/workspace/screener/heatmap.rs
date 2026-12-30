@@ -337,6 +337,7 @@ pub(super) fn show(
                             continue;
                         }
                         let ticker = &row.stock.ticker;
+                        selection.seen.push(ticker.clone());
                         let hit = tile(ui, r, row, prefs, selection.contains(ticker), &caption);
                         if let Some(chosen) = selection.click(ui, &hit, ticker, reach) {
                             action = Some(chosen);

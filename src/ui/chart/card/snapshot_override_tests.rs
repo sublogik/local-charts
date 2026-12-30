@@ -12,6 +12,7 @@ use crate::model::chart::snapshot::framing::Base;
 use crate::model::chart::snapshot::{SnapshotDimensions, SnapshotScale};
 use crate::model::chart::viewport::zoom::Selection;
 use crate::model::chart::viewport::{HorizontalViewport, VerticalViewport};
+use crate::service::work_queue::wait_until;
 use crate::ui::chart::canvas::Restyle;
 use eframe::egui::epaint::ClippedShape;
 
@@ -920,6 +921,49 @@ fn a_frozen_pane_keeps_its_plot_when_the_live_script_is_hidden() {
     let mut kept = input(&harness, false);
     kept.frame.outputs = Some(&frozen);
     assert_eq!(dumped(&painted(&harness, &kept)), before);
+
+    // The interval gate changes the live capture and table immediately.
+    // The frozen copy still shows the original script and its pane.
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    let only_hour = Rule {
+        intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+        ..Default::default()
+    };
+    for kind in crate::model::BuiltIn::ALL {
+        kind.set_rule(&mut harness.indicators, only_hour.clone());
+    }
+    harness.card.set_timeframe(Timeframe::HOUR_1);
+    harness.card.set_table_wanted(true);
+    harness.card.update_pine_instances(|s| {
+        s.visible = true;
+        s.set_rule(only_hour.clone());
+        true
+    });
+    let tabled = |harness: &mut Harness| {
+        wait_until("the table has the script's plot", || {
+            harness.frame();
+            let feed = harness.card.table_feed();
+            feed.is_some_and(|t| t.extras.iter().any(|e| e.title.starts_with("Pane")))
+        });
+    };
+    tabled(&mut harness);
+    harness.card.set_timeframe(Timeframe::MINUTE_15);
+    assert!(harness.card.table_feed().is_none());
+    assert!(
+        harness
+            .card
+            .snapshot_outputs(&input(&harness, false))
+            .is_empty()
+    );
+    assert!(!frozen.is_empty());
+    settled(&mut harness);
+    assert_eq!(harness.card.pane_count(), 0);
+    let table = harness.card.table_feed().unwrap();
+    assert_eq!(table.timeframe, Some(Timeframe::MINUTE_15));
+    assert!(table.extras.is_empty());
+    harness.card.set_timeframe(Timeframe::HOUR_1);
+    tabled(&mut harness);
+    assert!(harness.card.table_feed().unwrap().extras.len() > 1);
 }
 
 // MARK: Restyle

@@ -206,6 +206,7 @@ impl ChartSettingsState {
 
 /// What the sheet reads and edits for one chart.
 pub struct ChartSettingsContext<'a> {
+    pub preview: templates::Preview<'a>,
     pub title: &'a str,
     pub symbol: &'a str,
     pub source: DataSource,
@@ -273,7 +274,7 @@ pub fn show(
     if !tabs.contains(&state.tab) {
         state.tab = tabs[0];
     }
-    let ((), clicked_outside) =
+    let ((), should_dismiss) =
         sheet::show_dismissable(ctx, Id::unique("chart-settings"), width, |ui| {
             let rail = rail_width(ui, tabs);
             let compact = width - rail < 490. || available.y < 462.;
@@ -423,13 +424,9 @@ pub fn show(
                 }
             });
         });
-    // A click on the dimmed area around the sheet puts it away, like Done.
-    if action.is_none() && clicked_outside && !had_dialog {
-        action = Some(ChartSettingsAction::Done);
-    }
     // A template dialog takes Escape first; a second press closes the sheet.
     if let Some(TemplateAction::ApplyToAll(scope)) =
-        templates::dialogs(ctx, &mut state.templates, c.store, c.card)
+        templates::dialogs(ctx, &mut state.templates, c.store, c.card, c.preview)
     {
         let selected = state
             .templates
@@ -444,7 +441,7 @@ pub fn show(
         && !state.templates.has_dialog()
         && state.choosing.is_none()
         && !had_dialog
-        && ctx.input(|i| i.key_pressed(egui::Key::Escape))
+        && should_dismiss
     {
         action = Some(ChartSettingsAction::Done);
     }

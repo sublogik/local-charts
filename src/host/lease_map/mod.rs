@@ -10,6 +10,7 @@
 mod tests;
 
 use crate::service::stream::Lease;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Arc, Mutex};
@@ -22,6 +23,14 @@ pub const LEASE: Duration = Duration::from_secs(3);
 /// What a feed must say for the host to keep it: whether it still serves all its sockets.
 pub trait Running {
     fn is_running(&self) -> bool;
+}
+
+/// Whether a stopped feed's record has reached a terminal answer that must not be retried on every
+/// frame while panels keep asking for the same key.
+pub trait Terminal {
+    fn is_terminal(&self) -> bool {
+        false
+    }
 }
 
 /// One key's feed, and everything that belongs to it: dropping the entry closes its sockets, and
@@ -49,11 +58,12 @@ impl<K, R, F, C> Default for LeaseMap<K, R, F, C> {
     }
 }
 
-impl<K: Clone + Eq + Hash, R, F: Running, C: Default> LeaseMap<K, R, F, C> {
+impl<K: Clone + Eq + Hash, R: Terminal, F: Running, C: Default> LeaseMap<K, R, F, C> {
     /// The entry of `key`, asked for at `now_ms`. A new one, with a record of its own from
-    /// `record`, replaces one whose feed does not serve all its sockets any more; and the entries
-    /// nobody has asked about for a [`LEASE`] are let go, their sockets closing as they are
-    /// dropped. `start` makes the feed, given the record and the lease it must follow.
+    /// `record`, replaces one whose feed does not serve all its sockets any more (unless its
+    /// record is terminal); and the entries nobody has asked about for a [`LEASE`] are let go,
+    /// their sockets closing as they are dropped. `start` makes the feed, given the record and
+    /// the lease it must follow.
     pub fn entry_for(
         &mut self,
         key: &K,
@@ -63,11 +73,11 @@ impl<K: Clone + Eq + Hash, R, F: Running, C: Default> LeaseMap<K, R, F, C> {
     ) -> &mut Entry<R, F, C> {
         let lapsed = LEASE.as_millis() as i64;
         self.entries
-            .retain(|name, entry| name == key || now_ms - entry.asked_ms <= lapsed);
+            .retain(|_, entry| now_ms - entry.asked_ms <= lapsed);
         if self
             .entries
             .get(key)
-            .is_some_and(|entry| !entry.feed.is_running())
+            .is_some_and(|entry| !entry.feed.is_running() && !lock(&entry.record).is_terminal())
         {
             self.entries.remove(key);
         }
@@ -88,6 +98,14 @@ impl<K: Clone + Eq + Hash, R, F: Running, C: Default> LeaseMap<K, R, F, C> {
         entry.lease.renew(LEASE);
         entry.asked_ms = now_ms;
         entry
+    }
+
+    pub fn contains(&self, key: &K) -> bool {
+        self.entries.contains_key(key)
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
     }
 
     #[cfg(test)]

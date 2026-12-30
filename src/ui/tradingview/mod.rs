@@ -129,10 +129,11 @@ pub fn show(ctx: &egui::Context, view: &View<'_>) -> Vec<Action> {
             .collect();
     }
     let mut actions = Vec::new();
-    sheet::show(ctx, Id::unique("tradingview-import"), SIZE.x, |ui| {
+    let sheet_id = Id::unique("tradingview-import");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, SIZE.x, |ui| {
         body(ui, view, &mut actions);
     });
-    if actions.is_empty() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if actions.is_empty() && escaped {
         actions.extend(escape(view));
     }
     actions

@@ -381,10 +381,11 @@ pub(super) fn post_candle(
         return None;
     }
     let (high, low) = (proj.scale.y(bar.high), proj.scale.y(bar.low));
-    let y = if rect.center().y <= (high + low) / 2.0 {
-        high
+    let (top, bottom) = (high.min(low), high.max(low));
+    let y = if rect.center().y <= (top + bottom) / 2.0 {
+        top
     } else {
-        low
+        bottom
     };
     Some(pos2(proj.x_at_index(index as f64), y))
 }

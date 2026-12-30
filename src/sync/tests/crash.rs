@@ -333,7 +333,7 @@ fn a_crash_after_the_cloud_accepted_a_paper_account_does_not_duplicate_it() {
         PaperAccountSettings::default(),
     )
     .unwrap();
-    a.advance(6_000);
+    a.let_papers_come_due();
     a.core.start();
     let events = a.core.transport_mut().take_events();
     for event in events {

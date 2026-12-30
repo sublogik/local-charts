@@ -14,6 +14,14 @@ use crate::workspace::pine::presets;
 use local_charts_market_core::lock::lock;
 use std::hash::Hash;
 
+#[derive(Clone, Copy)]
+pub(super) struct Wanted {
+    origin: u64,
+    key: IndicatorKey,
+    anchor: Option<Rect>,
+    visibility: bool,
+}
+
 pub(super) struct Editor {
     pub(super) origin: u64,
     pub(super) draft: IndicatorConfig,
@@ -40,7 +48,7 @@ impl Editor {
 
     /// Whether closing it would lose something.
     pub(super) fn edited(&self) -> bool {
-        self.panel.edited(&self.draft)
+        self.panel.edited(&self.draft) || self.strip.changing_link
     }
 
     /// The indicators of `chart` once this is applied: the settings changed here or, where they
@@ -53,14 +61,18 @@ impl Editor {
             return None;
         }
         let kind = self.kind();
-        let mut config = *config;
+        let mut config = config.clone();
         let new = !kind.applied(&config);
         if new {
             kind.set_applied(&mut config, true);
         }
-        let partly = !new && self.strip.only_changes;
+        let partly = !new && self.strip.only_changes && !self.strip.changing_link;
         NativeStyle::of(kind, &self.draft)
             .apply(&mut config, partly.then_some(self.panel.original));
+        let rule = kind.rule(&self.draft);
+        if !partly || rule != self.panel.original_rule {
+            kind.set_rule(&mut config, rule);
+        }
         Some(config)
     }
 }
@@ -97,6 +109,11 @@ fn subject(kind: BuiltIn) -> String {
 
 impl ChartWorkspace {
     fn native_places(&self, origin: u64, kind: BuiltIn) -> Vec<Place> {
+        let group = self
+            .charts
+            .iter()
+            .find(|chart| chart.id == origin)
+            .and_then(|chart| kind.link(&chart.indicators));
         self.charts_in_grid()
             .filter(|(_, chart)| chart.is_market())
             .map(|(index, chart)| {
@@ -108,6 +125,8 @@ impl ChartWorkspace {
                 let (id, detail, offer) = if !chart.takes_indicators() {
                     let reason = tr!("Takes no indicators").to_owned();
                     (add, reason, Offer::Blocked)
+                } else if kind.link(&chart.indicators) != group {
+                    (copy, tr!("Whole layout").to_owned(), Offer::Blocked)
                 } else if chart.id == origin || kind.applied(&chart.indicators) {
                     // One already there stays editable while volume is temporarily unavailable.
                     (copy, set_to(chart, kind), Offer::Free)
@@ -125,9 +144,32 @@ impl ChartWorkspace {
             .collect()
     }
 
+    fn layout_native_targets(&self, origin: u64, kind: BuiltIn) -> Vec<Destination> {
+        self.charts_in_grid()
+            .filter_map(|(_, chart)| {
+                if !chart.takes_indicators() {
+                    None
+                } else if chart.id == origin || kind.applied(&chart.indicators) {
+                    Some(Destination::Change {
+                        chart: chart.id,
+                        instance: 0,
+                    })
+                } else {
+                    (kind.supports_line_charts() || chart.has_layout_volume())
+                        .then_some(Destination::Add { chart: chart.id })
+                }
+            })
+            .collect()
+    }
+
     fn native_places_key(&self, kind: BuiltIn) -> u64 {
         self.places_key(|chart, key| {
-            (kind.applied(&chart.indicators), takes(chart, kind)).hash(key);
+            (
+                kind.applied(&chart.indicators),
+                takes(chart, kind),
+                kind.link(&chart.indicators),
+            )
+                .hash(key);
         })
     }
 
@@ -152,7 +194,7 @@ impl ChartWorkspace {
             self.say(tr!("No volume data"), true);
             return;
         }
-        let draft = chart.indicators;
+        let draft = chart.indicators.clone();
         let candles = crate::ui::theme::candle_colors(&chart.chart.appearance());
         if applied {
             self.select_indicator(origin, IndicatorKey::BuiltIn(kind));
@@ -176,9 +218,14 @@ impl ChartWorkspace {
             self.native_places(origin, kind),
             self.native_places_key(kind),
         );
+        strip.set_layout(
+            kind.link(&draft).is_some(),
+            self.layout_native_targets(origin, kind),
+        );
         strip.recall(&self.scope_memory, &subject(kind));
         let mut panel = ProfilePanel::new(
             NativeStyle::of(kind, &draft),
+            kind.rule(&draft),
             candles,
             presets::read(&lock(&self.store)),
         );
@@ -197,26 +244,36 @@ impl ChartWorkspace {
         });
     }
 
-    /// [`Self::open_native_settings`] on the visibility page, which the volume profile has.
-    pub(in crate::workspace) fn open_native_visibility(
-        &mut self,
-        origin: u64,
-        kind: BuiltIn,
-        anchor: Option<Rect>,
-    ) {
-        self.open_native_settings(origin, kind, anchor);
-        if let Some(editor) = &mut self.context.profile_editor
-            && editor.origin == origin
-            && editor.kind() == kind
-            && kind == BuiltIn::Vrvp
+    /// [`Self::open_native_settings`] on the visibility page.
+    /// Carry the requested page through "Discard changes?" as well as a
+    /// direct switch, including when the right settings are already open.
+    pub(super) fn open_visibility(&mut self, origin: u64, key: IndicatorKey, anchor: Option<Rect>) {
+        match key {
+            IndicatorKey::BuiltIn(kind) => {
+                self.open_native_settings(origin, kind, anchor);
+                if let Some(editor) = &mut self.context.profile_editor
+                    && editor.origin == origin
+                    && editor.kind() == kind
+                {
+                    editor.panel.page = crate::ui::workspace::studies::ProfilePage::Visibility;
+                }
+            }
+            IndicatorKey::Script(id) => {
+                self.open_script_popover(origin, id, anchor.unwrap_or(Rect::ZERO));
+                if let Some(editor) = &mut self.script_popover
+                    && editor.is_for(origin, id)
+                {
+                    editor.show_visibility();
+                }
+            }
+        }
+        if let Some(request) = &mut self.context.settings_wanted
+            && (request.origin, request.key) == (origin, key)
         {
-            editor.panel.page = crate::ui::workspace::studies::ProfilePage::Visibility;
+            request.visibility = true;
         }
     }
 
-    /// The settings with changes in them that those of `key` would take the place of: whose they
-    /// are, and what they are called. A built-in's docked beside the charts stay there while a
-    /// script's open.
     fn edited_settings(&self, key: IndicatorKey) -> Option<(Edited, String)> {
         let built_in = self.context.profile_editor.as_ref().filter(|editor| {
             let beside = editor.panel.docked && matches!(key, IndicatorKey::Script(_));
@@ -241,7 +298,12 @@ impl ChartWorkspace {
     ) -> bool {
         let asks = self.edited_settings(key).is_some();
         if asks {
-            self.context.settings_wanted = Some((origin, key, anchor));
+            self.context.settings_wanted = Some(Wanted {
+                origin,
+                key,
+                anchor,
+                visibility: false,
+            });
         }
         asks
     }
@@ -256,7 +318,13 @@ impl ChartWorkspace {
     /// Asks before the settings of one indicator take the place of another's with changes in it.
     /// Drawn before either, so that its keys are its own.
     pub(in crate::workspace) fn confirm_settings_replace(&mut self, ctx: &Context) {
-        let Some((origin, key, anchor)) = self.context.settings_wanted else {
+        let Some(Wanted {
+            origin,
+            key,
+            anchor,
+            visibility,
+        }) = self.context.settings_wanted
+        else {
             return;
         };
         let Some((edited, name)) = self.edited_settings(key) else {
@@ -281,11 +349,13 @@ impl ChartWorkspace {
                 Edited::BuiltIn => {
                     if let Some(editor) = &mut self.context.profile_editor {
                         editor.panel.forget_edits(&mut editor.draft);
+                        editor.strip.changing_link = false;
                     }
                 }
                 Edited::Script => self.script_popover = None,
             }
             match key {
+                _ if visibility => self.open_visibility(origin, key, anchor),
                 IndicatorKey::BuiltIn(kind) => self.open_native_settings(origin, kind, anchor),
                 IndicatorKey::Script(id) => {
                     self.open_script_popover(origin, id, anchor.unwrap_or(Rect::ZERO));
@@ -304,15 +374,18 @@ impl ChartWorkspace {
         };
         let (origin, kind) = (editor.origin, editor.kind());
         let chart = self.charts.iter().find(|chart| chart.id == origin);
-        let now = chart.map(|chart| chart.indicators);
-        let on_chart = now.is_some_and(|now| kind.applied(&now));
+        let now = chart.map(|chart| &chart.indicators);
+        let on_chart = now.is_some_and(|now| kind.applied(now));
         let Some(now) = now.filter(|_| on_chart || !editor.on_chart) else {
             self.context.profile_editor = None;
             return;
         };
-        if on_chart != editor.on_chart || NativeStyle::of(kind, &now) != editor.panel.original {
+        if on_chart != editor.on_chart
+            || NativeStyle::of(kind, now) != editor.panel.original
+            || kind.rule(now) != editor.panel.original_rule
+        {
             editor.on_chart = on_chart;
-            editor.panel.follow(&mut editor.draft, &now);
+            editor.panel.follow(&mut editor.draft, now);
         }
         let read_from = editor.strip.read_from();
         let key = self.native_places_key(kind);
@@ -320,7 +393,11 @@ impl ChartWorkspace {
             return;
         }
         let places = self.native_places(origin, kind);
+        let targets = self.layout_native_targets(origin, kind);
         if let Some(editor) = &mut self.context.profile_editor {
+            editor
+                .strip
+                .set_layout(editor.panel.original_rule.link.is_some(), targets);
             editor.strip.refresh(places, key);
         }
     }
@@ -420,10 +497,17 @@ impl ChartWorkspace {
         }
         let mut before = Vec::new();
         let mut added = false;
+        let new_group =
+            (now.strip.changing_link && !now.strip.linked).then(|| self.fresh_study_link());
         for chart in &mut self.charts {
-            let Some(config) = now.applied_to(chart.id, &chart.indicators) else {
+            let Some(mut config) = now.applied_to(chart.id, &chart.indicators) else {
                 continue;
             };
+            if now.strip.changing_link {
+                let mut rule = kind.rule(&config);
+                rule.link = new_group;
+                kind.set_rule(&mut config, rule);
+            }
             added |= !kind.applied(&chart.indicators);
             if config != chart.indicators {
                 before.push((chart.id, Snapshot::built_ins_of(chart)));
@@ -433,7 +517,9 @@ impl ChartWorkspace {
         let changed = before.len();
         let others = before.iter().any(|(chart, _)| *chart != origin);
         self.history.record_change(origin, before);
-        self.scope_memory = now.strip.remember(&subject(kind));
+        if !now.strip.linked && !now.strip.changing_link {
+            self.scope_memory = now.strip.remember(&subject(kind));
+        }
         if others {
             self.say_changed(changed);
         }
@@ -462,6 +548,7 @@ impl ChartWorkspace {
             return;
         };
         let style = NativeStyle::of(kind, &self.charts[index].indicators);
+        let rule = kind.rule(&self.charts[index].indicators);
         let mut before = Vec::new();
         for chart in self
             .charts
@@ -471,6 +558,7 @@ impl ChartWorkspace {
             before.push((chart.id, Snapshot::built_ins_of(chart)));
             kind.set_applied(&mut chart.indicators, true);
             style.apply(&mut chart.indicators, None);
+            kind.set_rule(&mut chart.indicators, rule.clone());
         }
         let count = before.len();
         self.history.record_change(origin, before);

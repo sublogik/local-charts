@@ -75,15 +75,28 @@ impl Api {
         Ok(body)
     }
 
+    pub(super) fn reset_plan(&self) {
+        self.per_minute
+            .store(budget_of(FREE_PER_MINUTE), Ordering::Relaxed);
+    }
+
+    pub(super) fn set_plan(&self, limit: u16) {
+        self.per_minute.store(budget_of(limit), Ordering::Relaxed);
+    }
+
     /// The plan the key is on: what it allows a minute, read from `/api_usage`.
-    pub fn read_plan(&self, key: &str) -> Result<(), ProviderError> {
+    pub fn read_plan(&self, key: &str) -> Result<u16, ProviderError> {
         let body = self.get(key, "/api_usage", LIST_STATUSES, Retry::Never)?;
         let value = json(DataSource::TwelveData, &body)?;
-        if let Some(limit) = number(value.get("plan_limit")).filter(|limit| *limit >= 1.0) {
-            let limit = limit.min(f64::from(u16::MAX)) as u16;
-            self.per_minute.store(budget_of(limit), Ordering::Relaxed);
-        }
-        Ok(())
+        let limit = number(value.get("plan_limit"))
+            .filter(|limit| limit.is_finite() && *limit >= 1.0)
+            .ok_or_else(|| {
+                ProviderError::new(
+                    DataSource::TwelveData,
+                    ErrorKind::Malformed("plan_limit".to_owned()),
+                )
+            })?;
+        Ok(limit.min(f64::from(u16::MAX)) as u16)
     }
 }
 
@@ -129,9 +142,7 @@ impl TwelveData {
             DataSource::TwelveData,
             ErrorKind::MissingKey,
         ))?;
-        self.plan_read.call_once(|| {
-            let _ = self.api.read_plan(&key);
-        });
+        let _ = self.read_plan_for(&key, false);
         Ok(key)
     }
 }
@@ -156,6 +167,298 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lane_d2_a_waiter_for_the_previous_plan_cannot_reclaim_it_after_a_switch() {
+        use crate::ports::clock::Clock;
+        use crate::ports::fakes::Rig;
+        use crate::ports::http::{Answer, Error};
+        use local_charts_market_core::lock::lock;
+        use std::sync::{Mutex, mpsc};
+        use std::time::Duration;
+
+        struct Signal(mpsc::Sender<()>);
+        impl Clock for Signal {
+            fn now_ms(&self) -> i64 {
+                let _ = self.0.send(());
+                1_000
+            }
+        }
+
+        struct Plans {
+            started: mpsc::Sender<()>,
+            release: Mutex<Option<mpsc::Receiver<()>>>,
+        }
+        impl Http for Plans {
+            fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+                assert!(request.url.ends_with("/api_usage"));
+                if request
+                    .headers
+                    .contains(&("Authorization", "apikey synthetic-old"))
+                {
+                    let held = lock(&self.release).take();
+                    if let Some(wait) = held {
+                        self.started.send(()).unwrap();
+                        wait.recv_timeout(Duration::from_secs(15)).unwrap();
+                    }
+                    Ok(r#"{"plan_limit":8}"#.to_owned())
+                } else {
+                    Ok(r#"{"plan_limit":56}"#.to_owned())
+                }
+            }
+
+            fn get_raw(&self, _: &Request<'_>) -> Result<Answer, Error> {
+                unreachable!()
+            }
+
+            fn post_json(&self, _: &Request<'_>, _: &str) -> Result<Answer, Error> {
+                unreachable!()
+            }
+        }
+
+        let rig = Rig::new();
+        let mut context = rig.context();
+        let (tick, sampled) = mpsc::channel();
+        let (started, waiting) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        context.clock = Arc::new(Signal(tick));
+        context.http = Arc::new(Plans {
+            started,
+            release: Mutex::new(Some(held)),
+        });
+        let venue = TwelveData::new(&context);
+        rig.credentials.save_twelvedata("synthetic-old");
+        std::thread::scope(|scope| {
+            scope.spawn(|| venue.key().unwrap());
+            waiting.recv_timeout(Duration::from_secs(10)).unwrap();
+            while sampled.try_recv().is_ok() {}
+            scope.spawn(|| venue.key().unwrap());
+            // The clock is sampled inside the plan lock; the switch can take it only
+            // after the second request has become a waiter on the old generation.
+            sampled.recv_timeout(Duration::from_secs(10)).unwrap();
+            rig.credentials.save_twelvedata("synthetic-new");
+            venue.test_connection().unwrap();
+            release.send(()).unwrap();
+        });
+        // Reading venue.key() again here would mask the old waiter's overwrite.
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
+    }
+
+    #[test]
+    fn test_connection_does_not_report_ok_when_switched_away_from_a_bad_key() {
+        use crate::ports::clock::Clock;
+        use crate::ports::fakes::Rig;
+        use crate::ports::http::{Answer, Error};
+        use local_charts_market_core::lock::lock;
+        use std::sync::{Mutex, mpsc};
+        use std::time::Duration;
+
+        struct Signal(mpsc::Sender<()>);
+        impl Clock for Signal {
+            fn now_ms(&self) -> i64 {
+                let _ = self.0.send(());
+                1_000
+            }
+        }
+
+        struct BadPlans {
+            started: mpsc::Sender<()>,
+            release: Mutex<Option<mpsc::Receiver<()>>>,
+        }
+        impl Http for BadPlans {
+            fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+                assert!(request.url.ends_with("/api_usage"));
+                if request.headers.contains(&("Authorization", "apikey bad-1")) {
+                    let held = lock(&self.release).take();
+                    if let Some(wait) = held {
+                        self.started.send(()).unwrap();
+                        wait.recv_timeout(Duration::from_secs(15)).unwrap();
+                    }
+                    return Err(Error::Status(401));
+                }
+                Ok(r#"{"plan_limit":56}"#.to_owned())
+            }
+            fn get_raw(&self, _: &Request<'_>) -> Result<Answer, Error> {
+                unreachable!()
+            }
+            fn post_json(&self, _: &Request<'_>, _: &str) -> Result<Answer, Error> {
+                unreachable!()
+            }
+        }
+
+        let rig = Rig::new();
+        let mut context = rig.context();
+        let (tick, sampled) = mpsc::channel();
+        let (started, waiting) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        context.clock = Arc::new(Signal(tick));
+        context.http = Arc::new(BadPlans {
+            started,
+            release: Mutex::new(Some(held)),
+        });
+        let venue = TwelveData::new(&context);
+        rig.credentials.save_twelvedata("bad-1");
+        let check = std::thread::scope(|scope| {
+            scope.spawn(|| venue.key().ok());
+            waiting.recv_timeout(Duration::from_secs(10)).unwrap();
+            while sampled.try_recv().is_ok() {}
+            let handle = scope.spawn(|| venue.test_connection());
+            sampled.recv_timeout(Duration::from_secs(10)).unwrap();
+            rig.credentials.save_twelvedata("good-2");
+            venue.key().unwrap();
+            release.send(()).unwrap();
+            handle.join().unwrap()
+        });
+        assert!(
+            check.is_err(),
+            "test_connection for bad-1 falsely succeeded after key switch"
+        );
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
+    }
+
+    #[test]
+    fn stale_key_reader_cannot_clobber_newer_keys_plan() {
+        use crate::ports::fakes::Rig;
+        use crate::ports::http::{Answer, Error};
+
+        struct Plans;
+        impl Http for Plans {
+            fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+                if request
+                    .headers
+                    .contains(&("Authorization", "apikey old-free"))
+                {
+                    Ok(r#"{"plan_limit":8}"#.to_owned())
+                } else {
+                    Ok(r#"{"plan_limit":56}"#.to_owned())
+                }
+            }
+            fn get_raw(&self, _: &Request<'_>) -> Result<Answer, Error> {
+                unreachable!()
+            }
+            fn post_json(&self, _: &Request<'_>, _: &str) -> Result<Answer, Error> {
+                unreachable!()
+            }
+        }
+
+        let rig = Rig::new();
+        let mut context = rig.context();
+        context.http = Arc::new(Plans);
+        let venue = TwelveData::new(&context);
+        rig.credentials.save_twelvedata("new-paid");
+        venue.test_connection().unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
+        venue.read_plan_for("old-free", false).unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
+    }
+
+    #[test]
+    fn lane_d_a_late_plan_response_cannot_replace_the_current_budget() {
+        use crate::ports::fakes::Rig;
+        use crate::ports::http::{Answer, Error};
+        use local_charts_market_core::lock::lock;
+        use std::sync::{Mutex, mpsc};
+        use std::time::Duration;
+
+        struct Plans {
+            started: mpsc::Sender<()>,
+            release: Mutex<Option<mpsc::Receiver<()>>>,
+        }
+
+        impl Http for Plans {
+            fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+                assert!(request.url.ends_with("/api_usage"));
+                let first = lock(&self.release).take();
+                if let Some(wait) = first {
+                    self.started.send(()).unwrap();
+                    wait.recv_timeout(Duration::from_secs(15)).unwrap();
+                    Ok(r#"{"plan_limit":8}"#.to_owned())
+                } else {
+                    Ok(r#"{"plan_limit":56}"#.to_owned())
+                }
+            }
+
+            fn get_raw(&self, _: &Request<'_>) -> Result<Answer, Error> {
+                unreachable!()
+            }
+
+            fn post_json(&self, _: &Request<'_>, _: &str) -> Result<Answer, Error> {
+                unreachable!()
+            }
+        }
+
+        let rig = Rig::new();
+        let mut context = rig.context();
+        let (started, waiting) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        context.http = Arc::new(Plans {
+            started,
+            release: Mutex::new(Some(held)),
+        });
+        let venue = TwelveData::new(&context);
+        rig.credentials.save_twelvedata("synthetic-first");
+        std::thread::scope(|scope| {
+            scope.spawn(|| venue.key().unwrap());
+            waiting.recv_timeout(Duration::from_secs(10)).unwrap();
+            rig.credentials.save_twelvedata("synthetic-second");
+            let (done, completed) = mpsc::channel();
+            let current = &venue;
+            scope.spawn(move || {
+                current.test_connection().unwrap();
+                let _ = done.send(());
+            });
+            // Concurrent probes finish in reverse order. Also permit a provider
+            // that serializes its probes, releasing the first so it can advance.
+            let _ = completed.recv_timeout(Duration::from_secs(3));
+            release.send(()).unwrap();
+        });
+        assert_eq!(venue.key().unwrap(), "synthetic-second");
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
+    }
+
+    #[test]
+    fn lane_d_a_usage_response_without_a_limit_is_retried() {
+        use crate::ports::fakes::Rig;
+        let rig = Rig::new();
+        rig.credentials.save_twelvedata("synthetic");
+        rig.http.on("/api_usage", "{}");
+        let venue = TwelveData::new(&rig.context());
+        venue.key().unwrap();
+        rig.clock.advance(std::time::Duration::from_secs(61));
+        rig.http.on("/api_usage", r#"{"plan_limit":56}"#);
+        venue.key().unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
+    }
+
+    #[test]
     fn three_quarters_of_a_plans_minute_is_spent() {
         assert_eq!(budget_of(8), 6);
         assert_eq!(budget_of(55), 39);
@@ -177,5 +480,129 @@ mod tests {
         assert_eq!(symbol("BRK.B").unwrap(), "BRK.B");
         assert!(symbol("A&B").is_err());
         assert!(symbol("").is_err());
+    }
+
+    #[test]
+    fn lane_d4_failed_forced_refresh_does_not_make_the_prior_limit_permanent() {
+        use crate::ports::fakes::Rig;
+        let rig = Rig::new();
+        rig.credentials.save_twelvedata("synthetic");
+        rig.http
+            .on("/api_usage", r#"{"plan_limit":56}"#)
+            .on("/api_usage", "{}")
+            .on("/api_usage", r#"{"plan_limit":8}"#);
+        let venue = TwelveData::new(&rig.context());
+        venue.key().unwrap();
+        assert_eq!(venue.api.pace(), Pace::TwelveData { per_minute: 42 });
+        assert!(venue.test_connection().is_err());
+        rig.clock.advance(std::time::Duration::from_secs(61));
+        venue.key().unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData { per_minute: 6 },
+            "the failed refresh's retry timer expired but ok_for_key still bypassed the probe"
+        );
+    }
+
+    #[test]
+    fn plan_limit_retries_after_failure_and_refreshes_when_key_changes() {
+        use crate::ports::fakes::Rig;
+        let rig = Rig::new();
+        rig.credentials.save_twelvedata("free-key");
+        let venue = TwelveData::new(&rig.context());
+        // First call fails (/api_usage not registered), leaving pace at free budget (6).
+        let _ = venue.key().unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(FREE_PER_MINUTE)
+            }
+        );
+        // Once the retry cooldown passes, a transient error must not pin a paid key at 6 req/min.
+        rig.clock.advance(std::time::Duration::from_secs(61));
+        rig.http.on("/api_usage", r#"{"plan_limit":55}"#);
+        let _ = venue.key().unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(55)
+            }
+        );
+        // Switching keys immediately resets and re-probes the new key's plan.
+        rig.credentials.save_twelvedata("free-again");
+        rig.http.on("/api_usage", r#"{"plan_limit":8}"#);
+        let _ = venue.key().unwrap();
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(8)
+            }
+        );
+    }
+
+    #[test]
+    fn concurrent_plan_probes_for_the_same_key_share_one_request() {
+        use crate::ports::fakes::Rig;
+        use crate::ports::http::{Answer, Error};
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::{Mutex, mpsc};
+        use std::time::Duration;
+
+        struct Counting {
+            calls: AtomicUsize,
+            started: mpsc::Sender<()>,
+            release: Mutex<Option<mpsc::Receiver<()>>>,
+        }
+
+        impl Http for Counting {
+            fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+                assert!(request.url.ends_with("/api_usage"));
+                self.calls.fetch_add(1, Ordering::AcqRel);
+                let _ = self.started.send(());
+                if let Some(wait) = local_charts_market_core::lock::lock(&self.release).take() {
+                    wait.recv_timeout(Duration::from_secs(10)).unwrap();
+                }
+                Ok(r#"{"plan_limit":56}"#.to_owned())
+            }
+
+            fn get_raw(&self, _: &Request<'_>) -> Result<Answer, Error> {
+                unreachable!()
+            }
+
+            fn post_json(&self, _: &Request<'_>, _: &str) -> Result<Answer, Error> {
+                unreachable!()
+            }
+        }
+
+        let rig = Rig::new();
+        let mut context = rig.context();
+        let (started, waiting) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        let http = Arc::new(Counting {
+            calls: AtomicUsize::new(0),
+            started,
+            release: Mutex::new(Some(held)),
+        });
+        context.http = http.clone();
+        let venue = TwelveData::new(&context);
+        rig.credentials.save_twelvedata("same-key");
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| venue.key().unwrap());
+            waiting.recv_timeout(Duration::from_secs(10)).unwrap();
+            let second = scope.spawn(|| venue.key().unwrap());
+            // Give the second thread a chance to hit the single-flight wait.
+            std::thread::sleep(Duration::from_millis(50));
+            assert_eq!(http.calls.load(Ordering::Acquire), 1);
+            release.send(()).unwrap();
+            assert_eq!(first.join().unwrap(), "same-key");
+            assert_eq!(second.join().unwrap(), "same-key");
+        });
+        assert_eq!(http.calls.load(Ordering::Acquire), 1);
+        assert_eq!(
+            venue.api.pace(),
+            Pace::TwelveData {
+                per_minute: budget_of(56)
+            }
+        );
     }
 }

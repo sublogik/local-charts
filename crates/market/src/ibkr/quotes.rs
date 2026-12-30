@@ -1,12 +1,13 @@
 //! Watchlist prices: the program's latest trade of each share and the close before it, one call
 //! for a round. A share it has no price for (not listed, or no subscription) is left out of the
-//! answer, so it is shown as having none.
+//! answer, so it is shown as having none; one that found every market data line in use is said to
+//! be waiting (`Outcome::waiting`).
 
 use super::Ibkr;
 use super::wire::{self, provider_error};
 use crate::error::ProviderError;
 use crate::ports::gateway::{MarketDataKind, PriceBasis};
-use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
+use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::exchange::Market;
 use local_charts_market_core::market::quote::{
@@ -40,8 +41,15 @@ impl QuoteSource for Ibkr {
         if asked.is_empty() {
             return Ok(Fetched::from_quotes(HashMap::new()));
         }
-        let prices = self.gateway.prices(&asked).map_err(provider_error)?;
-        let by_ticker: HashMap<String, _> = prices
+        let priced = self.gateway.priced(&asked).map_err(provider_error)?;
+        let waiting = requests
+            .iter()
+            .zip(&tickers)
+            .filter(|(_, ticker)| priced.waiting.contains(ticker))
+            .map(|(request, _)| request.symbol.as_str().to_owned())
+            .collect();
+        let by_ticker: HashMap<String, _> = priced
+            .prices
             .into_iter()
             .map(|price| (price.ticker.clone(), price))
             .collect();
@@ -111,6 +119,11 @@ impl QuoteSource for Ibkr {
                 ))
             })
             .collect();
-        Ok(Fetched::from_quotes(quotes))
+        Ok(Outcome {
+            quotes,
+            waiting,
+            ..Outcome::default()
+        }
+        .into())
     }
 }

@@ -558,11 +558,7 @@ impl PaperPanel {
         self.report_failures(host, &failures);
     }
 
-    fn apply_footer_actions(
-        &mut self,
-        actions: Vec<PaperFooterAction>,
-        host: &mut PaperHost,
-    ) {
+    fn apply_footer_actions(&mut self, actions: Vec<PaperFooterAction>, host: &mut PaperHost) {
         for action in actions {
             match action {
                 PaperFooterAction::CloseAllPositions(id) => {

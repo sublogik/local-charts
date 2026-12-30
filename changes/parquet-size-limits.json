@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 7,
+    "text": {
+      "en": "Oversized or damaged Parquet files are now rejected safely instead of exhausting memory.",
+      "de": "Übergroße oder beschädigte Parquet-Dateien werden jetzt sicher abgelehnt, statt den Speicher zu erschöpfen.",
+      "es": "Los archivos Parquet demasiado grandes o dañados ahora se rechazan de forma segura en lugar de agotar la memoria.",
+      "hi": "अत्यधिक बड़ी या क्षतिग्रस्त Parquet फ़ाइलों को अब मेमोरी खत्म होने के बजाय सुरक्षित रूप से अस्वीकार कर दिया जाता है।",
+      "pl": "Zbyt duże lub uszkodzone pliki Parquet są teraz bezpiecznie odrzucane, zamiast wyczerpywać pamięć.",
+      "ru": "Слишком большие или повреждённые файлы Parquet теперь безопасно отклоняются вместо исчерпания памяти.",
+      "zh": "现在会安全拒绝过大或损坏的 Parquet 文件，而不再耗尽内存。",
+      "zh-Hant": "現在會安全拒絕過大或損壞的 Parquet 檔案，而不再耗盡記憶體。"
+    }
+  }
+]

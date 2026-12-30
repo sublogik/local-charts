@@ -8,9 +8,9 @@ use super::history::History;
 use super::panel::{PanelAction, Setup};
 use super::prompt::{self, IMPLEMENT_MESSAGE, MAX_SOURCE_CHARS, Mode};
 use super::review::Review;
-use super::review_view::{self, ReviewAction};
+use super::review_view::ReviewAction;
 use super::tools::ToolBox;
-use super::{Notice, auto_apply_check};
+use super::{Notice, auto_review_check};
 use crate::host::doji::claude_problem;
 use crate::i18n::{tr, tr_n};
 use crate::pine_studio::drawer;
@@ -59,7 +59,7 @@ impl PineStudio {
                 self.ai_persist_history();
             }
             if self.ai.auto_requested && self.ai.proposal.is_some() {
-                self.ai_auto_apply(ctx);
+                self.ai_auto_review(ctx);
             }
         }
         let stale = self
@@ -160,7 +160,6 @@ impl PineStudio {
         match action {
             PanelAction::Send => self.ai_send(ctx),
             PanelAction::Stop => self.ai.stop(&diagnostics_of),
-            PanelAction::Accept => self.ai_accept(ctx),
             PanelAction::Discard => {
                 self.ai.proposal = None;
                 self.ai.review = None;
@@ -409,44 +408,66 @@ impl PineStudio {
         }
     }
 
-    /// Opens the review sheet over the waiting proposal. The editor and the composer let go of the
-    /// keyboard first, or the sheet's keys (J, K, space) would be typed into them.
+    /// Leave the editor and the composer in place but release their keyboard focus.
     pub(in crate::pine_studio) fn ai_open_review(&mut self, ctx: &egui::Context) {
         if self.ai.mode != Mode::Edit {
             return;
         }
-        let Some(proposal) = self.ai.proposal.as_ref() else {
+        let Some(proposal) = self.ai.proposal.as_mut() else {
             return;
         };
-        self.ai.review = Some(Review::open(
-            &proposal.base,
-            &proposal.script,
-            proposal.changes.hunks(),
-            proposal.errors,
-            proposal.warnings,
-        ));
+        self.ai.review = Some(proposal.paused.take().unwrap_or_else(|| {
+            Review::open(
+                &proposal.base,
+                &proposal.script,
+                proposal.changes.hunks(),
+                proposal.errors,
+                proposal.warnings,
+            )
+        }));
+        ctx.request_repaint();
         if let Some(open) = self.open.as_ref() {
             open.editor.surrender_focus(ctx);
         }
         ctx.memory_mut(|memory| memory.surrender_focus(egui::Id::unique("ai-input")));
     }
 
-    /// Draws the review sheet and acts on what it reported this frame.
-    pub(in crate::pine_studio) fn ai_review_sheet(&mut self, ctx: &egui::Context) {
-        let (Some(review), Some(proposal)) = (self.ai.review.as_ref(), self.ai.proposal.as_ref())
-        else {
-            self.ai.review = None;
+    /// A key already down as the review opens must never accept a proposal.
+    /// Closing wins over applying, and a changed selection has to be drawn first.
+    pub(in crate::pine_studio) fn ai_review_frame(
+        &mut self,
+        actions: Vec<ReviewAction>,
+        ctx: &egui::Context,
+    ) {
+        let Some(review) = self.ai.review.as_mut() else {
             return;
         };
-        let mut actions = review_view::show(ctx, review, proposal);
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-            actions.push(ReviewAction::Close);
+        review.scroll_to_current = false;
+        for stop in [ReviewAction::Close, ReviewAction::DiscardAll] {
+            if actions.contains(&stop) {
+                self.ai_review_action(stop, ctx);
+                return;
+            }
         }
-        if let Some(review) = self.ai.review.as_mut() {
-            review.scroll_to_current = false;
-        }
+        let apply = actions.contains(&ReviewAction::Apply);
+        let changed = actions
+            .iter()
+            .any(|a| matches!(a, ReviewAction::Toggle(_) | ReviewAction::SetAll(_)));
         for action in actions {
-            self.ai_review_action(action, ctx);
+            if action != ReviewAction::Apply {
+                self.ai_review_action(action, ctx);
+            }
+        }
+        if apply {
+            self.ai_review_action(ReviewAction::Apply, ctx);
+        }
+        if let Some(review) = &mut self.ai.review
+            && review.shown_at.is_none()
+        {
+            if !changed {
+                review.shown_at = Some(ctx.cumulative_frame_nr());
+            }
+            ctx.request_repaint();
         }
     }
 
@@ -455,7 +476,7 @@ impl PineStudio {
         action: ReviewAction,
         ctx: &egui::Context,
     ) {
-        let (Some(review), Some(proposal)) = (self.ai.review.as_mut(), self.ai.proposal.as_ref())
+        let (Some(review), Some(proposal)) = (self.ai.review.as_mut(), self.ai.proposal.as_mut())
         else {
             return;
         };
@@ -474,7 +495,10 @@ impl PineStudio {
                 review.expanded.insert(key);
                 review.refresh_rows(&proposal.base, &proposal.script, proposal.changes.hunks());
             }
-            ReviewAction::Close => self.ai.review = None,
+            ReviewAction::Close => {
+                review.shown_at = None;
+                proposal.paused = self.ai.review.take();
+            }
             ReviewAction::DiscardAll => {
                 self.ai.review = None;
                 self.ai.proposal = None;
@@ -508,15 +532,19 @@ impl PineStudio {
             return;
         };
         let (selected, total) = (review.selected(), review.accepted.len());
-        if selected == 0 {
+        if !review.ready(ctx.cumulative_frame_nr()) {
             return;
         }
-        if open.editor.source != proposal.base {
+        if self.ai.script_id.as_ref() != Some(&open.id) || open.editor.source != proposal.base {
             self.ai.review = None;
             self.ai.proposal = None;
-            self.ai.notice = Some(Notice::error(tr!(
+            let reason = tr!(
                 "The script changed while Doji was writing. Ask again to base the change on the current text."
-            )));
+            );
+            if !self.prefs.ai_open {
+                open.editor.set_notice(reason);
+            }
+            self.ai.notice = Some(Notice::error(reason));
             return;
         }
         let merged = review.merged(&proposal.base, proposal.changes.hunks());
@@ -524,7 +552,7 @@ impl PineStudio {
         open.editor.request_compile();
         self.ai.review = None;
         self.ai.proposal = None;
-        self.ai.notice = Some(Notice::info(if selected == total {
+        let message = if selected == total {
             tr!("Applied all changes. Undo brings the old script back.").to_owned()
         } else {
             tr_n!(
@@ -533,69 +561,56 @@ impl PineStudio {
                 "Applied {selected} of {count} changes. Undo brings the old script back.",
                 selected = selected
             )
-        }));
+        };
+        if !self.prefs.ai_open {
+            open.editor.set_notice(&message);
+        }
+        self.ai.notice = Some(Notice::info(message));
     }
 
-    /// Puts the proposed script in the editor as one undo step, unless the editor has moved on
-    /// from the script the model was shown.
-    fn ai_accept(&mut self, ctx: &egui::Context) {
-        self.apply_proposal(ctx, Applied::Manual);
-    }
-
-    /// Auto: applies the proposal that just arrived if it is clean, as Apply all would. Otherwise it
-    /// waits for the user like any proposal, with the reason on its card.
-    fn ai_auto_apply(&mut self, ctx: &egui::Context) {
+    /// Queue the switch after the editor has processed this frame's typing. A reply must
+    /// never steal a keystroke or pull someone out of another view.
+    fn ai_auto_review(&mut self, ctx: &egui::Context) {
+        if !self.prefs.ai_open
+            || self.under_picker()
+            || self.sheet.is_some()
+            || self.exit_prompt.is_some()
+            || self.error.is_some()
+        {
+            return;
+        }
         let (Some(proposal), Some(open)) = (self.ai.proposal.as_mut(), self.open.as_ref()) else {
             return;
         };
-        match auto_apply_check(proposal, &open.editor.source) {
-            Ok(()) => self.apply_proposal(ctx, Applied::Auto),
+        match auto_review_check(proposal, &open.editor.source) {
+            Ok(()) => {
+                if !ctx.memory(|m| m.has_focus(open.editor.focus_id()))
+                    && !ctx.input(|i| {
+                        i.pointer.any_down()
+                            || i.events.iter().any(|event| {
+                                matches!(
+                                    event,
+                                    egui::Event::PointerButton { .. }
+                                        | egui::Event::Key { pressed: true, .. }
+                                        | egui::Event::Text(_)
+                                        | egui::Event::Paste(_)
+                                        | egui::Event::Ime(_)
+                                )
+                            })
+                    })
+                {
+                    self.cmds
+                        .push(crate::pine_studio::Cmd::Ai(PanelAction::Review));
+                }
+            }
             Err(reason) => {
-                let held = tr!("Not applied automatically: {reason}", reason = reason);
+                let held = tr!("Automatic review paused · {reason}", reason = reason);
                 proposal.note = Some(match proposal.note.take() {
                     Some(note) => format!("{note} {held}"),
                     None => held,
                 });
             }
         }
-    }
-
-    /// The one place a proposal reaches the editor, for the Apply button and for Auto.
-    fn apply_proposal(&mut self, ctx: &egui::Context, how: Applied) {
-        // A proposal only exists after an Edit request, and the mode cannot change while one waits;
-        // this guard makes "Ask never changes the script" true even if that ever slips.
-        if self.ai.mode != Mode::Edit {
-            return;
-        }
-        let (Some(proposal), Some(open)) = (self.ai.proposal.as_ref(), self.open.as_mut()) else {
-            return;
-        };
-        if open.editor.source != proposal.base {
-            self.ai.proposal = None;
-            self.ai.notice = Some(Notice::error(tr!(
-                "The script changed while Doji was writing. Ask again to base the change on the current text."
-            )));
-            return;
-        }
-        let (changes, added, removed) = (
-            proposal.changes.hunks().len(),
-            proposal.changes.lines_added(),
-            proposal.changes.lines_removed(),
-        );
-        editor::apply_script(ctx, &mut open.editor, &proposal.script);
-        open.editor.request_compile();
-        self.ai.proposal = None;
-        self.ai.review = None;
-        self.ai.notice = Some(Notice::info(match how {
-            Applied::Manual => tr!("Applied. Undo brings the old script back.").to_owned(),
-            Applied::Auto => tr_n!(
-                changes,
-                "Applied automatically · {count} change (+{added} −{removed}). Undo brings the old script back.",
-                "Applied automatically · {count} changes (+{added} −{removed}). Undo brings the old script back.",
-                added = added,
-                removed = removed
-            ),
-        }));
     }
 }
 
@@ -612,11 +627,4 @@ fn claude_model_name(alias: &str) -> String {
         .into_iter()
         .find(|(known, _)| *known == alias)
         .map_or_else(|| alias.to_owned(), |(_, name)| name.to_owned())
-}
-
-/// Who applied a proposal.
-#[derive(Clone, Copy)]
-enum Applied {
-    Manual,
-    Auto,
 }

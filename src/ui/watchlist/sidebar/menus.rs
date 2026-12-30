@@ -4,7 +4,7 @@
 use super::header::flag_row;
 use super::{PromptKind, WatchlistAction, WatchlistSidebarInput, WatchlistSidebarState};
 
-use crate::i18n::{tr, tr_c};
+use crate::i18n::tr;
 use crate::model::watchlist::{
     EntryId, Watchlist, WatchlistColumn, WatchlistFlag, WatchlistInstrument, WatchlistSortKey,
 };
@@ -28,8 +28,10 @@ pub(super) const MENU_FRAME: f32 = 10.0;
 pub(super) fn menu_width_now(ui: &egui::Ui) -> f32 {
     let labels = [
         tr!("Add Section…"),
+        tr!("View"),
         tr!("Sort By"),
-        tr_c!("watchlist columns", "Columns"),
+        tr!("Columns and rows"),
+        tr!("Company blocks"),
         tr!("Symbol Display"),
         tr!("Filter by Flag"),
         tr!("Show Details"),
@@ -234,7 +236,7 @@ pub(super) fn instrument_menu(
 
     let current = input.flags.get(&item.instrument.key()).copied();
     let row = kit::MenuRow {
-        icon: Some(Icon::Tag),
+        icon: Some(Icon::Ribbon),
         ..kit::MenuRow::new(tr!("Set Flag"))
     };
     kit::menu_submenu(ui, row, submenu, |ui| {
@@ -259,7 +261,7 @@ pub(super) fn instrument_menu(
 
     if !item.instrument.source.is_prediction_market()
         && item.instrument.source != local_charts_market_core::DataSource::CoinMarketCap
-        && kit::menu_item(ui, Icon::Bell, tr!("Create Price Alert…"), true, false)
+        && kit::menu_item(ui, Icon::BellPlus, tr!("Create Price Alert…"), true, false)
     {
         actions.push(WatchlistAction::CreateAlert(item.clone()));
         ui.close();
@@ -308,7 +310,7 @@ pub fn membership_menu(
     on_new_list: impl FnOnce(WatchlistInstrument),
 ) {
     let row = kit::MenuRow {
-        icon: Some(Icon::Star),
+        icon: Some(Icon::WatchlistAdd),
         enabled: !disabled,
         ..kit::MenuRow::new(tr!("Add to Watchlist"))
     };

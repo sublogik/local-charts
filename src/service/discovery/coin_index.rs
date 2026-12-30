@@ -2,8 +2,9 @@
 //! names for the markets of exchanges that list none. What CoinGecko says is its venue's
 //! (`CoinDirectory`); how long the ranking is kept, and when it is asked again, is decided here.
 
-use crate::service::cache::lookup;
+use crate::service::cache::{display, lookup, memory};
 use local_charts_market_core::DataSource;
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::asset_name::sanitize;
 use local_charts_market_core::market::coin::Coin;
@@ -90,9 +91,34 @@ impl CoinIndex {
 
 #[derive(Default)]
 struct State {
-    index: Arc<CoinIndex>,
-    loaded: bool,
+    index: Option<Resident<CoinIndex>>,
+    epoch: Arc<()>,
     last_attempt: Option<Instant>,
+}
+
+impl State {
+    fn held(&self) -> Option<Arc<CoinIndex>> {
+        self.index.as_ref()?.get()
+    }
+
+    fn remember(&mut self, pool: &Budget, index: Arc<CoinIndex>) {
+        let bytes = size_of::<CoinIndex>()
+            + (index.by_id.capacity() + index.by_symbol.capacity())
+                * size_of::<(String, Arc<CoinInfo>)>()
+            + index.by_symbol.keys().map(String::capacity).sum::<usize>()
+            + index
+                .by_id
+                .iter()
+                .map(|(key, coin)| {
+                    key.capacity()
+                        + size_of::<CoinInfo>()
+                        + coin.symbol.capacity()
+                        + coin.image.capacity()
+                        + coin.name.as_ref().map_or(0, String::capacity)
+                })
+                .sum::<usize>();
+        self.index = Some(pool.keep(Class::Parsed, bytes, index));
+    }
 }
 
 fn state() -> &'static Mutex<State> {
@@ -115,13 +141,8 @@ pub(in crate::service) fn clear() {
 /// The ticker symbol of a CoinGecko coin id if the ranking is already loaded in memory.
 /// Non-blocking: safe to call while painting a frame.
 pub fn cached_symbol_for_id(id: &str) -> Option<String> {
-    let index = {
-        let state = lock(state());
-        if !state.loaded {
-            return None;
-        }
-        Arc::clone(&state.index)
-    };
+    let index = lock(state()).held()?;
+    display::show(&index);
     index
         .by_id(id)
         .map(|info| info.symbol.clone())
@@ -133,45 +154,53 @@ pub fn cached_symbol_for_id(id: &str) -> Option<String> {
 /// and kept in storage for the next launch. A stored ranking of any age still stands in when the
 /// fetch fails. Blocks: not for the frame loop.
 pub fn load() -> (Arc<CoinIndex>, bool) {
-    {
-        let state = lock(state());
-        if state.loaded {
-            return (Arc::clone(&state.index), false);
-        }
+    if let Some(index) = lock(state()).held() {
+        return (index, false);
     }
     let _refreshing = lock(refresh());
+    let epoch = {
+        let state = lock(state());
+        if let Some(index) = state.held() {
+            return (index, false);
+        }
+        state.epoch.clone()
+    };
+    let current = || Arc::ptr_eq(&lock(state()).epoch, &epoch);
     let stored = lookup::shared().get::<Vec<Coin>>(NAMESPACE, SNAPSHOT_KEY, SNAPSHOT_TTL);
-    {
+    let fetch = if stored.as_ref().is_some_and(|hit| hit.fresh) {
+        false
+    } else {
         let mut state = lock(state());
-        if state.loaded {
-            return (Arc::clone(&state.index), false);
+        if !Arc::ptr_eq(&state.epoch, &epoch) {
+            return (Arc::default(), true);
         }
-        if let Some(hit) = stored.as_ref().filter(|hit| hit.fresh) {
-            state.index = Arc::new(CoinIndex::from_coins(&hit.value));
-            state.loaded = true;
-            return (Arc::clone(&state.index), false);
-        }
-        if state
+        let due = state
             .last_attempt
-            .is_some_and(|at| at.elapsed() < REFRESH_RETRY)
-        {
-            return (Arc::clone(&state.index), true);
+            .is_none_or(|at| at.elapsed() >= REFRESH_RETRY);
+        if due {
+            state.last_attempt = Some(Instant::now());
         }
-        state.last_attempt = Some(Instant::now());
-    }
-    let fetched = fetch_coins();
-    let mut state = lock(state());
-    let coins = match (fetched, stored) {
-        (Some(coins), _) => {
-            lookup::shared().put(NAMESPACE, SNAPSHOT_KEY, &coins);
+        due
+    };
+    let coins = match fetch.then(fetch_coins).flatten() {
+        Some(coins) => {
+            if let Ok(value) = serde_json::to_value(&coins) {
+                lookup::shared().put_if(NAMESPACE, SNAPSHOT_KEY, value, current);
+            }
             coins
         }
-        (None, Some(stale)) => stale.value,
-        (None, None) => return (Arc::clone(&state.index), true),
+        None => match stored {
+            Some(stale) => stale.value,
+            None => return (Arc::default(), true),
+        },
     };
-    state.index = Arc::new(CoinIndex::from_coins(&coins));
-    state.loaded = true;
-    (Arc::clone(&state.index), false)
+    let index = Arc::new(CoinIndex::from_coins(&coins));
+    let mut state = lock(state());
+    if !Arc::ptr_eq(&state.epoch, &epoch) {
+        return (Arc::default(), true);
+    }
+    state.remember(memory(), index.clone());
+    (index, false)
 }
 
 fn fetch_coins() -> Option<Vec<Coin>> {
@@ -216,5 +245,26 @@ mod tests {
         let coins: Vec<Coin> = serde_json::from_str(stored).expect("an earlier release's ranking");
         assert_eq!(coins[0].id, "bitcoin");
         assert_eq!(serde_json::to_string(&coins).expect("coins"), stored);
+    }
+
+    #[test]
+    fn a_directory_pins_a_shared_coin_ranking_and_its_text_is_charged_once() {
+        let mut state = State::default();
+        let pool = Budget::new(0);
+        let directory = Arc::new(CoinIndex::of(&[("asset", "abc", "a name")]));
+        state.remember(&pool, directory.clone());
+        assert!(pool.bytes() > size_of::<CoinIndex>() + size_of::<CoinInfo>());
+        let lookup = state.held().unwrap();
+        assert!(Arc::ptr_eq(&directory, &lookup));
+        assert!(std::ptr::eq(
+            lookup.by_id("asset").unwrap(),
+            lookup.by_symbol("abc").unwrap()
+        ));
+        drop(directory);
+        pool.trim();
+        assert!(state.held().is_some());
+        drop(lookup);
+        pool.trim();
+        assert!(state.held().is_none());
     }
 }

@@ -150,7 +150,7 @@ impl CalendarHost {
             let repaint = ctx.clone();
             let notify = Notify::new(move || {
                 for viewport in lock(&viewers).drain() {
-                    repaint.request_repaint_of(viewport);
+                    crate::host::repaint_live(&repaint, viewport);
                 }
             });
             asked.pending = Some(work_queue::start(Some(notify), fetch));

@@ -10,7 +10,189 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, SystemTime},
 };
+
+const STALE_PART: Duration = Duration::from_secs(3_600);
+
+/// Guards acquiring a `Hold` against checking `active` and removing `Updates/`. Never held while
+/// downloading.
+struct UpdatesGate {
+    active: AtomicUsize,
+    gate: Mutex<()>,
+}
+
+impl UpdatesGate {
+    const fn new() -> Self {
+        Self {
+            active: AtomicUsize::new(0),
+            gate: Mutex::new(()),
+        }
+    }
+
+    fn acquire(self: &Arc<Self>) -> Arc<Hold> {
+        let _gate = self
+            .gate
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        self.active.fetch_add(1, Ordering::AcqRel);
+        Arc::new(Hold(Arc::clone(self)))
+    }
+
+    fn clear_if_idle<R>(&self, clear: impl FnOnce() -> R) -> Option<R> {
+        let _gate = self
+            .gate
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if self.active.load(Ordering::Acquire) > 0 {
+            return None;
+        }
+        Some(clear())
+    }
+}
+
+fn updates_gate() -> &'static Arc<UpdatesGate> {
+    static GATE: std::sync::OnceLock<Arc<UpdatesGate>> = std::sync::OnceLock::new();
+    GATE.get_or_init(|| Arc::new(UpdatesGate::new()))
+}
+
+/// Held while an update is downloading or waiting to install so Clear Cache leaves `Updates/`.
+pub(crate) struct Hold(Arc<UpdatesGate>);
+
+impl Hold {
+    fn acquire() -> Arc<Self> {
+        updates_gate().acquire()
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        self.0.active.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+pub(crate) fn acquire_hold() -> Arc<Hold> {
+    Hold::acquire()
+}
+
+pub(crate) fn clear_updates_if_idle<R>(clear: impl FnOnce() -> R) -> Option<R> {
+    updates_gate().clear_if_idle(clear)
+}
+
+pub fn cleanup_stale() {
+    let Some(folder) = crate::paths::cache_dir().map(|dir| dir.join("Updates")) else {
+        return;
+    };
+    cleanup_stale_in(&folder, VERSION, SystemTime::now());
+}
+
+fn is_owned_part(name: &str) -> bool {
+    let Some(stem) = name
+        .strip_prefix("update-")
+        .and_then(|rest| rest.strip_suffix(".part"))
+    else {
+        return false;
+    };
+    let Some((pid, timestamp)) = stem.split_once('-') else {
+        return false;
+    };
+    !pid.is_empty()
+        && !timestamp.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && timestamp.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn owned_installer_version(name: &str) -> Option<&str> {
+    let stem = name
+        .strip_prefix("Local-Charts-Setup-")?
+        .strip_suffix(".exe")?;
+    let version = match stem.rsplit_once('-') {
+        Some((version, digest)) => {
+            if digest.len() != 12
+                || !digest
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            {
+                return None;
+            }
+            version
+        }
+        None => stem,
+    };
+    super::windows_version::parse(version)
+        .is_some()
+        .then_some(version)
+}
+
+pub(crate) fn is_owned_update_file(name: &str) -> bool {
+    is_owned_part(name) || owned_installer_version(name).is_some()
+}
+
+pub(crate) fn is_busy_lock_error(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(32)
+}
+
+/// Removes `path` only if an exclusive cross-process lock can be taken on it, skipping files held
+/// by another launch's downloader, ready installer, or running setup binary.
+pub(crate) fn remove_if_unlocked(path: &Path) -> io::Result<bool> {
+    let file = match fs::OpenOptions::new().read(true).write(true).open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if is_busy_lock_error(&error) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    match file.try_lock() {
+        Ok(()) => {
+            let removed = match fs::remove_file(path) {
+                Ok(()) => Ok(true),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+                Err(error) if is_busy_lock_error(&error) => Ok(false),
+                Err(error) => Err(error),
+            };
+            drop(file);
+            removed
+        }
+        Err(fs::TryLockError::WouldBlock) => Ok(false),
+        Err(fs::TryLockError::Error(error)) if is_busy_lock_error(&error) => Ok(false),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+fn cleanup_stale_in(folder: &Path, current: &str, now: SystemTime) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if is_owned_part(name) {
+            let stale = meta
+                .modified()
+                .ok()
+                .and_then(|modified| now.duration_since(modified).ok())
+                .is_some_and(|age| age > STALE_PART);
+            if stale {
+                let _ = remove_if_unlocked(&path);
+            }
+        } else if let Some(version) = owned_installer_version(name)
+            && matches!(stable_is_newer(version, current), Ok(false))
+        {
+            let _ = remove_if_unlocked(&path);
+        }
+    }
+}
 
 pub const PROJECT: &str = "https://github.com/sublogik/local-charts";
 pub const RELEASES: &str = "https://github.com/sublogik/local-charts/releases/latest";
@@ -37,6 +219,16 @@ pub struct Release {
 pub struct Installer {
     pub release: Release,
     path: PathBuf,
+    _hold: Option<Arc<Hold>>,
+    /// Shared cross-process lock held while this installer is kept ready, so another launch's
+    /// Clear Cache leaves the file untouched.
+    _lock: Option<Arc<File>>,
+}
+
+fn lock_shared(path: &Path) -> Result<Arc<File>, Problem> {
+    let file = File::open(path).map_err(|_| Problem::Disk)?;
+    file.try_lock_shared().map_err(|_| Problem::Disk)?;
+    Ok(Arc::new(file))
 }
 impl Release {
     fn url(&self) -> String {
@@ -157,16 +349,22 @@ fn verify(path: &Path, release: &Release) -> Result<(), Problem> {
     }
     transfer(file, io::sink(), release, &|_| {})
 }
-pub fn prepare(release: Release, progress: &dyn Fn(u64)) -> Result<Installer, Problem> {
+pub(crate) fn prepare_with_hold(
+    release: Release,
+    hold: Arc<Hold>,
+    progress: &dyn Fn(u64),
+) -> Result<Installer, Problem> {
     let folder = crate::paths::cache_dir()
         .ok_or(Problem::Disk)?
         .join("Updates");
-    prepare_in(&folder, release, |release, file| {
+    let mut installer = prepare_in(&folder, release, |release, file| {
         download::stream(&release.url(), release.size, |reader| {
             Ok(transfer(reader, file, release, progress))
         })
         .map_err(|_| Problem::Offline)?
-    })
+    })?;
+    installer._hold = Some(hold);
+    Ok(installer)
 }
 
 fn prepare_in(
@@ -184,10 +382,20 @@ fn prepare_in(
     // attempt. Never launch it. Replace only our own regular cache file, and
     // only after the entire replacement has passed the same integrity check.
     match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_file() => match verify(&path, &release) {
-            Ok(()) => return Ok(Installer { release, path }),
-            Err(Problem::Integrity) => {}
-            Err(problem) => return Err(problem),
+        Ok(meta) if meta.is_file() => match lock_shared(&path) {
+            Ok(lock) => match verify(&path, &release) {
+                Ok(()) => {
+                    return Ok(Installer {
+                        release,
+                        path,
+                        _hold: None,
+                        _lock: Some(lock),
+                    });
+                }
+                Err(Problem::Integrity) => drop(lock),
+                Err(problem) => return Err(problem),
+            },
+            Err(_) => {}
         },
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         _ => return Err(Problem::Disk),
@@ -202,16 +410,65 @@ fn prepare_in(
         .create_new(true)
         .open(&temporary)
         .map_err(|_| Problem::Disk)?;
+    let _ = file.try_lock();
     let result =
         fetch(&release, &mut file).and_then(|()| file.sync_all().map_err(|_| Problem::Disk));
     drop(file);
-    let result = result.and_then(|()| fs::rename(&temporary, &path).map_err(|_| Problem::Disk));
     if let Err(problem) = result {
         let _ = fs::remove_file(&temporary);
         return Err(problem);
     }
-    Ok(Installer { release, path })
+    // Prefer an already-verified file at `path` instead of clobbering another launch's locked inode.
+    if let Ok(existing_lock) = lock_shared(&path) {
+        if verify(&path, &release).is_ok() {
+            let _ = fs::remove_file(&temporary);
+            return Ok(Installer {
+                release,
+                path,
+                _hold: None,
+                _lock: Some(existing_lock),
+            });
+        }
+        drop(existing_lock);
+    }
+    if fs::rename(&temporary, &path).is_err() {
+        let _ = fs::remove_file(&temporary);
+        if let Ok(existing_lock) = lock_shared(&path)
+            && verify(&path, &release).is_ok()
+        {
+            return Ok(Installer {
+                release,
+                path,
+                _hold: None,
+                _lock: Some(existing_lock),
+            });
+        }
+        return Err(Problem::Disk);
+    }
+    let lock = lock_shared(&path)?;
+    Ok(Installer {
+        release,
+        path,
+        _hold: None,
+        _lock: Some(lock),
+    })
 }
+fn launch_args(restart: bool, pid: u32) -> Vec<String> {
+    // Install silently with no setup window, never reboot the PC or close another app.
+    let mut args = vec![
+        "/SP-".to_owned(),
+        "/VERYSILENT".to_owned(),
+        "/SUPPRESSMSGBOXES".to_owned(),
+        "/NORESTART".to_owned(),
+        "/NOCLOSEAPPLICATIONS".to_owned(),
+        format!("/LOCALCHARTSPID={pid}"),
+    ];
+    if restart {
+        args.push("/LOCALCHARTSRESTART=1".to_owned());
+    }
+    args
+}
+
 impl Installer {
     pub fn launch(self) -> Result<(), Problem> {
         self.launch_with(true)
@@ -227,18 +484,18 @@ impl Installer {
             return Err(Problem::Invalid);
         }
         let mut cmd = std::process::Command::new(&self.path);
-        // Install silently with no setup window, never reboot the PC or close another app.
-        cmd.args([
-            "/SP-",
-            "/VERYSILENT",
-            "/SUPPRESSMSGBOXES",
-            "/NORESTART",
-            "/NOCLOSEAPPLICATIONS",
-        ]);
-        if restart {
-            cmd.arg("/LOCALCHARTSRESTART=1");
+        for name in ["DEGENVIEW_CACHE_DIR", "DEGENVIEW_DATA_DIR"] {
+            let key = std::ffi::OsStr::new(name);
+            if let Some(value) = std::env::var_os(key)
+                && let Some(abs) = super::install::absolute_dir_override(key, &value)
+            {
+                cmd.env(key, abs);
+            }
         }
-        cmd.spawn().map_err(|_| Problem::Disk)?;
+        cmd.args(launch_args(restart, std::process::id()));
+        let launched = cmd.spawn().map_err(|_| Problem::Disk);
+        drop(self._lock);
+        launched?;
         Ok(())
     }
 }
@@ -252,11 +509,132 @@ pub(crate) fn sample_installer(version: &str) -> Installer {
         },
         // Never runnable, even if a test attempts to exit.
         path: PathBuf::new(),
+        _hold: None,
+        _lock: None,
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lane_d3_windows_37_unrelated_part_is_not_a_local_charts_download() {
+        assert!(is_owned_update_file("update-4242-1798672345678.part"));
+        assert!(!is_owned_update_file("update-photos.part"));
+    }
+
+    #[test]
+    fn lane_d3_windows_37_manual_copy_is_not_a_local_charts_cache_file() {
+        assert!(is_owned_update_file(
+            "Local-Charts-Setup-1.10.8-abcdef012345.exe"
+        ));
+        assert!(!is_owned_update_file(
+            "Local-Charts-Setup-manual-backup.exe"
+        ));
+    }
+
+    #[test]
+    fn prerelease_installer_with_digest_is_still_owned() {
+        assert!(is_owned_update_file(
+            "Local-Charts-Setup-2.0.0-rc.1-abcdef012345.exe"
+        ));
+        assert!(!is_owned_update_file(
+            "Local-Charts-Setup-2.0.0-rc.1-backup.exe"
+        ));
+    }
+
+    #[test]
+    fn windows_installer_waits_for_the_exiting_process_and_relaunches_after_it() {
+        let with_restart = launch_args(true, 4242);
+        assert!(with_restart.contains(&"/LOCALCHARTSPID=4242".to_owned()));
+        assert!(with_restart.contains(&"/LOCALCHARTSRESTART=1".to_owned()));
+        assert!(with_restart.contains(&"/NOCLOSEAPPLICATIONS".to_owned()));
+        let without_restart = launch_args(false, 4242);
+        assert!(without_restart.contains(&"/LOCALCHARTSPID=4242".to_owned()));
+        assert!(!without_restart.contains(&"/LOCALCHARTSRESTART=1".to_owned()));
+
+        let script = include_str!("../../../../packaging/windows/local-charts.iss");
+        for needle in [
+            "PrepareToInstall",
+            "LOCALCHARTSPID",
+            "OpenProcess",
+            "WaitForSingleObject",
+            "CloseHandle",
+            "CreateFileW",
+            "WaitForAppFileClosed",
+            "INVALID_HANDLE_VALUE = $FFFFFFFF",
+            "--relaunch-after",
+        ] {
+            assert!(
+                script.contains(needle),
+                "local-charts.iss is missing {needle}"
+            );
+        }
+        assert!(
+            script.contains("Pos('/NOCLOSEAPPLICATIONS', UpperCase(GetCmdTail)) > 0"),
+            "PrepareToInstall must wait only when caller PID or /NOCLOSEAPPLICATIONS is passed"
+        );
+        assert!(
+            !script.contains("if Pid = 0 then exit;"),
+            "PrepareToInstall must still wait for executable release when LOCALCHARTSPID is 0"
+        );
+    }
+
+    #[test]
+    fn clear_updates_never_deletes_while_a_hold_is_active() {
+        use std::sync::Barrier;
+
+        let dir = std::env::temp_dir().join(format!(
+            "local-charts-updates-gate-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("update.part");
+        fs::write(&file, b"partial").unwrap();
+
+        let gate = Arc::new(UpdatesGate::new());
+        let g1 = Arc::clone(&gate);
+        let g2 = Arc::clone(&gate);
+        let barrier = Arc::new(Barrier::new(2));
+        let b1 = Arc::clone(&barrier);
+        let b2 = Arc::clone(&barrier);
+        let dir_clear = dir.clone();
+        let (hold, cleared) = std::thread::scope(|scope| {
+            let downloader = scope.spawn(move || {
+                b1.wait();
+                g1.acquire()
+            });
+            let cleaner = scope.spawn(move || {
+                b2.wait();
+                g2.clear_if_idle(|| {
+                    let _ = fs::remove_dir_all(&dir_clear);
+                })
+            });
+            (downloader.join().unwrap(), cleaner.join().unwrap())
+        });
+        assert_eq!(
+            cleared.is_none(),
+            file.exists(),
+            "clear_if_idle must either run before hold or preserve the file"
+        );
+        // Once the hold is held deterministically, clearing must be skipped.
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&file, b"partial").unwrap();
+        let cleared_while_held = gate.clear_if_idle(|| {
+            let _ = fs::remove_dir_all(&dir);
+        });
+        assert!(cleared_while_held.is_none());
+        assert!(file.exists());
+        drop(hold);
+        assert!(
+            gate.clear_if_idle(|| fs::remove_dir_all(&dir).unwrap())
+                .is_some(),
+            "clearing succeeds after the hold drops"
+        );
+        assert!(!dir.exists());
+    }
+
     /// Check both the running build and a simulated older installation. Use a
     /// scratch cache and verify the published installer without starting it.
     #[test]
@@ -280,7 +658,8 @@ mod tests {
             (VERSION, result.expect("a newer stable release"))
         };
         assert_eq!(next.version, expected);
-        let staged = prepare(next, &|_| {}).expect("verified setup download");
+        let staged =
+            prepare_with_hold(next, Hold::acquire(), &|_| {}).expect("verified setup download");
         verify(&staged.path, &staged.release).expect("second verification from disk");
         println!(
             "Checked {from} → {expected}, {} bytes, SHA-256 {}",
@@ -293,6 +672,31 @@ mod tests {
             "digest":format!("sha256:{:x}",Sha256::digest(b"abc"))
         }]})
     }
+    #[test]
+    fn lane_d2_37_other_process_does_not_erase_ready_installer() {
+        use crate::service::cache::disk::{Kind, testing::TempCache};
+
+        // Two launches have separate process statics but can share the same cache path.
+        let cache = TempCache::new();
+        let first = Arc::new(UpdatesGate::new());
+        let other = Arc::new(UpdatesGate::new());
+        let hold = first.acquire();
+        let release = parse(&example().to_string(), "1.0.0").unwrap().unwrap();
+        let mut ready = prepare_in(&cache.path().join("Updates"), release, |r, file| {
+            transfer(&b"abc"[..], file, r, &|_| {})
+        })
+        .unwrap();
+        ready._hold = Some(hold);
+        assert_eq!(verify(&ready.path, &ready.release), Ok(()));
+
+        other.clear_if_idle(|| cache.cache.clear_only(Kind::Updates));
+        assert_eq!(
+            verify(&ready.path, &ready.release),
+            Ok(()),
+            "a second launch cleared the first launch's prepared update"
+        );
+    }
+
     #[test]
     fn a_corrupt_cached_installer_can_be_replaced_only_by_a_verified_download() {
         let release = parse(&example().to_string(), "1.0.0").unwrap().unwrap();
@@ -398,5 +802,120 @@ mod tests {
                 Err(Problem::Integrity)
             );
         }
+    }
+
+    #[test]
+    fn lane_d3_windows_37_startup_cleanup_only_removes_generated_downloads() {
+        let dir = std::env::temp_dir().join(format!(
+            "lc-only-owned-{}-{}",
+            std::process::id(),
+            crate::model::watchlist::new_id()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let now = SystemTime::now();
+        let names = [
+            "Local-Charts-Setup-1.10.6-abcdef012345.exe",
+            "update-4242-1798672345678.part",
+            "Local-Charts-Setup-1.10.6-backup.exe",
+            "update-photos.part",
+            "other.txt",
+        ];
+        for name in names {
+            let path = dir.join(name);
+            let file = File::options()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .unwrap();
+            file.set_modified(now - STALE_PART - Duration::from_secs(60))
+                .unwrap();
+        }
+        cleanup_stale_in(&dir, "1.10.8", now);
+        let present = names.map(|name| dir.join(name).exists());
+        for name in names {
+            if dir.join(name).exists() {
+                fs::remove_file(dir.join(name)).unwrap();
+            }
+        }
+        fs::remove_dir(dir).unwrap();
+        assert_eq!(
+            present,
+            [false, false, true, true, true],
+            "deleted a file outside the generated update names"
+        );
+    }
+
+    #[test]
+    fn cleanup_stale_removes_old_installers_and_stale_parts() {
+        let dir = std::env::temp_dir().join(format!(
+            "local-charts-updates-cleanup-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let old_exe = dir.join("Local-Charts-Setup-1.10.5-abcdef012345.exe");
+        let same_exe = dir.join("Local-Charts-Setup-1.10.6-abcdef012345.exe");
+        let newer_exe = dir.join("Local-Charts-Setup-1.11.0-abcdef012345.exe");
+        let fresh_part = dir.join("update-1-100.part");
+        let stale_part = dir.join("update-2-100.part");
+        for path in [&old_exe, &same_exe, &newer_exe, &fresh_part, &stale_part] {
+            fs::write(path, b"x").unwrap();
+        }
+        let now = SystemTime::now();
+        File::options()
+            .write(true)
+            .open(&stale_part)
+            .unwrap()
+            .set_modified(now - STALE_PART - Duration::from_secs(60))
+            .unwrap();
+        cleanup_stale_in(&dir, "1.10.6", now);
+        assert!(!old_exe.exists());
+        assert!(!same_exe.exists());
+        assert!(newer_exe.exists());
+        assert!(!stale_part.exists());
+        assert!(fresh_part.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remove_if_unlocked_treats_sharing_violation_and_permission_denied_as_busy() {
+        assert!(is_busy_lock_error(&io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )));
+        #[cfg(windows)]
+        assert!(is_busy_lock_error(&io::Error::from_raw_os_error(32)));
+        assert!(!is_busy_lock_error(&io::Error::from(
+            io::ErrorKind::InvalidData
+        )));
+    }
+
+    #[test]
+    fn prepare_in_falls_through_to_download_when_existing_file_is_exclusively_locked() {
+        let release = parse(&example().to_string(), "1.0.0").unwrap().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "lc-update-locked-reuse-{}-{}",
+            std::process::id(),
+            crate::clock::now_ms()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join(format!(
+            "Local-Charts-Setup-{}-{}.exe",
+            release.version,
+            &release.digest[..12]
+        ));
+        fs::write(&path, b"xyz").unwrap();
+        let exclusive = File::options().read(true).write(true).open(&path).unwrap();
+        exclusive.try_lock().unwrap();
+        let mut held = Some(exclusive);
+        let installer = prepare_in(&root, release.clone(), |r, file| {
+            // The transient exclusive lock releases while the fresh download runs.
+            drop(held.take());
+            transfer(&b"abc"[..], file, r, &|_| {})
+        })
+        .expect("transient exclusive lock on corrupt cache file must fall through to download");
+        assert_eq!(verify(&installer.path, &release), Ok(()));
+        drop(installer);
+        let _ = fs::remove_dir_all(&root);
     }
 }

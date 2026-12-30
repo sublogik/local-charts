@@ -897,12 +897,6 @@ msgstr "Шаблон с таким именем уже существует."
 msgid "A theme with that name already exists."
 msgstr "Тема с таким именем уже существует."
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "A token for one MCP client. It is shown once; only a hash is kept."
-msgstr ""
-"Токен для одного клиента MCP. Он показывается один раз; хранится только его "
-"хэш."
-
 #: src/service/snapshot/providers/self_hosted.rs
 msgid "A token has no spaces and only plain letters, digits and symbols."
 msgstr ""
@@ -1172,7 +1166,7 @@ msgstr "Добавить заголовок"
 msgid "Add a new saved script to your library."
 msgstr "Добавлять в библиотеку новый сохранённый скрипт."
 
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs
 #: src/ui/portfolio/transaction_editor.rs
 msgid "Add a note (optional)"
 msgstr "Добавить заметку (необязательно)"
@@ -1188,11 +1182,6 @@ msgstr "Добавить push-источник…"
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a source"
 msgstr "Добавить источник"
-
-#: src/ui/watchlist/sidebar/content.rs
-msgid "Add a stock, crypto, or prediction-market item to follow it here."
-msgstr ""
-"Добавьте акции, криптовалюту или инструмент, чтобы отслеживать его здесь."
 
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a stream…"
@@ -1522,7 +1511,7 @@ msgstr "Airdrop"
 msgid "Alert"
 msgstr "Оповещение"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Alert me when the price"
 msgstr "Оповестить, когда цена"
 
@@ -1542,10 +1531,6 @@ msgstr "Оповещения недоступны для этого график
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "Оповещения проверяются, только пока Local Charts открыт."
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Alerts color"
-msgstr "Цвет оповещений"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -1901,7 +1886,7 @@ msgstr "Оценка: активы {assets} не удалось оценить, 
 msgid "An https:// address that takes the image and answers with a link."
 msgstr "Адрес https://, который принимает изображение и возвращает ссылку."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "An identical alert already exists"
 msgstr "Такое оповещение уже существует"
 
@@ -1990,23 +1975,6 @@ msgstr "Отображается как CUSTOM:{code}. Позже изменит
 msgid "Applied all changes. Undo brings the old script back."
 msgstr "Все изменения применены. Отмена вернёт прежний скрипт."
 
-#: src/pine_studio/ai/host.rs
-msgid ""
-"Applied automatically · {count} change (+{added} −{removed}). Undo brings "
-"the old script back."
-msgid_plural ""
-"Applied automatically · {count} changes (+{added} −{removed}). Undo brings "
-"the old script back."
-msgstr[0] ""
-"Применено автоматически · {count} изменение (+{added} −{removed}). Отмена "
-"вернёт прежний скрипт."
-msgstr[1] ""
-"Применено автоматически · {count} изменения (+{added} −{removed}). Отмена "
-"вернёт прежний скрипт."
-msgstr[2] ""
-"Применено автоматически · {count} изменений (+{added} −{removed}). Отмена "
-"вернёт прежний скрипт."
-
 #: src/model/chart/template/mod.rs
 msgid "Applied the appearance to {count} chart."
 msgid_plural "Applied the appearance to {count} charts."
@@ -2055,14 +2023,6 @@ msgstr "Применена «{name}» (только цвета и область
 msgid "Applied “{name}”."
 msgstr "Применена «{name}»."
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied. Undo brings the old script back."
-msgstr "Применено. Отмена вернёт прежний скрипт."
-
-#: src/pine_studio/ai/panel.rs
-msgid "Applies every change as one undo step"
-msgstr "Применяет все изменения как один шаг отмены"
-
 #: src/model/pine/bundled/mod.rs
 msgid ""
 "Applies the Stochastic to the RSI instead of price. It reaches the ends of "
@@ -2089,22 +2049,6 @@ msgstr "Применить скрипт к графику"
 #: src/pine_studio/drawer/intro.rs
 msgid "Apply a strategy to the preview chart."
 msgstr "Применить стратегию к графику предпросмотра."
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply all"
-msgstr "Применить все"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total}"
-msgstr "Применить все ({total})"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total} anyway"
-msgstr "Всё равно применить все ({total})"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply anyway"
-msgstr "Всё равно применить"
 
 #: src/model/chart/template/mod.rs
 msgid "Apply appearance and canvas"
@@ -2348,10 +2292,6 @@ msgstr "Авто · {interval}"
 #: src/ui/portfolio/cmc_import.rs
 msgid "Auto-matched"
 msgstr "Сопоставлено автоматически"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Auto: a change that compiles is applied when Doji finishes, as one undo step. Click to review each change yourself."
-msgstr "Авто: компилируемое изменение применяется по завершении работы Doji как один шаг отмены. Нажмите, чтобы проверять каждое изменение вручную."
 
 #: src/service/update/install/app_bundle.rs
 msgid "Automatic updates are not available on this platform."
@@ -3124,7 +3064,7 @@ msgid "Canadian Dollar"
 msgstr "Канадский доллар"
 
 #: src/pine_studio/profiler/ui.rs src/pine_studio/sheets.rs
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/templates/mod.rs
 #: src/ui/drawing/content/sheet.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/templates.rs src/ui/drawing/properties/tests.rs
@@ -3355,10 +3295,6 @@ msgstr "Изменить скрипт на графике"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "Изменить список наблюдения"
-
-#: src/model/chart/context/mod.rs
-msgid "Change alerts color…"
-msgstr "Изменить цвет оповещений…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -3785,7 +3721,7 @@ msgstr "Выберите рынок для тестирования"
 msgid "Choose the model"
 msgstr "Выберите модель"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Choose watchlist symbols"
 msgstr "Выберите символы для списка наблюдения"
 
@@ -4113,6 +4049,15 @@ msgstr "Закрыто"
 #: src/ui/drawing/layer/forecast_shapes.rs
 msgid "Closed P&L: {amount}"
 msgstr "Зафиксированный P&L: {amount}"
+
+#: src/ui/account/positions.rs
+msgctxt "position"
+msgid "Closed"
+msgstr "Закрыта"
+
+#: src/ui/account/positions.rs
+msgid "Closed today at {time}"
+msgstr "Закрыта сегодня в {time}"
 
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Closed trades"
@@ -4643,10 +4588,6 @@ msgstr "Копировать подробности"
 msgid "Copy image"
 msgstr "Копировать изображение"
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "Copy it now. It is not stored and cannot be shown again."
-msgstr "Скопируйте сейчас. Он не сохраняется и не может быть показан снова."
-
 #: src/model/chart/snapshot/mod.rs src/ui/drawing/layer/menu.rs
 #: src/ui/drawing/properties/content.rs
 msgid "Copy link"
@@ -4685,10 +4626,6 @@ msgid ""
 "Copy the key name and the private key (shown once) into the fields below."
 msgstr ""
 "Скопируйте имя ключа и приватный ключ (показывается один раз) в поля ниже."
-
-#: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
-msgstr "Скопируйте токен сейчас. Local Charts не хранит его и не сможет показать снова."
 
 #: src/ui/settings/about.rs
 msgid "Copy the version and build date for a bug report"
@@ -4984,7 +4921,7 @@ msgstr "Не удалось обновить · показан последни�
 msgid "Couldn't update to Local Charts {version}"
 msgstr "Не удалось обновить до Local Charts {version}"
 
-#: src/model/watchlist/mod.rs src/workspace/watchlist.rs
+#: src/model/watchlist/mod.rs src/workspace/watchlist/mod.rs
 msgid "Couldn’t Save"
 msgstr "Не удалось сохранить"
 
@@ -5040,7 +4977,7 @@ msgstr "Создать"
 msgid "Create Account"
 msgstr "Создать счёт"
 
-#: src/pine_studio/library/script_actions.rs src/ui/alert/editor.rs
+#: src/pine_studio/library/script_actions.rs src/ui/alert/editor/mod.rs
 #: src/ui/alert/pine_editor.rs
 msgid "Create Alert"
 msgstr "Создать оповещение"
@@ -5061,7 +4998,7 @@ msgstr "+ Создать портфель"
 msgid "Create Portfolio…"
 msgstr "Создать портфель…"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Create Price Alert"
 msgstr "Создать оповещение"
 
@@ -5248,11 +5185,11 @@ msgstr "Криптобиржи"
 msgid "Crypto sentiment"
 msgstr "Настроения крипторынка"
 
-#: src/ui/alert/editor.rs src/ui/paper/account_sheet.rs
+#: src/ui/alert/editor/mod.rs src/ui/paper/account_sheet.rs
 msgid "Currency"
 msgstr "Валюта"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Currency the alert is checked in"
 msgstr "Валюта проверки оповещения"
 
@@ -5276,7 +5213,7 @@ msgstr "Текущая строка"
 msgid "Current line number"
 msgstr "Номер текущей строки"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Current price"
 msgstr "Текущая цена"
 
@@ -6365,7 +6302,7 @@ msgstr "Редактировать тему"
 msgid "Edit Expression"
 msgstr "Изменить выражение"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Edit Price Alert"
 msgstr "Редактировать оповещение"
 
@@ -6384,10 +6321,6 @@ msgstr "Изменить Webhook"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "Отредактируйте строку, чтобы исправить цену или комиссию."
-
-#: src/ui/alert/lines.rs
-msgid "Edit alert, {caption}"
-msgstr "Изменить оповещение, {caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -6829,7 +6762,7 @@ msgstr ""
 "Все выбранные Webhook отключены в настройках, поэтому ничего не будет "
 "отправлено."
 
-#: src/pine_studio/debug/mod.rs src/ui/alert/editor.rs
+#: src/pine_studio/debug/mod.rs src/ui/alert/editor/mod.rs
 msgid "Every time"
 msgstr "Каждый раз"
 
@@ -6960,7 +6893,7 @@ msgstr "Экспортировать тему"
 msgid "Export to File…"
 msgstr "Экспорт в файл…"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Export watchlist"
 msgstr "Экспортировать список наблюдения"
 
@@ -7181,7 +7114,7 @@ msgstr "Показатели"
 msgid "File"
 msgstr "Файл"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "File Error"
 msgstr "Ошибка файла"
 
@@ -7355,15 +7288,15 @@ msgstr "Сработало {time}"
 msgid "Fired. Re-enable it to watch again."
 msgstr "Сработало. Включите снова, чтобы продолжить отслеживание."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires at {price}"
 msgstr "Сработает при {price}"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires on each crossing, re-arming in between."
 msgstr "Срабатывает при каждом пересечении, автоматически взводясь заново."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires once, then waits until you turn it back on."
 msgstr "Срабатывает один раз, затем ждёт повторного включения."
 
@@ -7828,10 +7761,6 @@ msgid "What data do the developers receive?"
 msgstr "Какие данные получают разработчики?"
 
 #: src/ui/workspace/help/topics.rs
-msgid "None. We run no backend for Local Charts. We receive no keys, charts, market data, watchlists, usage reports or crash logs.\nYour providers receive the requests and credentials they need. Optional services you use, such as AI or webhooks, receive the content you send them.\nOn Windows, check Credential Manager → Windows Credentials for LocalCharts entries. Use TCPView to inspect network connections independently."
-msgstr "Никаких. У Local Charts нет нашего сервера. Мы не получаем ключи, графики, рыночные данные, списки наблюдения, отчёты об использовании или сбоях.\nПоставщики получают необходимые запросы и учётные данные. Дополнительные службы, например ИИ и вебхуки, получают отправленное им содержимое.\nВ Windows найдите LocalCharts в диспетчере учётных данных → Учётные данные Windows. Независимо проверить соединения можно через TCPView."
-
-#: src/ui/workspace/help/topics.rs
 msgid "Connection attempts"
 msgstr "Попытки подключения"
 
@@ -8082,12 +8011,6 @@ msgstr "От максимума"
 #: src/ui/watchlist/sidebar/stock.rs
 msgid "A dash means there is not enough history for that average."
 msgstr "Прочерк означает, что для этой средней недостаточно данных."
-
-#: src/ui/chart/settings/canvas.rs
-msgid ""
-"A dashed line across the chart at each alert's price. Off, only its triangle "
-"on the price axis shows."
-msgstr "Пунктирная линия через график на цене каждого оповещения. Если выключить, останется только треугольник на шкале цен."
 
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
@@ -8401,10 +8324,6 @@ msgstr "В разделе расстояний до MA сравните 12 ср�
 msgid "CSV opens local files without a broker request. Use Screener export for any columns with a Symbol heading, or Daily history for grouped price bars."
 msgstr "CSV открывает файлы без запросов к брокеру. Используйте выгрузку скринера для таблиц со столбцом Symbol или дневные данные для групп баров."
 
-#: src/ui/workspace/help/mod.rs
-msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
-msgstr "В «Настройки → О программе» доступны проверка обновлений GitHub и локальные копии настроек. Профиль сохраняется. Автопроверка по умолчанию отключена."
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "This period is already in use. Choose a different period or interval."
 msgstr "Этот период уже используется. Выберите другой период или интервал."
@@ -8521,10 +8440,6 @@ msgstr "Для неденежных значений, например % или 
 #: src/model/drawings/tool.rs
 msgid "Forecasting and measurement"
 msgstr "Прогноз и измерения"
-
-#: src/ui/alert/center.rs
-msgid "Foreground evaluation only"
-msgstr "Проверка только при активном окне"
 
 #: src/ui/settings/window.rs
 msgid "Foreground only"
@@ -8998,10 +8913,6 @@ msgstr "Скрыть {app}"
 msgid "Hide {output}"
 msgstr "Скрыть {output}"
 
-#: src/ui/chart/indicator_strip.rs src/ui/kit/field.rs
-msgid "Hide {title}"
-msgstr "Скрыть {title}"
-
 #: src/ui/chart/settings/canvas.rs
 msgid ""
 "Hiding a button group hides only the buttons: the wheel, the trackpad and "
@@ -9249,7 +9160,7 @@ msgstr ""
 msgid "How much the ranges and the path wander, in percent."
 msgstr "Насколько сильно колеблются диапазоны и траектория, в процентах."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "How often"
 msgstr "Как часто"
 
@@ -10459,14 +10370,6 @@ msgstr ""
 "транзакцию."
 
 #: src/model/portfolio/csv.rs
-msgid "Line {line}: the fee must be in {currency}, the currency of the price."
-msgstr "Строка {line}: комиссия должна быть в {currency}, валюте цены."
-
-#: src/model/portfolio/csv.rs
-msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
-msgstr "Строка {line}: quote_currency не является валютой, которую поддерживает портфель."
-
-#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Строка {line}: комиссия не является числом больше или равным нулю."
 
@@ -10563,7 +10466,7 @@ msgstr "Ликвидность"
 msgid "Listening"
 msgstr "Ожидает данные"
 
-#: src/model/watchlist/quote.rs src/ui/alert/editor.rs
+#: src/model/watchlist/quote.rs src/ui/alert/editor/mod.rs
 #: src/ui/chart/card/crosshair.rs src/ui/replay/bar.rs
 msgid "Live"
 msgstr "В реальном времени"
@@ -10946,14 +10849,6 @@ msgstr "Управление шаблонами…"
 #: src/ui/portfolio/transactions.rs src/ui/settings/network/mod.rs
 msgid "Manual"
 msgstr "Вручную"
-
-#: src/pine_studio/ai/panel.rs
-msgid ""
-"Manual: you review and apply each change. Click to apply changes that "
-"compile automatically."
-msgstr ""
-"Вручную: вы проверяете и применяете каждое изменение. Нажмите, чтобы "
-"автоматически применять компилируемые изменения."
 
 #: src/ui/trade/order_sheet/form.rs
 msgid "Margin"
@@ -11443,14 +11338,6 @@ msgstr "Умножать цены на"
 msgid "Must be a multiple of {step}."
 msgstr "Должно быть кратно {step}."
 
-#: src/model/paper/engine.rs
-msgid "The take profit must be above {price} and the stop loss below it."
-msgstr "Тейк-профит должен быть выше {price}, а стоп-лосс ниже."
-
-#: src/model/paper/engine.rs
-msgid "The take profit must be below {price} and the stop loss above it."
-msgstr "Тейк-профит должен быть ниже {price}, а стоп-лосс выше."
-
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr "Должно быть выше {price}."
@@ -11845,10 +11732,6 @@ msgstr "Нет скриптовых оповещений"
 msgid "No Section"
 msgstr "Без секции"
 
-#: src/ui/watchlist/sidebar/content.rs
-msgid "No Symbols"
-msgstr "Нет символов"
-
 #: src/ui/portfolio/asset_detail.rs src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
 msgid "No Transactions"
@@ -12138,7 +12021,7 @@ msgstr "Без цены"
 msgid "No price at this point"
 msgstr "Нет цены в этой точке"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "No price yet"
 msgstr "Цены пока нет"
 
@@ -12375,10 +12258,6 @@ msgstr "Запрещено"
 #: src/model/watchlist/text.rs
 msgid "Not an index Local Charts charts"
 msgstr "Этот индекс Local Charts не отображает"
-
-#: src/pine_studio/ai/host.rs
-msgid "Not applied automatically: {reason}"
-msgstr "Не применено автоматически: {reason}"
 
 #: src/model/chart/context/mod.rs
 msgid "Not available during replay"
@@ -12840,7 +12719,7 @@ msgstr "Балансовый объём (OBV): накопительная сум
 msgid "On-chain"
 msgstr "Ончейн"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Once"
 msgstr "Однократно"
 
@@ -15763,7 +15642,7 @@ msgstr "Сохранить"
 msgid "Save All"
 msgstr "Сохранить все"
 
-#: src/ui/alert/editor.rs src/ui/portfolio/transaction_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/portfolio/transaction_editor.rs
 #: src/ui/webhook/editor.rs
 msgid "Save Changes"
 msgstr "Сохранить изменения"
@@ -15931,7 +15810,7 @@ msgstr ""
 "Сохраняет тип графика, цвета и холст, чтобы применить их к любому графику. "
 "Рынок, индикаторы и объекты рисования не сохраняются."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Saving adds a second one that fires at the same time."
 msgstr "Сохранение добавит второе оповещение, срабатывающее одновременно."
 
@@ -16425,10 +16304,6 @@ msgid "Sent to {provider}  ·  Ask never edits  ·  {context}"
 msgstr "Отправлено в {provider}  ·  Режим Ask не редактирует  ·  {context}"
 
 #: src/pine_studio/ai/panel.rs
-msgid "Sent to {provider}  ·  Auto-applies clean changes  ·  {context}"
-msgstr "Отправлено в {provider}  ·  Автоприменение чистых правок  ·  {context}"
-
-#: src/pine_studio/ai/panel.rs
 msgid "Sent to {provider}  ·  Plan never edits  ·  {context}"
 msgstr "Отправлено в {provider}  ·  Режим Plan не редактирует  ·  {context}"
 
@@ -16479,7 +16354,7 @@ msgstr "Для статистики сессии нужны часовые ил�
 msgid "Set Flag"
 msgstr "Установить флаг"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Set a level to create the alert."
 msgstr "Укажите уровень для создания оповещения."
 
@@ -16760,10 +16635,6 @@ msgstr "Показывать активные ордера на графиках
 #: src/ui/pine/style_view.rs
 msgid "Show {output}"
 msgstr "Показать {output}"
-
-#: src/ui/chart/indicator_strip.rs src/ui/kit/field.rs
-msgid "Show {title}"
-msgstr "Показать {title}"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Showing messages written on these bars"
@@ -17554,10 +17425,6 @@ msgstr "Сильный магнит"
 msgid "Structure"
 msgstr "Структура"
 
-#: src/ui/snapshot_studio/window/mod.rs src/ui/snapshot_studio/window/tests.rs
-msgid "Studio"
-msgstr "Студия"
-
 #: src/ui/chart/settings/style.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/style.rs src/ui/pine/settings_popover.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
@@ -17829,7 +17696,7 @@ msgstr "Высокий портрет"
 msgid "Target"
 msgstr "Цель"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Target price"
 msgstr "Целевая цена"
 
@@ -18394,10 +18261,6 @@ msgstr "Строки находятся в"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "Верхний уровень"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts, on every chart."
-msgstr "Треугольники и линии всех оповещений на каждом графике."
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -21088,7 +20951,7 @@ msgstr "Отслеживается"
 msgid "Watching the market."
 msgstr "Наблюдение за рынком."
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Watchlist"
 msgstr "Список наблюдения"
 
@@ -22268,10 +22131,6 @@ msgid ""
 "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr ""
 "от {ago} до {next} мин. назад: не наблюдалось, сокеты не были подключены"
-
-#: src/ui/alert/lines.rs
-msgid "{alert} · paused"
-msgstr "{alert} · на паузе"
 
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
@@ -24074,26 +23933,6 @@ msgstr "Заголовок вкладки: {style}"
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · Реплей"
 
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing down {price}"
-msgstr "{symbol} пересекает {price} вниз"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing up {price}"
-msgstr "{symbol} пересекает {price} вверх"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing {price}"
-msgstr "{symbol} пересекает {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Falling to {price}"
-msgstr "{symbol} падает до {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Rising to {price}"
-msgstr "{symbol} растёт до {price}"
-
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
 msgstr "Алерт {symbol}: {price}"
@@ -24436,10 +24275,6 @@ msgstr[2] "«{name}»: {count} разделов"
 msgid "↑↓  navigate      ↵  open      esc  close"
 msgstr "↑↓  навигация      ↵  открыть      esc  закрыть"
 
-#: src/pine_studio/ai/review_view.rs
-msgid "↑↓ move · space toggles"
-msgstr "↑↓ перемещение · пробел переключает"
-
 #: src/ui/drawing/layer/menu.rs
 msgid "− Column"
 msgstr "− Столбец"
@@ -24458,14 +24293,6 @@ msgid_plural "⋯  {count} unchanged lines  ·  click to show"
 msgstr[0] "⋯  {count} неизменённая строка  ·  нажмите, чтобы показать"
 msgstr[1] "⋯  {count} неизменённые строки  ·  нажмите, чтобы показать"
 msgstr[2] "⋯  {count} неизменённых строк  ·  нажмите, чтобы показать"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✓ Accepted"
-msgstr "✓ Принято"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✕ Rejected"
-msgstr "✕ Отклонено"
 
 #: src/model/mcp/activity.rs
 msgctxt "MCP call"
@@ -24865,6 +24692,36 @@ msgctxt "order type"
 msgid "Stop-limit"
 msgstr "Стоп-лимитный"
 
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market if touched"
+msgstr "Рыночный при касании"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit if touched"
+msgstr "Лимитный при касании"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market on close"
+msgstr "Рыночный на закрытии"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit on close"
+msgstr "Лимитный на закрытии"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Relative"
+msgstr "Относительный"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order duration"
+msgid "At the open"
+msgstr "На открытии"
+
 #: src/model/paper/note.rs
 msgctxt "order type in a sentence"
 msgid "Limit"
@@ -25106,11 +24963,6 @@ msgstr "Примечание"
 msgctxt "watchlist column, extended hours"
 msgid "Ext"
 msgstr "Расш."
-
-#: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
-msgctxt "watchlist columns"
-msgid "Columns"
-msgstr "Столбцы"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgctxt "what a link syncs, in a list"
@@ -26531,10 +26383,6 @@ msgstr "Коэффициент выплат (TTM)"
 msgid "Avg. volume (30D)"
 msgstr "Ср. объём (30 дн.)"
 
-#: src/ui/watchlist/sidebar/detail.rs
-msgid "Last update at {time}"
-msgstr "Обновлено: {time}"
-
 #: src/ui/fundamentals/summary/mod.rs
 msgid "Company filings come from the SEC, which asks for your email address first."
 msgstr "Отчёты компаний приходят из SEC, которая сначала требует ваш адрес эл. почты."
@@ -27542,11 +27390,11 @@ msgstr[0] "через {count} день"
 msgstr[1] "через {count} дня"
 msgstr[2] "через {count} дней"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Sound alert"
 msgstr "Звуковое оповещение"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Play a sound when this alert triggers."
 msgstr "Воспроизводить звук при срабатывании оповещения."
 
@@ -27569,11 +27417,11 @@ msgstr[0] "{count} раз"
 msgstr[1] "{count} раза"
 msgstr[2] "{count} раз"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "{sound} · {repeat}"
 msgstr "{sound} · {repeat}"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Repeat"
 msgstr "Повторения"
 
@@ -27667,10 +27515,6 @@ msgstr "Экспериментально"
 #: src/ui/alert/center.rs
 msgid "Alert action failed"
 msgstr "Не удалось выполнить действие с оповещением"
-
-#: src/model/chart/canvas/axis.rs
-msgid "Alert lines"
-msgstr "Линии оповещений"
 
 #: src/ui/alert/script_list.rs
 msgid "All script alerts (legacy)"
@@ -27795,10 +27639,6 @@ msgstr "Входные параметры скрипта"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "Стандартные бары"
-
-#: src/ui/alert/lines.rs
-msgid "Standard color"
-msgstr "Стандартный цвет"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -29856,10 +29696,6 @@ msgstr "Брокер"
 msgid "CFD"
 msgstr "CFD"
 
-#: src/workspace/chart/symbol_picker.rs
-msgid "Add it to see its price"
-msgstr "Добавьте, чтобы увидеть цену"
-
 #: src/ui/settings/metatrader.rs
 msgid "MetaTrader 5 is busy downloading history"
 msgstr "MetaTrader 5 занят загрузкой истории"
@@ -29934,10 +29770,6 @@ msgid "In its settings, open API ▸ Settings and turn on Enable ActiveX and Soc
 msgstr "В его настройках откройте API ▸ Settings и включите Enable ActiveX and Socket Clients."
 
 #: src/ui/settings/ibkr.rs
-msgid "Leave Read-Only API on: Local Charts only reads prices and never places orders."
-msgstr "Оставьте Read-Only API включённым: Local Charts только читает цены и никогда не отправляет ордера."
-
-#: src/ui/settings/ibkr.rs
 msgid "The first time Local Charts connects, the program may ask you to accept it."
 msgstr "При первом подключении программа может попросить вас принять Local Charts."
 
@@ -29958,16 +29790,8 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "Оставьте пустым, чтобы искать на портах 7496, 7497, 4001 и 4002, которые используют обе программы."
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
-msgstr "Графики и цены берутся из рыночных данных программы: в реальном времени там, где у вашей учётной записи Interactive Brokers есть подписка, иначе с задержкой. Акции и фонды США, основная сессия. Этим двум программам не нужен ключ или пароль в Local Charts."
-
-#: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr "Подключено к Trader Workstation или IB Gateway."
-
-#: src/ui/settings/ibkr.rs
-msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
-msgstr "Стройте графики акций и фондов США из Trader Workstation, IB Gateway или IBKR Desktop с ценами, которые есть у вашей учётной записи Interactive Brokers."
 
 #: src/ui/chart/card/error_state.rs
 msgid "{provider} isn't set up"
@@ -30067,9 +29891,6 @@ msgstr "Показан на странице управления API вашег
 
 msgid "Windows Notifications"
 msgstr "Уведомления Windows"
-
-msgid "Send alerts as Windows notifications while Local Charts is open."
-msgstr "Отправлять оповещения как уведомления Windows, пока Local Charts открыт."
 
 msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for Local Charts in Windows Settings."
 msgstr "Оповещения по-прежнему срабатывают и записываются здесь, но Windows не будет их показывать. Включите уведомления для Local Charts в параметрах Windows."
@@ -30302,8 +30123,8 @@ msgid "Go to last bar"
 msgstr "Перейти к последнему бару"
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
-msgid "Select an action and press its new shortcut. Press Esc to cancel."
-msgstr "Выберите действие и нажмите новое сочетание клавиш. Для отмены нажмите Esc."
+msgid "Select a command and press new keys. Esc cancels. Delete clears the shortcut."
+msgstr "Выберите команду и нажмите новые клавиши. Esc отменяет ввод. Delete удаляет сочетание."
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
 msgid "Search shortcuts"
@@ -30864,11 +30685,11 @@ msgstr "С любой стороны"
 msgid "Toggle MA alert (0.25%)"
 msgstr "Переключить алерт MA (0,25%)"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert added."
 msgstr "Алерт MA добавлен."
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert removed."
 msgstr "Алерт MA удалён."
 
@@ -30941,10 +30762,6 @@ msgstr "Нужно дневных баров"
 #: src/ui/chart/symbol_picker/futures.rs
 msgid "Dated contracts"
 msgstr "С экспирацией"
-
-#: src/ui/chart/symbol_picker/futures.rs
-msgid "Expiry unavailable"
-msgstr "Дата экспирации недоступна"
 
 #: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/portfolio/asset_picker.rs
@@ -31112,10 +30929,6 @@ msgid ""
 "Uses live regular-session quotes and today’s averages while Local Charts is "
 "open. No extra data requests."
 msgstr "Пока Local Charts открыт, используются текущие котировки основной сессии и сегодняшние средние. Дополнительных запросов данных нет."
-
-#: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from Interactive Brokers."
-msgstr "Ожидание списка контрактов от Interactive Brokers."
 
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Watchlists have no market caps."
@@ -31299,22 +31112,6 @@ msgstr "Применить режим перемещения"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Кнопка «Применить» сохраняет изменения пресетов. Кнопка «Отмена» отклоняет их."
-
-#: src/workspace/chart/context/mod.rs
-msgid "Apply alert lines"
-msgstr "Применить линии оповещений"
-
-#: src/model/chart/context/mod.rs
-msgid "Apply alert lines to charts…"
-msgstr "Применить линии оповещений к графикам…"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Show the alert lines on the selected charts."
-msgstr "Показать линии оповещений на выбранных графиках."
-
-#: src/workspace/chart/context/mod.rs
-msgid "Hide the alert lines on the selected charts."
-msgstr "Скрыть линии оповещений на выбранных графиках."
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
@@ -32975,21 +32772,307 @@ msgstr "Это окно"
 msgid "Window {number}"
 msgstr "Окно {number}"
 
-#: src/ui/chart/session_menu.rs
-msgid "History starts in 2007."
-msgstr "История начинается с 2007 года."
+#: src/ui/settings/sync/device.rs
+msgid "A backup is saved on this device before the selected data is combined."
+msgstr "Перед объединением выбранных данных на этом устройстве будет создана резервная копия."
 
-#: src/model/chart/context/mod.rs
-msgid "Not available with dividend adjustment, which covers regular hours only."
-msgstr "Недоступно с поправкой на дивиденды: она охватывает только основную сессию."
+#: src/ui/settings/sync/device.rs
+msgid ""
+"A sync file could not be read. Check both app versions and let the folder "
+"finish syncing."
+msgstr "Не удалось прочитать файл синхронизации. Проверьте версии обоих приложений и дождитесь синхронизации папки."
 
-#: src/workspace/chart/context/sessions.rs
-msgid "Only daily and longer charts whose feed has these hours are listed."
-msgstr "Показаны только графики с дневным и более длинным интервалом, источник которых даёт эти часы."
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Anyone with the code and storage access can read your workspace. Keep a "
+"private copy."
+msgstr "Любой, у кого есть код и доступ к хранилищу, может прочитать данные рабочего пространства. Сохраните код в надёжном месте."
 
-#: src/ui/chart/session_menu.rs
-msgid "Overnight trades count from {date}."
-msgstr "Ночные сделки учитываются с {date}."
+#: src/ui/settings/sync/device.rs
+msgid "Both versions were kept. Review the copies before removing either one."
+msgstr "Обе версии сохранены. Проверьте копии, прежде чем удалять одну из них."
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Broker connections, API keys, trading accounts and the script library stay on "
+"each device."
+msgstr "Подключения к брокерам, ключи API, торговые счета и библиотека скриптов остаются на каждом устройстве."
+
+#: src/ui/settings/sync/device.rs
+msgid "Cannot open sync storage. Check that it is available on this device."
+msgstr "Не удалось открыть хранилище синхронизации. Проверьте, доступно ли оно на этом устройстве."
+
+#: src/ui/settings/sync/device.rs
+msgid "Check folder access or the server token."
+msgstr "Проверьте доступ к папке или токен сервера."
+
+#: src/ui/settings/sync/device.rs
+msgid "Check pairing"
+msgstr "Проверить связь"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check the pairing code. Copy the full code from the other device."
+msgstr "Проверьте код сопряжения. Скопируйте его целиком с другого устройства."
+
+#: src/ui/settings/sync/device.rs
+msgid "Check workspace"
+msgstr "Проверить пространство"
+
+#: src/ui/settings/sync/device.rs
+msgid "Checking storage…"
+msgstr "Проверка хранилища…"
+
+#: src/ui/settings/sync/device.rs
+msgid "Choose folder"
+msgstr "Выбрать папку"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Choose the same mirrored folder on each device. Keep its files available "
+"offline."
+msgstr "Выберите одну и ту же синхронизируемую папку на каждом устройстве. Сделайте файлы доступными без сети."
+
+#: src/ui/settings/sync/device.rs
+msgid "Confirm removals"
+msgstr "Подтвердить удаление"
+
+#: src/ui/settings/sync/device.rs
+msgid "Conflicting changes"
+msgstr "Конфликт изменений"
+
+#: src/ui/settings/sync/device.rs
+msgid "Copy pairing code"
+msgstr "Копировать код сопряжения"
+
+#: src/ui/settings/sync/device.rs
+msgid "Create workspace"
+msgstr "Создать пространство"
+
+#: src/ui/settings/window.rs
+msgid "Device sync"
+msgstr "Синхронизация устройств"
+
+#: src/ui/settings/sync/device.rs
+msgid "Enter the HTTPS server address without a path or sign-in details."
+msgstr "Введите HTTPS-адрес сервера без пути и данных для входа."
+
+#: src/ui/settings/sync/device.rs
+msgid "Join existing"
+msgstr "Подключиться"
+
+#: src/ui/settings/window.rs
+msgid "Keep a local copy on each device. Your main PC can be off."
+msgstr "На каждом устройстве хранится локальная копия. Основной компьютер может быть выключен."
+
+#: src/ui/settings/sync/device.rs
+msgid "Keep shared copies"
+msgstr "Оставить общие копии"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Keep your code before disconnecting. This device will forget the key. Local "
+"data and shared files will stay in place."
+msgstr "Перед отключением сохраните код. Устройство забудет ключ. Локальные данные и общие файлы сохранятся."
+
+#: src/ui/settings/sync/device.rs
+msgid "Last synced {when}"
+msgstr "Последняя синхронизация {when}"
+
+#: src/ui/settings/sync/device.rs
+msgid "Merge and sync"
+msgstr "Объединить и синхронизировать"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"No complete workspace here yet. Check the location and wait for the files to "
+"sync."
+msgstr "Здесь пока нет полного рабочего пространства. Проверьте расположение и дождитесь синхронизации файлов."
+
+#: src/ui/settings/sync/device.rs
+msgid "On the first device, open Device sync and copy the pairing code."
+msgstr "На первом устройстве откройте раздел «Синхронизация устройств» и скопируйте код сопряжения."
+
+#: src/ui/setup/words.rs
+msgid "Open watchlists on Android"
+msgstr "Открывайте списки наблюдения на Android"
+
+#: src/ui/settings/sync/device.rs
+msgid "Own server"
+msgstr "Свой сервер"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair another device"
+msgstr "Подключить ещё одно устройство"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair devices"
+msgstr "Связать устройства"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pairing code"
+msgstr "Код сопряжения"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pause sync"
+msgstr "Приостановить"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pausing keeps all local data and shared files."
+msgstr "При приостановке все локальные данные и общие файлы сохраняются."
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove pairing"
+msgstr "Разорвать связь"
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove this pairing?"
+msgstr "Разорвать эту связь?"
+
+#: src/ui/settings/sync/device.rs
+msgid "Resume sync"
+msgstr "Возобновить"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review before syncing"
+msgstr "Проверка перед синхронизацией"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review these removals before they reach your other devices."
+msgstr "Проверьте список удалений, прежде чем они вступят в силу на других устройствах."
+
+#: src/ui/settings/sync/device.rs
+msgid "Server address"
+msgstr "Адрес сервера"
+
+#: src/ui/settings/sync/device.rs
+msgid "Server token"
+msgstr "Токен сервера"
+
+#: src/ui/settings/sync/device.rs
+msgid "Set up here"
+msgstr "Настроить здесь"
+
+#: src/ui/setup/words.rs
+msgid "Share watchlists and saved chart layouts across computers"
+msgstr "Используйте общие списки наблюдения и сохранённые макеты графиков на разных компьютерах"
+
+#: src/ui/settings/sync/device.rs
+msgid "Shared workspace"
+msgstr "Общее пространство"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start syncing"
+msgstr "Начать синхронизацию"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start with the selected data from this device."
+msgstr "Начните с выбранных данных на этом устройстве."
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync interrupted"
+msgstr "Синхронизация прервана"
+
+#: src/ui/setup/words.rs
+msgid ""
+"Sync is free in Local Charts. Your storage or hosting provider may charge for "
+"usage."
+msgstr "Синхронизация в Local Charts бесплатна. Поставщик хранилища или хостинга может взимать плату."
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync now"
+msgstr "Синхронизировать"
+
+#: src/ui/settings/sync/device.rs
+msgid "This storage holds a different workspace. Choose Join existing and use its pairing code, or choose other storage."
+msgstr "В этом хранилище уже есть другое рабочее пространство. Выберите «Подключиться» и введите его код сопряжения или выберите другое хранилище."
+
+#: src/ui/settings/sync/device.rs
+msgid "Waiting for storage"
+msgstr "Ожидание хранилища"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is {percent}% full. Start a new workspace before it fills up."
+msgstr "Хранилище синхронизации заполнено на {percent}%. Создайте новое рабочее пространство, пока место не закончилось."
+
+#: src/ui/settings/sync/device.rs
+msgid "Could not copy the pairing code. Try again."
+msgstr "Не удалось скопировать код сопряжения. Попробуйте ещё раз."
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is full. Local changes are still saved here."
+msgstr "Хранилище заполнено. Локальные изменения сохранены здесь."
+
+#: src/ui/settings/sync/device.rs
+msgid "Synced folder"
+msgstr "Синхронизируемая папка"
+
+#: src/ui/settings/sync/device.rs
+msgid "The server is unavailable. Check the connection and try again."
+msgstr "Сервер недоступен. Проверьте подключение и повторите попытку."
+
+#: src/ui/settings/sync/device.rs
+msgid "The workspace changed. Pause sync and check the pairing."
+msgstr "Рабочее пространство изменилось. Приостановите синхронизацию и проверьте связь."
+
+#: src/ui/settings/sync/device.rs
+msgid "This database is linked to another sync service."
+msgstr "Эта база данных связана с другой службой синхронизации."
+
+#: src/ui/settings/sync/device.rs
+msgid "This device"
+msgstr "Это устройство"
+
+#: src/ui/settings/sync/device.rs
+msgid "Unlock your system credential store and try again."
+msgstr "Разблокируйте системное хранилище учётных данных и повторите попытку."
+
+#: src/ui/settings/sync/device.rs
+msgid "Use a private Local Charts sync server you control. Hosting is separate."
+msgstr "Используйте собственный закрытый сервер синхронизации Local Charts. Хостинг подключается отдельно."
+
+#: src/ui/setup/words.rs
+msgid "Use your charts on another device"
+msgstr "Используйте свои графики на другом устройстве"
+
+#: src/ui/setup/words.rs
+msgid "Use your own storage"
+msgstr "Используйте своё хранилище"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Watchlists, saved layouts, drawings and templates are encrypted before upload."
+" Layouts may include indicator code and images."
+msgstr "Списки наблюдения, сохранённые макеты, рисунки и шаблоны шифруются перед отправкой. Макеты могут содержать код индикаторов и изображения."
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I sync my laptop or Android phone?"
+msgstr "Как синхронизировать ноутбук или телефон с Android?"
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"New Windows profiles check GitHub every 30 minutes, download updates and "
+"install on exit. Change these options or back up local settings in Settings "
+"→ About."
+msgstr "В новых профилях Windows приложение проверяет GitHub каждые 30 минут, загружает обновления и устанавливает их при выходе. В разделе «Настройки → О программе» можно изменить эти параметры и сохранить резервную копию локальных настроек."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"On one device, choose Set up here. Use a mirrored folder or your own server. "
+"Select what to share and finish the first sync.\n"
+"On your other device, choose Join existing. Use the same storage and pairing "
+"code. Check the counts before merging. Keep the code private.\n"
+"Android syncs Favorites both ways and previews desktop layouts. Each device "
+"connects to its own feeds."
+msgstr "На одном устройстве выберите «Настроить здесь». Используйте локальную копию синхронизируемой папки или собственный сервер. Выберите данные для обмена и дождитесь первой синхронизации.\nНа другом устройстве выберите «Подключиться». Укажите то же хранилище и код сопряжения. Проверьте количество элементов перед объединением. Храните код в секрете.\nAndroid синхронизирует избранное в обе стороны и показывает макеты с компьютера в режиме просмотра. Каждое устройство подключается к своим источникам данных."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"We receive no keys, charts, watchlists, usage reports or crash logs. If you "
+"enable Live updates, Cloudflare sees your IP address when the app connects for"
+" public version notices.\n"
+"Device sync sends encrypted changes to storage you choose. Your providers "
+"receive data needed for the features you use."
+msgstr "Мы не получаем ключи, графики, списки наблюдения, отчёты об использовании или журналы сбоев. Если включить уведомления об обновлениях в реальном времени, Cloudflare увидит ваш IP-адрес при подключении приложения за сведениями о новых версиях.\nПри синхронизации устройств изменения отправляются в зашифрованном виде в выбранное вами хранилище. Ваши поставщики получают данные, необходимые для работы используемых функций."
 
 #: src/model/labels.rs
 msgctxt "trading session"
@@ -33003,6 +33086,4243 @@ msgstr "Данные в реальном времени заняты"
 #: src/ui/chart/card/header.rs
 msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr "Interactive Brokers отдаёт данные в реальном времени другому приложению, где выполнен вход под вашим логином, например TWS, IBKR Desktop или приложению на телефоне. Цены и пропущенные за это время свечи вернутся сами."
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "Ночные сделки учитываются с {date}."
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "История начинается с 2007 года."
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "Недоступно с поправкой на дивиденды: она охватывает только основную сессию."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "Показаны только графики с дневным и более длинным интервалом, источник которых даёт эти часы."
+
+#: src/link/listen.rs
+msgid "No free port was found."
+msgstr "Свободный порт не найден."
+
+#: src/link/roster.rs src/ui/settings/link/phones.rs
+msgid "Remove a phone before you add another."
+msgstr "Удалите один телефон, прежде чем добавлять другой."
+
+#: src/host/link/mod.rs
+msgid "Local Charts has no data folder."
+msgstr "У Local Charts нет папки данных."
+
+#: src/ui/settings/link/mod.rs
+msgid "Phone link"
+msgstr "Связь с телефоном"
+
+#: src/ui/settings/link/mod.rs
+msgid "Let my phone read charts here"
+msgstr "Разрешить телефону читать графики отсюда"
+
+#: src/ui/settings/link/mod.rs
+msgid "Prices, history and symbol search only. Your phone gets no access to orders, accounts, files or settings."
+msgstr "Только цены, история и поиск символов. Телефон не получает доступа к заявкам, счетам, файлам и настройкам."
+
+#: src/ui/settings/link/mod.rs
+msgid "Works while Local Charts is open and this computer is awake."
+msgstr "Работает, пока Local Charts открыт, а этот компьютер не спит."
+
+#: src/ui/settings/link/mod.rs
+msgid "Windows may ask about network access when you turn this on. Allow private networks only."
+msgstr "При включении Windows может спросить о доступе к сети. Разрешите только частные сети."
+
+#: src/ui/settings/link/mod.rs
+msgid "The list of paired phones cannot be read, so nothing is served. Make a new identity to start over."
+msgstr "Не удаётся прочитать список сопряжённых телефонов, поэтому данные не передаются. Создайте новое удостоверение, чтобы начать заново."
+
+#: src/ui/settings/link/mod.rs
+msgid "Not used yet"
+msgstr "Ещё не используется"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway is closed"
+msgstr "Gateway закрыт"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway needs a sign-in"
+msgstr "Требуется вход в Gateway"
+
+#: src/ui/settings/link/mod.rs
+msgid "Port in use"
+msgstr "Порт занят"
+
+#: src/ui/settings/link/mod.rs
+msgid "None of the networks you picked is connected right now."
+msgstr "Ни одна из выбранных сетей сейчас не подключена."
+
+#: src/ui/settings/link/mod.rs
+msgid "Another program is using this port. Local Charts keeps trying. With another port, your phones have to scan a new code."
+msgstr "Этот порт занят другой программой. Local Charts продолжает попытки. После смены порта телефонам нужно отсканировать новый код."
+
+#: src/ui/settings/link/mod.rs
+msgid "Use another port"
+msgstr "Использовать другой порт"
+
+#: src/ui/settings/link/mod.rs
+msgid "If your phone cannot connect"
+msgstr "Если телефон не подключается"
+
+#: src/ui/settings/link/mod.rs
+msgid "Check that the phone is on the same network or signed in to your Tailscale. If Windows Firewall blocks Local Charts, allow it on private networks."
+msgstr "Проверьте, что телефон находится в той же сети или выполнен вход в ваш Tailscale. Если брандмауэр Windows блокирует Local Charts, разрешите его в частных сетях."
+
+#: src/ui/settings/link/mod.rs
+msgid "This command allows only this app, this port and your own networks. Run it in PowerShell as administrator."
+msgstr "Эта команда разрешает только это приложение, этот порт и ваши собственные сети. Выполните её в PowerShell от имени администратора."
+
+#: src/ui/settings/link/mod.rs
+msgid "Copy command"
+msgstr "Копировать команду"
+
+#: src/ui/settings/link/mod.rs
+msgid "Identity"
+msgstr "Удостоверение"
+
+#: src/ui/settings/link/mod.rs
+msgid "Your phones recognize this computer by a certificate. Make a new one if this computer's data was copied or damaged. Every phone then has to be added again."
+msgstr "Телефоны узнают этот компьютер по сертификату. Создайте новый, если данные этого компьютера были скопированы или повреждены. После этого каждый телефон нужно добавить заново."
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity…"
+msgstr "Создать новое удостоверение…"
+
+#: src/ui/settings/link/mod.rs
+msgid "It is disconnected at once. To use it again, add it with a new code."
+msgstr "Он будет отключён сразу. Чтобы снова им пользоваться, добавьте его с новым кодом."
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity?"
+msgstr "Создать новое удостоверение?"
+
+#: src/ui/settings/link/mod.rs
+msgid "Every phone is removed and has to be added again."
+msgstr "Все телефоны будут удалены, и их нужно будет добавить заново."
+
+#: src/ui/settings/link/mod.rs
+msgid "Make new"
+msgstr "Создать новое"
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows marks this network as public. If it is your own, change it to private in Windows Settings."
+msgstr "Windows считает эту сеть общедоступной. Если она ваша, сделайте её частной в параметрах Windows."
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows does not say whether this network is private."
+msgstr "Windows не сообщает, частная ли это сеть."
+
+#: src/ui/settings/link/networks.rs
+msgid "Not connected now"
+msgstr "Сейчас не подключена"
+
+#: src/ui/settings/link/networks.rs
+msgid "For phones on the same network"
+msgstr "Для телефонов в той же сети"
+
+#: src/ui/settings/link/networks.rs
+msgid "For your phone when you are away"
+msgstr "Для телефона, когда вы не дома"
+
+#: src/ui/settings/link/networks.rs
+msgid "Networks"
+msgstr "Сети"
+
+#: src/ui/settings/link/networks.rs
+msgid "Phones can connect only through the networks you pick."
+msgstr "Телефоны могут подключаться только через выбранные вами сети."
+
+#: src/ui/settings/link/networks.rs
+msgid "Looking for networks…"
+msgstr "Поиск сетей…"
+
+#: src/ui/settings/link/networks.rs
+msgid "No network found. Connect to your home network or Tailscale."
+msgstr "Сети не найдены. Подключитесь к домашней сети или Tailscale."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Add a phone"
+msgstr "Добавление телефона"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} is added."
+msgstr "Добавлено: {name}."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "This code has expired."
+msgstr "Срок действия кода истёк."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "New code"
+msgstr "Новый код"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Open Local Charts on your phone and scan this code. It works for one phone."
+msgstr "Откройте Local Charts на телефоне и отсканируйте этот код. Он подходит для одного телефона."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Expires in {time}"
+msgstr "Истекает через {time}"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone could not be saved: {error}"
+msgstr "Не удалось сохранить телефон: {error}"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The code could not be copied. Try again."
+msgstr "Не удалось скопировать код. Повторите попытку."
+
+#: src/ui/settings/link/phones.rs
+msgid "Last connected {when}"
+msgstr "Последнее подключение {when}"
+
+#: src/ui/settings/link/phones.rs
+msgid "Never connected"
+msgstr "Ещё не подключался"
+
+#: src/ui/settings/link/phones.rs
+msgid "Phones"
+msgstr "Телефоны"
+
+#: src/ui/settings/link/phones.rs
+msgid "Add phone"
+msgstr "Добавить телефон"
+
+#: src/ui/settings/link/phones.rs
+msgid "Turn the link on to add a phone."
+msgstr "Включите связь, чтобы добавить телефон."
+
+#: src/ui/settings/window.rs
+msgid "Phone"
+msgstr "Телефон"
+
+#: src/ui/settings/window.rs
+msgid "See your Interactive Brokers charts on your own phone, read from this computer."
+msgstr "Смотрите графики Interactive Brokers на своём телефоне: они читаются с этого компьютера."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} wants to read charts here."
+msgstr "{name} запрашивает доступ к графикам на этом компьютере."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Allow it only if your phone shows the same number."
+msgstr "Разрешайте, только если на вашем телефоне показано то же число."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Do not allow"
+msgstr "Не разрешать"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone was not added, and its code no longer works."
+msgstr "Телефон не добавлен, его код больше не действует."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Two phones used this code, so neither was added. Somebody else may have seen it."
+msgstr "Этот код использовали два телефона, поэтому ни один не добавлен. Возможно, его видел кто-то ещё."
+
+#: src/ui/settings/link/mod.rs
+msgid "Local Charts is open twice, and the phone link belongs to the other window. Change it there, or close that one first."
+msgstr "Local Charts открыт дважды, и связь с телефоном принадлежит другому окну. Измените её там или сначала закройте то окно."
+
+#: src/host/link/mod.rs
+msgid "The phone is refused, but this could not be saved: {error}. Keep Local Charts open while it tries again."
+msgstr "Телефону отказано в доступе, но сохранить это не удалось: {error}. Не закрывайте Local Charts, пока он повторяет попытку."
+
+#: src/host/link/mod.rs
+msgid "The certificate could not be made."
+msgstr "Не удалось создать сертификат."
+
+#: src/link/listen.rs
+msgid "Windows does not say which networks this computer is on."
+msgstr "Windows не сообщает, к каким сетям подключён этот компьютер."
+
+#: src/ui/setup/words.rs
+msgid "Your Interactive Brokers charts on Android"
+msgstr "Ваши графики Interactive Brokers на Android"
+
+#: src/ui/setup/words.rs
+msgid "Your phone reads these charts from this computer and never signs in to Interactive Brokers. Keep Local Charts and IB Gateway open here while you use it."
+msgstr "Телефон читает эти графики с этого компьютера и никогда не входит в Interactive Brokers. Пока вы им пользуетесь, держите здесь открытыми Local Charts и IB Gateway."
+
+#: src/ui/setup/words.rs
+msgid "Live charts, their history and symbol search in Local Charts for Android"
+msgstr "Живые графики, их история и поиск символов в Local Charts для Android"
+
+#: src/ui/setup/words.rs
+msgid "At home on your own network, and away through your own Tailscale"
+msgstr "Дома через вашу сеть, а вне дома через ваш Tailscale"
+
+#: src/ui/setup/words.rs
+msgid "Prices only: no orders, accounts, files or settings"
+msgstr "Только цены: никаких заявок, счетов, файлов и настроек"
+
+#: src/ui/alert/editor/options.rs
+msgid "Add condition"
+msgstr "Добавить условие"
+
+#: src/ui/alert/center.rs
+msgid "Alerts run while the app is open"
+msgstr "Оповещения работают, пока приложение открыто"
+
+#: src/ui/alert/editor/options.rs
+msgid "All conditions must match at the same time."
+msgstr "Все условия должны выполняться одновременно."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "Change the expiry to watch again."
+msgstr "Измените срок действия, чтобы возобновить отслеживание."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Channel"
+msgstr "Канал"
+
+#: src/ui/alert/monitor.rs
+msgid "Completed bars"
+msgstr "Закрытые бары"
+
+#: src/ui/alert/monitor.rs
+msgid "This market is checked on completed bars. Individual trades are not verified."
+msgstr "Рынок проверяется по закрытым барам. Отдельные сделки не подтверждены."
+
+#: src/ui/alert/monitor.rs
+msgid "Checking price updates or completed bars in turn."
+msgstr "Обновления цен или закрытые бары проверяются по очереди."
+
+#: src/ui/alert/editor/options.rs
+msgid "Conditions and timing"
+msgstr "Условия и время"
+
+#: src/model/alert/notification.rs
+msgid "Crossed between {start} and {end} UTC · Noticed {noticed} UTC"
+msgstr "Пересечение между {start} и {end} UTC · Обнаружено в {noticed} UTC"
+
+#: src/model/alert/notification.rs
+msgid "Crossed {time} UTC · Noticed {noticed} UTC"
+msgstr "Пересечение в {time} UTC · Обнаружено в {noticed} UTC"
+
+#: src/ui/alert/monitor.rs
+msgid "Data gap"
+msgstr "Пробел в данных"
+
+#: src/ui/alert/editor/mod.rs
+msgid "Direction"
+msgstr "Направление"
+
+#: src/model/alert/draft/mod.rs
+msgid "Each market is watched independently."
+msgstr "Каждый рынок отслеживается отдельно."
+
+#: src/ui/alert/editor/mod.rs
+msgid "Each market starts from its first eligible price."
+msgstr "Для каждого рынка отсчёт начинается с первой подходящей цены."
+
+#: src/model/alert/draft/mod.rs
+msgid "Enter a valid level for every condition."
+msgstr "Введите допустимый уровень для каждого условия."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Fibonacci level"
+msgstr "Уровень Фибоначчи"
+
+#: src/ui/alert/monitor.rs
+msgid "In turn"
+msgstr "По очереди"
+
+#: src/ui/alert/monitor.rs
+msgid "Keep alerts running when the app is closed"
+msgstr "Оставлять оповещения включёнными после закрытия приложения"
+
+#: src/ui/alert/monitor.rs
+msgid ""
+"Live {live} · In turn {rotating} · Waiting {waiting} · Not watched {off}"
+msgstr "В реальном времени {live} · По очереди {rotating} · В ожидании {waiting} · Без отслеживания {off}"
+
+#: src/ui/alert/editor/options.rs
+#: src/ui/alert/editor/mod.rs
+msgid "Minimum volume"
+msgstr "Минимальный объём"
+
+#: src/ui/alert/monitor.rs
+msgid "Not possible"
+msgstr "Невозможно"
+
+#: src/ui/alert/monitor.rs
+msgid "Not watching"
+msgstr "Не отслеживается"
+
+#: src/ui/alert/delivery.rs
+msgid "Only prices during these hours can trigger this alert."
+msgstr "Оповещение срабатывает только по ценам за эти часы."
+
+#: src/ui/alert/monitor.rs
+msgid "Outside hours"
+msgstr "Вне расписания"
+
+#: src/ui/alert/editor/options.rs
+msgid "Pause after a match (seconds)"
+msgstr "Пауза после срабатывания (секунды)"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price above"
+msgstr "Цена выше"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price below"
+msgstr "Цена ниже"
+
+#: src/ui/alert/monitor.rs
+msgid "Receiving individual trades."
+msgstr "Поступают данные об отдельных сделках."
+
+#: src/platform.rs
+msgid "Send alerts as Windows notifications."
+msgstr "Отправлять оповещения как уведомления Windows."
+
+#: src/ui/alert/banner.rs
+msgid "Snooze 15 min"
+msgstr "Отложить на 15 мин"
+
+#: src/ui/alert/monitor.rs
+msgid "Snoozed"
+msgstr "Отложено"
+
+#: src/model/alert/notification.rs
+#: src/ui/alert/banner.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/monitor.rs
+msgid "Test alert"
+msgstr "Тестовое оповещение"
+
+#: src/ui/alert/monitor.rs
+msgid "The alert service has not checked in."
+msgstr "Служба оповещений не выходила на связь."
+
+#: src/ui/alert/banner.rs
+msgid "The alert was saved and delivered."
+msgstr "Оповещение сохранено и доставлено."
+
+#: src/model/alert/draft/mod.rs
+msgid "The first matching market stops the whole alert."
+msgstr "Когда условия выполняются на одном рынке, оповещение останавливается для всего списка."
+
+#: src/ui/alert/monitor.rs
+msgid "The watchlist is missing or has no markets."
+msgstr "Список наблюдения отсутствует или в нём нет рынков."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "This market or currency has no usable bars for this interval."
+msgstr "Для этого рынка или валюты нет подходящих баров с таким интервалом."
+
+#: src/ui/alert/banner.rs
+msgid "Turn off"
+msgstr "Выключить"
+
+#: src/ui/alert/editor/options.rs
+msgid "Uses the drawing as it was when you created the alert."
+msgstr "Используется рисунок в том виде, в каком он был при создании оповещения."
+
+#: src/ui/alert/editor/options.rs
+msgid "Volume is checked at bar close."
+msgstr "Объём проверяется при закрытии бара."
+
+#: src/model/alert/notification.rs
+msgid "Volume reached {volume}"
+msgstr "Объём достиг {volume}"
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the next scheduled session."
+msgstr "Ожидание следующей сессии по расписанию."
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the provider to fill missing bars."
+msgstr "Ожидание недостающих баров от поставщика."
+
+#: src/ui/alert/editor/options.rs
+msgid "Watch"
+msgstr "Отслеживать"
+
+#: src/ui/alert/monitor.rs
+msgid "Watching resumes after the snooze."
+msgstr "После паузы отслеживание возобновится."
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist unavailable"
+msgstr "Список наблюдения недоступен"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist · {name}"
+msgstr "Список наблюдения · {name}"
+
+#: src/app/alert/window.rs
+msgid "Windows could not change the background alert setting."
+msgstr "Windows не удалось изменить настройку фоновых оповещений."
+
+#: src/model/alert/notification.rs
+msgid "{symbol} volume alert"
+msgstr "Оповещение об объёме для {symbol}"
+
+#: src/model/alert/draft/mod.rs
+msgid "{ticker} volume reaches {volume}"
+msgstr "Объём {ticker} достигает {volume}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Apply the selection in one undo step"
+msgstr "Применить выбранные изменения с возможностью отмены за один шаг"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Auto opens the review when a change compiles. You choose what to apply."
+msgstr "В режиме «Авто» после успешной компиляции открывается просмотр изменений. Вы выбираете, что применить."
+
+#: src/pine_studio/ai/host.rs
+msgid "Automatic review paused · {reason}"
+msgstr "Автопросмотр приостановлен · {reason}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Back to editor"
+msgstr "Вернуться в редактор"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Manual lets you open the review when you are ready."
+msgstr "В ручном режиме вы сами решаете, когда открыть просмотр изменений."
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Selection compiles"
+msgstr "Выбранные изменения компилируются"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Sent to {provider}  ·  Opens review automatically  ·  {context}"
+msgstr "Отправлено в {provider}  ·  Просмотр откроется автоматически  ·  {context}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "↑↓ move · Space toggles · Apply creates one undo step"
+msgstr "↑↓ переход · Пробел меняет выбор · Отмена за один шаг"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Doji proposes {count} change"
+msgid_plural "Doji proposes {count} changes"
+msgstr[0] "Doji предлагает {count} правку"
+msgstr[1] "Doji предлагает {count} правки"
+msgstr[2] "Doji предлагает {count} правок"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Keep original"
+msgstr "Оставить исходный вариант"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Whole layout"
+msgstr "Весь макет"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Layout & timeframes"
+msgstr "Макет и таймфреймы"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose where the next indicator appears."
+msgstr "Выберите, где появится следующий индикатор."
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Link settings, style and timeframes across compatible charts in this layout."
+msgstr "Свяжите настройки, стиль и таймфреймы на совместимых графиках этого макета."
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Link across layout"
+msgstr "Связать во всём макете"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to layout"
+msgstr "Добавить в макет"
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Show this indicator only on the timeframes you select."
+msgstr "Показывать индикатор только на выбранных таймфреймах."
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Script alerts stay active on hidden timeframes."
+msgstr "Оповещения скрипта работают и на тех таймфреймах, где индикатор скрыт."
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe. Script alerts stay active."
+msgstr "Скрыт на этом таймфрейме. Оповещения скрипта продолжают работать."
+
+#: src/ui/chart/scope/strip.rs
+msgid "Whole layout · {count} linked chart"
+msgid_plural "Whole layout · {count} linked charts"
+msgstr[0] "Весь макет · {count} связанный график"
+msgstr[1] "Весь макет · {count} связанных графика"
+msgstr[2] "Весь макет · {count} связанных графиков"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Turn off to unlink just this chart and keep its settings."
+msgstr "Отключите, чтобы отвязать только этот график и сохранить его настройки."
+
+#: src/ui/chart/scope/strip.rs
+msgid "Add a linked copy to each other compatible chart. Existing copies stay separate."
+msgstr "Добавить связанную копию на каждый из остальных совместимых графиков. Существующие копии останутся независимыми."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add block"
+msgstr "Добавить блок"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add the same block more than once to use different options."
+msgstr "Добавьте один блок несколько раз и настройте каждый по-своему."
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Advances and declines"
+msgstr "Растущие и падающие акции"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "All windows"
+msgstr "Все окна"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Appears during Bar Replay."
+msgstr "Появляется при воспроизведении баров."
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Bar countdown"
+msgstr "До закрытия бара"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Bar height"
+msgstr "Высота панели"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Block gallery"
+msgstr "Галерея блоков"
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Each MCP client gets its own token. Only a hash is kept."
+msgstr "У каждого клиента MCP свой токен. Хранится только хеш."
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Copy the token before closing. It cannot be recovered."
+msgstr "Скопируйте токен перед закрытием. Восстановить его нельзя."
+
+msgid "At {spot} · {pnl} {currency} before fees"
+msgstr "При {spot} · {pnl} {currency} до комиссий"
+
+msgid "Based on the midpoint of the bid and ask"
+msgstr "По средней цене между бидом и аском"
+
+msgid "Both"
+msgstr "Оба"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Chart events"
+msgstr "События на графике"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Choose a block to see its options."
+msgstr "Выберите блок, чтобы увидеть его настройки."
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Choose quotes"
+msgstr "Выбрать котировки"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "City, time zone or UTC offset"
+msgstr "Город, часовой пояс или смещение UTC"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Clock"
+msgstr "Часы"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Clock seconds"
+msgstr "Секунды на часах"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Closes in {time}"
+msgstr "До закрытия {time}"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Company events"
+msgstr "События компании"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Company mark"
+msgstr "Логотип компании"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Connection warnings always stay visible. Other items move into More."
+msgstr "Предупреждения о соединении видны всегда. Остальные элементы переходят в меню «Ещё»."
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Could not load events."
+msgstr "Не удалось загрузить события."
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not mark alerts as read. Try again."
+msgstr "Не удалось отметить оповещения как прочитанные. Повторите попытку."
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not save your status bar. Check the latest settings and try again."
+msgstr "Не удалось сохранить строку состояния. Проверьте текущие настройки и повторите попытку."
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Coverage"
+msgstr "Охват"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Create a watchlist first."
+msgstr "Сначала создайте список наблюдения."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Use All tools to show or hide the bar. F6 focuses it."
+msgstr "Показать или скрыть строку можно в меню «Все инструменты». F6 переводит на неё фокус."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "{shortcut} shows or hides the bar. F6 focuses it."
+msgstr "{shortcut} показывает или скрывает строку. F6 переводит на неё фокус."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Customize status bar"
+msgstr "Настроить строку состояния"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Customize status bar…"
+msgstr "Настроить строку состояния…"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Data sources"
+msgstr "Источники данных"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Date ranges"
+msgstr "Диапазоны дат"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Day P&L"
+msgstr "Прибыль и убыток за день"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day change"
+msgstr "Изменение за день"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day profit needs a connected trading account that reports it."
+msgstr "Чтобы видеть прибыль за день, подключите торговый счёт, который передаёт эти данные."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day trading"
+msgstr "Внутридневная торговля"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Display"
+msgstr "Отображение"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Drag or use Alt + ↑ / ↓ to move. Space shows or hides the selected item."
+msgstr "Перетащите элемент или нажмите Alt + ↑ / ↓. Пробел показывает или скрывает выбранный элемент."
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Event settings"
+msgstr "Настройки событий"
+
+#: src/ui/workspace/bottom_bar/picks.rs
+msgid "Find a symbol or company"
+msgstr "Найти тикер или компанию"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Fired"
+msgstr "Сработали"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "First visible close"
+msgstr "Первое видимое закрытие"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Gainers"
+msgstr "Лидеры роста"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Go to bar"
+msgstr "Перейти к бару"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Group date ranges"
+msgstr "Группировать периоды"
+
+#: src/ui/workspace/bottom_bar/news.rs
+msgid "Headlines need a news feed for this market or portfolio."
+msgstr "Для заголовков нужна лента новостей по этому рынку или портфелю."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Hide figures"
+msgstr "Скрыть показатели"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Hide status bar"
+msgstr "Скрыть строку состояния"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Index movers need a dated membership list licensed for this use and a local "
+"screener snapshot."
+msgstr "Для лидеров изменения в индексе нужны список компонентов с датой и лицензией на такое использование и локальный снимок скринера."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Installed"
+msgstr "Установлено"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Intraday sparkline"
+msgstr "Внутридневной мини-график"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items"
+msgstr "Элементы"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items and order"
+msgstr "Элементы и порядок"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items on the bar"
+msgstr "Элементов в строке"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Keep when narrow"
+msgstr "Оставить при нехватке места"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Layout status"
+msgstr "Состояние макета"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Live preview"
+msgstr "Предпросмотр"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Log"
+msgstr "Лог"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Long term"
+msgstr "Долгосрочно"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Losers"
+msgstr "Лидеры падения"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage alerts"
+msgstr "Управление оповещениями"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage layouts"
+msgstr "Управление макетами"
+
+msgid "Calendar spread"
+msgstr "Календарный спред"
+
+msgid "Center on spot (C)"
+msgstr "По центру спот-цены (C)"
+
+#: src/ui/account/positions.rs
+msgid "52-week high"
+msgstr "Максимум за 52 недели"
+
+#: src/ui/account/positions.rs
+msgid "52-week low"
+msgstr "Минимум за 52 недели"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align left"
+msgstr "По левому краю"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align right"
+msgstr "По правому краю"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "All {count} symbol"
+msgid_plural "All {count} symbols"
+msgstr[0] "Всего {count} символ"
+msgstr[1] "Всего {count} символа"
+msgstr[2] "Всего {count} символов"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Ascending"
+msgstr "По возрастанию"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Automatic width"
+msgstr "Автоширина"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Change over period"
+msgstr "Изменение за период"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Collapse"
+msgstr "Свернуть"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Collapse watchlist"
+msgstr "Свернуть список наблюдения"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Column options"
+msgstr "Параметры столбца"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Columns and rows"
+msgstr "Столбцы и строки"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Columns in order"
+msgstr "Порядок столбцов"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Comfortable"
+msgstr "Свободно"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company"
+msgstr "Компания"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Company blocks"
+msgstr "Разделы о компании"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy columns to all lists"
+msgstr "Скопировать столбцы во все списки"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Detailed"
+msgstr "Подробно"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Display as"
+msgstr "Показывать как"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Drag or use Alt+↑ and Alt+↓. Changes apply immediately."
+msgstr "Перетащите или нажмите Alt+↑ и Alt+↓. Изменения вступают в силу сразу."
+
+#: src/ui/watchlist/appearance.rs
+msgid "EV/EBITDA"
+msgstr "EV/EBITDA"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Earnings history"
+msgstr "История прибыли"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Expand"
+msgstr "Развернуть"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Expand watchlist"
+msgstr "Развернуть список наблюдения"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Financial statements"
+msgstr "Финансовая отчётность"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Fit width"
+msgstr "Подобрать ширину"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Follow the focused chart"
+msgstr "Следовать за активным графиком"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Hide column"
+msgstr "Скрыть столбец"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Keep the quote visible"
+msgstr "Всегда показывать котировку"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lead with"
+msgstr "Сначала"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lower numbers stay visible longer when space is tight."
+msgstr "Когда места мало, столбцы с меньшими номерами скрываются последними."
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Money"
+msgstr "Сумма"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move left"
+msgstr "Сдвинуть влево"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move right"
+msgstr "Сдвинуть вправо"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a compatible chart."
+msgstr "Нужен совместимый график."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a declared dividend for a holding."
+msgstr "Нужен объявленный дивиденд по бумаге в портфеле."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a portfolio with current prices."
+msgstr "Нужен портфель с актуальными ценами."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs an economic calendar."
+msgstr "Нужен экономический календарь."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs upcoming company events for the chart."
+msgstr "Нужны предстоящие события компании на графике."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "New alert"
+msgstr "Новое оповещение"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Next bar"
+msgstr "Следующий бар"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My alerts"
+msgstr "Мои оповещения"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My position"
+msgstr "Моя позиция"
+
+#: src/ui/watchlist/appearance.rs
+msgid "News"
+msgstr "Новости"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Needs an API key"
+msgstr "{source} · Нужен ключ API"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Not available in this version"
+msgstr "{source} · Недоступно в этой версии"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Next earnings (expected)"
+msgstr "Следующий отчёт (ожидается)"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "No matching columns"
+msgstr "Подходящих столбцов нет"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Open in this workspace"
+msgstr "Открыты в этой рабочей области"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Opening price"
+msgstr "Цена открытия"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Period (days)"
+msgstr "Период (дни)"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price reaction"
+msgstr "Реакция цены"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price to cash flow"
+msgstr "Цена к денежному потоку"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Priority"
+msgstr "Приоритет"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Ranges and volume"
+msgstr "Диапазоны и объём"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Reorder"
+msgstr "Изменить порядок"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace columns in every list?"
+msgstr "Заменить столбцы во всех списках?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row height"
+msgstr "Высота строки"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row style"
+msgstr "Стиль строк"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Save as preset"
+msgstr "Сохранить как шаблон"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "Scroll"
+msgstr "Прокрутка"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid ""
+"Search for a market, import symbols or add a chart you already have open."
+msgstr "Найдите рынок, импортируйте символы или добавьте открытый график."
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Show symbol subtitle"
+msgstr "Показывать описание"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Sidebar appearance"
+msgstr "Вид боковой панели"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Slim"
+msgstr "Узко"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Sort by"
+msgstr "Сортировать по"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Start a watchlist"
+msgstr "Создайте список наблюдения"
+
+#: src/workspace/watchlist/mod.rs
+msgid ""
+"The sidebar settings changed or could not be read. Your saved choices were "
+"kept."
+msgstr "Настройки боковой панели изменились или их не удалось прочитать. Сохранённые параметры оставлены без изменений."
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid ""
+"The whole list is sorted before it is divided into pages. Other pages keep "
+"their last quote and time. Alerts stay active on every page."
+msgstr "Список сортируется целиком до разбивки на страницы. На других страницах остаются последние котировки и их время. Оповещения действуют на всех страницах."
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "This name is already in use."
+msgstr "Это имя уже используется."
+
+#: src/ui/watchlist/appearance.rs
+msgid "Upcoming events"
+msgstr "Предстоящие события"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Use colour"
+msgstr "Использовать цвет"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Visible blocks"
+msgstr "Видимые разделы"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} row"
+msgid_plural "{count} rows"
+msgstr[0] "{count} строка"
+msgstr[1] "{count} строки"
+msgstr[2] "{count} строк"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} symbol"
+msgid_plural "{count} symbols"
+msgstr[0] "{count} символ"
+msgstr[1] "{count} символа"
+msgstr[2] "{count} символов"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "{count} visible"
+msgstr "Видно: {count}"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{start}–{end} of {total}"
+msgstr "{start}–{end} из {total}"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1D"
+msgstr "1Д"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1M"
+msgstr "1М"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "5 days"
+msgstr "5 дней"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "52 weeks"
+msgstr "52 недели"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "All earnings"
+msgstr "Все отчёты"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Average cost"
+msgstr "Средняя цена покупки"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Company only"
+msgstr "Только компания"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses above {price}"
+msgstr "Пересекает {price} вверх"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses below {price}"
+msgstr "Пересекает {price} вниз"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses {price}"
+msgstr "Пересекает {price}"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Day"
+msgstr "День"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Day range"
+msgstr "Диапазон дня"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Edit alert"
+msgstr "Изменить оповещение"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Expected earnings"
+msgstr "Ожидаемая дата отчёта"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Financial overview"
+msgstr "Обзор финансов"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Financials"
+msgstr "Финансы"
+
+#: src/ui/account/flex_form.rs
+msgid "A query number has digits only."
+msgstr "Номер запроса состоит только из цифр."
+
+#: src/ui/account/settings.rs
+msgid "Account pages"
+msgstr "Страницы счёта"
+
+#: src/ui/account/bar.rs
+msgid "Account settings"
+msgstr "Настройки счёта"
+
+#: src/ui/account/balances.rs
+msgid "Accrued dividends"
+msgstr "Начисленные дивиденды"
+
+#: src/ui/account/flex_form.rs
+msgid "Add your Flex token first."
+msgstr "Сначала добавьте токен Flex."
+
+#: src/ui/account/balances.rs
+msgid "After expiry"
+msgstr "После экспирации"
+
+#: src/ui/account/bar.rs
+msgid "All accounts"
+msgstr "Все счета"
+
+#: src/ui/account/trades.rs
+msgid "All time"
+msgstr "Всё время"
+
+#: src/ui/account/trades.rs
+msgid "All types"
+msgstr "Все типы"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/gallery_tests.rs
+msgid "All, in {currency}"
+msgstr "Все, в {currency}"
+
+#: src/ui/account/orders.rs
+msgid "Also works outside regular hours"
+msgstr "Действует и вне обычных часов"
+
+#: src/ui/account/bands.rs
+msgid "Another copy of Local Charts already reads this account."
+msgstr "Другая копия Local Charts уже читает этот счёт."
+
+#: src/ui/account/trades.rs
+msgid "Assigned"
+msgstr "Назначение"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "24/7 trading awaits weekend verification."
+msgstr "Для торговли 24/7 ещё нужна проверка в выходные."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A fresh live bid and ask are required."
+msgstr "Нужны свежие цены спроса и предложения в реальном времени."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"A stop limit may trigger without filling. Early hours accept limit orders "
+"only."
+msgstr "Стоп-лимит может сработать без исполнения. На ранней сессии доступны только лимитные ордера."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A verified stop for the full quantity is required."
+msgstr "Нужен проверенный стоп на весь объём."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Add a target or stop."
+msgstr "Добавьте цель или стоп."
+
+#: src/ui/trade/ticket/chart/mod.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Add exits"
+msgstr "Добавить выходы"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Adjust exits"
+msgstr "Изменить выходы"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "After"
+msgstr "После"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "After entry ends"
+msgstr "После завершения заявки на вход"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "After the fill"
+msgstr "После исполнения"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "All orders…"
+msgstr "Все ордера…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An exit rounds to zero. Increase its size."
+msgstr "Объём выхода округляется до нуля. Увеличьте его."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An option exercise is unresolved."
+msgstr "Исполнение опциона ещё не подтверждено."
+
+#: src/ui/trade/ticket/figures.rs
+msgid "App estimate at {price} {currency}. The fill price may differ."
+msgstr "Оценка приложения по цене {price} {currency}. Цена исполнения может отличаться."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Available funds"
+msgstr "Доступные средства"
+
+#: src/ui/account/positions.rs
+msgid "Avg price"
+msgstr "Ср. цена"
+
+#: src/ui/account/positions.rs
+msgid "Avg volume"
+msgstr "Ср. объём"
+
+#: src/ui/account/trades.rs
+msgid "Bought"
+msgstr "Куплено"
+
+#: src/ui/account/trades.rs
+msgid "Bought and sold"
+msgstr "Куплено и продано"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Available funds are calculated from IBKR equity with loan minus initial "
+"margin."
+msgstr "Доступные средства равны капиталу с учётом займа по данным IBKR за вычетом начальной маржи."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds are unavailable for this account type."
+msgstr "Для этого типа счёта данные о доступных средствах недоступны."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds fall to 5% of equity or less."
+msgstr "Доступные средства снизятся до 5 % собственного капитала или ниже."
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid ""
+"Bid and ask buttons can send limit orders immediately for {account}. Market "
+"orders, USD amounts, short sales and changes to exits still require review. "
+"Reconnecting or switching accounts turns this off."
+msgstr "Кнопки спроса и предложения могут сразу отправлять лимитные ордера для счёта {account}. Рыночные ордера, суммы в USD, короткие продажи и изменения ордеров на выход по-прежнему требуют проверки. При переподключении или смене счёта функция отключается."
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Borrow fee"
+msgstr "Ставка за заём"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Bracket"
+msgstr "Брекет"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy ask {price}"
+msgstr "Купить по аску {price}"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy market"
+msgstr "Купить по рынку"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Buying power"
+msgstr "Покупательная способность"
+
+#: src/ui/account/balances.rs
+msgid "By currency"
+msgstr "По валютам"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Cancel pending · unprotected"
+msgstr "Отмена ожидается · без защиты"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Change pending"
+msgstr "Ожидается изменение"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Chart orders are unavailable on synthetic prices."
+msgstr "На графике с синтетическими ценами нельзя размещать заявки."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Check the target and stop prices against the entry or market."
+msgstr "Сверьте цели и стопы с ценой входа или рыночной ценой."
+
+#: src/ui/trade/ticket/labels.rs
+msgid ""
+"Check the trail. A trailing limit needs either a limit price or an offset."
+msgstr "Проверьте шаг. Для скользящего стоп-лимита нужна либо цена лимита, либо отступ."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose a supported trigger."
+msgstr "Выберите доступный способ срабатывания."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose how to place the exits."
+msgstr "Выберите способ размещения ордеров на выход."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Close this position before opening one in the opposite direction."
+msgstr "Закройте эту позицию, прежде чем открывать противоположную."
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Configure…"
+msgstr "Настроить…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Confirm the IBKR account and whether it is live or paper."
+msgstr "Подтвердите счёт IBKR и его тип — реальный или демо."
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Contracts"
+msgstr "Контракты"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+msgid "Current FX rate · IBKR"
+msgstr "Текущий курс валют · IBKR"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Current position"
+msgstr "Текущая позиция"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "DRAFT"
+msgstr "ЧЕРНОВИК"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Double bid / ask"
+msgstr "Двойной бид / аск"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Drag on chart"
+msgstr "Перетаскивать на графике"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "Drag to modify · Esc to cancel"
+msgstr "Перетащите для изменения · Esc для отмены"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Each trailing stop starts separately."
+msgstr "Каждый скользящий стоп запускается отдельно."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Early + day"
+msgstr "Ранняя + день"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Enable instant sending?"
+msgstr "Включить мгновенную отправку?"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a positive whole quantity."
+msgstr "Введите положительное целое число."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a valid price."
+msgstr "Введите допустимую цену."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter whole units or a percentage with up to two decimal places."
+msgstr "Введите целое число единиц или процент с точностью до двух знаков после запятой."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Entry orders"
+msgstr "Ордера на вход"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Equity with loan"
+msgstr "Капитал с учётом займа"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Excess liquidity"
+msgstr "Избыточная ликвидность"
+
+#: src/ui/account/balances.rs
+msgid "Excess liquidity as a share of net liquidation. At zero IBKR may close positions."
+msgstr "Избыточная ликвидность как доля чистой ликвидационной стоимости. При нуле IBKR может закрывать позиции."
+
+#: src/ui/account/balances.rs
+msgid "Exchange rate"
+msgstr "Обменный курс"
+
+#: src/ui/account/trades.rs
+msgid "Exercised"
+msgstr "Исполнение опциона"
+
+#: src/ui/account/trades.rs
+msgid "Expiries and dividends"
+msgstr "Экспирации и дивиденды"
+
+#: src/ui/account/balances.rs
+msgid "FX cash"
+msgstr "Деньги FX"
+
+#: src/ui/account/bands.rs
+msgid "Fetch Flex Report"
+msgstr "Получить отчёт Flex"
+
+#: src/ui/account/flex_form.rs
+msgid "Fetch Now"
+msgstr "Получить сейчас"
+
+#: src/ui/account/bar.rs
+msgid "Fetch a Flex report of past trades"
+msgstr "Получить отчёт Flex о прошлых сделках"
+
+#: src/ui/account/trades.rs
+msgid "Fetching your Flex report…"
+msgstr "Получение отчёта Flex…"
+
+#: src/ui/account/orders.rs
+msgid "Fill price"
+msgstr "Цена исполнения"
+
+#: src/ui/account/orders.rs
+msgid "Filled / Quantity"
+msgstr "Исполнено / Количество"
+
+#: src/ui/account/flex_form.rs
+msgid "Flex Web Service is switched off for this account. Turn it on in Client Portal."
+msgstr "Flex Web Service отключён для этого счёта. Включите его в Client Portal."
+
+#: src/ui/account/bands.rs
+#: src/ui/account/mod.rs
+msgid "Follow It"
+msgstr "Перейти туда"
+
+#: src/ui/account/flex_form.rs
+msgid "Forget Token"
+msgstr "Забыть токен"
+
+#: src/ui/setup/words.rs
+msgid "Free with your IBKR account"
+msgstr "Бесплатно со счётом IBKR"
+
+#: src/ui/account/balances.rs
+msgid "Futures options"
+msgstr "Опционы на фьючерсы"
+
+#: src/ui/account/balances.rs
+msgid "Gross position value"
+msgstr "Валовая стоимость позиций"
+
+#: src/ui/account/balances.rs
+msgid "Heard from IBKR at {time}. It sends account values about every three minutes."
+msgstr "Получено от IBKR в {time}. Значения счёта приходят примерно раз в три минуты."
+
+#: src/ui/account/bar.rs
+msgid "Hide amounts and account numbers"
+msgstr "Скрыть суммы и номера счетов"
+
+#: src/ui/account/bands.rs
+msgid "IBKR Is Right"
+msgstr "IBKR прав"
+
+#: src/ui/workspace/quick_access.rs
+#: src/ui/workspace/toolbar.rs
+msgid "IBKR account"
+msgstr "Счёт IBKR"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this Flex token."
+msgstr "IBKR не знает этот токен Flex."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this query number."
+msgstr "IBKR не знает этот номер запроса."
+
+#: src/ui/account/positions.rs
+msgid "IBKR does not say which currency this amount is in, and it cannot be told from the figures yet."
+msgstr "IBKR не указывает валюту этой суммы, и по цифрам её пока определить нельзя."
+
+#: src/ui/account/trades.rs
+msgid "IBKR has not sent it yet. For some trades it comes with the next Flex report."
+msgstr "IBKR ещё не прислал это. Для некоторых сделок это приходит со следующим отчётом Flex."
+
+#: src/ui/account/balances.rs
+msgid "IBKR has not sent the currencies yet."
+msgstr "IBKR ещё не прислал валюты."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR is still making the report. It is asked for again later."
+msgstr "IBKR ещё готовит отчёт. Он будет запрошен снова позже."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR refused the report (code {code})."
+msgstr "IBKR отклонил отчёт (код {code})."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR takes no more requests for now."
+msgstr "IBKR пока не принимает новые запросы."
+
+#: src/ui/setup/words.rs
+msgid "IBKR trade history"
+msgstr "История сделок IBKR"
+
+#: src/ui/account/positions.rs
+msgid "IBKR's average cost, commissions included. After a transfer or a corporate action it can be wrong; statements hold the official cost."
+msgstr "Средняя стоимость по данным IBKR с учётом комиссий. После перевода или корпоративного действия она может быть неверной; официальная стоимость указана в выписках."
+
+#: src/ui/account/orders.rs
+msgid "IBKR's lists no longer have this order and do not say what became of it. Check it in IBKR's app."
+msgstr "В списках IBKR этого ордера больше нет, и что с ним стало, не сказано. Проверьте его в приложении IBKR."
+
+#: src/ui/account/balances.rs
+msgid "IBKR's server is resetting. These figures may be wrong for the moment."
+msgstr "Сервер IBKR перезагружается. Эти цифры могут быть временно неверны."
+
+#: src/ui/account/flex_form.rs
+msgid "In Client Portal, open Performance & Reports ▸ Flex Queries and make an Activity Flex Query."
+msgstr "В Client Portal откройте Performance & Reports ▸ Flex Queries и создайте Activity Flex Query."
+
+#: src/ui/account/bar.rs
+msgid "In the account's currency"
+msgstr "В валюте счёта"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Exchange hours only"
+msgstr "Только в часы работы биржи"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exit duration"
+msgstr "Срок выхода"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exits"
+msgstr "Выходы"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Exits exceed the available quantity."
+msgstr "Объём выходов превышает доступное количество."
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Exits {exits} exceed position {held}"
+msgstr "Выходы {exits} превышают позицию {held}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Exits · app estimates"
+msgstr "Выходы · оценка приложения"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Expires {date}"
+msgstr "Истекает {date}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Follow"
+msgstr "Следить"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Futures margin not provided by IBKR"
+msgstr "IBKR не указал маржу по фьючерсам"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Held {held} · Reserved {reserved} · Available {free}"
+msgstr "Позиция {held} · В резерве {reserved} · Доступно {free}"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Hide quick buttons on all charts"
+msgstr "Скрыть быстрые кнопки на всех графиках"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept that up to {gap} of {total} ({percent}%) may have no stop between "
+"replies. An interruption can prolong this gap."
+msgstr "Я понимаю, что между ответами до {gap} из {total} ({percent}%) могут остаться без стопа. При сбое этот период может затянуться."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept the closest stop for all {qty} units at {price} until the other stops"
+" are in place."
+msgstr "Я принимаю ближайший стоп по цене {price} на все {qty} ед. до установки остальных стопов."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "I understand that {qty} units have no stop until protected separately."
+msgstr "Я понимаю, что для {qty} ед. не будет стопа, пока для них не установят отдельную защиту."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR Canada blocks API orders on Canadian exchanges. Use an IBKR app."
+msgstr "IBKR Canada блокирует ордера через API на канадских биржах. Используйте приложение IBKR."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR allows 15 working orders per side, including existing orders."
+msgstr "IBKR допускает 15 активных ордеров на каждую сторону, включая уже размещённые."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "IBKR does not preview buying power or excess liquidity after the order."
+msgstr "IBKR не показывает в предпросмотре покупательную способность и избыточную ликвидность после ордера."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR ignored extended hours"
+msgstr "IBKR проигнорировал расширенную сессию"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR refused the order."
+msgstr "IBKR отклонил ордер."
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "IBKR will cancel the linked order too. The position may lose its stop."
+msgstr "IBKR также отменит связанный ордер. Позиция может остаться без стопа."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Inactive"
+msgstr "Неактивен"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes overnight trading, excluding the early session."
+msgstr "Включает ночные торги без ранней сессии."
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes the early session. Limit orders only."
+msgstr "Включает раннюю сессию. Только лимитные ордера."
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes weekends. Limit orders only."
+msgstr "Включает выходные. Только лимитные ордера."
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Initial margin"
+msgstr "Начальная маржа"
+
+#: src/ui/account/flex_form.rs
+msgid "Interactive Brokers could not be reached."
+msgstr "Не удалось связаться с Interactive Brokers."
+
+#: src/ui/account/trades.rs
+msgid "Is this account live or paper?"
+msgstr "Этот счёт реальный или демо?"
+
+#: src/ui/account/bands.rs
+msgid "Is this account live or paper? Show the amounts to see its number and answer."
+msgstr "Этот счёт реальный или демо? Покажите суммы, чтобы увидеть его номер и ответить."
+
+#: src/ui/account/bands.rs
+msgid "Is {account} your live account or a paper account? IBKR does not say, so check the program you signed in to. Local Charts keeps the two apart."
+msgstr "{account} — ваш реальный счёт или демо-счёт? IBKR этого не сообщает, поэтому проверьте в программе, в которую вы вошли. Local Charts ведёт их раздельно."
+
+#: src/ui/account/trades.rs
+msgid "It comes with the next Flex report"
+msgstr "Придёт со следующим отчётом Flex"
+
+#: src/ui/account/flex_form.rs
+msgid "It has accounts you have not called live or paper yet. Answer that on an account page and fetch it again."
+msgstr "В нём есть счета, которые вы ещё не отметили как реальные или демо. Ответьте на странице счёта и получите отчёт снова."
+
+#: src/ui/setup/words.rs
+msgid "Kept on this computer and fetched once each morning"
+msgstr "Хранятся на этом компьютере и запрашиваются раз в день утром"
+
+#: src/ui/account/bands.rs
+msgid "Last confirmed {time}."
+msgstr "Последнее подтверждение {time}."
+
+#: src/ui/account/flex_form.rs
+msgid "Last report {time}"
+msgstr "Последний отчёт {time}"
+
+#: src/ui/settings/ibkr.rs
+msgid "Leave Read-Only API on: Local Charts reads prices and your account and never places orders."
+msgstr "Оставьте Read-Only API включённым: Local Charts читает цены и ваш счёт и никогда не выставляет ордера."
+
+#: src/ui/account/balances.rs
+msgid "Liquidity and buying power"
+msgstr "Ликвидность и покупательная способность"
+
+#: src/ui/account/balances.rs
+msgid "Little is left above what IBKR requires. It may close positions without asking."
+msgstr "Сверх требований IBKR осталось мало. Позиции могут быть закрыты без предупреждения."
+
+#: src/ui/account/bands.rs
+#: src/ui/account/gallery_tests.rs
+msgid "Live Account"
+msgstr "Реальный счёт"
+
+#: src/ui/account/trades.rs
+msgid "Local Charts was not connected for a while. Trades from then may be missing until a Flex report covers it."
+msgstr "Local Charts некоторое время не был подключён. Сделок за это время может не хватать, пока их не охватит отчёт Flex."
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead"
+msgstr "Прогноз"
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead takes effect {time}"
+msgstr "Прогноз вступит в силу {time}"
+
+#: src/ui/book/sales.rs
+msgid "Average price"
+msgstr "Средняя цена"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Best bid must be below best ask"
+msgstr "Лучшая цена покупки должна быть ниже лучшей цены продажи"
+
+#: src/ui/book/input.rs
+msgid "BookTrader"
+msgstr "BookTrader"
+
+#: src/ui/book/sales.rs
+msgid "Bunched trade"
+msgstr "Сгруппированная сделка"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Buy Market"
+msgstr "Купить по рынку"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy limit {qty} @ {price}"
+msgstr "Лимит на покупку {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy stop {qty} @ {price}"
+msgstr "Стоп на покупку {qty} @ {price}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel all"
+msgstr "Отменить все"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel {symbol} orders"
+msgstr "Отменить ордера на {symbol}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Check quote"
+msgstr "Проверить котировку"
+
+#: src/ui/book/sales.rs
+msgid "Cond."
+msgstr "Усл."
+
+#: src/ui/book/mod.rs
+msgid "Connection lost · {reason} · {time}"
+msgstr "Связь потеряна · {reason} · {time}"
+
+msgid "Contract no longer listed"
+msgstr "Контракт больше не торгуется"
+
+msgid "Decrease ratio"
+msgstr "Уменьшить коэффициент"
+
+msgid "Delayed · Frozen"
+msgstr "С задержкой · Заморожено"
+
+msgid "Double-click to open the contract"
+msgstr "Дважды щёлкните, чтобы открыть контракт"
+
+msgid "Estimated IV at the nearest strike"
+msgstr "Оценка IV у ближайшего страйка"
+
+msgid "European estimate · 4% rate · no dividends"
+msgstr "Европейская модель · ставка 4% · без дивидендов"
+
+msgid "Expiry P&L"
+msgstr "Результат на экспирацию"
+
+msgid "First expiry · estimated"
+msgstr "Первая экспирация · оценка"
+
+msgid "Gamma"
+msgstr "Гамма"
+
+msgid "Guaranteed combo"
+msgstr "Гарантированная комбинация"
+
+#: src/ui/book/depth.rs
+msgid "Cumulative depth"
+msgstr "Накопленная глубина"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Custom quantity"
+msgstr "Своё количество"
+
+#: src/ui/book/sales.rs
+msgid "Day volume"
+msgstr "Объём дня"
+
+#: src/ui/book/depth.rs
+msgid "Depth {used}/{max}"
+msgstr "Глубина {used}/{max}"
+
+#: src/ui/book/sales.rs
+msgid "Derivatively priced"
+msgstr "Производная цена"
+
+#: src/ui/book/sales.rs
+msgid "Earlier trades"
+msgstr "Ранние сделки"
+
+#: src/ui/book/ladder/controls.rs
+#: src/ui/book/sales.rs
+msgid "Enter a positive whole number"
+msgstr "Введите целое число больше нуля"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Enter a quantity"
+msgstr "Введите количество"
+
+#: src/ui/book/sales.rs
+msgid "Enter a whole number"
+msgstr "Введите целое число"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Follow price"
+msgstr "Следить за ценой"
+
+#: src/ui/futures/details.rs
+msgid "1-contract margin (for your account)"
+msgstr "Маржа за 1 контракт (для вашего счёта)"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "All roots"
+msgstr "Все базовые коды"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "America Index"
+msgstr "Индексы США"
+
+#: src/ui/futures/words.rs
+msgid "Another computer is sending orders."
+msgstr "Другой компьютер отправляет ордера."
+
+#: src/ui/futures/words.rs
+msgid "Another session has market data. Last confirmed {time}."
+msgstr "Рыночные данные получает другой сеанс. Последнее подтверждение в {time}."
+
+#: src/ui/futures/columns.rs
+msgid "Bid / Ask"
+msgstr "Бид / Аск"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Calendar spreads"
+msgstr "Календарные спреды"
+
+#: src/ui/futures/words.rs
+msgid "Cancel pending"
+msgstr "Ожидание отмены"
+
+#: src/ui/futures/columns.rs
+msgid "Change from settlement. An asterisk means the previous close was used."
+msgstr "Изменение от расчётной цены. Звёздочка означает, что за основу взята цена предыдущего закрытия."
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Charts only"
+msgstr "Только графики"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Check protection"
+msgstr "Проверить защиту"
+
+#: src/ui/futures/details.rs
+msgid "Check the next contract month."
+msgstr "Проверьте следующий контракт."
+
+#: src/ui/futures/details.rs
+msgid "Check the next month before first notice or the last trade."
+msgstr "Проверьте следующий контракт до первого уведомления или последних торгов."
+
+#: src/ui/futures/controls.rs
+msgid "Check the root on line {line}."
+msgstr "Проверьте базовый код в строке {line}."
+
+#: src/ui/futures/columns.rs
+msgid "Chg %"
+msgstr "Изм. %"
+
+#: src/host/account/flex.rs
+msgid "Choose a Flex report"
+msgstr "Выберите отчёт Flex"
+
+#: src/ui/account/bar.rs
+msgid "Choose a page"
+msgstr "Выбрать страницу"
+
+#: src/ui/account/bar.rs
+msgid "Choose an account"
+msgstr "Выбрать счёт"
+
+#: src/ui/account/flex_form.rs
+msgid "Choose how long it lasts, up to a year. A new token ends the old one."
+msgstr "Выберите срок действия, не более года. Новый токен отменяет старый."
+
+#: src/ui/account/bar.rs
+msgid "Choose what is shown"
+msgstr "Выбрать, что показывать"
+
+#: src/ui/account/orders.rs
+#: src/ui/account/trades.rs
+msgid "Combo ({legs} legs)"
+msgstr "Комбо ({legs} ноги)"
+
+#: src/ui/account/trades.rs
+msgid "Commissions"
+msgstr "Комиссии"
+
+#: src/ui/setup/words.rs
+msgid "Commissions and results that IBKR only settles overnight"
+msgstr "Комиссии и результаты, которые IBKR рассчитывает только ночью"
+
+#: src/ui/account/orders.rs
+msgid "Completed"
+msgstr "Завершённые"
+
+#: src/ui/account/mod.rs
+msgid "Confirmed {time}"
+msgstr "Подтверждено {time}"
+
+#: src/ui/account/mod.rs
+msgid "Connecting to Trader Workstation or IB Gateway…"
+msgstr "Подключение к Trader Workstation или IB Gateway…"
+
+#: src/ui/account/bands.rs
+msgid "Connection lost. {reason}"
+msgstr "Соединение потеряно. {reason}"
+
+#: src/ui/account/list.rs
+msgid "Copy row"
+msgstr "Копировать строку"
+
+#: src/ui/account/trades.rs
+msgid "Corrected"
+msgstr "Исправлено"
+
+#: src/ui/account/positions.rs
+msgid "Cost basis"
+msgstr "Стоимость покупки"
+
+#: src/ui/futures/words.rs
+msgid "Confirm the live or paper account first."
+msgstr "Сначала подтвердите реальный или учебный счёт."
+
+#: src/ui/futures/words.rs
+msgid "Connection lost. Last confirmed {time}."
+msgstr "Связь потеряна. Последнее подтверждение в {time}."
+
+#: src/ui/futures/details.rs
+msgid "Continuous (charts only — orders use {front})"
+msgstr "Непрерывный (только графики — для ордеров используется {front})"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Contract"
+msgstr "Контракт"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/details.rs
+msgid "Contract details"
+msgstr "Сведения о контракте"
+
+#: src/ui/futures/details.rs
+msgid "Contract value"
+msgstr "Стоимость контракта"
+
+#: src/ui/futures/words.rs
+msgid "Currencies"
+msgstr "Валюты"
+
+#: src/ui/account/balances.rs
+msgid "Current"
+msgstr "Сейчас"
+
+#: src/ui/account/trades.rs
+msgid "Custom dates"
+msgstr "Свои даты"
+
+#: src/ui/account/positions.rs
+msgid "Daily % of account"
+msgstr "День, % счёта"
+
+#: src/ui/account/positions.rs
+#: src/ui/account/summary.rs
+msgid "Daily P&L"
+msgstr "P&L за день"
+
+#: src/ui/account/positions.rs
+msgid "Delayed price"
+msgstr "Цена с задержкой"
+
+#: src/ui/account/trades.rs
+msgid "Each trade"
+msgstr "Каждая сделка"
+
+#: src/ui/account/flex_form.rs
+msgid "Enter the query's number and the token here."
+msgstr "Введите здесь номер запроса и токен."
+
+#: src/ui/account/balances.rs
+msgid "Equity and cash"
+msgstr "Капитал и деньги"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Daily break"
+msgstr "Ежедневный перерыв"
+
+#: src/ui/futures/words.rs
+msgid "Delayed and frozen"
+msgstr "С задержкой, обновление приостановлено"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Delete group"
+msgstr "Удалить группу"
+
+#: src/ui/futures/details.rs
+msgid "Double-click for contract details."
+msgstr "Дважды щёлкните, чтобы увидеть сведения о контракте."
+
+#: src/ui/futures/controls.rs
+msgid "Duplicate root on line {line}."
+msgstr "Повтор базового кода в строке {line}."
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Edit group"
+msgstr "Изменить группу"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "Energy"
+msgstr "Энергоносители"
+
+#: src/ui/futures/words.rs
+msgid "Exits exceed position"
+msgstr "Объём выхода превышает позицию"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Expired (2 years)"
+msgstr "Истёкшие (2 года)"
+
+#: src/ui/futures/details.rs
+msgid "Expires in {days}d"
+msgstr "До экспирации {days} дн."
+
+#: src/ui/futures/words.rs
+msgid "Feed unconfirmed"
+msgstr "Источник не подтверждён"
+
+#: src/ui/futures/controls.rs
+msgid "Find a futures root"
+msgstr "Найти базовый код фьючерса"
+
+#: src/ui/futures/details.rs
+msgid "First notice day"
+msgstr "Первый день уведомления"
+
+#: src/ui/futures/cells.rs
+msgid "Front"
+msgstr "Ближний"
+
+#: src/ui/futures/words.rs
+msgid "Frozen"
+msgstr "Обновление приостановлено"
+
+#: src/ui/book/depth.rs
+msgid "Group by price"
+msgstr "По цене"
+
+#: src/ui/book/sales.rs
+msgid "Highlight sweeps"
+msgstr "Выделять свипы"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "IBKR blocks orders on Canadian exchanges"
+msgstr "IBKR блокирует ордера на канадских биржах"
+
+#: src/ui/book/sales.rs
+msgid "IBKR has no live option ticks. Recent trades refresh every 15 seconds."
+msgstr "IBKR не даёт тики опционов в реальном времени. Последние сделки обновляются каждые 15 секунд."
+
+#: src/ui/book/sales.rs
+msgid "IBKR tick limit · RTVolume has no venue or conditions"
+msgstr "Лимит тиков IBKR · В RTVolume нет площадки и условий"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant OFF"
+msgstr "Сразу ВЫКЛ"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant ON"
+msgstr "Сразу ВКЛ"
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant sending is on for bid and ask."
+msgstr "Мгновенная отправка по биду и аску включена."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Insufficient margin"
+msgstr "Недостаточно маржи"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Largest temporary gap · {gap} units ({percent}%)"
+msgstr "Временно без защиты до · {gap} ед. ({percent}%)"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Last confirmed · {time}"
+msgstr "Последнее подтверждение · {time}"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Linked exits need paper verification. Use one stop and price alerts."
+msgstr "Связанные выходы требуют проверки на демосчёте. Используйте один стоп и ценовые оповещения."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Live trading needs successful paper tests and approval."
+msgstr "Для реальной торговли нужны успешные тесты на демосчёте и разрешение."
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Maintenance margin"
+msgstr "Поддерживающая маржа"
+
+#: src/ui/account/balances.rs
+msgid "Margin and buying power are shown for each account and never added up."
+msgstr "Маржа и покупательная способность показаны по каждому счёту и никогда не суммируются."
+
+#: src/ui/account/balances.rs
+msgid "Margin cushion"
+msgstr "Запас маржи"
+
+#: src/ui/account/balances.rs
+msgid "Margin requirements"
+msgstr "Требования к марже"
+
+#: src/ui/account/positions.rs
+msgid "Market value"
+msgstr "Рыночная стоимость"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Next payment"
+msgstr "Следующая выплата"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Not enough history"
+msgstr "Недостаточно данных"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Pin company"
+msgstr "Закрепить компанию"
+
+#: src/ui/account/trades.rs
+msgid "Mean price, by quantity"
+msgstr "Средняя цена по количеству"
+
+#: src/ui/account/balances.rs
+msgid "Month's interest"
+msgstr "Проценты за месяц"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Net liquidation"
+msgstr "Чистая ликвидационная стоимость"
+
+#: src/ui/account/balances.rs
+msgid "Net liquidation uncertainty"
+msgstr "Погрешность чистой ликвидационной стоимости"
+
+#: src/ui/account/positions.rs
+msgid "Next"
+msgstr "Далее"
+
+#: src/ui/account/mod.rs
+msgid "No Trader Workstation or IB Gateway found"
+msgstr "Trader Workstation или IB Gateway не найдены"
+
+#: src/ui/account/gallery_tests.rs
+#: src/ui/account/orders.rs
+msgid "No orders today"
+msgstr "Сегодня нет ордеров"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Margin impact"
+msgstr "Влияние на маржу"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Market orders and buys at the ask"
+msgstr "Рыночные ордера и покупки по цене предложения"
+
+#: src/ui/trade/ticket/editor/mod.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Master stop"
+msgstr "Основной стоп"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send OFF"
+msgstr "Мгновенная отправка выкл."
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send ON"
+msgstr "Мгновенная отправка вкл."
+
+#: src/ui/book/sales.rs
+msgid "Intermarket sweep"
+msgstr "Межрыночный свип"
+
+#: src/ui/book/sales.rs
+msgid "Jump to latest"
+msgstr "К последней сделке"
+
+#: src/ui/book/sales.rs
+msgid "Large trade size"
+msgstr "Размер крупной сделки"
+
+#: src/ui/book/mod.rs
+msgid "Level 2"
+msgstr "Уровень 2"
+
+#: src/ui/book/depth.rs
+msgid "Level 2 subscription required"
+msgstr "Нужна подписка на уровень 2"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "Listing not verified"
+msgstr "Листинг не проверен"
+
+#: src/ui/book/sales.rs
+msgid "Live ticks"
+msgstr "Тики онлайн"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Lock ladder"
+msgstr "Закрепить лестницу"
+
+#: src/ui/book/input.rs
+msgid "Market depth"
+msgstr "Глубина рынка"
+
+#: src/ui/book/depth.rs
+msgid "Mid"
+msgstr "Середина"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "New review after fill"
+msgstr "Новое подтверждение после исполнения"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "No attached stop"
+msgstr "Без привязанного стопа"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "No data"
+msgstr "Нет данных"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "No open orders"
+msgstr "Нет открытых ордеров"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "No stop for {qty} units"
+msgstr "Нет стопа для {qty} ед."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/labels.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Not provided by IBKR"
+msgstr "Нет данных от IBKR"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Offline"
+msgstr "Нет связи"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Offset"
+msgstr "Отступ"
+
+#: src/ui/trade/ticket/editor/exits.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "One stop + alerts"
+msgstr "Стоп + оповещения"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Order details changed. Request a new preview."
+msgstr "Данные ордера изменились. Запросите новый предпросмотр."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Outside session · unprotected"
+msgstr "Вне сессии · без защиты"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "PAPER"
+msgstr "ДЕМО"
+
+#: src/ui/account/bands.rs
+msgid "Paper Account"
+msgstr "Демо-счёт"
+
+#: src/ui/account/trades.rs
+msgid "Partial: {count} trade waits for its cost"
+msgid_plural "Partial: {count} trades wait for their cost"
+msgstr[0] "Частично: {count} сделка ждёт стоимости"
+msgstr[1] "Частично: {count} сделки ждут стоимости"
+msgstr[2] "Частично: {count} сделок ждут стоимости"
+
+#: src/ui/account/orders.rs
+msgid "Partly filled"
+msgstr "Исполнен частично"
+
+#: src/ui/account/flex_form.rs
+msgid "Past trades with Flex reports"
+msgstr "Прошлые сделки из отчётов Flex"
+
+#: src/ui/account/balances.rs
+msgid "Pending card charges"
+msgstr "Ожидающие списания по карте"
+
+#: src/ui/account/orders.rs
+msgid "Placed by another program, connection number {number}"
+msgstr "Выставлен другой программой, номер подключения {number}"
+
+#: src/ui/account/orders.rs
+msgid "Placed by {name}"
+msgstr "Выставил {name}"
+
+#: src/ui/account/orders.rs
+msgid "Placed in one of IBKR's own apps"
+msgstr "Выставлен в одном из приложений IBKR"
+
+#: src/ui/account/positions.rs
+msgid "Positions are not known during the outage"
+msgstr "Пока нет связи, позиции неизвестны"
+
+#: src/ui/account/settings.rs
+msgid "Positions, orders, trades and balances from your IBKR account. They only read. Off: nothing is connected, and trades already kept stay."
+msgstr "Позиции, ордера, сделки и балансы вашего счёта IBKR. Страницы только читают. Выключено: ничего не подключено, сохранённые сделки остаются."
+
+#: src/ui/account/positions.rs
+msgid "Previous"
+msgstr "Назад"
+
+#: src/ui/account/flex_form.rs
+msgid "Query number"
+msgstr "Номер запроса"
+
+#: src/ui/account/bar.rs
+msgid "Read everything again"
+msgstr "Прочитать всё заново"
+
+#: src/ui/account/mod.rs
+msgid "Read-Only API is on in the program's settings."
+msgstr "В настройках программы включён Read-Only API."
+
+#: src/ui/account/trades.rs
+msgid "Reading your trades…"
+msgstr "Чтение ваших сделок…"
+
+#: src/ui/account/trades.rs
+msgid "Reinvested dividend"
+msgstr "Реинвестированный дивиденд"
+
+#: src/ui/account/flex_form.rs
+msgid "Section Trades with Executions and all fields, format XML, date format yyyyMMdd, and every account you want."
+msgstr "Раздел Trades с Executions и всеми полями, формат XML, формат даты yyyyMMdd и все нужные вам счета."
+
+#: src/ui/account/trades.rs
+msgid "Security type"
+msgstr "Тип бумаги"
+
+#: src/ui/account/orders.rs
+msgid "Sending"
+msgstr "Отправляется"
+
+#: src/ui/account/trades.rs
+msgid "Set Up Flex Reports…"
+msgstr "Настроить отчёты Flex…"
+
+#: src/ui/account/balances.rs
+msgid "Settled cash"
+msgstr "Рассчитанные деньги"
+
+#: src/ui/account/trades.rs
+msgid "Several"
+msgstr "Несколько"
+
+#: src/ui/account/bands.rs
+msgid "Show Amounts"
+msgstr "Показать суммы"
+
+#: src/ui/account/bar.rs
+msgid "Show amounts and account numbers"
+msgstr "Показать суммы и номера счетов"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Past trades"
+msgstr "Прошлые сделки"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Pinned"
+msgstr "Закреплён"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Profit"
+msgstr "Прибыль"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "SEC EDGAR"
+msgstr "SEC EDGAR"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Show watchlist"
+msgstr "Показать список наблюдения"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Unpin company"
+msgstr "Открепить компанию"
+
+#: src/ui/watchlist/frame.rs
+msgid "Dock in sidebar"
+msgstr "Закрепить на боковой панели"
+
+#: src/ui/watchlist/frame.rs
+msgid "Open in a window"
+msgstr "Открыть в окне"
+
+#: src/ui/watchlist/frame.rs
+msgid "Show over chart"
+msgstr "Показать поверх графика"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Plain stops only work in regular hours. Use a stop limit outside them."
+msgstr "Обычные стопы действуют только на основной сессии. Вне её используйте стоп-лимит."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes a full fill before any attached exits."
+msgstr "Позиция рассчитана при полном исполнении заявки до исполнения связанных заявок на выход."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes each covered unit exits once."
+msgstr "При расчёте позиции выход по каждой охваченной единице учитывается один раз."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Position exits"
+msgstr "Выходы из позиции"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Preview valid for {seconds} s"
+msgstr "Предпросмотр действует ещё {seconds} с"
+
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Previous quantity · {qty}"
+msgstr "Предыдущее количество · {qty}"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Protected"
+msgstr "Под защитой"
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Protected {covered} / {held}"
+msgstr "Под защитой {covered} / {held}"
+
+#: src/ui/book/sales.rs
+msgid "Min size"
+msgstr "Мин. объём"
+
+#: src/ui/book/depth.rs
+msgid "More venues available: {list}"
+msgstr "Другие доступные площадки: {list}"
+
+#: src/ui/book/depth.rs
+msgid "Move depth slot here"
+msgstr "Перенести сюда слот глубины"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My buy"
+msgstr "Моя покупка"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My sell"
+msgstr "Моя продажа"
+
+#: src/ui/book/sales.rs
+msgid "No matching trades"
+msgstr "Нет подходящих сделок"
+
+#: src/ui/book/mod.rs
+msgid "No quote · IBKR {code}"
+msgstr "Нет котировки · IBKR {code}"
+
+#: src/ui/book/depth.rs
+msgid "Odd"
+msgstr "Неп."
+
+#: src/ui/book/sales.rs
+msgid "Odd lot"
+msgstr "Неполный лот"
+
+#: src/ui/book/depth.rs
+#: src/ui/book/sales.rs
+msgid "Odd lots"
+msgstr "Неполные лоты"
+
+#: src/ui/book/sales.rs
+msgid "Option trades · 15 s"
+msgstr "Опционы · 15 с"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Paper"
+msgstr "Демо"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Pin to keep an item when space is short. Use the eye to show or hide it."
+msgstr "Закрепите элемент, чтобы он остался при нехватке места. Значок глаза показывает или скрывает его."
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Pinned quotes"
+msgstr "Закреплённые котировки"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio movers"
+msgstr "Лидеры изменений в портфеле"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio value"
+msgstr "Стоимость портфеля"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Positions and orders"
+msgstr "Позиции и заявки"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Previous bar"
+msgstr "Предыдущий бар"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Previous month"
+msgstr "Предыдущий месяц"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Price scale"
+msgstr "Ценовая шкала"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Quote"
+msgstr "Котировка"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Ready-made sets"
+msgstr "Готовые наборы"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Remind me"
+msgstr "Напомнить"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove block"
+msgstr "Удалить блок"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove set"
+msgstr "Удалить набор"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Replay is unavailable."
+msgstr "Воспроизведение недоступно."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Return to live"
+msgstr "Вернуться к графику в реальном времени"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Rotate every five seconds"
+msgstr "Менять каждые пять секунд"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Run the screener to see movers for a large list."
+msgstr "Запустите скринер, чтобы увидеть лидеров роста и падения в большом списке."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Save as new set"
+msgstr "Сохранить как новый набор"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Save failed"
+msgstr "Не удалось сохранить"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Save now"
+msgstr "Сохранить сейчас"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Saved sets"
+msgstr "Сохранённые наборы"
+
+#: src/ui/workspace/bottom_bar/mod.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Screener snapshot"
+msgstr "Снимок скринера"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Sector funds"
+msgstr "Отраслевые фонды"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Select markets from your charts, watchlists or ready picks. Quotes stay in the"
+" order you choose."
+msgstr "Выберите рынки из графиков, списков наблюдения или готовых подборок. Котировки сохранят выбранный порядок."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Set name"
+msgstr "Название набора"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Shorten labels first"
+msgstr "Сначала сокращать подписи"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Show bar"
+msgstr "Показать строку"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Show figures"
+msgstr "Показать суммы"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Show seconds"
+msgstr "Показывать секунды"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Sign in for trading to see account figures."
+msgstr "Войдите в торговый аккаунт, чтобы увидеть показатели счёта."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Simple"
+msgstr "Простой"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Start date"
+msgstr "Дата начала"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Status bar"
+msgstr "Строка состояния"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Strongest and weakest of the 11 US sector funds."
+msgstr "Самый сильный и самый слабый из 11 отраслевых фондов США."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "This layout"
+msgstr "Этот макет"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Trading panel"
+msgstr "Торговая панель"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Unsaved"
+msgstr "Не сохранено"
+
+#: src/pine_studio/ai/review_view.rs
+msgctxt "review line numbers"
+msgid "New"
+msgstr "Новый"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Version & updates"
+msgstr "Версия и обновления"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Watchlist movers"
+msgstr "Лидеры роста и падения в списке наблюдения"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Working orders"
+msgstr "Активные заявки"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "World clocks"
+msgstr "Мировое время"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "YTD"
+msgstr "С начала года"
+
+#: src/ui/book/sales.rs
+msgid "Past limit"
+msgstr "За пределами лимита"
+
+#: src/ui/book/sales.rs
+msgid "Paused · +{count} new"
+msgstr "Пауза · +{count} новых"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Pos {qty}"
+msgstr "Поз. {qty}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty"
+msgstr "Кол-во"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Quick"
+msgstr "Быстро"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Quick buttons"
+msgstr "Быстрые кнопки"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Quote or quantity changed. Nothing was sent."
+msgstr "Цена или количество изменились. Ничего не отправлено."
+
+#: src/ui/trade/ticket/confirmation/reading.rs
+msgid "Read the full review to continue."
+msgstr "Чтобы продолжить, прочтите всю сводку."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Reduce exits first, wait for IBKR, then close and restore exits for the "
+"remaining position."
+msgstr "Сначала уменьшите объём выходов, дождитесь ответа IBKR, затем закройте позицию и восстановите выходы для остатка."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Refresh preview"
+msgstr "Обновить предпросмотр"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Retained stop · {role} · #{pair}"
+msgstr "Сохраняемый стоп · {role} · № {pair}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review"
+msgstr "Проверить"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review live order"
+msgstr "Проверка реального ордера"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review paper order"
+msgstr "Проверка демоордера"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review {side} {qty} {symbol}"
+msgstr "Проверить · {side} {qty} {symbol}"
+
+#: src/ui/trade/ticket/editor/form.rs
+msgid "Route"
+msgstr "Маршрут"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a tradable contract with a real expiry."
+msgstr "Выберите торгуемый контракт с реальным сроком истечения."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a valid route."
+msgstr "Выберите допустимый маршрут."
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell bid {price}"
+msgstr "Продать по биду {price}"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell market"
+msgstr "Продать по рынку"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sells at the bid"
+msgstr "Продажи по цене спроса"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Shares"
+msgstr "Акции"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Shares available to short"
+msgstr "Акции для короткой продажи"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Shift+drag to move linked exits"
+msgstr "Перетащите с Shift для сдвига связанных выходов"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Show amounts to trade."
+msgstr "Покажите суммы для торговли."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Show quick buttons on all charts"
+msgstr "Показать быстрые кнопки на всех графиках"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty {qty} ▾"
+msgstr "Кол-во {qty} ▾"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Re-centre"
+msgstr "По центру"
+
+#: src/ui/book/mod.rs
+msgid "Read only · {reason}"
+msgstr "Только чтение · {reason}"
+
+msgid "Review combo"
+msgstr "Проверить комбо"
+
+msgid "Risk reversal"
+msgstr "Разворот риска"
+
+msgid "Rotating · {time}"
+msgstr "По очереди · {time}"
+
+msgid "SMART combo legs may fill separately"
+msgstr "Части комбинации SMART могут исполниться отдельно"
+
+msgid "Select an ask to buy or a bid to sell."
+msgstr "Выберите аск для покупки или бид для продажи."
+
+msgid "Select at least two legs."
+msgstr "Выберите не менее двух частей."
+
+#: src/ui/book/mod.rs
+msgid "Resetting depth…"
+msgstr "Сброс глубины…"
+
+#: src/ui/book/sales.rs
+msgid "Sampled bid {bid} · ask {ask}"
+msgstr "Замер Bid {bid} · Ask {ask}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Sell Market"
+msgstr "Продать по рынку"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell limit {qty} @ {price}"
+msgstr "Лимит на продажу {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell stop {qty} @ {price}"
+msgstr "Стоп на продажу {qty} @ {price}"
+
+#: src/ui/futures/words.rs
+msgid "Gateway has automatic resubmission enabled."
+msgstr "В Gateway включена автоматическая повторная отправка ордеров."
+
+#: src/ui/futures/words.rs
+msgid "Gateway has the read-only API enabled."
+msgstr "В Gateway включён режим API только для чтения."
+
+#: src/ui/futures/words.rs
+msgid "Grains"
+msgstr "Зерновые"
+
+#: src/ui/futures/controls.rs
+msgid "Group name"
+msgstr "Название группы"
+
+#: src/ui/futures/words.rs
+msgid "IBKR Canada blocks orders on Canadian exchanges."
+msgstr "IBKR Canada блокирует ордера на канадских биржах."
+
+msgid "Increase ratio"
+msgstr "Увеличить коэффициент"
+
+msgid "Iron condor"
+msgstr "Железный кондор"
+
+msgid "Lines {open}/{limit}"
+msgstr "Линии {open}/{limit}"
+
+msgid "Listing exchange unconfirmed"
+msgstr "Биржа листинга не подтверждена"
+
+msgid "Live US options require OPRA (USD 1.50/month) and underlying data."
+msgstr "Для опционов США в реальном времени нужны OPRA (1,50 USD в месяц) и данные базового актива."
+
+msgid "Live quotes required"
+msgstr "Нужны котировки в реальном времени"
+
+msgid "Net {bid} / {ask}"
+msgstr "Нетто {bid} / {ask}"
+
+msgid "No listed options"
+msgstr "Нет доступных опционов"
+
+msgid "Option chain"
+msgstr "Доска опционов"
+
+msgid "Paused · lines freed"
+msgstr "Пауза · линии свободны"
+
+msgid "Paused · lines freed · {time}"
+msgstr "Пауза · линии свободны · {time}"
+
+msgid "Per calendar day"
+msgstr "За календарный день"
+
+msgid "Per percentage point of volatility"
+msgstr "На процентный пункт волатильности"
+
+msgid "Position {qty} · Average {price} · Working {working}"
+msgstr "Позиция {qty} · Средняя {price} · В работе {working}"
+
+#: src/ui/futures/mod.rs
+msgid "IBKR has not identified the front month."
+msgstr "IBKR ещё не определил ближний контракт."
+
+#: src/ui/futures/words.rs
+msgid "IBKR signed out. Last confirmed {time}."
+msgstr "Сеанс IBKR завершён. Последнее подтверждение в {time}."
+
+#: src/ui/futures/cells.rs
+msgid "Indicative"
+msgstr "Ориентир"
+
+#: src/ui/futures/details.rs
+msgid "Indicative spread. The near month minus the far month."
+msgstr "Ориентировочный спред. Цена ближнего контракта минус цена дальнего."
+
+#: src/ui/futures/details.rs
+msgid "Init {initial} / Maint {maintenance}"
+msgstr "Нач. {initial} / Подд. {maintenance}"
+
+#: src/ui/futures/details.rs
+msgid "Initial {initial} · Maintenance {maintenance}"
+msgstr "Начальная {initial} · Поддерживающая {maintenance}"
+
+#: src/ui/futures/words.rs
+msgid "Interest rates"
+msgstr "Ставки"
+
+#: src/ui/futures/columns.rs
+msgid "LTD"
+msgstr "Посл. день"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Last price received"
+msgstr "Последняя полученная цена"
+
+#: src/ui/futures/details.rs
+msgid "Last trade in local time"
+msgstr "Конец торгов по местному времени"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Last trading day"
+msgstr "Последний день торгов"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable"
+msgstr "Маржа недоступна"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable (read-only)"
+msgstr "Маржа недоступна (только чтение)"
+
+#: src/ui/futures/details.rs
+msgid "Market data"
+msgstr "Рыночные данные"
+
+#: src/ui/futures/words.rs
+msgid "Metals"
+msgstr "Металлы"
+
+#: src/ui/futures/details.rs
+msgid "Mult {multiplier}"
+msgstr "Множ. {multiplier}"
+
+#: src/ui/futures/details.rs
+msgid "Multiplier {multiplier}"
+msgstr "Множитель {multiplier}"
+
+#: src/ui/futures/columns.rs
+msgid "Near − far"
+msgstr "Ближний − дальний"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "New group"
+msgstr "Новая группа"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Next month"
+msgstr "Следующий"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Oldest quote"
+msgstr "Самая ранняя котировка"
+
+#: src/ui/futures/details.rs
+msgid "Next session in local time"
+msgstr "Следующая сессия по местному времени"
+
+#: src/ui/futures/mod.rs
+msgid "No contracts to show."
+msgstr "Нет контрактов для показа."
+
+#: src/ui/futures/mod.rs
+msgid "No later months to compare."
+msgstr "Нет более дальних контрактов для сравнения."
+
+#: src/ui/futures/words.rs
+msgid "No stop"
+msgstr "Без стопа"
+
+#: src/ui/futures/columns.rs
+msgid "OI"
+msgstr "ОИ"
+
+#: src/ui/futures/controls.rs
+msgid "One root per line"
+msgstr "Один базовый код на строку"
+
+#: src/ui/futures/details.rs
+msgid "Open position"
+msgstr "Открытая позиция"
+
+#: src/ui/futures/interaction.rs
+msgid "Open the order ticket"
+msgstr "Открыть форму ордера"
+
+#: src/ui/futures/words.rs
+msgid "Partly protected"
+msgstr "Частичная защита"
+
+#: src/ui/futures/words.rs
+msgid "Real-time"
+msgstr "В реальном времени"
+
+#: src/ui/futures/cells.rs
+msgid "Roll"
+msgstr "Перенос"
+
+#: src/ui/futures/cells.rs
+msgid "Roll · {days}d"
+msgstr "Перенос · {days} дн."
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Session in local time"
+msgstr "Сессия по местному времени"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Settlement"
+msgstr "Расчётная цена"
+
+#: src/ui/futures/interaction.rs
+msgid "Show contract months"
+msgstr "Показать месяцы контрактов"
+
+#: src/ui/futures/controls.rs
+msgid "Show expired contracts (2 years)"
+msgstr "Показать истёкшие контракты за 2 года"
+
+#: src/ui/futures/words.rs
+msgid "Sign in to IBKR"
+msgstr "Войти в IBKR"
+
+#: src/ui/settings/market_data.rs src/ui/setup/words.rs
+msgid "Market news"
+msgstr "Новости рынка"
+
+#: src/ui/settings/market_data.rs
+msgid "Use your free Finnhub key for market headlines. Your watchlists and positions stay private. For personal use only."
+msgstr "Используй бесплатный ключ Finnhub для доступа к новостям рынка. Твои списки наблюдения и позиции останутся конфиденциальными. Только для личного использования."
+
+#: src/ui/setup/words.rs
+msgid "Market headlines alongside IBKR news"
+msgstr "Заголовки рынка рядом с новостями IBKR"
+
+#: src/ui/setup/words.rs
+msgid "Search and filter on this device"
+msgstr "Поиск и фильтрация на этом устройстве"
+
+#: src/ui/news/reader.rs
+msgid "Article unavailable"
+msgstr "Статья недоступна"
+
+#: src/ui/news/list.rs
+msgid "Copy headline"
+msgstr "Скопировать заголовок"
+
+#: src/ui/news/reader.rs
+msgid "Loading article…"
+msgstr "Загрузка статьи…"
+
+#: src/ui/news/list.rs
+msgid "Mark as read"
+msgstr "Отметить как прочитанное"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Market data settings"
+msgstr "Настройки рыночных данных"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Market sessions"
+msgstr "Торговые сессии"
+
+#: src/ui/news/list.rs
+msgid "Mark as unread"
+msgstr "Отметить как непрочитанное"
+
+#: src/ui/news/reader.rs
+msgid "No article text available"
+msgstr "Текст статьи недоступен"
+
+#: src/ui/news/reader.rs
+msgid "Open SEDAR+"
+msgstr "Открыть SEDAR+"
+
+#: src/ui/news/list.rs
+msgid "Open in browser"
+msgstr "Открыть в браузере"
+
+#: src/ui/news/controls.rs
+msgid "Finnhub settings…"
+msgstr "Настройки Finnhub…"
+
+#: src/ui/news/controls.rs
+msgid "Gateway disconnected · IBKR news paused"
+msgstr "Шлюз отключён · Новости IBKR приостановлены"
+
+#: src/ui/news/controls.rs
+msgid "List"
+msgstr "Список"
+
+#: src/ui/news/controls.rs
+msgid "News history unavailable"
+msgstr "Архив новостей недоступен"
+
+#: src/ui/news/controls.rs
+msgid "Pos."
+msgstr "Поз."
+
+#: src/ui/news/controls.rs
+msgid "Search headlines"
+msgstr "Поиск по заголовкам"
+
+#: src/ui/news/controls.rs
+msgid "Snapshot · {time}"
+msgstr "Снимок · {time}"
+
+msgid "Straddle"
+msgstr "Стрэддл"
+
+msgid "Strangle"
+msgstr "Стрэнгл"
+
+msgid "Strikes"
+msgstr "Страйки"
+
+msgid "Strikes {value}"
+msgstr "Страйки {value}"
+
+msgid "The quote is stale."
+msgstr "Котировка устарела."
+
+msgid "These legs are not listed."
+msgstr "Эти контракты не торгуются."
+
+msgid "Theta"
+msgstr "Тета"
+
+msgid "Time value"
+msgstr "Временная стоимость"
+
+msgid "Unprotected short option"
+msgstr "Непокрытая короткая позиция по опциону"
+
+msgid "Vega"
+msgstr "Вега"
+
+msgid "Vertical spread"
+msgstr "Вертикальный спред"
+
+msgid "Waiting for a valid bid and ask"
+msgstr "Ожидание корректных бида и аска"
+
+msgid "{date} · {days}d"
+msgstr "{date} · {days} дн."
+
+msgid "Leg limit reached"
+msgstr "Достигнут лимит ног стратегии"
+
+msgid "Spot {price}"
+msgstr "Спот {price}"
+
+#: src/ui/account/trades.rs
+msgid "Sold"
+msgstr "Продано"
+
+#: src/ui/account/positions.rs
+msgid "Sold short"
+msgstr "Продано в шорт"
+
+#: src/ui/account/mod.rs
+msgid "Start one of them on this computer and sign in."
+msgstr "Запустите одну из них на этом компьютере и войдите."
+
+#: src/ui/account/orders.rs
+msgid "Stop / Trail"
+msgstr "Стоп / Трейл"
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token has expired. Make a new one in Client Portal."
+msgstr "Срок действия токена Flex истёк. Создайте новый в Client Portal."
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token only works from another internet address."
+msgstr "Токен Flex работает только с другого интернет-адреса."
+
+#: src/ui/account/mod.rs
+msgid "The account pages are off"
+msgstr "Страницы счёта выключены"
+
+#: src/ui/account/bands.rs
+msgid "The connection to the program broke."
+msgstr "Соединение с программой прервалось."
+
+#: src/ui/account/flex_form.rs
+msgid "The file could not be read."
+msgstr "Не удалось прочитать файл."
+
+#: src/ui/account/bands.rs
+msgid "The program does not hand over its orders, so which ones are open is not known."
+msgstr "Программа не передаёт свои ордера, поэтому неизвестно, какие из них открыты."
+
+#: src/ui/account/mod.rs
+msgid "The program does not hand over its orders."
+msgstr "Программа не передаёт свои ордера."
+
+#: src/ui/account/bands.rs
+msgid "The program does not let Local Charts in. In its API settings, turn on socket clients and accept this computer."
+msgstr "Программа не пускает Local Charts. В её настройках API включите сокет-клиентов и разрешите этот компьютер."
+
+#: src/ui/account/mod.rs
+msgid "The program does not say how its API is set."
+msgstr "Программа не сообщает, как настроен её API."
+
+#: src/ui/account/bands.rs
+msgid "The program has lost its own connection to Interactive Brokers."
+msgstr "Программа потеряла собственное соединение с Interactive Brokers."
+
+#: src/ui/account/bands.rs
+msgid "The program has not answered for some seconds. What is shown may be old."
+msgstr "Программа не отвечает уже несколько секунд. Показанное может быть устаревшим."
+
+#: src/ui/account/bands.rs
+msgid "The program has stopped answering."
+msgstr "Программа перестала отвечать."
+
+#: src/ui/account/mod.rs
+msgid "The program is set to keep and resend orders after an outage."
+msgstr "Программа настроена хранить и повторно отправлять ордера после обрыва связи."
+
+#: src/ui/account/bands.rs
+msgid "The program names no account."
+msgstr "Программа не называет ни одного счёта."
+
+#: src/ui/account/bands.rs
+msgid "The program now listens at another address, which can be another account."
+msgstr "Программа теперь слушает другой адрес, а это может быть другой счёт."
+
+#: src/ui/account/flex_form.rs
+msgid "The report has no single trades. In the query's Trades section, select Executions."
+msgstr "В отчёте нет отдельных сделок. В разделе Trades запроса выберите Executions."
+
+#: src/ui/account/flex_form.rs
+msgid "The report was read: {new} new trades, {completed} completed."
+msgstr "Отчёт прочитан: новых сделок {new}, дополнено {completed}."
+
+#: src/ui/account/flex_form.rs
+msgid "The system's password storage did not keep the token. Enter it again."
+msgstr "Системное хранилище паролей не сохранило токен. Введите его ещё раз."
+
+#: src/ui/account/flex_form.rs
+msgid "The token can only read reports. Local Charts sends it to Interactive Brokers alone, once each morning and when you ask."
+msgstr "Токен может только читать отчёты. Local Charts отправляет его только в Interactive Brokers, раз в день утром и по вашему запросу."
+
+#: src/ui/account/flex_form.rs
+msgid "The trades could not be saved."
+msgstr "Не удалось сохранить сделки."
+
+#: src/ui/account/flex_form.rs
+msgid "This is no Flex report. The query's format has to be XML."
+msgstr "Это не отчёт Flex. Формат запроса должен быть XML."
+
+#: src/ui/account/trades.rs
+msgid "This month"
+msgstr "Этот месяц"
+
+#: src/ui/account/trades.rs
+msgid "This year"
+msgstr "Этот год"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Total cash"
+msgstr "Всего денег"
+
+#: src/ui/account/balances.rs
+msgid "Total cash less settled cash"
+msgstr "Всего денег за вычетом рассчитанных"
+
+#: src/ui/account/trades.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Local Charts keeps them from now on; a free Flex report brings the older ones."
+msgstr "Trader Workstation и IB Gateway передают только последние сделки. Local Charts теперь сохраняет их; более старые даст бесплатный отчёт Flex."
+
+#: src/ui/setup/words.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Older ones come from IBKR's Flex Web Service, which needs a query and a token you make once in Client Portal. The token can only read reports."
+msgstr "Trader Workstation и IB Gateway передают только последние сделки. Более старые приходят из Flex Web Service IBKR, которому нужны запрос и токен: вы создаёте их один раз в Client Portal. Токен может только читать отчёты."
+
+#: src/ui/account/bands.rs
+msgid "Trader Workstation or IB Gateway is not running, or nobody is signed in to it."
+msgstr "Trader Workstation или IB Gateway не запущены, либо в них никто не вошёл."
+
+#: src/ui/account/trades.rs
+msgid "Trades are kept once you have answered above."
+msgstr "Сделки сохраняются после вашего ответа выше."
+
+#: src/ui/account/positions.rs
+msgid "Unrealized %"
+msgstr "Нереализ. %"
+
+#: src/ui/account/balances.rs
+msgid "Unsettled cash"
+msgstr "Нерассчитанные деньги"
+
+#: src/ui/account/orders.rs
+msgid "Until {time}"
+msgstr "До {time}"
+
+#: src/ui/account/orders.rs
+msgid "Which orders there are is not known now"
+msgstr "Какие сейчас есть ордера, неизвестно"
+
+#: src/ui/account/balances.rs
+msgid "Without intraday discounts"
+msgstr "Без внутридневных скидок"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Stage inactive at IBKR"
+msgstr "Сохранить неактивным в IBKR"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Staging is unavailable."
+msgstr "Сохранение неактивного ордера недоступно."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Stop losses"
+msgstr "Стоп-лоссы"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Stop triggered, not filled"
+msgstr "Стоп сработал, ордер не исполнен"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Syncing"
+msgstr "Синхронизация"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Take profits"
+msgstr "Тейк-профиты"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Target / stop · app estimates"
+msgstr "Цель / стоп · оценка приложения"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Targets are alerts only. They cannot sell your position."
+msgstr "Цели служат только для оповещений. Они не продадут вашу позицию."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Targets wait until the entry ends. The master stop covers the first fills."
+msgstr "Цели ждут завершения ордера на вход. Основной стоп защищает первые исполнения."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The IBKR preview is incomplete."
+msgstr "Предпросмотр IBKR неполный."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The gap exceeds your limit. Use one stop and price alerts."
+msgstr "Объём без защиты превышает ваш лимит. Используйте один стоп и ценовые оповещения."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The order journal is unavailable. Only cancellations are allowed."
+msgstr "Журнал ордеров недоступен. Разрешена только отмена."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "The order price is over 5% from the market."
+msgstr "Цена ордера отличается от рыночной более чем на 5%."
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "The position has no stop until the exits are placed."
+msgstr "До размещения ордеров на выход у позиции нет стопа."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"The selected account {selected} differs from this order’s account {order}."
+msgstr "Выбранный счёт {selected} отличается от счёта ордера {order}."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This bracket needs full stop coverage and paper verification."
+msgstr "Для этого брекета нужны стоп на весь объём и проверка на демосчёте."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This limit may fill immediately."
+msgstr "Этот лимитный ордер может исполниться сразу."
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "This order can still fill until IBKR confirms cancellation."
+msgstr "Ордер ещё может исполниться до подтверждения отмены от IBKR."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This order type, duration or session is unavailable."
+msgstr "Такой тип ордера, срок действия или сессия недоступны."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This preset does not apply to this product."
+msgstr "Этот шаблон не подходит для данного инструмента."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review expired. Nothing was sent."
+msgstr "Срок проверки истёк. Ничего не отправлено."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review has already been used."
+msgstr "Эта проверка уже использована."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "This review is void. Nothing was sent."
+msgstr "Это подтверждение недействительно. Ничего не отправлено."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This sale opens or increases a short position."
+msgstr "Эта продажа открывает или увеличивает короткую позицию."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This session is unavailable."
+msgstr "Эта сессия недоступна."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trade the remaining fraction in an IBKR app."
+msgstr "Проведите сделку с дробным остатком в приложении IBKR."
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Trade {symbol} ({exchange}, {ccy})"
+msgstr "Торговать {symbol} ({exchange}, {ccy})"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is disabled in replay."
+msgstr "Во время повтора торговля отключена."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is unavailable."
+msgstr "Торговля недоступна."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Trading on chart"
+msgstr "Торговля на графике"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trail"
+msgstr "Шаг"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop"
+msgstr "Скользящий стоп"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop limit"
+msgstr "Скользящий стоп-лимит"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit live order"
+msgstr "Отправить реальный ордер"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit paper order"
+msgstr "Отправить демоордер"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trigger price"
+msgstr "Цена срабатывания"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "USD sizing requires a USD stock and a price."
+msgstr "Для расчёта объёма в USD нужны акция в USD и её цена."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Unconfirmed order. New entries are blocked."
+msgstr "Ордер не подтверждён. Новые входы заблокированы."
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Units"
+msgstr "Единицы"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Use stop limit"
+msgstr "Использовать стоп-лимит"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Use the price increment for this route."
+msgstr "Используйте шаг цены для этого маршрута."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "View only. Manage this order in IBKR."
+msgstr "Только просмотр. Управляйте ордером в IBKR."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Waiting for IBKR preview…"
+msgstr "Ожидание предпросмотра IBKR…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for confirmed positions and open orders."
+msgstr "Ожидание подтверждения позиций и открытых ордеров."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for entry"
+msgstr "Ожидание входа"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for price increments."
+msgstr "Ожидание данных о шаге цены."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for the listing exchange."
+msgstr "Ожидание данных о бирже листинга."
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Whole shares {qty} at {price} · {left} USD unspent"
+msgstr "Целых акций {qty} по {price} · Остаток {left} USD"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Working"
+msgstr "Активен"
+
+#: src/ui/account/orders.rs
+msgid "Working ({count})"
+msgstr "Активные ({count})"
+
+#: src/ui/account/settings.rs
+msgid "Your accounts"
+msgstr "Ваши счета"
+
+#: src/ui/setup/words.rs
+msgid "Your past trades from Interactive Brokers"
+msgstr "Ваши прошлые сделки из Interactive Brokers"
+
+#: src/ui/setup/words.rs
+msgid "Your trades of this year and the four before it, on the Trades page"
+msgstr "Ваши сделки за этот год и четыре предыдущих на странице «Сделки»"
+
+#: src/ui/account/bands.rs
+msgid "{account} changed while Local Charts was not connected, and no known trade explains it."
+msgstr "{account} изменился, пока Local Charts не был подключён, и ни одна известная сделка этого не объясняет."
+
+#: src/ui/account/bar.rs
+msgid "{account}, live"
+msgstr "{account}, реальный"
+
+#: src/ui/account/bar.rs
+msgid "{account}, paper"
+msgstr "{account}, демо"
+
+#: src/ui/account/bar.rs
+msgid "{count} per page"
+msgstr "{count} на странице"
+
+#: src/ui/account/trades.rs
+msgid "{count} trade"
+msgid_plural "{count} trades"
+msgstr[0] "{count} сделка"
+msgstr[1] "{count} сделки"
+msgstr[2] "{count} сделок"
+
+#: src/ui/account/flex_form.rs
+msgid "{count} trades could not be read. Check that the query's date format is yyyyMMdd and all fields are selected."
+msgstr "Не удалось прочитать сделок: {count}. Проверьте, что формат даты запроса yyyyMMdd и выбраны все поля."
+
+#: src/ui/account/positions.rs
+msgid "{first}–{last} of {all}"
+msgstr "{first}–{last} из {all}"
+
+#: src/ui/account/bands.rs
+msgid "{name}: an open order is gone"
+msgstr "{name}: открытый ордер исчез"
+
+#: src/ui/account/bands.rs
+msgid "{name}: {expected} by the known trades, {found} at IBKR"
+msgstr "{name}: {expected} по известным сделкам, {found} в IBKR"
+
+#: src/ui/account/trades.rs
+msgid "{trades} trades: {bought} bought, {sold} sold"
+msgstr "Сделок: {trades}, покупок: {bought}, продаж: {sold}"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Columns"
+msgstr "Столбцы"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Figures"
+msgstr "Показатели"
+
+#: src/ui/account/orders.rs
+msgctxt "order"
+msgid "Filled"
+msgstr "Исполнен"
+
+#: src/ui/account/orders.rs
+msgctxt "orders"
+msgid "All"
+msgstr "Все"
+
+#: src/ui/account/orders.rs
+msgctxt "outside regular hours"
+msgid "Ext"
+msgstr "Вне сессии"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Live"
+msgstr "Реальный"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Paper"
+msgstr "Демо"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{amount} USD at {price} · {left} USD unspent"
+msgstr "{amount} USD по {price} · Остаток {left} USD"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+msgstr "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "— Not provided by IBKR"
+msgstr "— Нет данных от IBKR"
+
+#: src/ui/book/sales.rs
+msgid "Tick stream unavailable · RTVolume has no venue or conditions"
+msgstr "Поток тиков недоступен · RTVolume не передаёт площадку и условия сделки"
+
+#: src/ui/book/input.rs
+msgid "Time & Sales"
+msgstr "Лента сделок"
+
+#: src/ui/book/mod.rs
+msgid "Top of book only"
+msgstr "Только лучшие цены"
+
+#: src/ui/book/sales.rs
+msgid "Trade data unavailable · IBKR {code}"
+msgstr "Нет данных о сделках · IBKR {code}"
+
+#: src/ui/futures/columns.rs
+msgid "Sort by delivery month"
+msgstr "Сортировать по месяцу поставки"
+
+#: src/ui/futures/words.rs
+msgid "Stop inactive outside regular hours"
+msgstr "Стоп неактивен вне основной сессии"
+
+#: src/ui/futures/words.rs
+msgid "Stop triggered but not filled"
+msgstr "Стоп сработал, но не исполнен"
+
+#: src/ui/futures/words.rs
+msgid "Take back session"
+msgstr "Вернуть сеанс"
+
+#: src/ui/futures/controls.rs
+msgid "The list is too long. Remove extra spaces or blank lines."
+msgstr "Список слишком длинный. Удалите лишние пробелы или пустые строки."
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+msgid "The selected contract is unavailable."
+msgstr "Выбранный контракт недоступен."
+
+#: src/ui/futures/controls.rs
+msgid "This group changed. Save these edits as a new group."
+msgstr "Группа изменилась. Сохраните правки как новую группу."
+
+#: src/ui/futures/details.rs
+msgid "Tick value"
+msgstr "Стоимость тика"
+
+#: src/ui/futures/details.rs
+msgid "Tick {size} ({value})"
+msgstr "Тик {size} ({value})"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Trade"
+msgstr "Торговать"
+
+#: src/ui/futures/words.rs
+msgid "Trading is locked until IBKR confirms the listing."
+msgstr "Торговля заблокирована до подтверждения биржи листинга со стороны IBKR."
+
+#: src/ui/futures/words.rs
+msgid "Trading is off."
+msgstr "Торговля выключена."
+
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/words.rs
+msgid "Trading is unavailable for this contract."
+msgstr "Торговля этим контрактом недоступна."
+
+#: src/ui/futures/words.rs
+msgid "Unconfirmed order"
+msgstr "Неподтверждённый ордер"
+
+#: src/ui/book/sales.rs
+msgid "Unreported"
+msgstr "Не сообщено"
+
+#: src/ui/book/mod.rs
+msgid "Unverified"
+msgstr "Не проверено"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Volume at each price in the latest 5,000 trades"
+msgstr "Объём на каждом уровне цены за последние 5000 сделок"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Volume at price"
+msgstr "Объём по цене"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for a current live quote"
+msgstr "Ожидание свежей котировки в реальном времени"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current account data"
+msgstr "Ожидание актуальных данных счёта"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current depth"
+msgstr "Ожидание актуальных данных стакана"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for price increments"
+msgstr "Ожидание шага цены"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for prices"
+msgstr "Ожидание цен"
+
+#: src/ui/book/sales.rs
+msgid "Waiting · {secs}s IBKR cooldown"
+msgstr "Ожидание · пауза IBKR {secs} с"
+
+#: src/ui/book/depth.rs
+msgid "{venue} · {time}\n"
+"Price {price} · Size {size}\n"
+"Cumulative {total} · {value} {currency}"
+msgstr "{venue} · {time}\nЦена {price} · Объём {size}\nНакоплено {total} · {value} {currency}"
+
+#: src/ui/futures/columns.rs
+msgid "Up to 32 recent trade prices or daily closes"
+msgstr "До 32 последних цен сделок или дневных цен закрытия"
+
+#: src/ui/futures/controls.rs
+msgid "Use ES or a root, exchange and currency like HSI HKFE HKD."
+msgstr "Введите ES или базовый код, биржу и валюту, например HSI HKFE HKD."
+
+#: src/ui/futures/controls.rs
+msgid "Use a unique group name of up to 36 characters."
+msgstr "Укажите уникальное название группы длиной до 36 символов."
+
+#: src/ui/futures/controls.rs
+msgid "You can keep 24 groups of up to 64 roots each."
+msgstr "Можно сохранить 24 группы, до 64 базовых кодов в каждой."
+
+#: src/ui/futures/words.rs
+msgid "{n}s"
+msgstr "{n} с"
+
+#: src/ui/futures/words.rs
+msgid "{size} · {warning}"
+msgstr "{size} · {warning}"
+
+#: src/ui/news/controls.rs
+msgid "Some headlines may be missing"
+msgstr "Некоторые заголовки могут отсутствовать"
+
+#: src/ui/news/controls.rs
+msgid "Sources"
+msgstr "Источники"
+
+#: src/ui/news/controls.rs
+msgid "Unavailable · {sources}"
+msgstr "Недоступно · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "Unread only"
+msgstr "Только непрочитанные"
+
+#: src/ui/news/list.rs
+msgid "Add Finnhub…"
+msgstr "Добавить Finnhub…"
+
+#: src/ui/news/list.rs
+msgid "Choose a news source"
+msgstr "Выберите источник новостей"
+
+#: src/ui/news/list.rs
+msgid "Choose a symbol"
+msgstr "Выберите символ"
+
+#: src/ui/news/list.rs
+msgid "Load more headlines"
+msgstr "Загрузить ещё заголовки"
+
+#: src/ui/news/list.rs
+msgid "Newer headlines"
+msgstr "Более свежие заголовки"
+
+#: src/ui/news/list.rs
+msgid "No headlines yet"
+msgstr "Пока нет заголовков"
+
+#: src/ui/news/list.rs
+msgid "No matching headlines"
+msgstr "Нет подходящих заголовков"
+
+#: src/ui/news/list.rs
+msgid "No positions"
+msgstr "Нет позиций"
+
+#: src/ui/account/trades.rs
+msgid "No trades in this period"
+msgstr "Нет сделок за этот период"
+
+#: src/ui/account/orders.rs
+msgid "Not confirmed"
+msgstr "Не подтверждён"
+
+#: src/ui/account/balances.rs
+msgid "Nothing is about to expire."
+msgstr "Ближайших экспираций нет."
+
+#: src/ui/account/mod.rs
+msgid "Nothing is connected to your account."
+msgstr "К вашему счёту ничего не подключено."
+
+#: src/ui/account/orders.rs
+#: src/ui/account/positions.rs
+#: src/ui/account/trades.rs
+msgid "Nothing matches your search"
+msgstr "Ничего не найдено"
+
+#: src/ui/account/bands.rs
+msgid "Numbers that start with DU are usually paper accounts."
+msgstr "Номера, начинающиеся с DU, обычно принадлежат демо-счетам."
+
+#: src/ui/account/flex_form.rs
+msgid "On the same page, turn on Flex Web Service and make a token."
+msgstr "На той же странице включите Flex Web Service и создайте токен."
+
+#: src/ui/account/bar.rs
+msgid "One scrolling list"
+msgstr "Один список с прокруткой"
+
+#: src/ui/account/flex_form.rs
+msgid "Open a Report File…"
+msgstr "Открыть файл отчёта…"
+
+#: src/ui/account/list.rs
+msgid "Open chart"
+msgstr "Открыть график"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Opens in {time}"
+msgstr "До открытия {time}"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/trades.rs
+msgid "Options"
+msgstr "Опционы"
+
+#: src/ui/account/bar.rs
+msgid "Options under their stock"
+msgstr "Опционы под своей акцией"
+
+#: src/ui/account/trades.rs
+msgid "Order type"
+msgstr "Тип ордера"
+
+#: src/ui/news/list.rs
+msgid "No unread headlines"
+msgstr "Нет непрочитанных заголовков"
+
+#: src/ui/news/list.rs
+msgid "Older headlines"
+msgstr "Более ранние заголовки"
+
+#: src/ui/news/list.rs
+msgid "Watchlist is empty"
+msgstr "Список наблюдения пуст"
+
+#: src/ui/news/controls.rs
+msgid "IBKR news paused · {time}"
+msgstr "Новости IBKR приостановлены · {time}"
+
+#: src/ui/news/controls.rs
+msgid "Active · {sources}"
+msgstr "Активны · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "IBKR · {sources}"
+msgstr "IBKR · {sources}"
+
+msgid "Watchlist settings"
+msgstr "Настройки списка наблюдения"
+
+msgid "Scrolling list"
+msgstr "Прокручиваемый список"
+
+msgid "Pages"
+msgstr "Страницы"
+
+msgid "Rows per page"
+msgstr "Строк на странице"
+
+msgid "Waiting for a quote"
+msgstr "Ожидание котировки"
+
+msgid "Waiting for a line"
+msgstr "Ожидание линии данных"
+
+msgid "Received {time}"
+msgstr "Получено в {time}"
+
+msgid "Quote time unknown"
+msgstr "Время котировки неизвестно"
+
+#: src/ui/settings/appearance.rs
+msgid "Long lists"
+msgstr "Длинные списки"
+
+#: src/ui/settings/appearance.rs
+msgid "Portfolio positions"
+msgstr "Позиции портфеля"
+
+#: src/ui/settings/appearance.rs
+msgid "One scrolling list, or pages of as many rows as you choose. Sorting and search always cover the whole list."
+msgstr "Один прокручиваемый список или страницы с выбранным числом строк. Сортировка и поиск всегда охватывают весь список."
+
+#: src/ui/kit/pages.rs
+msgid "{count} row per page"
+msgid_plural "{count} rows per page"
+msgstr[0] "{count} строка на странице"
+msgstr[1] "{count} строки на странице"
+msgstr[2] "{count} строк на странице"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "Цвет оповещений"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "Изменить цвет оповещений…"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "Изменить оповещение, {caption}"
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "Пунктирная линия через график на цене каждого оповещения. Если выключить, останется только треугольник на шкале цен."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Строка {line}: комиссия должна быть в {currency}, валюте цены."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Строка {line}: quote_currency не является валютой, которую поддерживает портфель."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "Тейк-профит должен быть выше {price}, а стоп-лосс ниже."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "Тейк-профит должен быть ниже {price}, а стоп-лосс выше."
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "Треугольники и линии всех оповещений на каждом графике."
+
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · на паузе"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} пересекает {price} вниз"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} пересекает {price} вверх"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} пересекает {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} падает до {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} растёт до {price}"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "Линии оповещений"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "Стандартный цвет"
+
+#: src/ui/settings/ibkr.rs
+msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
+msgstr "Стройте графики акций и фондов США из Trader Workstation, IB Gateway или IBKR Desktop с ценами, которые есть у вашей учётной записи Interactive Brokers."
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from Interactive Brokers."
+msgstr "Ожидание списка контрактов от Interactive Brokers."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "Применить линии оповещений"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "Применить линии оповещений к графикам…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "Показать линии оповещений на выбранных графиках."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "Скрыть линии оповещений на выбранных графиках."
 
 msgid "Access token"
 msgstr "Токен доступа"
@@ -33159,3 +37479,414 @@ msgstr "После запроса подключение изменилось. �
 #: src/ui/broker/panel/mod.rs
 msgid "{name}: {text}"
 msgstr "{name}: {text}"
+
+#: src/ui/alert/lines.rs
+msgid "Hide details"
+msgstr "Скрыть подробности"
+
+#: src/ui/settings/ibkr.rs
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
+msgstr "Графики и цены берутся из рыночных данных программы: в реальном времени там, где у вашей учётной записи Interactive Brokers есть подписка, иначе с задержкой. Акции и фонды США, основная сессия. Этим двум программам не нужен ключ или пароль в Local Charts."
+
+#: src/ui/workspace/portion_overlay.rs
+msgid "Open in Studio"
+msgstr "Открыть в Studio"
+
+#: src/ui/snapshot_studio/window/mod.rs
+msgid "Screenshot Studio"
+msgstr "Студия снимков"
+
+#: src/ui/snapshot_studio/window/toolbar.rs
+msgid "Aspect ratio"
+msgstr "Пропорции"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Framing"
+msgstr "Кадрирование"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Time zoom"
+msgstr "Масштаб времени"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Price zoom"
+msgstr "Масштаб цены"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Frozen at {time} UTC"
+msgstr "Снимок на {time} UTC"
+
+#: src/ui/news/reaction.rs
+msgid "At publication"
+msgstr "На момент публикации"
+
+#: src/ui/news/reaction.rs
+msgid "Since publication"
+msgstr "С публикации"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Choose a price on a chart and get notified when the market reaches it."
+msgstr "Выберите цену на графике, чтобы получить уведомление, когда рынок её достигнет."
+
+#: src/ui/alert/dock/mod.rs
+msgid "Live {live} · In turn {rotating}"
+msgstr "В реальном времени {live} · По очереди {rotating}"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Open the alert editor from the chart"
+msgstr "Открыть редактор оповещений на графике"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Current layout"
+msgstr "Текущий макет"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Linked symbol"
+msgstr "Связанный символ"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Independent symbols"
+msgstr "Независимые символы"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Save copy"
+msgstr "Сохранить копию"
+
+#: src/ui/workspace/layout_switcher/mod.rs
+#: src/workspace/layout/switcher.rs
+msgid "The layout changed or is no longer available."
+msgstr "Макет изменён или больше недоступен."
+
+#: src/workspace/panel/draw.rs
+msgid "A newer version of the app made this panel. It is kept as it is."
+msgstr "Эту панель создала более новая версия приложения. Она хранится без изменений."
+
+#: src/workspace/panel/moving.rs
+msgid "A script alert runs on this chart, so it stays here."
+msgstr "На этом графике работает оповещение скрипта, поэтому он остаётся здесь."
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Add panel"
+msgstr "Добавить панель"
+
+#: src/ui/panel/question.rs
+msgid "Add panels to “{layout}”?"
+msgstr "Добавить панели в «{layout}»?"
+
+#: src/ui/panel/bar.rs
+msgid "Add to this slot"
+msgstr "Добавить в эту ячейку"
+
+#: src/ui/panel/kept.rs
+msgid "As of {time}"
+msgstr "По состоянию на {time}"
+
+#: src/ui/panel/bar.rs
+msgid "Close tab"
+msgstr "Закрыть вкладку"
+
+#: src/ui/panel/bar.rs
+msgid "Close {name}"
+msgstr "Закрыть: {name}"
+
+#: src/ui/panel/question.rs
+msgid "Convert"
+msgstr "Преобразовать"
+
+#: src/ui/panel/bar.rs
+msgid "Copy of the chart in use"
+msgstr "Копия текущего графика"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t delete the template: {error}"
+msgstr "Не удалось удалить шаблон: {error}"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t save the template: {error}"
+msgstr "Не удалось сохранить шаблон: {error}"
+
+#: src/ui/panel/link.rs
+msgid "Follow tab"
+msgstr "Следовать за вкладкой"
+
+#: src/ui/panel/link.rs
+msgid "Follows its tab"
+msgstr "Следует за своей вкладкой"
+
+#: src/ui/panel/link.rs
+msgid "Group {number}, {color}"
+msgstr "Группа {number}, {color}"
+
+#: src/workspace/panel/draw.rs
+msgid "It is open at the side."
+msgstr "Открыто сбоку."
+
+#: src/workspace/panel/draw.rs
+msgid "It is open in another slot of this tab."
+msgstr "Открыто в другой ячейке этой вкладки."
+
+#: src/store/panel/mod.rs
+msgid "Layout {id} was saved by a newer version of the app."
+msgstr "Макет {id} сохранён более новой версией приложения."
+
+#: src/ui/panel/link.rs
+msgid "Link: {state}"
+msgstr "Связь: {state}"
+
+#: src/ui/panel/bar.rs
+msgid "Move here"
+msgstr "Переместить сюда"
+
+#: src/ui/panel/bar.rs
+msgid "Move to tab"
+msgstr "Переместить во вкладку"
+
+#: src/ui/panel/question.rs
+msgid "New Layout"
+msgstr "Новый макет"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "New layouts can start from it. Drawings are not part of a template."
+msgstr "С него можно начинать новые макеты. Рисунки не входят в шаблон."
+
+#: src/ui/panel/bar.rs
+msgid "Pop out to window"
+msgstr "Открыть в отдельном окне"
+
+#: src/ui/panel/bar.rs
+msgid "Put back in its layout"
+msgstr "Вернуть в свой макет"
+
+#: src/ui/panel/bar.rs
+msgid "Replace with {panel}"
+msgstr "Заменить на: {panel}"
+
+#: src/workspace/panel/draw.rs
+msgid "Run again"
+msgstr "Запустить снова"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Save as New Layout"
+msgstr "Сохранить как новый макет"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Save as template"
+msgstr "Сохранить как шаблон"
+
+#: src/workspace/panel/draw.rs
+msgid "Show here"
+msgstr "Показать здесь"
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Stack on this chart"
+msgstr "Поверх этого графика"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "The new layout takes the panel. The one it came from stays as it is."
+msgstr "Панель попадёт в новый макет. Прежний останется как есть."
+
+#: src/workspace/grid/preset.rs
+msgid "These leave this tab: {names}."
+msgstr "Эту вкладку покинут: {names}."
+
+#: src/ui/panel/link.rs
+msgid "Unlinked"
+msgstr "Не связано"
+
+#: src/model/panel/mod.rs
+msgid "Unsupported panel"
+msgstr "Неподдерживаемая панель"
+
+#: src/workspace/grid/preset.rs
+msgid "Remove {count} slot?"
+msgid_plural "Remove {count} slots?"
+msgstr[0] "Удалить {count} ячейку?"
+msgstr[1] "Удалить {count} ячейки?"
+msgstr[2] "Удалить {count} ячеек?"
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. Save a new layout and this one stays as it is, or convert this one."
+msgstr "Макет с панелями — новый вид, который прежние версии приложения не могут открыть. Сохраните новый макет, и этот останется как есть, или преобразуйте этот."
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. This layout is shared with your other devices, so it stays as it is and the panels go in a new one."
+msgstr "Макет с панелями — новый вид, который прежние версии приложения не могут открыть. Этот макет есть и на других ваших устройствах, поэтому он останется как есть, а панели попадут в новый."
+
+#: src/store/panel/mod.rs
+msgid "This layout is shared with your other devices, so it stays as it is."
+msgstr "Этот макет есть и на других ваших устройствах, поэтому он останется как есть."
+
+#: src/ui/settings/search/mod.rs
+msgid "Find settings"
+msgstr "Поиск настроек"
+
+#: src/ui/settings/search/mod.rs
+msgid "Search results"
+msgstr "Результаты поиска"
+
+#: src/ui/settings/search/mod.rs
+msgid "Matches {matches} · Pages {pages}"
+msgstr "Совпадений {matches} · Страниц {pages}"
+
+#: src/ui/settings/search/mod.rs
+msgid "Use the arrow keys to move, Enter to open and Esc to return."
+msgstr "Выбирайте стрелками, нажмите Enter, чтобы открыть, или Esc, чтобы вернуться."
+
+#: src/ui/settings/window.rs
+msgid "Workspace"
+msgstr "Рабочая область"
+
+#: src/ui/settings/window.rs
+msgid "Data & connections"
+msgstr "Данные и подключения"
+
+#: src/ui/settings/window.rs
+msgid "Devices & system"
+msgstr "Устройства и система"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Only when expanded"
+msgstr "Только в развёрнутом виде"
+
+#: src/ui/shortcut/custom.rs
+msgid "Expand or collapse status bar"
+msgstr "Развернуть или свернуть строку состояния"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Expand status bar ({count} hidden block)"
+msgid_plural "Expand status bar ({count} hidden blocks)"
+msgstr[0] "Развернуть строку состояния (скрыт {count} блок)"
+msgstr[1] "Развернуть строку состояния (скрыто {count} блока)"
+msgstr[2] "Развернуть строку состояния (скрыто {count} блоков)"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "One line"
+msgstr "Одна строка"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Two lines"
+msgstr "Две строки"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Three lines"
+msgstr "Три строки"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Tray"
+msgstr "Панель"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Open to"
+msgstr "Высота при раскрытии"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Overlay charts"
+msgstr "Поверх графиков"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Materials"
+msgstr "Материалы"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Communications"
+msgstr "Связь"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Finance"
+msgstr "Финансы"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Industrials"
+msgstr "Промышленность"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Technology"
+msgstr "Технологии"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Staples"
+msgstr "Товары первой необходимости"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Real estate"
+msgstr "Недвижимость"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Utilities"
+msgstr "Коммунальные услуги"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Health care"
+msgstr "Здравоохранение"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Discretionary"
+msgstr "Товары не первой необходимости"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Ticker only"
+msgstr "Только тикер"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Name only"
+msgstr "Только название"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Side by side"
+msgstr "В одну строку"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Logo size"
+msgstr "Размер логотипа"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Small chart"
+msgstr "Мини-график"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Quote status"
+msgstr "Статус котировки"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Shade changes"
+msgstr "Фон для изменений"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Section counts"
+msgstr "Количество в разделе"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Daily advances and declines"
+msgstr "Рост и падение за день"
+
+#: src/ui/watchlist/rows.rs
+msgid "{up} advancing, {down} declining"
+msgstr "В росте {up}, в снижении {down}"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy row style to all lists"
+msgstr "Скопировать стиль строк во все списки"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace row styles in every list?"
+msgstr "Заменить стиль строк во всех списках?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy company header to all lists"
+msgstr "Скопировать заголовок компании во все списки"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace the company header in every list?"
+msgstr "Заменить заголовок компании во всех списках?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company header"
+msgstr "Заголовок компании"

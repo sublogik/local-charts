@@ -21,7 +21,6 @@ use std::collections::HashSet;
 #[cfg(test)]
 mod tests;
 
-const KEY: &str = "stock.studyTemplates.v1";
 const CANDLE_KEY: &str = "stock.candles.v1";
 
 pub(in crate::workspace) fn stock_candles(store: &Store) -> CandlePreset {
@@ -42,7 +41,7 @@ pub(super) struct Panel {
 
 fn read(store: &Store) -> Result<Book, String> {
     store
-        .setting_strict::<Book>(KEY)
+        .study_templates()
         .map(Option::unwrap_or_default)
         .map_err(|err| err.to_string())
 }
@@ -53,7 +52,9 @@ fn write(store: &Store, expected: &Book, next: &Book) -> Result<(), String> {
             tr!("Templates changed in another tab. Reopen the editor to load them.").into(),
         );
     }
-    store.set_setting(KEY, next).map_err(|err| err.to_string())
+    store
+        .set_study_templates(next)
+        .map_err(|err| err.to_string())
 }
 
 /// Apply only to newly created studies. Reopening an existing layout is intentionally
@@ -81,6 +82,7 @@ fn configure_new(
 fn default_set(book: &Book, presets: &IndicatorPresets, tf: Timeframe) -> Studies {
     let choice = book.choice(crate::paths::IBKR_START);
     let mut set = book.studies(choice, tf).unwrap_or_default();
+    set.detach();
     configure_new(
         presets,
         &mut set.native,
@@ -275,7 +277,8 @@ impl ChartWorkspace {
     pub(super) fn open_study_templates(&mut self) {
         let book = read(&lock(&self.store));
         let chart = self.focused_market_chart().filter(|c| c.takes_indicators());
-        let current = chart.map(|c| Studies::from_chart(c.indicators, c.chart.pine_instances()));
+        let current =
+            chart.map(|c| Studies::from_chart(c.indicators.clone(), c.chart.pine_instances()));
         let selected = self.chart_selection(
             self.resolved_focused_id().unwrap_or_default(),
             Chart::takes_indicators,
@@ -371,11 +374,12 @@ impl ChartWorkspace {
                 }
                 Target::Custom(studies) => (**studies).clone(),
             };
+            set.detach();
             if !chart.chart.has_volume(chart.source)
                 && (set.native.show_volume || set.native.visible_volume_profile)
             {
-                set.native.show_volume = false;
-                set.native.visible_volume_profile = false;
+                crate::model::BuiltIn::Volume.set_applied(&mut set.native, false);
+                crate::model::BuiltIn::Vrvp.set_applied(&mut set.native, false);
                 // An unavailable volume-only setup must not silently clear an
                 // unrelated indicator set. Deliberately empty templates still clear.
                 if set.count() == 0 {
@@ -383,7 +387,7 @@ impl ChartWorkspace {
                 }
             }
             let existing = chart.chart.pine_instances();
-            if set == Studies::from_chart(chart.indicators, existing) {
+            if set == Studies::from_chart(chart.indicators.clone(), existing) {
                 continue;
             }
             let before = Snapshot::All(vec![

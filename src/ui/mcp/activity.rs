@@ -560,7 +560,8 @@ pub fn sheet(
     let mut clear = false;
     let mut page_move: i32 = 0;
 
-    sheet::show(ctx, Id::unique("mcp-activity"), width, |ui| {
+    let sheet_id = Id::unique("mcp-activity");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, width, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
             sheet::header(
@@ -672,7 +673,7 @@ pub fn sheet(
     }
 
     // Escape backs out of the clear question first, then of the sheet.
-    if !popup_open(ctx) && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if !popup_open(ctx) && escaped {
         if state.confirm_clear {
             state.confirm_clear = false;
         } else {
@@ -1609,8 +1610,26 @@ mod tests {
         assert_eq!(session.state.status, None);
         assert!(session.state.search.is_empty());
 
+        let mut activity = ActivityState::default();
+        activity.open();
+        kit::sheet::under_another_sheet("min-activity", egui::vec2(520.0, 650.0), |ctx| {
+            sheet(ctx, &mut activity, &input(&entries), &mut Vec::new());
+            assert!(activity.open);
+        });
+
         let mut session = Session::new(input(&entries));
         session.state.client_id = Some("a".into());
+        kit::focus::testing::type_into(
+            &session.ctx.clone(),
+            Id::unique("mcp-activity-search"),
+            Some("x"),
+            |events| {
+                session.step(events);
+            },
+        );
+        session.press(Key::Escape);
+        assert!(session.state.open);
+        assert_eq!(session.state.search, "x");
         session.press(Key::Escape);
         assert!(!session.state.open);
         assert_eq!(session.state.client_id, None);

@@ -7,8 +7,13 @@
 #[cfg(test)]
 mod benchmark;
 #[cfg(test)]
+mod desk;
+pub(crate) mod history;
+#[cfg(test)]
 mod tests;
 mod worker;
+use history::HandedBars;
+use local_charts_pine::runtime::bars::BarSnapshot;
 
 use super::SeriesHold;
 use crate::model::chart::synthetic::Construction;
@@ -110,8 +115,9 @@ impl RunRevision {
 
 /// A late history result can describe only an unchanged prefix with the same origin.
 /// Omit its final candle even if it has since closed. It could have been forming at the time.
-fn confirmed_prefix<'a>(ran: &'a [Kline], chart: &[Kline]) -> Option<&'a [Kline]> {
-    let (tail, prefix) = ran.split_last()?;
+fn confirmed_prefix<'a>(ran: &'a BarSnapshot, chart: &[Kline]) -> Option<&'a [Kline]> {
+    let tail = ran.last()?;
+    let prefix = ran.before_last();
     let current = chart.get(prefix.len())?;
     (!prefix.is_empty()
         && current.open_time == tail.open_time
@@ -187,7 +193,7 @@ pub struct InstanceStatus<'a> {
 #[derive(Clone)]
 struct Computed {
     output: Arc<VisualOutput>,
-    bars: Arc<Vec<Kline>>,
+    bars: Arc<BarSnapshot>,
 }
 
 /// How an output was last made ready to draw: the style choices, and where the run's bars lie
@@ -196,7 +202,7 @@ struct Styling {
     overrides: HashMap<String, String>,
     tables_below: bool,
     /// The chart's bars `map` was read from: while they are these, it holds.
-    bars: Arc<Vec<Kline>>,
+    bars: Arc<BarSnapshot>,
     map: Option<BarMap>,
 }
 
@@ -282,7 +288,7 @@ impl Run {
     /// A tick can outrun the first history read. Only the bundled, backward-looking SMA
     /// and ADR plots can use a partial result. Do not expose a custom script's drawings,
     /// shifted values or a strategy report as if they belonged to the latest snapshot.
-    fn preview_history(&mut self, output: VisualOutput, ran: Arc<Vec<Kline>>, bars: &[Kline]) {
+    fn preview_history(&mut self, output: VisualOutput, ran: Arc<BarSnapshot>, bars: &[Kline]) {
         if self.output.is_some()
             || self.series.construction.is_some()
             || crate::model::chart::ib_desk::history_study(&self.source).is_none()
@@ -299,11 +305,11 @@ impl Run {
     /// Where the output's bars lie among the chart's. Check the preview again whenever the
     /// chart moves: correcting or prepending history invalidates its entire warm-up.
     fn bar_map(&self, bars: &[Kline]) -> Option<BarMap> {
-        let ran = match &self.output {
-            Some(computed) => computed.bars.as_slice(),
-            None => confirmed_prefix(&self.preview.as_ref()?.bars, bars)?,
-        };
-        BarMap::new(ran, bars)
+        if let Some(computed) = &self.output {
+            return computed.bars.map_to(bars);
+        }
+        let prefix = confirmed_prefix(&self.preview.as_ref()?.bars, bars)?;
+        BarMap::new(prefix, bars)
     }
 
     /// `output` with the style choices applied and laid on the chart's bars as `map` says, or
@@ -311,6 +317,13 @@ impl Run {
     fn drawing(&self, instance: &PineInstance, map: Option<&BarMap>) -> Arc<VisualOutput> {
         match (self.output.as_ref().or(self.preview.as_ref()), map) {
             (Some(computed), Some(map)) => {
+                if instance.style_overrides.is_empty()
+                    && map.is_identity(computed.output.bar_count)
+                    && (!instance.tables_below || computed.output.tables.is_empty())
+                    && !computed.output.fills.iter().any(|fill| fill.fill_gaps)
+                {
+                    return Arc::clone(&computed.output);
+                }
                 let mut visual = StyleOverrides::new(instance.style_overrides.clone())
                     .apply(&computed.output)
                     .on_bars(map)
@@ -340,7 +353,7 @@ impl Run {
     }
 
     /// Makes the styled view again if the style, output or placement changed.
-    fn restyle(&mut self, instance: &PineInstance, bars: &Arc<Vec<Kline>>) {
+    fn restyle(&mut self, instance: &PineInstance, bars: &Arc<BarSnapshot>, chart: &[Kline]) {
         if self
             .styled_with
             .as_ref()
@@ -348,7 +361,7 @@ impl Run {
         {
             return;
         }
-        let map = self.bar_map(bars);
+        let map = self.bar_map(chart);
         if self.styled_as(instance, map.as_ref()).is_none() {
             self.styled = self.drawing(instance, map.as_ref());
         }
@@ -367,17 +380,12 @@ impl Styling {
     }
 }
 
-/// The bars the runs were last handed, shared by every request made from them, with their
-/// fingerprint: worked out again only when the chart's bars differ from these.
-struct HandedBars {
-    bars: Arc<Vec<Kline>>,
-    fingerprint: u64,
-}
-
 /// The runs of the scripts on one chart, by instance id.
 #[derive(Default)]
 pub struct ChartRuns {
     runs: HashMap<u64, Run>,
+    /// The next drawn frame must start fresh workers even if prices did not change.
+    refresh_requested: bool,
     company: Option<(String, Arc<degenview_fundamentals::Snapshot>)>,
     /// Counts the runs this chart started, so each gets an epoch of its own: an instance id is
     /// reused once its script is removed, a run is never.
@@ -441,12 +449,28 @@ impl ChartRuns {
     /// Stops every run; the next frame starts the visible instances afresh. Logging choices stay.
     pub fn stop_all(&mut self) {
         self.runs.clear();
+        self.handed = None;
+    }
+
+    pub(crate) fn refresh(&mut self) {
+        // Restart through start() so the last valid picture survives the wait.
+        self.refresh_requested = true;
+        self.handed = None;
     }
 
     /// Stops instance `id`'s run and forgets its logging choice (the script was removed).
     pub fn remove(&mut self, id: u64) {
-        self.runs.remove(&id);
+        self.suspend(id);
         self.logging_paused.remove(&id);
+    }
+
+    /// The next frame may be a long way off (a solo chart, or no bars yet).
+    /// Drop the worker and release its data as soon as the study stops showing.
+    pub fn suspend(&mut self, id: u64) {
+        self.runs.remove(&id);
+        if self.runs.is_empty() {
+            self.handed = None;
+        }
     }
 
     /// What the user can restyle in an instance's output, as the script itself draws it: a matter
@@ -500,7 +524,7 @@ impl ChartRuns {
     ) -> Option<InstanceStatus<'_>> {
         self.runs
             .get(&instance.id)
-            .filter(|run| run.is_of(instance, series))?
+            .filter(|run| instance.runs_on(series.timeframe) && run.is_of(instance, series))?
             .status()
     }
 
@@ -540,7 +564,7 @@ impl ChartRuns {
 
     /// [`Self::output`] with the bars it was computed over, which the chart's may have moved on
     /// from. A script that stopped got through only the first of them.
-    pub fn computed(&self, id: u64) -> Option<(&VisualOutput, &[Kline])> {
+    pub fn computed(&self, id: u64) -> Option<(&VisualOutput, &BarSnapshot)> {
         let run = self.runs.get(&id)?;
         run.declared.as_ref()?;
         let computed = run.output.as_ref()?;
@@ -558,7 +582,7 @@ impl ChartRuns {
     ) -> Vec<(Arc<VisualOutput>, VisualOrder, u64)> {
         instances
             .iter()
-            .filter(|instance| instance.visible)
+            .filter(|instance| instance.runs_on(series.timeframe))
             .filter_map(|instance| {
                 let run = self.runs.get(&instance.id)?;
                 let declared = run.declared.as_ref()?;
@@ -583,13 +607,26 @@ impl ChartRuns {
         chart: &ChartFrame<'_>,
         instances: &[PineInstance],
     ) -> Vec<(Arc<VisualOutput>, VisualOrder, u64)> {
-        if instances.iter().all(|instance| !instance.visible) {
+        self.update_at(repaint, chart, instances, crate::clock::now_ms())
+    }
+
+    fn update_at(
+        &mut self,
+        repaint: &egui::Context,
+        chart: &ChartFrame<'_>,
+        instances: &[PineInstance],
+        now_ms: i64,
+    ) -> Vec<(Arc<VisualOutput>, VisualOrder, u64)> {
+        let refresh = std::mem::take(&mut self.refresh_requested);
+        let visible = instances
+            .iter()
+            .filter(|i| i.runs_on(chart.series.timeframe));
+        if visible.clone().next().is_none() {
             self.runs.clear();
             self.handed = None;
             return Vec::new();
         }
-        let now_ms = crate::clock::now_ms();
-        let bars = self.handed_bars(chart.bars);
+        let bars = self.handed_bars(&chart.series, chart.bars);
         let revision = RunRevision {
             candles: bars.fingerprint,
             visible_range: chart.visible_range,
@@ -600,18 +637,14 @@ impl ChartRuns {
             replayed: chart.replayed,
         };
         let bars = Arc::clone(&bars.bars);
-        let visible_ids: HashSet<u64> = instances
-            .iter()
-            .filter(|instance| instance.visible)
-            .map(|instance| instance.id)
-            .collect();
+        let visible_ids: HashSet<u64> = visible.clone().map(|instance| instance.id).collect();
         self.runs.retain(|id, _| visible_ids.contains(id));
         // Keep the visual order, but start the widest cold daily-history
         // request first. Short studies can join its first page even when
         // the history pool has only one free worker. No per-tick sorting.
         let mut startup = Vec::new();
         let mut outputs = Vec::new();
-        for instance in instances.iter().filter(|i| i.visible) {
+        for instance in visible {
             let configured = self.runs.get(&instance.id).is_some_and(|run| {
                 run.is_of(instance, &chart.series)
                     // Another background is a reason to run again only for a script that reads it.
@@ -626,7 +659,7 @@ impl ChartRuns {
                         .unserved
                         .is_some_and(|(_, due)| run.error.is_some() && Instant::now() >= due)
             });
-            if !configured || again {
+            if refresh || !configured || again {
                 self.start(repaint, chart, instance);
             }
             let Some(run) = self.runs.get_mut(&instance.id) else {
@@ -640,7 +673,7 @@ impl ChartRuns {
                 run.logs.apply(batch);
                 if result.generation != run.generation {
                     if result.error.is_none() {
-                        run.preview_history(result.output, result.bars, &bars);
+                        run.preview_history(result.output, result.bars, chart.bars);
                     }
                     continue;
                 }
@@ -724,7 +757,7 @@ impl ChartRuns {
                     repaint.request_repaint_after(left);
                 }
             }
-            run.restyle(instance, &bars);
+            run.restyle(instance, &bars, chart.bars);
             if run.declared.is_some() {
                 outputs.push((Arc::clone(&run.styled), instance.visual_order, instance.id));
             }
@@ -799,20 +832,27 @@ impl ChartRuns {
         );
     }
 
-    /// `bars` as the runs are handed them: the copy made last time while they are the same bars,
-    /// else a new copy and fingerprint. Comparing is a cheaper pass over the series than hashing.
-    fn handed_bars(&mut self, bars: &[Kline]) -> &HandedBars {
+    /// Comparing unchanged frames is cheaper than hashing them again.
+    fn handed_bars(&mut self, series: &Series, bars: &[Kline]) -> &HandedBars {
         if !self
             .handed
             .as_ref()
-            .is_some_and(|handed| same_bars(&handed.bars, bars))
+            .is_some_and(|handed| handed.matches(series, bars))
         {
-            self.handed = Some(HandedBars {
-                bars: Arc::new(bars.to_vec()),
-                fingerprint: candles_fingerprint(bars),
-            });
+            self.handed = Some(HandedBars::publish(series, bars));
         }
         self.handed.as_ref().expect("bars were just handed")
+    }
+
+    /// Built-ins on the same chart share the scripts' snapshot. A chart
+    /// with just built-ins can also share with other views of the market.
+    pub(crate) fn indicator_bars(&self, series: &Series, bars: &[Kline]) -> Arc<BarSnapshot> {
+        if let Some(handed) = &self.handed
+            && handed.matches(series, bars)
+        {
+            return Arc::clone(&handed.bars);
+        }
+        HandedBars::publish(series, bars).bars
     }
 
     /// What keeps the series instance `id`'s run reads.

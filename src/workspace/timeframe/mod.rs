@@ -38,6 +38,14 @@ impl ChartWorkspace {
             })
     }
 
+    /// The timeframe of the charts linked as the tab is, for the tabs linked to it.
+    pub(super) fn tab_timeframe(&self) -> Timeframe {
+        self.chart_for_tab().map_or_else(
+            || self.timeframe(),
+            |chart| chart.timeframe_in(self.shared_timeframe),
+        )
+    }
+
     /// Links or unlinks the charts. Navigation settings move nothing: they take effect with the
     /// next pan or zoom. Linking the symbols or the timeframes puts every chart on the focused
     /// one's at once, so that the switch never says something the charts do not show.
@@ -47,7 +55,7 @@ impl ChartWorkspace {
         }
         let relink = sync.timeframe && !self.sync.timeframe;
         let link_symbols = sync.symbol && !self.sync.symbol;
-        let focused = self.timeframe();
+        let focused = self.tab_timeframe();
         let relinked = sync.timeframe && (relink || self.sync.relinked);
         self.sync = ChartSyncSettings { relinked, ..sync };
         self.sync_hub.reset();
@@ -121,12 +129,13 @@ impl ChartWorkspace {
         }
     }
 
-    /// The market charts a pick would put on another timeframe: all of them while linked,
-    /// else the focused one.
+    /// The market charts a pick would put on another timeframe: all that are linked as the tab
+    /// is while it links them, else the focused one.
     pub(super) fn charts_a_pick_reaches(&self) -> impl Iterator<Item = &Chart> {
         let focused = self.focused_market_chart().map(|chart| chart.id);
+        let all = self.sync.timeframe && focused.is_none_or(|id| self.is_as_tab(id));
         self.charts.iter().filter(move |chart| {
-            chart.is_market() && (self.sync.timeframe || Some(chart.id) == focused)
+            chart.is_market() && (Some(chart.id) == focused || (all && self.is_as_tab(chart.id)))
         })
     }
 
@@ -144,14 +153,36 @@ impl ChartWorkspace {
         }
         let before = self.timeframe();
         let focused = self.focused_market_chart().map(|chart| chart.id);
-        match focused.filter(|_| !self.sync.timeframe) {
+        match focused.filter(|id| !self.sync.timeframe || !self.is_as_tab(*id)) {
             Some(chart_id) => self.reload_chart_timeframe(chart_id, timeframe, ctx),
             None => self.reload_for_timeframe(timeframe, ctx),
         }
         self.timeframe() != before
     }
 
-    /// Puts every chart on `timeframe` and reloads its candles. Replay re-bases and rulers (which
+    /// Puts the tab on the timeframe of its group: its charts while linked, else the one that
+    /// speaks for it. A chart whose slot has a link of its own is not the tab's to move.
+    pub(super) fn apply_linked_timeframe(
+        &mut self,
+        timeframe: Timeframe,
+        ctx: &egui::Context,
+    ) -> bool {
+        let focused = self.resolved_focused_id();
+        if focused.is_none_or(|id| self.is_as_tab(id)) {
+            return self.apply_timeframe(timeframe, ctx);
+        }
+        let Some(leader) = self.chart_for_tab().map(|chart| chart.id) else {
+            return false;
+        };
+        if self.sync.timeframe {
+            self.reload_for_timeframe(timeframe, ctx);
+        } else {
+            self.reload_chart_timeframe(leader, timeframe, ctx);
+        }
+        true
+    }
+
+    /// Puts every chart linked as the tab is on `timeframe` and reloads its candles. Replay re-bases and rulers (which
     /// measure bars of the old timeframe) go.
     pub(super) fn reload_for_timeframe(&mut self, timeframe: Timeframe, ctx: &egui::Context) {
         self.shared_timeframe = timeframe;
@@ -159,18 +190,29 @@ impl ChartWorkspace {
         self.drop_rulers();
         self.forget_views(None);
         self.link_state.series_changed();
+        let slots = &self.panels.slots;
         for chart in &mut self.charts {
+            if !slots.link_of(chart.id).is_as_tab() {
+                continue;
+            }
             chart.own_timeframe = None;
             chart.reload(timeframe, ctx);
         }
     }
 
-    fn reload_chart_timeframe(&mut self, chart_id: u64, timeframe: Timeframe, ctx: &egui::Context) {
+    pub(super) fn reload_chart_timeframe(
+        &mut self,
+        chart_id: u64,
+        timeframe: Timeframe,
+        ctx: &egui::Context,
+    ) {
         let shared = self.shared_timeframe;
+        // One with a link of its own holds its interval itself, whichever the tab is on.
+        let own = timeframe != shared || !self.is_as_tab(chart_id);
         let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return;
         };
-        chart.own_timeframe = (timeframe != shared).then_some(timeframe);
+        chart.own_timeframe = own.then_some(timeframe);
         chart.drop_rulers();
         chart.reload(timeframe, ctx);
         self.replay.rebase_on_new_bars(Some(chart_id));
@@ -185,15 +227,18 @@ impl ChartWorkspace {
         let differing: Vec<u64> = self
             .charts
             .iter()
-            .filter(|chart| chart.timeframe_in(shared) != timeframe)
+            .filter(|chart| self.is_as_tab(chart.id) && chart.timeframe_in(shared) != timeframe)
             .map(|chart| chart.id)
             .collect();
         for id in differing {
             self.reload_chart_timeframe(id, timeframe, ctx);
         }
         self.shared_timeframe = timeframe;
+        let slots = &self.panels.slots;
         for chart in &mut self.charts {
-            chart.own_timeframe = None;
+            if slots.link_of(chart.id).is_as_tab() {
+                chart.own_timeframe = None;
+            }
         }
     }
 
@@ -205,6 +250,7 @@ impl ChartWorkspace {
             && self
                 .charts
                 .iter()
+                .filter(|chart| self.is_as_tab(chart.id))
                 .all(|chart| chart.timeframe_in(shared) == timeframe)
         {
             return false;

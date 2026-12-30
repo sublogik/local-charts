@@ -181,7 +181,10 @@ impl DojiWindow {
             match &mut *content {
                 TabContent::Chart(_) => {}
                 TabContent::Pine(studio) => return studio.toggle_ai_panel(),
-                TabContent::Portfolio(_) | TabContent::Screener(_) => return,
+                TabContent::Portfolio(_)
+                | TabContent::Screener(_)
+                | TabContent::Account(_)
+                | TabContent::News(_) => return,
             }
         }
         host.toggle();
@@ -412,8 +415,8 @@ impl LocalChartsApp {
     /// outside the app too, if they have notifications on.
     fn announce_questions(&self, ctx: &egui::Context, fresh: &[crate::mcp::confirm::PendingView]) {
         ctx.request_repaint_of(egui::ViewportId::ROOT);
-        ctx.request_repaint_of(settings_viewport_id());
-        ctx.request_repaint_of(doji_viewport_id());
+        crate::host::repaint_live(ctx, settings_viewport_id());
+        crate::host::repaint_live(ctx, doji_viewport_id());
         self.tabs.repaint_windows(ctx);
         let enabled = self.alerts.host().lock().is_ok_and(|host| {
             crate::model::alert::notification::notifications_enabled(host.settings())
@@ -500,6 +503,16 @@ impl McpTabs for TabState {
                 TabContent::Portfolio(tab) if tab.id() == workspace_id => {
                     return Err(McpError::InvalidArgument(format!(
                         "{workspace_id} is a portfolio tab, not a chart workspace"
+                    )));
+                }
+                TabContent::Account(tab) if tab.id() == workspace_id => {
+                    return Err(McpError::InvalidArgument(format!(
+                        "{workspace_id} is not a chart workspace"
+                    )));
+                }
+                TabContent::News(tab) if tab.id() == workspace_id => {
+                    return Err(McpError::InvalidArgument(format!(
+                        "{workspace_id} is the News page, not a chart workspace"
                     )));
                 }
                 TabContent::Screener(tab) if tab.id() == workspace_id => {

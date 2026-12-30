@@ -30,6 +30,19 @@ Open **Settings → About** for **Check for Updates…** and automatic update co
 
 **Export settings** and **Import settings** on the same page handle appearance, time zones, chart and drawing preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates made with built-in studies. Import asks for confirmation and takes effect at the next launch. You can undo a pending import. Template names and configured indicator inputs are in the JSON. Keep the file private. Back up your workspace separately. Uninstall keeps your settings unless you explicitly request removal.
 
+## Use another computer or a phone
+
+Local Charts can keep a second Windows computer or an [Android phone](android/README.md) in step with this one. It is optional and off until you pair.
+
+1. Open **Settings → Device sync** and choose **Set up here**.
+2. Under **Storage**, pick **OneDrive**, **Google Drive** or **Synced folder** and choose a new, empty folder. Or pick **Cloudflare Workers** or **Own server** if you run a [private server](services/workspace/README.md).
+3. Select **Create workspace**, choose what to share and select **Start syncing**.
+4. Select **Copy pairing code**. On the other device, choose **Join existing**, the same storage and that code.
+
+You can share **Watchlists**, **Layouts and drawings** and **Templates**, each with its own switch. Broker connections, API keys, trading accounts and your script library stay on each device, so connect feeds on each computer. Saved layouts can contain images and indicator code.
+
+The code unlocks your shared data. Keep a private copy and never store it beside the sync files. **Pause sync** stops transfers. After pausing, **Remove pairing** makes this computer forget the code. Your data and the shared files stay. [Full guide and recovery steps](docs/device-sync.md)
+
 ## Windows and tabs
 
 Use **Ctrl+T** for a new tab. Drag a tab out of the strip to give it its own window, or right-click the tab to move it. Each chart can keep its own symbol, feed, interval and studies.
@@ -131,4 +144,4 @@ Open **Screener** next to **Indicators**. Choose **KK_6M**, **KK_3M**, **KK_1M**
 
 ## Keep personal data local
 
-Share only the installer. It includes the license, notices and corresponding modified source. Each person needs their own login, market data rights and local setup. Keep your Gateway session, credentials, app profile, responses, chart history and logs private. Review the [IBKR data FAQ](https://www.interactivebrokers.com/docs/market-data/faq) and your own agreements. [Privacy and verification](docs/privacy.md) explains what leaves the computer when a provider or optional service is used.
+Share only the installer. It includes the license, notices and corresponding modified source. Each person needs their own login, market data rights and local setup. Keep your Gateway session, credentials, app profile, responses, chart history and logs private. If you use Device sync, keep the pairing code and server token private too. Review the [IBKR data FAQ](https://www.interactivebrokers.com/docs/market-data/faq) and your own agreements. [Privacy and verification](docs/privacy.md) explains what leaves the computer when a provider or optional service is used.

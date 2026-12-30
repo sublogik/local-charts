@@ -135,6 +135,38 @@ impl DiffSnapshot {
         Self { hunks }
     }
 
+    /// Adjacent one-for-one replacements (for example two misspelled names) are
+    /// independent choices in a review. Keep insertions and rewrites together.
+    pub fn for_review(base: &str, proposed: &str) -> Self {
+        let mut hunks = Vec::new();
+        for hunk in Self::compute(base, proposed).hunks {
+            if hunk.kind != ChangeKind::Modified
+                || hunk.old_lines.len() < 2
+                || hunk.old_lines.len() != hunk.new_lines.len()
+            {
+                hunks.push(hunk);
+                continue;
+            }
+            for (i, (old, new)) in hunk
+                .old_text
+                .split_inclusive('\n')
+                .zip(hunk.new_text.split_inclusive('\n'))
+                .enumerate()
+            {
+                let from = hunk.old_lines.start + i;
+                let to = hunk.new_lines.start + i;
+                hunks.push(DiffHunk {
+                    kind: ChangeKind::Modified,
+                    old_lines: from..from + 1,
+                    new_lines: to..to + 1,
+                    old_text: old.to_owned(),
+                    new_text: new.to_owned(),
+                });
+            }
+        }
+        Self { hunks }
+    }
+
     pub fn hunks(&self) -> &[DiffHunk] {
         &self.hunks
     }

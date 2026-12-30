@@ -8,9 +8,9 @@
 //! the count is the one this store left, the rows are the ones it wrote, in the order `0..n`, and
 //! only those it has written since it last looked are decoded. After anyone else's change (iCloud
 //! Sync, another process, raw SQL) and after a transaction that was undone, the next write reads
-//! and re-encodes the whole table again.
+//! and validates the whole table again. Only the edited row and actual repairs are re-encoded.
 
-use super::{Document, Records, Store, Writer, chart, undecodable};
+use super::{Document, Kept, Records, Store, Writer, chart, undecodable};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -19,7 +19,12 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 /// The tables whose changes the database counts: their rows hold whole charts.
-const COUNTED: [&str; 2] = ["saved_view", "tab"];
+const COUNTED: [&str; 4] = [
+    "saved_view",
+    "tab",
+    crate::model::panel::record::LAYOUTS,
+    crate::model::panel::record::TEMPLATES,
+];
 
 /// A table this store wrote and nobody has changed since.
 struct Known {
@@ -47,6 +52,26 @@ impl KnownTables {
 /// A document as it is stored: its id, its place and its text.
 type Row = (String, i64, String);
 
+fn decoded<T: DeserializeOwned>(payload: &str, kept: Option<&Kept>) -> rusqlite::Result<T> {
+    if let Some(kept) = kept {
+        let mut row = serde_json::from_str(payload).map_err(undecodable)?;
+        super::restore_kept(kept, std::slice::from_mut(&mut row));
+        serde_json::from_value(row).map_err(undecodable)
+    } else {
+        serde_json::from_str(payload).map_err(undecodable)
+    }
+}
+
+/// A single-document edit must never route an upsert to another document.
+fn check_key(key: &str, embedded: &str) -> rusqlite::Result<()> {
+    if key != embedded {
+        return Err(rusqlite::Error::InvalidParameterName(format!(
+            "document {key} has a different payload id"
+        )));
+    }
+    Ok(())
+}
+
 fn encoded<T: Serialize + Document>(item: &T, position: i64) -> rusqlite::Result<Row> {
     let payload = serde_json::to_string(item)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
@@ -58,6 +83,20 @@ fn all_encoded<T: Serialize + Document>(items: &[T]) -> rusqlite::Result<Vec<Row
         .zip(items)
         .map(|(at, item)| encoded(item, at))
         .collect()
+}
+
+/// Script maps can encode in a different order on each save. Compare the
+/// original stored value, before restoring missing fields, so an actual
+/// repair still reaches disk. Received documents keep their sender's bytes.
+fn same_payload(table: &str, writer: Writer, old: &str, new: &str) -> rusqlite::Result<bool> {
+    if old == new {
+        return Ok(true);
+    }
+    if writer != Writer::App || !chart::kept_timeframes::keeps(table) {
+        return Ok(false);
+    }
+    let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).map_err(undecodable);
+    Ok(json(old)? == json(new)?)
 }
 
 struct Written<'a> {
@@ -135,10 +174,11 @@ impl Store {
     }
 
     /// The place, text and content of row `id`. A row that no longer decodes fails the read.
-    fn stored_document<T: DeserializeOwned>(
+    fn stored_document<T: DeserializeOwned + Document>(
         &self,
         table: &str,
         id: &str,
+        kept: Option<&Kept>,
     ) -> rusqlite::Result<Option<(i64, String, T)>> {
         self.connection
             .prepare_cached(&format!(
@@ -147,10 +187,24 @@ impl Store {
             .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
             .optional()?
             .map(|(position, payload): (i64, String)| {
-                let item = serde_json::from_str(&payload).map_err(undecodable)?;
+                let item: T = decoded(&payload, kept)?;
+                check_key(id, &item.document_id())?;
                 Ok((position, payload, item))
             })
             .transpose()
+    }
+
+    /// A session save must check the exact keys it may replace or remove.
+    /// Read each alongside its payload, including any recovered chart settings.
+    pub(crate) fn stored_tabs<T: DeserializeOwned>(&self) -> rusqlite::Result<Vec<(String, T)>> {
+        let kept = self.kept_of("tab")?;
+        self.connection
+            .prepare_cached("SELECT id, payload FROM tab")?
+            .query_map([], |row| {
+                let tab = decoded(row.get_ref(1)?.as_str()?, kept.as_ref())?;
+                Ok((row.get(0)?, tab))
+            })?
+            .collect()
     }
 
     /// Makes `items` the documents of `table`, in this order. Refused when a stored row cannot be
@@ -186,21 +240,22 @@ impl Store {
     where
         T: Serialize + DeserializeOwned + Document + 'static,
     {
-        let rows = all_encoded(items)?;
+        let mut rows = all_encoded(items)?;
         // Asked with the write lock held, so the rows found readable are the ones replaced.
         self.in_transaction(|| {
             let unread = self.unread_rows::<T>(table)?;
             match &unread {
                 Some(unread) => {
+                    let kept = self.kept_of(table)?;
                     for id in unread {
-                        self.stored_document::<T>(table, id)?;
+                        self.stored_document::<T>(table, id, kept.as_ref())?;
                     }
                 }
                 None => {
                     self.documents_strict::<T>(table)?;
                 }
             }
-            self.rewrite::<T>(table, &rows, unread.is_some(), writer)
+            self.rewrite::<T>(table, &mut rows, unread.is_some(), writer)
         })
     }
 
@@ -209,18 +264,90 @@ impl Store {
     fn rewrite<T: 'static>(
         &self,
         table: &str,
-        rows: &[Row],
+        rows: &mut [Row],
         known: bool,
         writer: Writer,
     ) -> rusqlite::Result<Vec<String>> {
         // With sync on, the upload intent commits with the rows or not at all.
         let tracked = self.tracked_old_rows(table)?;
-        let changes = self.compare(table, rows)?;
-        let removed = self.write_changes::<T>(table, changes, (!known).then_some(rows), writer)?;
+        let (changes, rows) = self.compare(table, rows, writer)?;
+        // A tab can explicitly decline rules added to its saved layout since
+        // the last write, even if the tab itself is byte-for-byte unchanged.
+        let removed = self.write_changes::<T>(
+            table,
+            changes,
+            (!known || table == "tab").then_some(rows),
+            writer,
+        )?;
         if let Some(old) = tracked {
             self.track_documents(table, &old, rows)?;
         }
         Ok(removed)
+    }
+
+    /// After an outside write, check every row and reestablish its position.
+    /// Preserve the original text except where a recovery record or a missing
+    /// navigation default repairs an older chart. A newer field must survive
+    /// even when that same row needs a repair.
+    fn checked_rows<T: Serialize + DeserializeOwned + Document>(
+        &self,
+        table: &str,
+        target: &str,
+        kept: Option<&Kept>,
+    ) -> rusqlite::Result<Vec<Row>> {
+        let defaults = serde_json::to_value(crate::model::ChartSyncSettings::default())
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        let mut statement = self.connection.prepare_cached(&format!(
+            "SELECT id, payload FROM {table} ORDER BY position"
+        ))?;
+        let mut stored = statement.query([])?;
+        let mut rows = Vec::new();
+        while let Some(row) = stored.next()? {
+            let key: String = row.get(0)?;
+            let mut payload: String = row.get(1)?;
+            let position = rows.len() as i64;
+            if key != target {
+                let mut value: serde_json::Value =
+                    serde_json::from_str(&payload).map_err(undecodable)?;
+                let mut repaired = false;
+                if let Some(kept) = kept {
+                    let before = value.clone();
+                    super::restore_kept(kept, std::slice::from_mut(&mut value));
+                    repaired = value != before;
+                }
+                if table == "saved_view"
+                    && let Some(sync) = value
+                        .get_mut("sync")
+                        .and_then(serde_json::Value::as_object_mut)
+                    && let Some(fields) = defaults.as_object()
+                {
+                    for (name, default) in fields {
+                        if !sync.contains_key(name) {
+                            sync.insert(name.clone(), default.clone());
+                            repaired = true;
+                        }
+                    }
+                }
+                let restored = repaired.then(|| value.clone());
+                let item: T = serde_json::from_value(value).map_err(undecodable)?;
+                check_key(&key, &item.document_id())?;
+                if let Some(restored) = restored {
+                    // Use the normal encoding when it is lossless, keeping the
+                    // restored JSON itself when the model lacks any of its fields.
+                    let text = encoded(&item, position)?.2;
+                    payload = if serde_json::from_str::<serde_json::Value>(&text)
+                        .map_err(undecodable)?
+                        == restored
+                    {
+                        text
+                    } else {
+                        restored.to_string()
+                    };
+                }
+            }
+            rows.push((key, position, payload));
+        }
+        Ok(rows)
     }
 
     /// Edits the one document `id` of `table`: `edit` is given it, or `None` when there is none,
@@ -230,27 +357,46 @@ impl Store {
         &self,
         table: &str,
         id: &str,
-        edit: impl FnOnce(Option<T>) -> Option<T>,
+        edit: impl FnOnce(Option<T>) -> rusqlite::Result<Option<T>>,
     ) -> rusqlite::Result<Vec<String>>
     where
         T: Serialize + DeserializeOwned + Document + 'static,
     {
         self.in_transaction(|| {
+            let kept = self.kept_of(table)?;
             let Some(unread) = self.unread_rows::<T>(table)? else {
-                let mut items = self.documents_strict::<T>(table)?;
-                let at = items.iter().position(|item| item.document_id() == id);
-                let current = at.map(|at| items.remove(at));
-                match edit(current) {
-                    Some(item) => items.insert(at.unwrap_or(items.len()), item),
-                    None if at.is_none() => return Ok(Vec::new()),
-                    None => {}
+                let mut rows = self.checked_rows::<T>(table, id, kept.as_ref())?;
+                let at = rows.iter().position(|row| row.0 == id);
+                let current = at
+                    .map(|i| decoded::<T>(&rows[i].2, kept.as_ref()))
+                    .transpose()?;
+                if let Some(item) = &current {
+                    check_key(id, &item.document_id())?;
                 }
-                return self.rewrite::<T>(table, &all_encoded(&items)?, false, Writer::App);
+                match (at, edit(current)?) {
+                    (at, Some(item)) => {
+                        let row = encoded(&item, at.unwrap_or(rows.len()) as i64)?;
+                        check_key(id, &row.0)?;
+                        if let Some(at) = at {
+                            rows[at] = row;
+                        } else {
+                            rows.push(row);
+                        }
+                    }
+                    (None, None) => return Ok(Vec::new()),
+                    (Some(at), None) => {
+                        rows.remove(at);
+                        for row in &mut rows[at..] {
+                            row.1 -= 1;
+                        }
+                    }
+                }
+                return self.rewrite::<T>(table, &mut rows, false, Writer::App);
             };
             for other in unread.iter().filter(|other| *other != id) {
-                self.stored_document::<T>(table, other)?;
+                self.stored_document::<T>(table, other, kept.as_ref())?;
             }
-            let (stored, current) = match self.stored_document::<T>(table, id)? {
+            let (stored, current) = match self.stored_document::<T>(table, id, kept.as_ref())? {
                 Some((position, payload, item)) => (Some((position, payload)), Some(item)),
                 None => (None, None),
             };
@@ -261,13 +407,20 @@ impl Store {
                     .prepare_cached(&format!("SELECT COUNT(*) FROM {table}"))?
                     .query_row([], |row| row.get(0))?,
             };
-            let row = edit(current)
+            let row = edit(current)?
                 .map(|item| encoded(&item, position))
                 .transpose()?;
+            if let Some((key, _, _)) = &row {
+                check_key(id, key)?;
+            }
             let mut changes = Changes::default();
             match (&stored, &row) {
                 (None, None) => return Ok(Vec::new()),
-                (Some((_, old)), Some((_, _, new))) if old == new => return Ok(Vec::new()),
+                (Some((_, old)), Some((_, _, new)))
+                    if same_payload(table, Writer::App, old, new)? =>
+                {
+                    return Ok(Vec::new());
+                }
                 (_, Some(row)) => changes.written.push(Written {
                     row,
                     is_new: stored.is_none(),
@@ -298,15 +451,21 @@ impl Store {
     }
 
     /// What has to be written for `table` to hold `rows`, in their order.
-    fn compare<'a>(&self, table: &str, rows: &'a [Row]) -> rusqlite::Result<Changes<'a>> {
+    fn compare<'a>(
+        &self,
+        table: &str,
+        rows: &'a mut [Row],
+        writer: Writer,
+    ) -> rusqlite::Result<(Changes<'a>, &'a [Row])> {
         let mut changes = Changes::default();
-        let mut wanted: HashMap<&str, usize> = HashMap::with_capacity(rows.len());
-        for (at, row) in rows.iter().enumerate() {
-            wanted.entry(&row.0).or_insert(at);
+        let mut wanted = HashMap::with_capacity(rows.len());
+        // Subsequent occurrences of an id are inserts, which SQLite rejects.
+        let mut writes = vec![Some(true); rows.len()];
+        for (at, (id, position, payload)) in rows.iter_mut().enumerate() {
+            wanted
+                .entry(id.as_str())
+                .or_insert((at, *position, payload));
         }
-        // An id given twice is stored once at most: the second is a new row, which the table
-        // refuses.
-        let mut is_new = vec![true; rows.len()];
         let mut statement = self
             .connection
             .prepare_cached(&format!("SELECT id, position, payload FROM {table}"))?;
@@ -314,27 +473,33 @@ impl Store {
         while let Some(old) = stored.next()? {
             // Compared where SQLite holds it: the text of an unchanged row is never copied.
             let (id, payload) = (old.get_ref(0)?.as_str()?, old.get_ref(2)?.as_str()?);
-            let Some(&at) = wanted.get(id) else {
+            let Some((at, position, new)) = wanted.remove(id) else {
                 changes.removed.push(id.to_owned());
                 continue;
             };
-            is_new[at] = false;
-            let row = &rows[at];
-            if row.2 != payload {
-                changes.written.push(Written { row, is_new: false });
-            } else if old.get::<_, i64>(1)? != row.1 {
-                changes.moved.push((id.to_owned(), row.1));
+            if same_payload(table, writer, payload, new)? {
+                writes[at] = None;
+                if payload != new {
+                    // Sync must see the bytes left on disk, including object order.
+                    payload.clone_into(new);
+                }
+                if old.get::<_, i64>(1)? != position {
+                    changes.moved.push((id.to_owned(), position));
+                }
+            } else {
+                writes[at] = Some(false);
             }
         }
-        let new_rows = rows.iter().zip(is_new).filter(|(_, is_new)| *is_new);
-        changes
-            .written
-            .extend(new_rows.map(|(row, is_new)| Written { row, is_new }));
-        Ok(changes)
+        changes.written = rows
+            .iter()
+            .zip(writes)
+            .filter_map(|(row, write)| write.map(|is_new| Written { row, is_new }))
+            .collect();
+        Ok((changes, rows))
     }
 
     /// Writes `changes` in the open transaction, with what an older build would drop from the
-    /// rows. `all` is every row the table then holds, given when nothing was known of it before.
+    /// rows. `all` is every row the table then holds, given for a cold write or when replacing a whole session.
     fn write_changes<T: 'static>(
         &self,
         table: &str,
@@ -379,7 +544,7 @@ impl Store {
                 return Err(rusqlite::Error::StatementChangedRows(rows));
             }
         }
-        let previous = self.kept_of(table).unwrap_or_default();
+        let previous = self.kept_timeframes(table).unwrap_or_default();
         let mut unread: HashSet<String> = changes
             .written
             .iter()
@@ -405,6 +570,16 @@ impl Store {
             };
             if records != previous {
                 self.write_kept(table, records)?;
+            }
+            match all {
+                Some(rows) => chart::kept_studies::save(self, table, rows.iter(), None, writer)?,
+                None => chart::kept_studies::save(
+                    self,
+                    table,
+                    changes.written.iter().map(|entry| entry.row),
+                    Some(&changes.removed),
+                    writer,
+                )?,
             }
         }
         if writer == Writer::App {
@@ -437,7 +612,13 @@ fn kept_records<'a>(
     for (id, _, payload) in rows {
         // Most rows say nothing, and with nothing to carry over need no parsing.
         let carried = previous.get(id).filter(|_| writer == Writer::Elsewhere);
-        if carried.is_none() && !payload.contains("\"timeframe\":false") {
+        if carried.is_none()
+            && !payload.split("\"timeframe\"").skip(1).any(|tail| {
+                tail.trim_start()
+                    .strip_prefix(':')
+                    .is_some_and(|value| value.trim_start().starts_with("false"))
+            })
+        {
             continue;
         }
         let Ok(json) = serde_json::from_str(payload) else {

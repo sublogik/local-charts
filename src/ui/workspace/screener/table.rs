@@ -306,7 +306,7 @@ impl Sort {
         };
         (column, section == Section::Averages)
     }
-    pub(super) fn prepare(&mut self, section: Section, prefs: &Preferences) {
+    fn sync_fields(&mut self, prefs: &Preferences) {
         self.selected = prefs.selected_mas;
         self.group = prefs.overrides.get(&prefs.preset).and_then(|f| {
             Some((
@@ -314,6 +314,14 @@ impl Sort {
                 f.rule(prefs.preset, Metric::MaSelected)?.value,
             ))
         });
+    }
+    fn validate_column(&mut self, section: Section, prefs: &Preferences, extended: bool) {
+        if !with_columns(prefs, section, &prefs.filters(), extended).contains(&self.column) {
+            self.reset_keeping_basis(section);
+        }
+    }
+    pub(super) fn prepare(&mut self, section: Section, prefs: &Preferences, extended: bool) {
+        self.sync_fields(prefs);
         let incoming = (prefs.sort_column, prefs.sort_ascending, prefs.ma_dollars);
         if self.reset_section {
             self.reset_section = false;
@@ -333,19 +341,7 @@ impl Sort {
             }
             self.synced = Some(incoming);
         }
-        // A single proximity rule also contributes its own SMA column outside
-        // MA distance. The final set of visible columns is checked in show().
-        let dynamic = match self.column {
-            Study(_) | ReturnAt(_) | Sma(_) => true,
-            MatchingMas => self.group.is_some(),
-            _ => false,
-        };
-        if !dynamic
-            && !prefs.columns.contains(&self.column)
-            && !section.columns(prefs.extended).contains(&self.column)
-        {
-            self.reset_keeping_basis(section);
-        }
+        self.validate_column(section, prefs, extended);
     }
     pub(super) fn write_to(&mut self, prefs: &mut Preferences) {
         prefs.ma_dollars = self.dollars;
@@ -357,6 +353,30 @@ impl Sort {
             prefs.sort_ascending = Some(self.ascending);
         }
         self.synced = Some((prefs.sort_column, prefs.sort_ascending, prefs.ma_dollars));
+    }
+    pub(super) fn sync_from(&mut self, section: Section, prefs: &Preferences, extended: bool) {
+        self.reset_section = false;
+        self.sync_fields(prefs);
+        self.dollars = prefs.ma_dollars;
+        if let Some(column) = prefs.sort_column {
+            self.column = column;
+            if let Some(ascending) = prefs.sort_ascending {
+                self.ascending = ascending;
+            } else {
+                (_, self.ascending) = Self::section_default(section, self.dollars);
+            }
+        } else {
+            (self.column, self.ascending) = Self::section_default(section, self.dollars);
+        }
+        self.synced = Some((prefs.sort_column, prefs.sort_ascending, prefs.ma_dollars));
+        self.validate_column(section, prefs, extended);
+    }
+    pub(super) fn is_study(&self) -> bool {
+        matches!(self.column, Study(_))
+    }
+    pub(super) fn prepare_unload(&mut self) -> bool {
+        let had_reset = std::mem::take(&mut self.reset_section);
+        had_reset || !matches!(self.column, Study(_))
     }
     pub(super) fn reset(&mut self, section: Section) {
         (self.column, self.ascending) = Self::section_default(section, false);
@@ -757,12 +777,21 @@ fn result_columns(
 
 /// Only offer fields the existing result set can display. Dynamic studies come
 /// from the applied filters. Changing the grid never creates a supplier request.
-pub(super) fn choices(prefs: &Preferences, section: Section) -> Vec<Column> {
+pub(super) fn choices(prefs: &Preferences, section: Section, extended: bool) -> Vec<Column> {
     let filters = prefs.filters();
-    let base = result_columns(section, prefs.extended, prefs.preset, &filters);
+    choices_with_filters(prefs, section, &filters, extended)
+}
+
+fn choices_with_filters(
+    prefs: &Preferences,
+    section: Section,
+    filters: &Filters,
+    extended: bool,
+) -> Vec<Column> {
+    let base = result_columns(section, extended, prefs.preset, filters);
     let mut choices = Vec::new();
-    for page in Section::all(prefs.extended) {
-        for col in result_columns(page, prefs.extended, prefs.preset, &filters) {
+    for page in Section::all(extended) {
+        for col in result_columns(page, extended, prefs.preset, filters) {
             if !matches!(col, Ticker | Study(_)) && !base.contains(&col) && !choices.contains(&col)
             {
                 choices.push(col);
@@ -772,11 +801,16 @@ pub(super) fn choices(prefs: &Preferences, section: Section) -> Vec<Column> {
     choices
 }
 
-fn with_columns(prefs: &Preferences, section: Section, filters: &Filters) -> Vec<Column> {
-    let mut fields = result_columns(section, prefs.extended, prefs.preset, filters);
+fn with_columns(
+    prefs: &Preferences,
+    section: Section,
+    filters: &Filters,
+    extended: bool,
+) -> Vec<Column> {
+    let mut fields = result_columns(section, extended, prefs.preset, filters);
     if !prefs.columns.is_empty() {
         // Validate stored column IDs against the catalog, including SMA and return indices.
-        let choices = choices(prefs, section);
+        let choices = choices_with_filters(prefs, section, filters, extended);
         let mut position = fields.iter().position(|c| *c == Price).unwrap_or(0) + 1;
         for &column in &prefs.columns {
             if choices.contains(&column) && !fields.contains(&column) {
@@ -792,6 +826,8 @@ fn with_columns(prefs: &Preferences, section: Section, filters: &Filters) -> Vec
 pub(super) struct Selection {
     pub(super) cursor: Option<String>,
     group: kit::row_keys::Selection<String>,
+    /// The rows in view in the last frame, from the top.
+    pub(super) seen: Vec<String>,
 }
 
 impl Selection {
@@ -1008,9 +1044,15 @@ pub(super) fn show(
     prefs: &mut Preferences,
     flags: Option<&crate::model::watchlist::layout::Flags>,
     reach: Reach,
+    mut daily_sort: Option<Sort>,
 ) -> Option<super::Action> {
-    let section = view.section;
-    let sort = &mut view.sort;
+    let section = view.shown_section();
+    let daily = view.daily;
+    let sort = match &mut daily_sort {
+        Some(sort) => sort,
+        None => &mut view.sort,
+    };
+    let mut clicked_sort = None;
     let selection = &mut view.selection;
     let flashes = &mut view.flashes;
     let resorted = &mut view.resorted;
@@ -1019,10 +1061,13 @@ pub(super) fn show(
     let viewport = ui.available_width();
     let filters = prefs.filters();
     let compact = viewport < 1070.0;
-    let fields = with_columns(prefs, section, &filters);
+    let extended = prefs.extended && !daily;
+    let fields = with_columns(prefs, section, &filters, extended);
     if !fields.contains(&sort.column) {
         sort.reset_keeping_basis(section);
-        sort.write_to(prefs);
+        if !daily {
+            sort.write_to(prefs);
+        }
     }
     let mut columns: Vec<_> = fields
         .into_iter()
@@ -1099,6 +1144,9 @@ pub(super) fn show(
             if hit.clicked() {
                 sort.select(*col);
                 sort.write_to(prefs);
+                if daily {
+                    clicked_sort = Some(*sort);
+                }
                 *resorted = true;
             }
             let active = *col == sort.column;
@@ -1164,6 +1212,7 @@ pub(super) fn show(
                 }
                 for i in range {
                     let row = displayed[i];
+                    selection.seen.push(row.stock.ticker.clone());
                     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
                     let hit = ui
                         .interact(
@@ -1266,6 +1315,9 @@ pub(super) fn show(
                 }
             });
     });
+    if let Some(updated) = clicked_sort {
+        view.sort = updated;
+    }
     pick
 }
 
@@ -1369,7 +1421,7 @@ mod tests {
             saved.select(selected);
             saved.write_to(&mut prefs);
             let mut restored = Sort::default();
-            restored.prepare(Section::Overview, &prefs);
+            restored.prepare(Section::Overview, &prefs, prefs.extended);
             assert_eq!(restored.column, selected);
             assert!(restored.ascending);
         }

@@ -53,7 +53,7 @@ fn same_when_freed(body: &str) -> usize {
     assert!(
         plots(&freed)
             .iter()
-            .any(|plot| plot.values.iter().any(Option::is_some)),
+            .any(|plot| plot.values.iter().any(|v| v.is_some())),
         "the script plots nothing, so it proves nothing: {body}"
     );
     collections(&freed)
@@ -351,7 +351,10 @@ fn a_library_constant_that_holds_a_collection_is_not_lost() {
     session
         .evaluate(&bars(100, MINUTE_MS))
         .expect("script runs");
-    assert_eq!(plots(&session)[0].values.last(), Some(&Some(3.0)));
+    assert_eq!(
+        plots(&session)[0].values.iter().next_back(),
+        Some(Some(3.0))
+    );
 }
 
 #[test]

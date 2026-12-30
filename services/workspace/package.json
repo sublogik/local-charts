@@ -1,0 +1,16 @@
+{
+  "name": "local-charts-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "wrangler types",
+    "check": "wrangler types && tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "dev": "wrangler dev --local",
+    "serve": "node server.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

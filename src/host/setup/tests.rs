@@ -26,6 +26,7 @@ struct Rig {
     store: SharedStore,
     forms: SharedForms,
     sync: SyncHost,
+    link: LinkHost,
     clicker: Clicker,
     /// No other test saves a key while this one looks at what is set up.
     keys: SharedStores,
@@ -42,12 +43,14 @@ impl Rig {
             std::env::temp_dir().join("degenview-host-setup"),
             Arc::new(|| {}),
         );
+        let link = LinkHost::load(store.clone(), crate::service::notify::Notify::new(|| {}));
         let clicker = Clicker::new(vec2(1200.0, 800.0));
         egui_extras::install_image_loaders(&clicker.context());
         Self {
             store,
             forms: SharedForms::default(),
             sync,
+            link,
             clicker,
             keys,
         }
@@ -64,6 +67,7 @@ impl Rig {
             self.store.clone(),
             self.forms.clone(),
             self.sync.clone(),
+            self.link.clone(),
             &self.ctx(),
             move || {
                 while held.load(Ordering::SeqCst) {
@@ -507,6 +511,28 @@ fn an_address_typed_in_the_assistant_reaches_the_store_and_the_forms_inputs() {
     assert_eq!(page(&assistant), Some(Page::Step(StepKey::Alpaca)));
     rig.click(&assistant, "Skip");
     assert_eq!(page(&assistant), Some(Page::Finish));
+}
+
+#[test]
+fn what_was_just_typed_is_saved_when_the_page_is_left_at_once() {
+    for leave in ["Skip", "Set Up Later"] {
+        let mut rig = Rig::new();
+        let assistant = rig.assistant(survey(&[StepKey::SecEdgar]));
+        rig.settle(&assistant);
+        rig.click(&assistant, "Get Started");
+        assert_eq!(page(&assistant), Some(Page::Step(StepKey::SecEdgar)));
+        let edit = Id::unique("settings-field").with("sec-contact");
+        rig.ctx().memory_mut(|memory| memory.request_focus(edit));
+        rig.frame(&assistant, Vec::new());
+        rig.frame(&assistant, vec![Event::Text("jane@example.com".into())]);
+        rig.click(&assistant, leave);
+        assert_eq!(
+            lock(&rig.store).setting::<String>(fundamentals::CONTACT_KEY),
+            Some("jane@example.com".to_owned()),
+            "{leave}"
+        );
+        assert_ne!(page(&assistant), Some(Page::Step(StepKey::SecEdgar)));
+    }
 }
 
 #[test]

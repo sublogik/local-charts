@@ -84,6 +84,7 @@ struct Stamp {
     grid: Grid,
     zone: u64,
     language: Locale,
+    revision: u64,
 }
 
 /// What can change a label's width besides the language in the bars' stamp.
@@ -146,7 +147,7 @@ impl ChartCard {
         };
         let cadence = cadence_of(self.timeframe, bars);
         let mut cache = lock(&self.time_axis);
-        cache.weigh(bars, ahead, calendar, cadence, grid);
+        cache.weigh(bars, ahead, calendar, cadence, grid, view.drawn_revision);
         let format = moment_format::active().time;
         let labels = LabelStyle {
             font_size: style.time_size,
@@ -195,6 +196,7 @@ impl TimeAxisCache {
         calendar: Option<Calendar>,
         cadence: Cadence,
         grid: Grid,
+        revision: u64,
     ) {
         let stamp = Stamp {
             len: bars.len(),
@@ -206,6 +208,7 @@ impl TimeAxisCache {
             grid,
             zone: timezone::revision(),
             language: i18n::current(),
+            revision,
         };
         if self.stamp.as_ref() == Some(&stamp) && self.axis.is_some() {
             return;
@@ -347,7 +350,7 @@ mod tests {
             clock: TimeFormat::Hour24,
         };
         let mut measured = |len: usize, spacing, style| {
-            cache.weigh(&bars[..len], 0, None, Cadence::Hours, Grid::Utc);
+            cache.weigh(&bars[..len], 0, None, Cadence::Hours, Grid::Utc, 0);
             let mut calls = 0;
             cache.selection(spacing, style, |text| {
                 calls += 1;
@@ -450,5 +453,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn time_axis_cache_reweighs_when_interior_bar_timestamps_revise() {
+        let bar = |t: i64| Kline {
+            open_time: t,
+            close_time: t + 3_599_999,
+            open: 1.0,
+            high: 1.0,
+            low: 1.0,
+            close: 1.0,
+            volume: 1.0,
+        };
+        let mut cache = TimeAxisCache::default();
+        let first = vec![bar(0), bar(3_600_000), bar(2 * 86_400_000)];
+        cache.weigh(&first, 0, None, Cadence::Hours, Grid::Utc, 1);
+        let revised = vec![bar(0), bar(86_400_000), bar(2 * 86_400_000)];
+        cache.weigh(&revised, 0, None, Cadence::Hours, Grid::Utc, 2);
+        let axis = cache.axis.as_ref().unwrap();
+        let months: Vec<String> = (1..=12).map(|m| m.to_string()).collect();
+        let selection = axis.select(120.0, 24.0, &months, &mut |_| 24.0, &|h, m, _| {
+            format!("{h:02}:{m:02}")
+        });
+        let labels = axis.labels(&selection, 0, 2, &months, &|h, m, _| {
+            format!("{h:02}:{m:02}")
+        });
+        assert!(
+            labels.iter().any(|l| l.index == 1 && l.text == "2"),
+            "TimeAxisCache kept stale interior bar labels after revision bumped: {labels:?}"
+        );
     }
 }

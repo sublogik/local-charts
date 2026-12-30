@@ -113,6 +113,7 @@ impl<T> Source<'_, T> {
 #[derive(Clone)]
 struct Page {
     rows: Vec<Bar>,
+    preview_epoch: u64,
     /// How many were asked for.
     count: usize,
     /// When it was asked for: it may lack what traded since.
@@ -132,6 +133,7 @@ struct Page {
 impl Page {
     fn new<T>(
         rows: Vec<Bar>,
+        preview_epoch: u64,
         count: usize,
         asked_ms: i64,
         length: Timeframe,
@@ -140,6 +142,7 @@ impl Page {
     ) -> Self {
         let mut page = Self {
             rows,
+            preview_epoch,
             count,
             asked_ms,
             arrived_ms: 0,
@@ -489,6 +492,30 @@ pub(super) struct Windows {
 }
 
 impl Windows {
+    /// A first frame must never wait for the connection, a longer read or a lock.
+    /// This read cannot extend retention or affect pacing or chart freshness.
+    pub(super) fn preview(
+        &self,
+        ticker: &str,
+        length: Timeframe,
+        epoch: u64,
+        now: i64,
+        count: usize,
+    ) -> Option<(i64, Vec<Bar>)> {
+        let key = window_key(ticker, length);
+        let slot = Arc::clone(&self.slots.try_lock().ok()?.get(&key)?.1);
+        let held = slot.page.try_lock().ok()?;
+        let page = held.as_ref().filter(|page| page.preview_epoch == epoch)?;
+        let grid = DataSource::Ibkr.market_grid(ticker);
+        let end = page
+            .rows
+            .partition_point(|bar| bar.stamp.open_ms(grid).is_some_and(|open| open <= now));
+        Some((
+            page.asked_ms,
+            page.rows[end.saturating_sub(count)..end].to_vec(),
+        ))
+    }
+
     /// A person reloads: the next read asks the program, unless the bars came after `since`. They
     /// stay for one that fails.
     pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
@@ -565,6 +592,7 @@ impl Windows {
         request: &BarsRequest<'_>,
         source: &Source<'_, T>,
     ) -> Result<(Vec<Bar>, Served), Error> {
+        let preview_epoch = crate::service::ibkr::preview::memory_epoch();
         let (count, length) = (request.count, request.length);
         let grid = DataSource::Ibkr.market_grid(request.ticker);
         let key = window_key(request.ticker, length);
@@ -764,7 +792,15 @@ impl Windows {
                 && rows.windows(2).all(|pair| open(&pair[0]) < open(&pair[1]))
             {
                 let answer = cut(&rows);
-                *lock(&slot.page) = Some(Page::new(rows, requested, asked, length, grid, source));
+                *lock(&slot.page) = Some(Page::new(
+                    rows,
+                    preview_epoch,
+                    requested,
+                    asked,
+                    length,
+                    grid,
+                    source,
+                ));
                 self.bound(&key);
                 return Ok((answer, Served::default()));
             }

@@ -106,6 +106,7 @@ pub fn show(ui: &mut Ui, updates: &UpdateHost) -> Outcome {
         .id_salt("settings-about")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            super::window::reveal(ui, super::window::SettingsSection::About.title());
             let width = (area.width() - 56.0).min(MAX_WIDTH);
             ui.add_space(28.0);
             ui.vertical_centered(|ui| {
@@ -122,6 +123,7 @@ pub fn show(ui: &mut Ui, updates: &UpdateHost) -> Outcome {
                             ui.add_space(18.);
                             super::equity_access::privacy_notice(ui);
                         } else {
+                            super::window::reveal(ui, tr!("Updates"));
                             outcome.quit = update_status_card(ui, updates, &mut outcome.channel);
                             if updates.channel() == Channel::ReleaseCandidate {
                                 ui.add_space(10.0);
@@ -915,6 +917,7 @@ fn badge(ui: &Ui, rect: Rect, tint: Color32) {
 
 /// One line: a tinted badge, a title, and `trailing` at the right.
 fn row(ui: &mut Ui, icon: Icon, tint: Color32, title: &str, trailing: impl FnOnce(&mut Ui)) {
+    super::window::reveal(ui, title);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
     let tile = Rect::from_min_size(
         pos2(rect.left() + ROW_PADDING, rect.center().y - BADGE / 2.0),

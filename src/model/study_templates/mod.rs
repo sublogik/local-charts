@@ -26,8 +26,29 @@ impl Studies {
             native,
             scripts: scripts.to_vec(),
         };
+        result.detach();
         result.renumber();
         result
+    }
+
+    pub fn detach(&mut self) {
+        // Templates carry timeframe choices, but a layout link is meaningful
+        // only among the copies created together in that layout.
+        for kind in crate::model::BuiltIn::ALL {
+            if kind.link(&self.native).is_some() {
+                let mut rule = kind.rule(&self.native);
+                rule.link = None;
+                kind.forget_rule(&mut self.native);
+                kind.set_rule(&mut self.native, rule);
+            }
+        }
+        for script in &mut self.scripts {
+            if let Some(mut rule) = script.rule().filter(|rule| rule.link.is_some()).cloned() {
+                rule.link = None;
+                script.study_rule = None;
+                script.set_rule(rule);
+            }
+        }
     }
 
     fn renumber(&mut self) {
@@ -56,6 +77,7 @@ impl Studies {
     fn with_indicator(&self, from: &Self, pick: Study) -> Option<Self> {
         let mut next = self.clone();
         next.copy_one(from, pick);
+        next.detach();
         (next != *self).then_some(next)
     }
 
@@ -76,6 +98,8 @@ impl Studies {
                 self.native.visible_volume_profile = from.native.visible_volume_profile;
                 self.native.hide_volume_profile = from.native.hide_volume_profile;
                 self.native.profile = from.native.profile;
+                let kind = crate::model::BuiltIn::Vrvp;
+                kind.set_rule(&mut self.native, kind.rule(&from.native));
             }
             Study::Script(index) => {
                 let Some(source) = from.scripts.get(index) else {
@@ -231,6 +255,7 @@ impl Book {
         }) {
             return Err(NameError::Taken);
         }
+        studies.detach();
         studies.renumber();
         if let Some(id) = update {
             let target = self

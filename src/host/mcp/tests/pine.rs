@@ -328,6 +328,16 @@ fn style_rows_show_defaults_and_this_instances_overrides() {
 
 #[test]
 fn applied_instances_report_run_status_and_the_hash_of_their_own_source() {
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    use local_charts_market_core::Timeframe;
+    let mut different = view(None);
+    different.instance.set_rule(Rule {
+        intervals: Intervals::Only([Timeframe::MINUTE_10].into()),
+        ..Default::default()
+    });
+    assert!(!applied_info(&different).visible);
+    different.timeframe = Timeframe::MINUTE_10;
+    assert!(applied_info(&different).visible);
     let info = applied_info(&view(None));
     assert_eq!(
         (info.instance_id.as_str(), info.run_status),

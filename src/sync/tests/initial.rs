@@ -65,14 +65,14 @@ fn settle(a: &mut Mac, b: &mut Mac) {
 
 /// Both Macs exchange everything, past the paper upload debounce.
 fn settle_papers(a: &mut Mac, b: &mut Mac) {
-    a.advance(6_000);
-    b.advance(6_000);
+    a.let_papers_come_due();
+    b.let_papers_come_due();
     settle(a, b);
 }
 
 /// Lets one Mac's changes reach iCloud, past the paper upload debounce.
 fn settle_pair(a: &mut Mac, _cloud: &MockCloud) {
-    a.advance(6_000);
+    a.let_papers_come_due();
     for _ in 0..4 {
         a.core.request_sync();
         a.run();
@@ -460,6 +460,77 @@ fn using_icloud_is_all_or_nothing_when_something_fails_part_way() {
         .collect();
     assert_eq!(names, ["Shared"]);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+fn fail_final_join_write(mode: JoinMode) {
+    let cloud = MockCloud::new();
+    let _a = established(&cloud, "A");
+    let mut b = new_mac(&cloud, "B");
+    put(&b, &[watchlist(20, "Private", &[(2, "BBB")], false)]);
+    b.core.start();
+    b.run();
+    let before = replaceable(&b);
+    let pending = summary(&b).cloud;
+    assert_eq!(pending.watchlists, 1);
+    let dir = backups("join-final-write");
+    {
+        let store = b.store.lock().unwrap();
+        let state = store.sync_state().unwrap().unwrap();
+        let ctx = ApplyCtx {
+            device_id: state.device_id,
+            device_name: state.device_name,
+            now_ms: 19_000_000,
+            date: "2026-10-20".into(),
+        };
+        // Fail only the write that completes the choice, after consuming the inbox.
+        store
+            .execute_raw(
+                "CREATE TRIGGER fail_join BEFORE UPDATE ON sync_state
+                 WHEN NEW.initial_sync_done = 1 OR NEW.enabled = 0
+                 BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+            )
+            .unwrap();
+        let result = finish_join(&store, &mut b.library, &b.script_cache, mode, &dir, &ctx);
+        assert!(result.is_err());
+        store.execute_raw("DROP TRIGGER fail_join").unwrap();
+        let state = store.sync_state().unwrap().unwrap();
+        assert!(state.enabled && !state.initial_sync_done);
+    }
+    assert_eq!(
+        replaceable(&b),
+        before,
+        "local data changed without a report"
+    );
+    assert_eq!(
+        summary(&b).cloud,
+        pending,
+        "the review lost pending records"
+    );
+
+    let outcome = join(&mut b, mode, &dir);
+    if mode == JoinMode::KeepLocalOnly {
+        assert!(!b.store.lock().unwrap().sync_enabled());
+    } else {
+        assert!(outcome.report.tables.contains("watchlist"));
+    }
+    if outcome.backup.is_some() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn merge_preserves_the_review_when_the_final_write_fails() {
+    fail_final_join_write(JoinMode::Merge);
+}
+
+#[test]
+fn replacement_preserves_the_review_when_the_final_write_fails() {
+    fail_final_join_write(JoinMode::UseCloud);
+}
+
+#[test]
+fn opting_out_preserves_the_review_when_the_final_write_fails() {
+    fail_final_join_write(JoinMode::KeepLocalOnly);
 }
 
 #[test]

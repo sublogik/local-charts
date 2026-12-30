@@ -73,7 +73,7 @@ fn an_unlinked_pick_moves_the_focused_chart_alone() {
     );
 
     workspace.focus_chart(second);
-    workspace.charts[0].candles = vec![candle(0, 1.0)];
+    workspace.charts[0].candles = vec![candle(0, 1.0)].into();
     workspace.pick_timeframe(Timeframe::DAY_1, &ctx);
 
     assert_eq!(
@@ -109,7 +109,7 @@ fn linking_again_puts_every_chart_on_the_focused_ones() {
     workspace.set_sync(UNLINKED, &ctx);
     workspace.focus_chart(second);
     workspace.pick_timeframe(Timeframe::DAY_1, &ctx);
-    workspace.charts[1].candles = vec![candle(0, 1.0)];
+    workspace.charts[1].candles = vec![candle(0, 1.0)].into();
 
     workspace.set_sync(ChartSyncSettings::default(), &ctx);
 
@@ -210,7 +210,7 @@ fn a_replay_ends_a_short_bar_where_its_market_does() {
     workspace.focus_chart(second);
     workspace.pick_timeframe(Timeframe::MINUTE_1, &ctx);
     let last_open = midnight - 10 * minute;
-    workspace.charts[0].candles = vec![candle(last_open, 1.0)];
+    workspace.charts[0].candles = vec![candle(last_open, 1.0)].into();
     workspace.charts[1].candles = (-20..20)
         .map(|n| candle(midnight + n * minute, 1.0))
         .collect();
@@ -306,7 +306,7 @@ fn a_replay_cuts_another_market_grid_on_the_same_timeframe() {
     let day = 24 * HOUR;
     let wednesday = 20_460 * day;
     for chart in &mut workspace.charts {
-        chart.candles = vec![candle(wednesday - day, 1.0), candle(wednesday, 2.0)];
+        chart.candles = vec![candle(wednesday - day, 1.0), candle(wednesday, 2.0)].into();
     }
     workspace
         .replay_command(ReplayCommand::Start {
@@ -347,7 +347,7 @@ fn answer(
     let chart = &mut workspace.charts[index];
     chart.inbox = None;
     chart.loading = false;
-    chart.candles = candles;
+    chart.candles = candles.into();
 }
 
 fn series(step: i64, from: i64, to: i64) -> Vec<local_charts_market_core::Kline> {
@@ -407,7 +407,7 @@ fn a_rebase_waits_for_the_history_to_reach_the_replay() {
     assert!(workspace.replay_view().preparing, "still waiting");
     assert_eq!(workspace.replay_view().current_ms, Some(10 * HOUR));
 
-    workspace.charts[0].candles = series(quarter, 0, 2_400);
+    workspace.charts[0].candles = series(quarter, 0, 2_400).into();
     workspace.tick_replay();
     assert!(!workspace.replay_view().preparing);
     assert_eq!(
@@ -802,7 +802,7 @@ fn a_replay_shows_an_extended_day_only_once_it_is_over() {
             let before = grid.bucket_start_ms(timeframe, this - 1);
             let at = |halves: i64| local_instant(date, (end * 2 + halves) * HOUR / 2);
             workspace.charts[0].candles = (-4..0).map(|n| candle(at(n), 1.0)).collect();
-            workspace.charts[1].candles = vec![candle(before, 1.0), candle(this, 2.0)];
+            workspace.charts[1].candles = vec![candle(before, 1.0), candle(this, 2.0)].into();
             // Every bar ends half an hour after it opens; the last one with the day. Of December
             // only the last day ends the month.
             for halves in -4..0 {

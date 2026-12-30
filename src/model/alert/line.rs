@@ -54,6 +54,10 @@ pub fn dropped_level(price: f64, tick: f64, signed: bool) -> Option<f64> {
 pub fn lines_for(alerts: &[PriceAlert], market: &InstrumentId, rates: &FxRates) -> Vec<AlertLine> {
     alerts
         .iter()
+        .filter(|alert| {
+            alert.watch.list.is_none()
+                && matches!(alert.watch.measure, super::watch::Measure::Price)
+        })
         .filter(|alert| alert.asset.instrument == *market)
         .filter(|alert| matches!(alert.state, AlertState::Active | AlertState::Paused))
         .filter_map(|alert| {

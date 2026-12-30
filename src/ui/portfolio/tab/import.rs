@@ -6,13 +6,11 @@ use crate::host::portfolio::PortfolioHost;
 use crate::host::portfolio::import_flow::{FlowEvent, PortfolioImportFlow};
 use crate::i18n::tr;
 use crate::service::portfolio::asset_auto_mapper::asset_from_search_result;
-use crate::ui::icons::Icon;
-use crate::ui::kit::sheet;
 use crate::ui::portfolio::asset_picker::{self, AssetPickerOutcome, AssetPickerState};
 use crate::ui::portfolio::cmc_import::{self, CmcImportAction, CmcImportInput};
+use crate::ui::portfolio::dialog;
 use crate::ui::portfolio::import_preview::{self, ImportPreviewInput, ImportPreviewOutcome};
-use crate::ui::theme;
-use eframe::egui::{self, Align};
+use eframe::egui;
 
 /// Drives the flow and draws its open sheet. Returns what happened, if anything.
 pub(super) fn show(
@@ -24,7 +22,7 @@ pub(super) fn show(
     flow.poll(ctx, host);
     show_cmc(ctx, flow, host);
     let event = show_preview(ctx, flow, host, utc_offset_secs);
-    show_notice(ctx, flow);
+    show_notice(ctx, &mut flow.notice);
     event
 }
 
@@ -102,39 +100,28 @@ fn show_preview(
     None
 }
 
-fn show_notice(ctx: &egui::Context, flow: &mut PortfolioImportFlow) {
-    let Some(message) = flow.notice.clone() else {
-        return;
-    };
-    sheet::show(
-        ctx,
-        egui::Id::unique("portfolio-import-notice"),
-        380.0,
-        |ui| {
-            ui.add_space(20.0);
-            sheet::inset(ui, |ui| {
-                sheet::header(
-                    ui,
-                    Icon::Triangle,
-                    tr!("Import or Export"),
-                    &message,
-                    theme::ORANGE,
-                );
-                ui.add_space(20.0);
-            });
-            ui.separator();
-            sheet::inset(ui, |ui| {
-                ui.add_space(12.0);
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(tr!("OK")).clicked() {
-                        flow.notice = None;
-                    }
-                });
-                ui.add_space(12.0);
-            });
+fn show_notice(ctx: &egui::Context, notice: &mut Option<String>) {
+    if let Some(message) = notice.as_deref()
+        && dialog::notice(
+            ctx,
+            egui::Id::unique("portfolio-import-notice"),
+            tr!("Import or Export"),
+            message,
+        )
+    {
+        *notice = None;
+    }
+}
+
+#[test]
+fn a_covered_portfolio_notice_waits_for_its_own_escape() {
+    let mut notice = Some("A column is missing".to_owned());
+    crate::ui::kit::sheet::under_another_sheet(
+        "min-import-notice",
+        egui::vec2(960.0, 620.0),
+        |ctx| {
+            show_notice(ctx, &mut notice);
+            assert!(notice.is_some());
         },
     );
-    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-        flow.notice = None;
-    }
 }

@@ -44,7 +44,7 @@ impl ChartWorkspace {
         leader: u64,
         ctx: &egui::Context,
     ) -> Vec<(u64, Snapshot)> {
-        if !self.sync.symbol {
+        if !self.sync.symbol || !self.is_as_tab(leader) {
             return Vec::new();
         }
         let Some(market) = self
@@ -56,8 +56,13 @@ impl ChartWorkspace {
             return Vec::new();
         };
         let mut before = Vec::new();
+        let slots = &self.panels.slots;
         for chart in &mut self.charts {
-            if chart.id == leader || !chart.shares_symbol() || chart.shows(&market) {
+            if chart.id == leader
+                || !chart.shares_symbol()
+                || chart.shows(&market)
+                || !slots.link_of(chart.id).is_as_tab()
+            {
                 continue;
             }
             before.push((chart.id, Snapshot::market_of(chart)));
@@ -72,16 +77,26 @@ impl ChartWorkspace {
     /// The chart a change of the linked symbol is made on: the focused one if it takes part,
     /// else the first that does. Never a card or a gauge, which keep what they show.
     pub(in crate::workspace) fn symbol_leader(&self) -> Option<u64> {
+        let shares = |chart: &Chart| chart.shares_symbol() && self.is_as_tab(chart.id);
         self.focused_market_chart()
-            .filter(|chart| chart.shares_symbol())
-            .or_else(|| self.charts.iter().find(|chart| chart.shares_symbol()))
+            .filter(|chart| shares(chart))
+            .or_else(|| self.charts.iter().find(|chart| shares(chart)))
             .map(|chart| chart.id)
     }
 
-    /// The chart a market arriving from outside the grid (a watchlist row, Tab Linking) goes to
-    /// when it changes the linked symbol. `None` when symbols are not linked, or `source` is a
-    /// gauge's, which the charts do not share.
+    /// The chart a watchlist row goes to when it changes the linked symbol: [`Self::shared_target`]
+    /// unless the person is on a chart whose slot has a link of its own, which takes it alone.
     pub(in crate::workspace) fn linked_target(&self, source: DataSource) -> Option<u64> {
+        let on_its_own = self
+            .resolved_focused_id()
+            .is_some_and(|id| !self.is_as_tab(id));
+        self.shared_target(source).filter(|_| !on_its_own)
+    }
+
+    /// The chart a market arriving from outside the grid goes to when it changes the linked
+    /// symbol. `None` when symbols are not linked, or `source` is a gauge's, which the charts do
+    /// not share.
+    pub(in crate::workspace) fn shared_target(&self, source: DataSource) -> Option<u64> {
         (self.sync.symbol && source != DataSource::CoinMarketCap)
             .then(|| self.symbol_leader())
             .flatten()

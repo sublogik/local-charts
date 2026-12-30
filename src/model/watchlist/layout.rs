@@ -1,11 +1,12 @@
 //! Turns a watchlist plus the viewer's filter and sort into the rows the sidebar
 //! draws, and turns a drop on those rows back into a move of stored entries.
 //!
-//! Pure: it never changes the stored order. Sorting happens inside each section, so
-//! section headers stay where the user put them, and filtering hides sections left
-//! empty.
+//! Pure: it never changes the stored order. In the scrolling view sorting happens inside
+//! each section, so section headers stay where the user put them. In pages a sort covers
+//! the whole list without its sections, so the first page holds the top symbols. Filtering
+//! hides sections left empty.
 
-use crate::model::watchlist::quote::WatchlistQuote;
+use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
 use crate::model::watchlist::{
     EntryId, Watchlist, WatchlistEntry, WatchlistFlag, WatchlistInstrument, WatchlistSection,
     WatchlistSort, WatchlistSortKey,
@@ -48,7 +49,8 @@ impl Row {
         }
     }
 
-    /// The section this row belongs to or heads; `None` for a symbol at the root.
+    /// The section this row belongs to or heads; `None` for a symbol at the root, or in a
+    /// view that `ignores_sections`.
     pub fn owning_section_id(&self) -> Option<EntryId> {
         match self {
             Self::Instrument { section_id, .. } => *section_id,
@@ -77,6 +79,12 @@ impl Filter {
 /// Market flags by `InstrumentId::key()`.
 pub type Flags = HashMap<String, WatchlistFlag>;
 
+/// Pages of a sorted list: one sequence over all its symbols, those of folded sections
+/// included, without headings.
+pub fn ignores_sections(list: &Watchlist, sort: WatchlistSort) -> bool {
+    list.display.pages.enabled && sort.key != WatchlistSortKey::Manual
+}
+
 pub fn rows(
     list: &Watchlist,
     filter: &Filter,
@@ -85,6 +93,19 @@ pub fn rows(
     quote: &dyn Fn(&InstrumentId) -> Option<WatchlistQuote>,
 ) -> Vec<Row> {
     let mut rows = Vec::new();
+    if ignores_sections(list, sort) {
+        let items = list
+            .instruments()
+            .filter(|item| matches(item, filter, flags))
+            .collect();
+        return sorted(items, sort, quote)
+            .into_iter()
+            .map(|item| Row::Instrument {
+                item: item.clone(),
+                section_id: None,
+            })
+            .collect();
+    }
     for block in blocks(list) {
         let mut items: Vec<&WatchlistInstrument> = block
             .items
@@ -110,7 +131,9 @@ pub fn rows(
             section: section.clone(),
             count: items.len(),
         });
-        if section.is_collapsed {
+        if section.is_collapsed
+            && !(list.display.pages.enabled && !filter.trimmed_text().is_empty())
+        {
             continue;
         }
         if items.is_empty() {
@@ -125,6 +148,46 @@ pub fn rows(
         }
     }
     rows
+}
+
+/// Page boundaries in the complete, already sorted row sequence. Headings and
+/// placeholders do not use a symbol slot. Keep headings with the next symbol.
+pub struct Pages {
+    starts: Vec<usize>,
+    end: usize,
+}
+
+impl Pages {
+    pub fn new(rows: &[Row], settings: super::PageSettings) -> Self {
+        let mut starts = vec![0];
+        if settings.enabled {
+            let size = usize::from(settings.size());
+            let mut after_previous = 0;
+            let mut count = 0usize;
+            for (index, row) in rows.iter().enumerate() {
+                if matches!(row, Row::Instrument { .. }) {
+                    if count > 0 && count.is_multiple_of(size) {
+                        starts.push(after_previous);
+                    }
+                    count += 1;
+                    after_previous = index + 1;
+                }
+            }
+        }
+        Self {
+            starts,
+            end: rows.len(),
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        self.starts.len()
+    }
+
+    pub fn range(&self, page: usize) -> std::ops::Range<usize> {
+        let page = page.min(self.count() - 1);
+        self.starts[page]..self.starts.get(page + 1).copied().unwrap_or(self.end)
+    }
 }
 
 struct Block<'a> {
@@ -239,6 +302,26 @@ fn value_of(
     match key {
         WatchlistSortKey::Manual => None,
         WatchlistSortKey::Symbol => Some(SortValue::Text(item.label.clone())),
+        WatchlistSortKey::Exchange => Some(SortValue::Text(
+            item.instrument
+                .source
+                .name_beside(&item.instrument.symbol)
+                .to_owned(),
+        )),
+        // What the provider last said, in a fixed order. The label would sort differently in
+        // every language, and "Stale" would move a row each time its page is shown or left.
+        WatchlistSortKey::Status => quote(&item.instrument).map(|q| {
+            let late = item
+                .instrument
+                .source
+                .data_delay(&item.instrument.symbol)
+                .is_some();
+            let said = match q.said() {
+                Freshness::Live if late => Freshness::Delayed,
+                said => said,
+            };
+            SortValue::Number(f64::from(said as u8))
+        }),
         WatchlistSortKey::Last => number(|quote| quote.shown().last),
         WatchlistSortKey::Change => number(|quote| quote.shown().change),
         WatchlistSortKey::ChangePercent => number(|quote| quote.shown().change_percent),
@@ -375,7 +458,6 @@ pub fn resolve_section_move(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::watchlist::quote::Freshness;
     use local_charts_market_core::DataSource;
 
     fn item(symbol: &str) -> WatchlistInstrument {
@@ -411,6 +493,211 @@ mod tests {
 
     fn no_quotes(_: &InstrumentId) -> Option<WatchlistQuote> {
         None
+    }
+
+    #[test]
+    fn pages_count_symbols_after_grouping_filtering_and_sorting() {
+        use crate::model::watchlist::PageSettings;
+        let (mut list, _) = sample();
+        assert_eq!(PageSettings::paged(0).size(), 1);
+        assert_eq!(PageSettings::paged(255).size(), 100);
+        assert_eq!(Pages::new(&manual(&list), list.display.pages).count(), 1);
+        list.display.pages = PageSettings::paged(2);
+        let rows = manual(&list);
+        let pages = Pages::new(&rows, list.display.pages);
+        assert_eq!(pages.count(), 3);
+        assert_eq!(labels(&rows[pages.range(1)]), ["[Majors 2]", "SOL", "XRP"]);
+        assert_eq!(
+            labels(&rows[pages.range(99)]),
+            ["[Watching 1]", "DOGE", "[Empty 0]", "(empty)"]
+        );
+        let change = resolve_move(&rows, &[0], pages.range(0).end).unwrap();
+        assert_eq!(change.before, rows[2].entry_id());
+        let filter = Filter {
+            text: "doge".into(),
+            ..Default::default()
+        };
+        let filtered = super::rows(&list, &filter, &Flags::new(), list.display.sort, &no_quotes);
+        assert_eq!(labels(&filtered), ["[Watching 1]", "DOGE"]);
+        assert_eq!(Pages::new(&filtered, list.display.pages).count(), 1);
+        assert_eq!(Pages::new(&[], list.display.pages).range(99), 0..0);
+    }
+
+    /// A row of another page ages to stale until its turn comes. Were that its place in a sort by
+    /// status, showing the page would move it away again, for ever.
+    #[test]
+    fn a_status_sort_stays_put_as_rows_age_and_in_every_language() {
+        use crate::i18n::{Locale, with_locale};
+        let mut list = Watchlist::new("Markets");
+        let states = [
+            ("AAAUSDT", Freshness::MarketClosed),
+            ("BBBUSDT", Freshness::Live),
+            ("CCCUSDT", Freshness::Unavailable),
+            ("DDDUSDT", Freshness::Delayed),
+        ];
+        for (symbol, _) in states {
+            list.add(item(symbol), None).unwrap();
+        }
+        let order = |aged: &[&str]| {
+            let quote = |id: &InstrumentId| {
+                let said = states.iter().find(|(symbol, _)| *symbol == id.symbol)?.1;
+                let quote = WatchlistQuote {
+                    freshness: said,
+                    ..Default::default()
+                };
+                Some(if aged.contains(&id.symbol.as_str()) {
+                    quote.with_freshness(Freshness::Stale)
+                } else {
+                    quote
+                })
+            };
+            let sort = WatchlistSort::MANUAL.after_clicking(WatchlistSortKey::Status);
+            labels(&rows(
+                &list,
+                &Filter::default(),
+                &Flags::new(),
+                sort,
+                &quote,
+            ))
+        };
+        let fresh = order(&[]);
+        assert_eq!(fresh, ["BBB", "DDD", "AAA", "CCC"]);
+        assert_eq!(order(&["BBBUSDT", "AAAUSDT"]), fresh);
+        for tag in ["de", "ru", "zh"] {
+            let locale = Locale::from_tag(tag).expect("a catalog");
+            assert_eq!(with_locale(locale, || order(&[])), fresh, "{tag}");
+        }
+    }
+
+    #[test]
+    fn all_column_sorts_round_trip_and_reach_across_page_boundaries() {
+        use crate::model::watchlist::{PageSettings, WatchlistColumn};
+        let mut list = Watchlist::new("Markets");
+        list.display.pages = PageSettings::paged(1);
+        list.add(item("BTCUSDT"), None).unwrap();
+        list.add(
+            WatchlistInstrument::from_market(DataSource::Alpaca, "AAPL", "AAPL"),
+            None,
+        )
+        .unwrap();
+        let quotes = |id: &InstrumentId| {
+            use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+            let apple = id.symbol == "AAPL";
+            let price = if apple { 200.0 } else { 5.0 };
+            Some(WatchlistQuote {
+                last: Some(price),
+                volume: Some(price),
+                extended: Some(ExtendedQuote {
+                    session: ExtendedSession::Post,
+                    price: price * if apple { 1.05 } else { 0.95 },
+                    timestamp_ms: 2,
+                    regular_close: price,
+                    previous_close: Some(if apple { 180.0 } else { 6.0 }),
+                    regular_close_ms: 1,
+                }),
+                freshness: if apple {
+                    Freshness::Live
+                } else {
+                    Freshness::Stale
+                },
+                ..Default::default()
+            })
+        };
+        for column in WatchlistColumn::ALL {
+            let key = column.sort_key().unwrap();
+            let sort = WatchlistSort::MANUAL.after_clicking(key);
+            list.display.sort = sort;
+            let json = serde_json::to_value(&list).unwrap();
+            if matches!(key, WatchlistSortKey::Exchange | WatchlistSortKey::Status) {
+                assert_eq!(json["display"]["sort"]["key"], "Manual");
+            }
+            let read: Watchlist = serde_json::from_value(json).unwrap();
+            assert_eq!(read.display.sort, sort);
+            let first = |sort| {
+                let sorted = rows(&list, &Filter::default(), &Flags::new(), sort, &quotes);
+                let page = Pages::new(&sorted, list.display.pages).range(0);
+                labels(&sorted[page])
+            };
+            assert_eq!(first(sort), ["AAPL"], "{key:?}");
+            assert_eq!(first(sort.after_clicking(key)), ["BTC"], "{key:?}");
+            assert_eq!(
+                sort.after_clicking(key).after_clicking(key),
+                WatchlistSort::MANUAL
+            );
+        }
+    }
+
+    #[test]
+    fn a_sort_in_pages_ranks_the_whole_list_and_leaves_scrolling_alone() {
+        use crate::model::watchlist::PageSettings;
+        let (mut list, ids) = sample();
+        list.set_section_collapsed(ids[2], true).unwrap();
+        let quotes = quote_for(&[
+            ("BTCUSDT", 100.0, 1.0),
+            ("ETHUSDT", 50.0, 3.0),
+            ("SOLUSDT", 10.0, 9.0),
+            ("DOGEUSDT", 1.0, 5.0),
+            // XRP has no quote.
+        ]);
+        let by_percent = |list: &Watchlist, filter: &Filter, ascending| {
+            rows(
+                list,
+                filter,
+                &Flags::new(),
+                WatchlistSort {
+                    key: WatchlistSortKey::ChangePercent,
+                    ascending,
+                },
+                &quotes,
+            )
+        };
+        let all = Filter::default();
+        let scrolling = labels(&by_percent(&list, &all, false));
+        assert_eq!(
+            scrolling,
+            [
+                "ETH",
+                "BTC",
+                "[Majors 2]",
+                "[Watching 1]",
+                "DOGE",
+                "[Empty 0]",
+                "(empty)"
+            ]
+        );
+        list.display.pages = PageSettings::paged(2);
+        let sorted = by_percent(&list, &all, false);
+        let pages = Pages::new(&sorted, list.display.pages);
+        assert_eq!(pages.count(), 3);
+        // The best one sits in a folded section.
+        assert_eq!(labels(&sorted[pages.range(0)]), ["SOL", "DOGE"]);
+        assert_eq!(labels(&sorted[pages.range(1)]), ["ETH", "BTC"]);
+        assert_eq!(labels(&sorted[pages.range(2)]), ["XRP"]);
+        assert_eq!(
+            labels(&by_percent(&list, &all, true)),
+            ["BTC", "ETH", "DOGE", "SOL", "XRP"]
+        );
+        let text = Filter {
+            text: "o".into(),
+            flag: None,
+        };
+        let found = labels(&by_percent(&list, &text, false));
+        assert_eq!(found.len(), 5, "every name holds \"coin\"");
+        // Without a sort the sections are back, folded as they were.
+        assert_eq!(
+            labels(&manual(&list)),
+            [
+                "BTC",
+                "ETH",
+                "[Majors 2]",
+                "[Watching 1]",
+                "DOGE",
+                "[Empty 0]",
+                "(empty)"
+            ]
+        );
+        list.display.pages.enabled = false;
+        assert_eq!(labels(&by_percent(&list, &all, false)), scrolling);
     }
 
     fn manual(list: &Watchlist) -> Vec<Row> {

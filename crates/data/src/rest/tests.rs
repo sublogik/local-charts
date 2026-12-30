@@ -239,6 +239,14 @@ fn a_cursor_is_sent_back_until_the_server_has_none() {
         cursors.advance(br#"{"meta":{"next":"a&b=1"}}"#, 1, None, None),
         Err(RestError::Loops)
     );
+    assert_eq!(
+        cursors.advance(br#"{"meta":{"next":"b"}}"#, 1, None, None),
+        Ok(true)
+    );
+    assert_eq!(
+        cursors.advance(br#"{"meta":{"next":"a&b=1"}}"#, 1, None, None),
+        Err(RestError::Loops)
+    );
     assert_eq!(cursors.advance(br#"{"meta":{}}"#, 1, None, None), Ok(false));
     assert_eq!(
         cursors.advance(b"<html>", 1, None, None),

@@ -125,17 +125,13 @@ pub fn cached_logo(
         emblem::show(ui, rect, marks, tint);
         return true;
     }
-    if let Some(url) = icon::get_url(source, market) {
+    if let Some(url) = icon::artwork(source, market, base) {
         // Not drawn: the caller's stand-in says more than a squashed wordmark.
-        if !holds(ui.ctx(), url.clone().into(), rect.size()) {
+        let Some(texture) = round_texture(ui.ctx(), url.into(), rect.size()) else {
             return false;
-        }
-        round_image(ui, rect, url, tint);
+        };
+        round_image(ui, rect, texture, tint);
         return true;
-    }
-    match base {
-        Some(base) => icon::request_with_base(source, market, base),
-        None => icon::request(source, market),
     }
     false
 }
@@ -146,10 +142,17 @@ pub fn fits_a_circle(size: Vec2) -> bool {
     size.x <= size.y * 3.0
 }
 
-/// [`fits_a_circle`] of the picture at `source`; keep the monogram on pending or failed loads.
-fn holds(ctx: &egui::Context, source: egui::ImageSource<'_>, shown: Vec2) -> bool {
-    matches!(egui::Image::new(source).load_for_size(ctx,shown),
-        Ok(egui::load::TexturePoll::Ready{texture}) if fits_a_circle(texture.size))
+/// Load once with the actual physical size and paint that same texture.
+fn round_texture(
+    ctx: &egui::Context,
+    source: egui::ImageSource<'_>,
+    shown: Vec2,
+) -> Option<egui::load::SizedTexture> {
+    let image = egui::Image::new(source).fit_to_exact_size(shown);
+    let egui::load::TexturePoll::Ready { texture } = image.load_for_size(ctx, shown).ok()? else {
+        return None;
+    };
+    fits_a_circle(texture.size).then_some(texture)
 }
 
 /// An image clipped to the circle `rect` is the bounds of, multiplied by `tint`.
@@ -237,7 +240,11 @@ mod tests {
                 egui::TextureOptions::default(),
             );
             let source = egui::ImageSource::Texture((&texture).into());
-            assert_eq!(holds(&ctx, source, Vec2::splat(24.0)), drawn, "{size:?}");
+            assert_eq!(
+                round_texture(&ctx, source, Vec2::splat(24.0)).is_some(),
+                drawn,
+                "{size:?}"
+            );
         }
     }
 }

@@ -8,6 +8,15 @@ use crate::ui::kit::{self, CARD_RADIUS, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
+/// Search only the public descriptions the add menu and empty state offer here.
+pub(in crate::ui::settings) fn search_terms() -> String {
+    Kind::offered()
+        .into_iter()
+        .map(|kind| format!("{} {} {}", kind.title(), kind.menu_label(), kind.detail()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// One kind of source: what opens when it is chosen.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Kind {

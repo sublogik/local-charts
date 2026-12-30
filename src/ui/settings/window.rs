@@ -16,10 +16,10 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{Tone, time_text::relative_time};
 use crate::ui::settings::ai::AiSettingsInput;
 use crate::ui::settings::forms::{FormAction, FormInputs, KeyForms};
-use crate::ui::settings::market_data;
 use crate::ui::settings::mcp::{self, McpSettingsInput, McpSettingsState};
 use crate::ui::settings::storage::{self, StorageAction, StorageState};
 use crate::ui::settings::tiingo::{TiingoAction, TiingoState};
+use crate::ui::settings::{market_data, search};
 use crate::ui::webhook::settings::{
     self, WebhookSettingsAction, WebhookSettingsInput, WebhookSettingsState,
 };
@@ -30,8 +30,8 @@ use local_charts_market_core::Listing;
 pub const SIDEBAR_WIDTH: f32 = 224.0;
 /// The Settings window: the sidebar and a 616-point page.
 pub const WINDOW_SIZE: Vec2 = Vec2::new(840.0, 660.0);
-/// The smallest the window can be made: tall enough for every sidebar row.
-pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 650.0);
+/// Navigation shares the page area and keeps search visible at this size.
+pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 400.0);
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum SettingsSection {
@@ -49,6 +49,7 @@ pub enum SettingsSection {
     Snapshots,
     Mcp,
     Sync,
+    PhoneLink,
     Network,
     Graphics,
     Storage,
@@ -56,32 +57,34 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Appearance,
         Self::Shortcuts,
         Self::PineStudio,
-        Self::MarketData,
-        Self::MetaTrader,
-        Self::Brokers,
-        Self::DataSources,
-        Self::Ai,
         Self::Notifications,
-        Self::Webhooks,
         Self::Snapshots,
-        Self::Mcp,
-        Self::Sync,
-        Self::Network,
         Self::Graphics,
+        Self::MarketData,
+        Self::Brokers,
+        Self::MetaTrader,
+        Self::DataSources,
+        Self::Webhooks,
+        Self::Network,
+        Self::PhoneLink,
+        Self::Sync,
+        Self::Ai,
+        Self::Mcp,
         Self::Storage,
         Self::About,
     ];
 
-    /// The sections this build shows. iCloud Sync and MetaTrader 5 only exist where they can
-    /// work.
+    /// The sections this build shows. iCloud Sync, the phone link and MetaTrader 5 only
+    /// exist where they can work.
     pub fn visible() -> impl Iterator<Item = Self> {
         Self::ALL.into_iter().filter(|section| match section {
-            Self::Sync => crate::platform::has_icloud_sync(),
+            Self::Sync => crate::platform::has_icloud_sync() || crate::platform::has_device_sync(),
             Self::MetaTrader => crate::platform::reads_metatrader(),
+            Self::PhoneLink => crate::platform::has_phone_link(),
             _ => true,
         })
     }
@@ -103,7 +106,9 @@ impl SettingsSection {
             Self::Network => tr!("Network"),
             Self::Storage => tr!("Storage"),
             Self::Mcp => tr!("MCP Server"),
+            Self::Sync if crate::platform::has_device_sync() => tr!("Device sync"),
             Self::Sync => tr!("iCloud Sync"),
+            Self::PhoneLink => tr!("Phone"),
             Self::About => tr!("About"),
         }
     }
@@ -126,7 +131,8 @@ impl SettingsSection {
             Self::Network => Color32::from_rgb(90, 200, 250),
             Self::Storage => Color32::from_rgb(52, 199, 89),
             Self::Mcp => Color32::from_rgb(191, 90, 242),
-            Self::Sync => Color32::from_rgb(64, 156, 255),
+            Self::Sync => Color32::from_rgb(255, 100, 130),
+            Self::PhoneLink => Color32::from_rgb(120, 200, 160),
             Self::About => Color32::from_rgb(142, 142, 147),
         }
     }
@@ -149,7 +155,9 @@ impl SettingsSection {
             Self::Network => "network",
             Self::Storage => "storage",
             Self::Mcp => "mcp",
+            Self::Sync if crate::platform::has_device_sync() => "device-sync",
             Self::Sync => "icloud",
+            Self::PhoneLink => "phone-link",
             Self::About => "about",
         }
     }
@@ -177,6 +185,12 @@ pub enum SettingsAction {
     SetNameMark(bool),
     /// What a market's change is measured from, picked on the Appearance page.
     SetDailyChange(crate::model::watchlist::daily_change::DailyChange),
+    SetSidebar(super::appearance::SidebarChoice),
+    /// A list is shown scrolling or in pages.
+    SetPages(
+        crate::model::pages::PagedList,
+        crate::model::pages::PageSettings,
+    ),
     /// The language prompt's Restart Now: quit and open the app again.
     Restart,
     /// A switch on the Notifications page changed: the whole new settings value.
@@ -206,6 +220,7 @@ pub enum SettingsAction {
 }
 
 pub struct SettingsInput<'a> {
+    pub preview: Option<&'a super::app_themes::preview::Preview>,
     pub notifications: &'a AlertNotificationSettings,
     pub health: &'a AlertRuntimeHealth,
     pub webhooks: WebhookSettingsInput<'a>,
@@ -219,10 +234,13 @@ pub struct SettingsInput<'a> {
     pub graphics: crate::ui::settings::graphics::GraphicsInput<'a>,
     pub updates: &'a crate::host::update::UpdateHost,
     pub sync: &'a crate::host::sync::SyncHost,
+    pub link: &'a crate::host::link::LinkHost,
     pub trading_hub: &'a std::sync::Arc<crate::host::trading::TradingHub>,
     pub editor_themes: &'a crate::host::editor_theme::EditorThemeHost,
     pub app_themes: &'a crate::host::app_theme::AppThemeHost,
     pub tab_title_style: crate::model::tab::title::TabTitleStyle,
+    pub list_pages: &'a crate::model::pages::ListPages,
+    pub(crate) sidebar: &'a crate::ui::watchlist::appearance::Preferences,
     /// The language the next start uses: the saved choice.
     pub language: crate::i18n::Preference,
     pub now_ms: i64,
@@ -230,7 +248,11 @@ pub struct SettingsInput<'a> {
 
 #[derive(Default)]
 pub struct SettingsState {
+    pub(crate) sidebar_failed: bool,
     pub section: SettingsSection,
+    pub(super) search: search::Search,
+    /// The page on screen in the last frame, if the window was open.
+    pub(crate) drawn: Option<SettingsSection>,
     pub shortcuts: super::shortcuts::State,
     pub webhooks: WebhookSettingsState,
     pub market_data: market_data::MarketDataState,
@@ -389,8 +411,8 @@ pub(in crate::ui) const INSET: f32 = 24.0;
 impl SettingsSection {
     pub(in crate::ui) fn icon(self) -> Icon {
         match self {
-            Self::Appearance => Icon::Paintbrush,
-            Self::Shortcuts => Icon::Key,
+            Self::Appearance => Icon::Palette,
+            Self::Shortcuts => Icon::Keyboard,
             Self::MarketData => Icon::Link,
             Self::Graphics => Icon::GraphicsCard,
             Self::PineStudio => Icon::AngleBrackets,
@@ -399,12 +421,13 @@ impl SettingsSection {
             Self::DataSources => Icon::DocText,
             Self::Ai => Icon::Doji,
             Self::Notifications => Icon::BellBadge,
-            Self::Webhooks => Icon::ArrowUpRightSquare,
+            Self::Webhooks => Icon::Webhook,
             Self::Snapshots => Icon::Camera,
             Self::Network => Icon::Globe,
-            Self::Storage => Icon::Layers,
+            Self::Storage => Icon::Storage,
             Self::Mcp => Icon::LockFill,
             Self::Sync => Icon::Cycle,
+            Self::PhoneLink => Icon::Phone,
             Self::About => Icon::InfoCircle,
         }
     }
@@ -458,24 +481,130 @@ pub fn show(
     form_inputs: &FormInputs,
 ) -> Vec<SettingsAction> {
     let mut actions = Vec::new();
-    let full = ui.ctx().content_rect();
-    ui.ctx()
-        .layer_painter(egui::LayerId::background())
-        .rect_filled(full, 0.0, kit::window());
-    let sidebar_rect = Rect::from_min_size(full.min, Vec2::new(SIDEBAR_WIDTH, full.height()));
-    ui.painter()
-        .rect_filled(sidebar_rect, 0.0, theme::background());
-    ui.painter().vline(
-        sidebar_rect.right() + 0.5,
-        full.y_range(),
-        Stroke::new(1.0, theme::separator()),
-    );
-    let mut side = ui.new_child(egui::UiBuilder::new().max_rect(sidebar_rect));
-    sidebar(&mut side, state);
+    settings_frame(ui, state, |page, section, state| {
+        draw_page(
+            page,
+            section,
+            state,
+            forms,
+            input,
+            form_inputs,
+            &mut actions,
+        );
+    });
+    ask_to_restart(ui.ctx(), state, &mut actions);
+    actions
+}
 
-    let content = Rect::from_min_max(Pos2::new(sidebar_rect.right() + 1.0, full.top()), full.max);
-    let mut page = ui.new_child(egui::UiBuilder::new().max_rect(content));
-    let section = state.section;
+/// The navigation uses its own scroll area. At small widths the same list can take
+/// the place of the page, leaving the entire width available for editing forms.
+fn settings_frame(
+    ui: &mut egui::Ui,
+    state: &mut SettingsState,
+    draw: impl FnOnce(&mut egui::Ui, SettingsSection, &mut SettingsState),
+) {
+    let input_section = state.section;
+    let full = ui.ctx().content_rect();
+    ui.painter().rect_filled(full, 0., kit::window());
+    let content = if full.width() < SIDEBAR_WIDTH + 504. {
+        let header = full.with_max_y(full.top() + 48.);
+        ui.painter().rect_filled(header, 0., theme::background());
+        let mut bar = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(header.shrink2(egui::vec2(12., 4.)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if icons::button(
+            &mut bar,
+            Icon::List,
+            26.,
+            theme::text_secondary(),
+            tr!("Settings"),
+        )
+        .clicked()
+        {
+            state.shortcuts.cancel();
+            state.search.menu = !state.search.menu;
+        }
+        search::field(&mut bar, state);
+        ui.painter().hline(
+            header.x_range(),
+            header.bottom(),
+            Stroke::new(1., theme::separator()),
+        );
+        full.with_min_y(header.bottom() + 1.)
+    } else {
+        state.search.menu = false;
+        let rail = full.with_max_x(full.left() + SIDEBAR_WIDTH);
+        ui.painter().rect_filled(rail, 0., theme::background());
+        ui.painter().vline(
+            rail.right(),
+            full.y_range(),
+            Stroke::new(1., theme::separator()),
+        );
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(rail));
+        sidebar(&mut side, state);
+        full.with_min_x(rail.right() + 1.)
+    };
+
+    // Search, the compact menu, and direct links all leave through the same autosave
+    // path. A field can still flush its draft before its widgets disappear.
+    let to = (!state.search.active() && !state.search.menu).then_some(state.section);
+    let from = state.drawn;
+    // Enter can choose a result while drawing the search field. The host prepared this
+    // draw for the old section, so request the new inputs before consuming the reveal.
+    if from.is_none() && to.is_some_and(|section| section != input_section) {
+        ui.ctx().request_discard("settings destination changed");
+        ui.ctx().request_repaint();
+        return;
+    }
+    let mut builder = egui::UiBuilder::new().max_rect(content);
+    if to.is_some()
+        && (from.is_none() || from == to)
+        && let Some(title) = state.search.heading.take()
+    {
+        builder = builder
+            .ui_stack_info(egui::UiStackInfo::default().with_tag_value("settings-reveal", title));
+    }
+    let mut page = ui.new_child(builder);
+    let ctx = ui.ctx().clone();
+    if from.is_none() && to.is_none() {
+        if state.search.menu {
+            navigation(&mut page, state);
+        } else {
+            search::results(&mut page, state);
+        }
+    } else {
+        turn_page(&ctx, from, to, |section| draw(&mut page, section, state));
+    }
+    state.drawn = to;
+}
+
+/// Give the outgoing page exactly one final draw, including when search replaces it.
+fn turn_page(
+    ctx: &egui::Context,
+    from: Option<SettingsSection>,
+    to: Option<SettingsSection>,
+    draw: impl FnOnce(SettingsSection),
+) {
+    if let Some(old) = from.filter(|from| Some(*from) != to) {
+        ctx.request_repaint();
+        kit::last_look(ctx, || draw(old));
+    } else if let Some(page) = to {
+        draw(page);
+    }
+}
+
+/// The page of `section`, and what the user did on it.
+fn draw_page(
+    page: &mut egui::Ui,
+    section: SettingsSection,
+    state: &mut SettingsState,
+    forms: &mut KeyForms,
+    input: &SettingsInput,
+    form_inputs: &FormInputs,
+    actions: &mut Vec<SettingsAction>,
+) {
     if section != SettingsSection::Shortcuts {
         state.shortcuts.cancel();
     }
@@ -496,40 +625,34 @@ pub fn show(
     match section {
         SettingsSection::Appearance => {
             crate::ui::settings::app_themes::page(
-                &mut page,
+                page,
                 section,
                 &mut state.app_themes,
                 input.app_themes,
                 |ui| {
-                    if let Some(style) =
-                        crate::ui::settings::appearance::tabs(ui, input.tab_title_style)
-                    {
-                        actions.push(SettingsAction::SetTabTitleStyle(style));
-                    }
-                    if let Some(language) =
-                        crate::ui::settings::appearance::language(ui, input.language)
-                    {
+                    super::app_themes::preview::show(ui, input.preview, input.tab_title_style);
+                    ui.add_space(12.);
+                    if let Some(language) = super::appearance::workspace(
+                        ui,
+                        input.tab_title_style,
+                        input.language,
+                        actions,
+                    ) {
                         actions.push(SettingsAction::SetLanguage(language));
-                        // Going back to the language in use asks nothing.
                         state.restart_prompt = language != crate::i18n::preference();
                     }
-                    if let Some(timezone) = crate::ui::settings::appearance::timezone(
+                    if let Some(choice) = super::appearance::sidebar(
                         ui,
-                        crate::model::timezone::active_timezone(),
+                        input.list_pages,
+                        input.sidebar,
+                        state.sidebar_failed,
                     ) {
-                        actions.push(SettingsAction::SetChartTimezone(timezone));
+                        actions.push(SettingsAction::SetSidebar(choice));
                     }
-                    if let Some(shown) = crate::ui::settings::appearance::name_mark(
-                        ui,
-                        crate::model::chart::name_mark::shown(),
-                    ) {
-                        actions.push(SettingsAction::SetNameMark(shown));
-                    }
-                    if let Some(choice) = crate::ui::settings::appearance::daily_change(
-                        ui,
-                        crate::model::watchlist::daily_change::active(),
-                    ) {
-                        actions.push(SettingsAction::SetDailyChange(choice));
+                    if let Some((list, pages)) =
+                        crate::ui::settings::appearance::list_pages(ui, input.list_pages)
+                    {
+                        actions.push(SettingsAction::SetPages(list, pages));
                     }
                 },
             );
@@ -537,7 +660,7 @@ pub fn show(
         SettingsSection::Graphics => {
             let mut graphics_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!("If the mouse feels sticky inside Local Charts, try turning VSync off."),
                 |ui| {
@@ -552,11 +675,11 @@ pub fn show(
             actions.extend(graphics_actions.into_iter().map(SettingsAction::Graphics));
         }
         SettingsSection::Shortcuts => {
-            super::shortcuts::page(&mut page, &mut state.shortcuts, &mut actions);
+            super::shortcuts::page(page, &mut state.shortcuts, actions);
         }
         SettingsSection::PineStudio => {
             crate::ui::settings::pine_studio::page(
-                &mut page,
+                page,
                 section,
                 &mut state.pine_studio,
                 input.editor_themes,
@@ -565,7 +688,7 @@ pub fn show(
         SettingsSection::MarketData => {
             let mut asked = market_data::Asked::default();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!(
                     "Connect the services Local Charts reads market data and company filings from."
@@ -587,7 +710,7 @@ pub fn show(
         }
         SettingsSection::Brokers => {
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!(
                     "Connect a broker to trade for real from your charts. Paper trading is separate."
@@ -606,7 +729,7 @@ pub fn show(
         SettingsSection::Ai => {
             let mut ai_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!(
                     "Choose the AI behind Doji, with your Claude subscription or your own key, and what it may do on its own."
@@ -635,7 +758,7 @@ pub fn show(
         SettingsSection::DataSources => {
             let mut data_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!("Chart your own data. Each series is a symbol like CUSTOM:NAME."),
                 |ui| {
@@ -652,7 +775,7 @@ pub fn show(
         SettingsSection::MetaTrader => {
             let mut metatrader_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!("Live prices and history from MetaTrader 5 on this computer."),
                 |ui| {
@@ -669,10 +792,31 @@ pub fn show(
                     .map(SettingsAction::MetaTrader),
             );
         }
+        SettingsSection::PhoneLink => {
+            page_shell(
+                page,
+                section,
+                tr!(
+                    "See your Interactive Brokers charts on your own phone, read from this computer."
+                ),
+                |ui| {
+                    let shown = input.link.page();
+                    let mut asked = Vec::new();
+                    crate::ui::settings::link::body(
+                        ui,
+                        &mut forms.link,
+                        &shown,
+                        input.now_ms,
+                        &mut asked,
+                    );
+                    asked.into_iter().for_each(|action| input.link.act(action));
+                },
+            );
+        }
         SettingsSection::Network => {
             let mut network_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!(
                     "Configure the proxy and DNS resolver Local Charts uses for network connections."
@@ -690,18 +834,18 @@ pub fn show(
         }
         SettingsSection::Notifications => {
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!(
                     "Choose how Local Charts delivers price alerts and check on background delivery."
                 ),
-                |ui| notifications_page(ui, input, &mut actions),
+                |ui| notifications_page(ui, input, actions),
             );
         }
         SettingsSection::Storage => {
             let mut storage_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!("Logos and lookups saved on this computer so they appear instantly."),
                 |ui| storage::body(ui, &mut state.storage, &mut storage_actions),
@@ -710,7 +854,7 @@ pub fn show(
         }
         SettingsSection::Mcp => {
             let mut mcp_actions = Vec::new();
-            page_shell(&mut page, section, crate::platform::mcp_page_hint(), |ui| {
+            page_shell(page, section, crate::platform::mcp_page_hint(), |ui| {
                 mcp::body(ui, &mut state.mcp, &input.mcp, &mut mcp_actions)
             });
             actions.extend(mcp_actions.into_iter().map(SettingsAction::Mcp));
@@ -718,7 +862,7 @@ pub fn show(
         SettingsSection::Snapshots => {
             let mut snapshot_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!("Share a picture of a chart, and choose what it shows."),
                 |ui| {
@@ -733,7 +877,7 @@ pub fn show(
             actions.extend(snapshot_actions.into_iter().map(SettingsAction::Snapshots));
         }
         SettingsSection::About => {
-            let about = crate::ui::settings::about::show(&mut page, input.updates);
+            let about = crate::ui::settings::about::show(page, input.updates);
             if about.quit {
                 actions.push(SettingsAction::QuitForUpdate);
             }
@@ -746,18 +890,22 @@ pub fn show(
         }
         SettingsSection::Sync => {
             page_shell(
-                &mut page,
+                page,
                 section,
-                tr!(
-                    "Keep your watchlists, layouts, drawings, templates, scripts, portfolios and paper trading the same on every Mac."
-                ),
+                if input.sync.is_device_sync() {
+                    tr!("Keep a local copy on each device. Your main PC can be off.")
+                } else {
+                    tr!(
+                        "Keep your watchlists, layouts, drawings, templates, scripts, portfolios and paper trading the same on every Mac."
+                    )
+                },
                 |ui| crate::ui::settings::sync::body(ui, input.sync, input.now_ms),
             );
         }
         SettingsSection::Webhooks => {
             let mut webhook_actions = Vec::new();
             page_shell(
-                &mut page,
+                page,
                 section,
                 tr!(
                     "Send alert messages to external HTTP endpoints, such as a trading bot or a chat channel."
@@ -767,8 +915,6 @@ pub fn show(
             actions.extend(webhook_actions.into_iter().map(SettingsAction::Webhook));
         }
     }
-    ask_to_restart(ui.ctx(), state, &mut actions);
-    actions
 }
 
 /// After a language is picked: offers to restart now, since the language applies at the next start.
@@ -804,139 +950,227 @@ fn ask_to_restart(
     }
 }
 
-/// The rows of icon-and-title sections: flat, the selected one lightly filled.
-/// From one sidebar row's top to the next: every section fits the smallest window.
-pub(super) const SIDEBAR_ROW: f32 = 29.0;
-pub(super) const SIDEBAR_TOP: f32 = 10.0;
-
+/// Keep the search in reach even when navigation is scrolled to the last page.
 fn sidebar(ui: &mut egui::Ui, state: &mut SettingsState) {
-    let area = ui.max_rect();
-    let mut y = area.top() + SIDEBAR_TOP;
-    for section in SettingsSection::visible() {
-        let rect = Rect::from_min_size(
-            Pos2::new(area.left() + 10.0, y),
-            Vec2::new(area.width() - 20.0, SIDEBAR_ROW - 1.0),
-        );
-        y += SIDEBAR_ROW;
-        let response = ui
-            .interact(
-                rect,
-                egui::Id::unique(("settings-section", section.key())),
-                Sense::click(),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let response = crate::ui::accessibility::label(response, section.title());
-        let selected = state.section == section;
-        let painter = ui.painter();
-        if selected {
-            painter.rect_filled(rect, 6.0, theme::selected_tint(false));
-        } else if response.hovered() {
-            painter.rect_filled(rect, 6.0, kit::primary(0.06));
-        }
-        // A plain icon, no tile or colour behind it: the selected row says which page is open.
-        let icon = Rect::from_center_size(
-            Pos2::new(rect.left() + 12.0 + 8.0, rect.center().y),
-            Vec2::splat(16.0),
-        );
-        icons::paint(
-            painter,
-            icon,
-            section.icon(),
-            if selected {
-                theme::text_primary()
-            } else {
-                theme::text_secondary()
-            },
-        );
-        let title = kit::galley(
-            ui,
-            section.title(),
-            kit::size::BODY,
-            if selected { kit::MEDIUM } else { kit::REGULAR },
-            theme::text_primary(),
-            rect.width() - 52.0,
-        );
-        ui.painter().galley(
-            Pos2::new(icon.right() + 12.0, rect.center().y - title.size().y / 2.0),
-            title,
-            Color32::WHITE,
-        );
-        if response.clicked() {
-            state.section = section;
-        }
-    }
+    ui.spacing_mut().item_spacing.y = 0.;
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(11, 12))
+        .show(ui, |ui| {
+            search::field(ui, state);
+        });
+    navigation(ui, state);
 }
 
-/// One page: the header (the picture, the title and a line about the page) and the scrolling
-/// content. A page has no bar under it: no Save button, because a setting is saved as it is
-/// changed, and its other actions sit in the content they act on.
+fn navigation(ui: &mut egui::Ui, state: &mut SettingsState) {
+    kit::scroll::keep_bars_visible(ui);
+    ui.spacing_mut().item_spacing.y = 0.;
+    let scroll = egui::ScrollArea::vertical()
+        .id_salt("settings-navigation")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(10, 3))
+                .show(ui, |ui| {
+                    let mut system = false;
+                    for section in SettingsSection::visible() {
+                        let heading = match section {
+                            SettingsSection::Appearance => Some(tr!("Workspace")),
+                            SettingsSection::MarketData => Some(tr!("Data & connections")),
+                            SettingsSection::PhoneLink
+                            | SettingsSection::Sync
+                            | SettingsSection::Ai
+                                if !system =>
+                            {
+                                system = true;
+                                Some(tr!("Devices & system"))
+                            }
+                            _ => None,
+                        };
+                        if let Some(title) = heading {
+                            if section != SettingsSection::Appearance {
+                                ui.add_space(5.);
+                            }
+                            let label = kit::paragraph(
+                                ui,
+                                &title.to_uppercase(),
+                                kit::size::CAPTION + 0.5,
+                                kit::SEMIBOLD,
+                                theme::text_tertiary(),
+                                ui.available_width() - 16.,
+                            );
+                            let (rect, _) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), (label.size().y + 9.).max(23.)),
+                                Sense::hover(),
+                            );
+                            ui.painter().galley(
+                                egui::pos2(rect.left() + 9., rect.center().y - label.size().y / 2.),
+                                label,
+                                theme::text_tertiary(),
+                            );
+                        }
+                        if nav_row(
+                            ui,
+                            section,
+                            !state.search.active() && section == state.section,
+                        ) {
+                            state.open_section(section);
+                        }
+                    }
+                });
+        });
+    kit::scroll::fade_page(ui, &scroll, theme::background());
+}
+
+fn nav_row(ui: &mut egui::Ui, section: SettingsSection, selected: bool) -> bool {
+    let width = ui.available_width();
+    let title = kit::paragraph(
+        ui,
+        section.title(),
+        kit::size::BODY,
+        if selected {
+            kit::SEMIBOLD
+        } else {
+            kit::REGULAR
+        },
+        if selected {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        },
+        width - 45.,
+    );
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(width, (title.size().y + 8.).max(29.)),
+        Sense::hover(),
+    );
+    let response = ui
+        .interact(
+            rect,
+            egui::Id::unique(("settings-section", section.key())),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = crate::ui::accessibility::selected_as(
+        response,
+        egui::Role::RadioButton,
+        section.title(),
+        selected,
+    );
+    let painter = ui.painter();
+    if selected {
+        painter.rect_filled(rect, 5., theme::selected_tint(false));
+    } else if response.hovered() || response.has_focus() {
+        painter.rect_filled(rect, 5., kit::primary(0.06));
+    }
+    let icon = Rect::from_center_size(
+        Pos2::new(rect.left() + 18., rect.center().y),
+        Vec2::splat(15.),
+    );
+    icons::paint(
+        painter,
+        icon,
+        section.icon(),
+        if selected {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        },
+    );
+    painter.galley(
+        Pos2::new(rect.left() + 36., rect.center().y - title.size().y / 2.),
+        title,
+        theme::text_primary(),
+    );
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    response.clicked()
+}
+
+/// A page is one scrolling surface. Form actions stay beside the settings they affect.
 pub(in crate::ui) fn page_shell(
     ui: &mut egui::Ui,
     section: SettingsSection,
     subtitle: &str,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    let body_rect = ui.max_rect();
-    let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(body_rect));
-    egui::ScrollArea::vertical()
-        .id_salt(("settings-page", section.key()))
-        .auto_shrink([false, false])
-        .show(&mut body_ui, |ui| {
-            egui::Frame::new()
-                .inner_margin(egui::Margin::same(INSET as i8))
-                .show(ui, |ui| {
-                    ui.set_width(body_rect.width() - INSET * 2.0 - 8.0);
-                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
-                    page_header(ui, section, subtitle);
-                    ui.add_space(18.0);
-                    body(ui);
-                });
-        });
+    page_contents(ui, section.key(), |ui| {
+        page_header(ui, section, subtitle);
+        ui.add_space(16.);
+        body(ui);
+    });
 }
 
-/// `SheetHeader`, with the section's picture in place of an icon badge: the picture, the page
-/// title and its description, which both wrap (a longer language takes more lines, and the header
-/// grows to fit them).
+pub(super) fn page_contents(ui: &mut egui::Ui, key: &str, body: impl FnOnce(&mut egui::Ui)) {
+    let mut page = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+    kit::scroll::keep_bars_visible(&mut page);
+    let scroll = egui::ScrollArea::vertical()
+        .id_salt(("settings-page", key))
+        .auto_shrink([false, false])
+        .show(&mut page, |ui| {
+            let inset = if ui.available_width() < 540. {
+                14.
+            } else {
+                INSET
+            };
+            let width = (ui.available_width() - 2. * inset).min(760.);
+            ui.add_space(inset);
+            let bounds = ui.available_rect_before_wrap();
+            let rect = Rect::from_min_size(
+                egui::pos2(bounds.center().x - width * 0.5, bounds.top()),
+                Vec2::new(width, bounds.height()),
+            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing = Vec2::new(8., 0.);
+                body(ui);
+                ui.add_space(inset);
+            });
+        });
+    kit::scroll::fade_page(&page, &scroll, kit::window());
+}
+
 pub(in crate::ui) fn page_header(ui: &mut egui::Ui, section: SettingsSection, subtitle: &str) {
-    let art_size = crate::ui::settings::art::SIZE;
-    let left_gap = 16.0;
-    let width = ui.available_width() - art_size.x - left_gap;
+    reveal(ui, section.title());
     let title = kit::paragraph(
         ui,
         section.title(),
-        kit::size::TITLE2 + 3.0,
+        kit::size::TITLE2 + 3.,
         kit::SEMIBOLD,
         theme::text_primary(),
-        width,
+        ui.available_width() - 36.,
     );
-    let detail = kit::paragraph(
-        ui,
-        subtitle,
-        kit::size::SUBHEADLINE + 1.0,
-        kit::REGULAR,
-        theme::text_secondary(),
-        width,
-    );
-    let text_height = title.size().y + 2.0 + detail.size().y;
-    let (row, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), art_size.y.max(text_height)),
+    let (row, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), title.size().y.max(28.)),
         Sense::hover(),
     );
-    let art = Rect::from_min_size(
-        Pos2::new(row.min.x, row.center().y - art_size.y / 2.0),
-        art_size,
+    let icon = Rect::from_center_size(
+        egui::pos2(row.right() - 12., row.center().y),
+        Vec2::splat(20.),
     );
-    crate::ui::settings::art::paint(ui, art, section);
-    let left = art.right() + left_gap;
-    let top = row.center().y - text_height / 2.0;
-    let title_height = title.size().y;
-    ui.painter()
-        .galley(Pos2::new(left, top), title, theme::text_primary());
+    icons::paint(ui.painter(), icon, section.icon(), theme::text_secondary());
     ui.painter().galley(
-        Pos2::new(left, top + title_height + 2.0),
-        detail,
-        theme::text_secondary(),
+        Pos2::new(row.left(), row.center().y - title.size().y / 2.),
+        title,
+        theme::text_primary(),
     );
+    response.on_hover_text(subtitle);
+}
+
+/// A search result marks its destination for a single draw. The tag belongs to
+/// this page only, so the same form inside the Setup Assistant cannot receive it.
+pub(super) fn reveal(ui: &egui::Ui, title: &str) {
+    let target = ui
+        .stack()
+        .iter()
+        .find_map(|level| level.tags().get_downcast::<&str>("settings-reveal"));
+    if target == Some(&title) {
+        let at = ui.next_widget_position();
+        ui.scroll_to_rect(
+            Rect::from_min_size(at - Vec2::new(0., 14.), Vec2::new(1., 40.)),
+            Some(egui::Align::Min),
+        );
+    }
 }
 
 /// A titled group inside a page: heading, optional description, then its content.
@@ -946,10 +1180,11 @@ pub(in crate::ui) fn section(
     subtitle: Option<&str>,
     content: impl FnOnce(&mut egui::Ui),
 ) {
+    reveal(ui, title);
     ui.label(kit::text(
         title,
         kit::size::HEADLINE,
-        kit::BOLD,
+        kit::SEMIBOLD,
         theme::text_primary(),
     ));
     if let Some(subtitle) = subtitle {
@@ -1246,7 +1481,7 @@ mod tests {
     /// The Appearance page (theme and tab tiles) and the headers of Notifications and Snapshots,
     /// drawn in both themes; with `DEGENVIEW_GALLERY_DIR` set they are written out to look at.
     #[test]
-    fn the_appearance_page_and_the_green_headers_draw_in_both_themes() {
+    fn the_appearance_page_and_headers_draw_in_both_themes() {
         use crate::ui::render_tests::{Screen, gallery_dir};
         use crate::ui::theme::AppTheme;
         let _theme = crate::ui::theme::RestoreDefaultTheme;
@@ -1370,6 +1605,51 @@ mod tests {
         assert_eq!(Screen::truncated_text(&last), Vec::<String>::new());
     }
 
+    /// Every watchlist and the portfolio's positions can be put in pages from Settings.
+    #[test]
+    fn each_long_list_is_put_in_pages_from_the_appearance_page() {
+        use crate::model::pages::{ListPages, PageSettings, PagedList};
+        use crate::ui::render_tests::Clicker;
+        use crate::ui::settings::appearance;
+        let ids = [1, 2];
+        let mut lists = ListPages {
+            watchlists: vec![
+                (ids[0], "Favorites".into(), PageSettings::default()),
+                (ids[1], "Tech".into(), PageSettings::paged(25)),
+            ],
+            positions: PageSettings::default(),
+        };
+        let mut clicker = Clicker::new(Vec2::new(600.0, 420.0));
+        let mut asked = Vec::new();
+        let mut body = |ui: &mut egui::Ui| {
+            if let Some((list, pages)) = appearance::list_pages(ui, &lists) {
+                match list {
+                    PagedList::Positions => lists.positions = pages,
+                    PagedList::Watchlist(id) => {
+                        lists.watchlists.iter_mut().find(|l| l.0 == id).unwrap().2 = pages;
+                    }
+                }
+                asked.push((list, pages));
+            }
+        };
+        for _ in 0..3 {
+            clicker.frame(vec![], &mut body);
+        }
+        clicker.click("Tech: 25 rows per page", &mut body);
+        clicker.click_text("5", &mut body);
+        clicker.click("Portfolio positions: Scrolling list", &mut body);
+        clicker.save("settings-list-pages", &mut body);
+        clicker.click_text("Pages", &mut body);
+        clicker.frame(vec![], &mut body);
+        assert_eq!(
+            asked,
+            [
+                (PagedList::Watchlist(ids[1]), PageSettings::paged(5)),
+                (PagedList::Positions, PageSettings::paged(10)),
+            ]
+        );
+    }
+
     /// The switch for the name on charts asks for the other choice when clicked, once.
     #[test]
     fn the_name_on_charts_is_switched_from_the_appearance_page() {
@@ -1388,19 +1668,32 @@ mod tests {
             crate::build_info::PICTURE_NAME
         );
         clicker.frame(Vec::new(), &mut body);
-        // The title beside the switch has the same words: the switch is at the row's right end,
-        // level with the middle of its text.
-        let title = clicker.rects_of(&name)[0];
-        let hint = clicker
-            .words()
-            .into_iter()
-            .find(|text| text.starts_with("The icon and name"))
-            .expect("the hint");
-        let text = title.union(clicker.rects_of(&hint)[0]);
-        let at = Pos2::new(600.0 - 31.0, text.center().y);
-        clicker.click_at(at, &mut body);
-        clicker.click_at(at, &mut body);
+        for _ in 0..2 {
+            clicker.frame(Vec::new(), &mut body);
+        }
+        clicker.click(&name, &mut body);
+        clicker.click(&name, &mut body);
         assert_eq!(asked, [true, false]);
+    }
+
+    #[test]
+    fn a_page_that_is_left_is_drawn_once_more_and_saves() {
+        let ctx = egui::Context::default();
+        let mut typed = kit::Autosave::typed_secret();
+        let drawn = |from, to, typed: &mut kit::Autosave| {
+            let mut seen = None;
+            turn_page(&ctx, from, Some(to), |section| {
+                seen = Some((section, typed.due(&ctx)));
+            });
+            seen.expect("a page")
+        };
+        use SettingsSection::{About, MarketData};
+        let here = drawn(Some(MarketData), MarketData, &mut typed);
+        assert_eq!(here, (MarketData, false), "still typing");
+        let left = drawn(Some(MarketData), About, &mut typed);
+        assert_eq!(left, (MarketData, true));
+        assert_eq!(drawn(Some(About), About, &mut typed), (About, false));
+        assert_eq!(drawn(None, About, &mut typed), (About, false));
     }
 
     /// One frame of the restart question, with `events` arriving in it.
@@ -1498,6 +1791,278 @@ mod tests {
             "{actions:?}"
         );
         assert!(!state.restart_prompt);
+    }
+
+    /// The production navigation and pages, with synthetic state and no app services.
+    #[test]
+    #[ignore = "writes synthetic Settings windows for visual review"]
+    fn settings_window_gallery() {
+        use crate::i18n::Preference;
+        use crate::model::tab::title::TabTitleStyle;
+        use crate::ui::settings::app_themes::preview;
+        let chart = preview::sample();
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        use crate::ui::settings::appearance;
+        use crate::ui::theme::{AppTheme, RestoreDefaultTheme};
+        if gallery_dir().is_none() {
+            return;
+        }
+        let _restore = RestoreDefaultTheme;
+        for (look, mode) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+            for (size, area) in [("desktop", WINDOW_SIZE), ("small", MIN_SIZE)] {
+                for (zoom, scale) in [("100", 1.), ("150", 1.5)] {
+                    let mut screen = Screen::new(area);
+                    // Screen queues its own zoom for the first frame.
+                    screen.run(Vec::new(), |_| {});
+                    screen.ctx.set_pixels_per_point(scale);
+                    theme::apply(&screen.ctx, mode);
+                    let mut state = SettingsState::default();
+                    let host = crate::host::app_theme::AppThemeHost::default();
+                    host.set_mode(mode);
+                    let mut snap = |state: &mut SettingsState, name: &str| {
+                        let mut render = || {
+                            screen.run(vec![], |ui| {
+                                settings_frame(ui, state, |page, section, state| match section {
+                                    SettingsSection::Shortcuts => super::super::shortcuts::page(
+                                        page,
+                                        &mut state.shortcuts,
+                                        &mut Vec::new(),
+                                    ),
+                                    _ => super::super::app_themes::page(
+                                        page,
+                                        section,
+                                        &mut state.app_themes,
+                                        &host,
+                                        |ui| {
+                                            preview::show(ui, Some(&chart), TabTitleStyle::Full);
+                                            ui.add_space(12.);
+                                            appearance::workspace(
+                                                ui,
+                                                TabTitleStyle::Full,
+                                                Preference::System,
+                                                &mut Vec::new(),
+                                            );
+                                            appearance::list_pages(ui, &Default::default());
+                                        },
+                                    ),
+                                });
+                            })
+                        };
+                        for _ in 0..4 {
+                            render();
+                        }
+                        let output = render();
+                        screen.save(&format!("settings-{name}-{look}-{size}-{zoom}"), output);
+                    };
+                    snap(&mut state, "appearance");
+                    state.open_section(SettingsSection::Shortcuts);
+                    snap(&mut state, "shortcuts");
+                    state.search.set_query("chart");
+                    snap(&mut state, "search");
+                    state.search.set_query("zzzunknownxxx");
+                    snap(&mut state, "empty");
+                    if area == MIN_SIZE {
+                        state.search = search::Search::default();
+                        state.search.menu = true;
+                        snap(&mut state, "navigation");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn opening_search_flushes_a_pending_edit_once_and_escape_returns_to_the_page() {
+        use crate::ui::render_tests::Clicker;
+        use egui::{Event, Key, Modifiers};
+        let mut screen = Clicker::new(MIN_SIZE);
+        let mut state = SettingsState::default();
+        state.open_section(SettingsSection::MarketData);
+        let mut pending = kit::Autosave::typed_secret();
+        let mut saved = Vec::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            settings_frame(ui, &mut state, |page, section, _| {
+                if pending.due(page.ctx()) {
+                    saved.push(section);
+                }
+                page.label(section.title());
+            })
+        };
+        screen.frame(vec![], &mut draw);
+        screen.frame(
+            vec![Event::Key {
+                key: Key::F,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            }],
+            &mut draw,
+        );
+        screen.frame(vec![Event::Text("sticky mouse".into())], &mut draw);
+        screen.frame(vec![], &mut draw);
+        assert!(screen.words().iter().any(|word| word == "VSync"));
+        screen.press_key(Key::Escape, &mut draw);
+        assert!(screen.words().iter().any(|word| word == "Market Data"));
+        assert_eq!(saved, [SettingsSection::MarketData]);
+    }
+
+    #[test]
+    fn arrows_and_pointer_choose_real_results_in_a_compact_window() {
+        use crate::ui::render_tests::Clicker;
+        let mut screen = Clicker::new(MIN_SIZE);
+        let mut state = SettingsState::default();
+        state.search.set_query("forex history");
+        let mut draw = |ui: &mut egui::Ui| {
+            settings_frame(ui, &mut state, |page, section, _| {
+                page.label(section.title());
+            })
+        };
+        for _ in 0..3 {
+            screen.frame(vec![], &mut draw);
+        }
+        screen.click_text("Tiingo", &mut draw);
+        assert_eq!(state.section, SettingsSection::MarketData);
+        assert!(state.market_data.is_open(market_data::Service::Tiingo));
+        state.search.set_query("forex");
+        let mut draw = |ui: &mut egui::Ui| {
+            settings_frame(ui, &mut state, |page, section, _| {
+                page.label(section.title());
+            })
+        };
+        for _ in 0..3 {
+            screen.frame(vec![], &mut draw);
+        }
+        screen.click_text("forex", &mut draw);
+        assert_eq!(screen.chosen("dxFeed"), Some(false));
+        screen.press_key(egui::Key::ArrowDown, &mut draw);
+        assert_eq!(screen.chosen("dxFeed"), Some(true));
+        screen.press_key(egui::Key::Enter, &mut draw);
+        assert!(state.market_data.is_open(market_data::Service::DxFeed));
+    }
+
+    #[test]
+    fn enter_opens_custom_sources_with_the_destination_input_ready() {
+        use crate::ui::render_tests::Clicker;
+        use egui::{Event, Key, Modifiers};
+        let mut screen = Clicker::new(MIN_SIZE);
+        let mut state = SettingsState::default();
+        let mut shown = false;
+        let mut draw = |ui: &mut egui::Ui| {
+            // The host reads the source list only for pages that use it, before drawing.
+            let sources_loaded = matches!(
+                state.section,
+                SettingsSection::MarketData | SettingsSection::DataSources
+            );
+            settings_frame(ui, &mut state, |_, page, _| {
+                if page == SettingsSection::DataSources {
+                    assert!(
+                        sources_loaded,
+                        "a stale empty list would hide the Add button"
+                    );
+                    shown = true;
+                }
+            });
+        };
+        screen.frame(vec![], &mut draw);
+        screen.frame(
+            vec![Event::Key {
+                key: Key::F,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            }],
+            &mut draw,
+        );
+        screen.frame(vec![Event::Text(tr!("Add a source").into())], &mut draw);
+        screen.frame(vec![], &mut draw);
+        assert!(
+            screen
+                .words()
+                .iter()
+                .any(|word| word == SettingsSection::DataSources.title())
+        );
+        screen.press_key(Key::Enter, &mut draw);
+        assert_eq!(state.section, SettingsSection::DataSources);
+        assert!(shown);
+    }
+
+    #[test]
+    fn a_short_sidebar_can_scroll_to_and_open_about() {
+        use crate::ui::render_tests::Clicker;
+        let mut state = SettingsState::default();
+        let mut clicker = Clicker::new(Vec2::new(SIDEBAR_WIDTH, 320.0));
+        let mut side = |ui: &mut egui::Ui| sidebar(ui, &mut state);
+        clicker.frame(vec![], &mut side);
+        clicker.frame(
+            vec![
+                egui::Event::PointerMoved(Pos2::new(60., 200.)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, -900.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                    source: egui::MouseWheelSource::Unknown,
+                },
+            ],
+            &mut side,
+        );
+        for _ in 0..5 {
+            clicker.frame(vec![], &mut side);
+        }
+        clicker.click_text("About", &mut side);
+        assert_eq!(state.section, SettingsSection::About);
+    }
+
+    #[test]
+    fn find_settings_opens_the_mouse_fix_by_plain_words() {
+        use crate::ui::render_tests::Clicker;
+        let mut state = SettingsState::default();
+        let mut clicker = Clicker::new(Vec2::new(SIDEBAR_WIDTH, 400.0));
+        let mut side = |ui: &mut egui::Ui| sidebar(ui, &mut state);
+        clicker.frame(vec![], &mut side);
+        assert_eq!(clicker.chosen("Appearance"), Some(true));
+        clicker.frame(
+            vec![egui::Event::Key {
+                key: egui::Key::F,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+            &mut side,
+        );
+        clicker.frame(vec![egui::Event::Text("sticky mouse".into())], &mut side);
+        clicker.press_key(egui::Key::Enter, &mut side);
+        assert_eq!(clicker.chosen("Graphics"), Some(true));
+        assert_eq!(clicker.chosen("Appearance"), Some(false));
+        assert_eq!(state.section, SettingsSection::Graphics);
+    }
+
+    #[test]
+    fn find_settings_can_cancel_and_then_reveal_the_matching_provider() {
+        use crate::ui::render_tests::Clicker;
+        let mut state = SettingsState::default();
+        let mut clicker = Clicker::new(Vec2::new(SIDEBAR_WIDTH, 400.0));
+        let mut side = |ui: &mut egui::Ui| sidebar(ui, &mut state);
+        let find = egui::Event::Key {
+            key: egui::Key::K,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        clicker.frame(vec![], &mut side);
+        clicker.frame(vec![find.clone()], &mut side);
+        clicker.frame(vec![egui::Event::Text("Alpaca".into())], &mut side);
+        clicker.press_key(egui::Key::Escape, &mut side);
+        clicker.frame(vec![find], &mut side);
+        clicker.frame(vec![egui::Event::Text("forex history".into())], &mut side);
+        clicker.press_key(egui::Key::Enter, &mut side);
+        assert_eq!(state.section, SettingsSection::MarketData);
+        assert!(state.market_data.is_open(market_data::Service::Tiingo));
+        assert!(!state.market_data.is_open(market_data::Service::Alpaca));
     }
 
     #[test]

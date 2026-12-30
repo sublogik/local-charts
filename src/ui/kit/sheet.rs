@@ -12,8 +12,9 @@ pub fn fit_height(ctx: &egui::Context, preferred: f32) -> f32 {
     (ctx.content_rect().height() - 32.0).clamp(0.0, preferred)
 }
 
+#[cfg(test)]
 pub fn show<R>(ctx: &egui::Context, id: Id, width: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
-    show_dismissable(ctx, id, width, body).0
+    modal(ctx, id, width, body).inner
 }
 
 /// `show`, also saying whether Esc asked to put the sheet away. The press is not the sheet's while
@@ -25,30 +26,54 @@ pub fn show_escapable<R>(
     width: f32,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> (R, bool) {
-    // All of this as the press found it: drawing the body closes what Esc closes.
-    let popover = popover::is_open(ctx);
-    let typing = focus::was_typing(ctx, id);
+    let escape = Escape::before(ctx, id);
     let shown = modal(ctx, id, width, body);
-    focus::note_typing(ctx, id);
-    let escaped = shown.is_top_modal
-        && !shown.any_popup_open
-        && !popover
-        && !typing
-        && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let escaped = escape.pressed(ctx, &shown);
     (shown.inner, escaped)
 }
 
-/// `show`, also saying whether the dimmed area around the sheet was clicked. A click that only
-/// closed a pop-up menu does not count.
+/// Also allows clicking the dimmed area around the sheet. A click that only closed a menu
+/// does not dismiss the sheet.
 pub fn show_dismissable<R>(
     ctx: &egui::Context,
     id: Id,
     width: f32,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> (R, bool) {
+    let escape = Escape::before(ctx, id);
     let shown = modal(ctx, id, width, body);
-    let outside = shown.backdrop_response.clicked() && !shown.any_popup_open;
-    (shown.inner, outside)
+    let dismissed =
+        escape.pressed(ctx, &shown) || (shown.backdrop_response.clicked() && !shown.any_popup_open);
+    (shown.inner, dismissed)
+}
+
+/// The picker and the alert editor use their own modal frame but share the sheets' key handling.
+pub(crate) struct Escape {
+    id: Id,
+    typing: bool,
+    menu: bool,
+}
+
+impl Escape {
+    /// Drawing the body can close the menu that owns the press. Remember it first.
+    pub(crate) fn before(ctx: &egui::Context, id: Id) -> Self {
+        let id = window_id(ctx, id);
+        Self {
+            id,
+            typing: focus::was_typing(ctx, id),
+            menu: popover::is_open(ctx) || focus::any_menu_open(ctx),
+        }
+    }
+
+    pub(crate) fn pressed<R>(self, ctx: &egui::Context, shown: &egui::ModalResponse<R>) -> bool {
+        focus::note_sheet_typing(ctx, self.id, shown.response.layer_id);
+        // egui already ended the edit. Spend even that press so it cannot reach the tab.
+        shown.is_top_modal
+            && !self.menu
+            && !shown.any_popup_open
+            && focus::take_escape(ctx)
+            && !self.typing
+    }
 }
 
 /// `id` as the window drawing now holds it. Every window draws with one egui context, which keys
@@ -223,6 +248,37 @@ pub fn footer_split(ui: &mut Ui, leading: impl FnOnce(&mut Ui), trailing: impl F
     });
 }
 
+/// Press Escape with a second sheet on top. The caller checks the one underneath stays put.
+#[cfg(test)]
+pub(crate) fn under_another_sheet(name: &str, size: Vec2, mut draw: impl FnMut(&egui::Context)) {
+    use crate::ui::render_tests::Screen;
+    let mut screen = Screen::new(size);
+    for _ in 0..3 {
+        screen.run(vec![], |ui| draw(ui.ctx()));
+    }
+    let output = screen.run(vec![], |ui| draw(ui.ctx()));
+    screen.save(name, output);
+
+    let mut closed = false;
+    for events in [
+        vec![],
+        vec![],
+        vec![focus::testing::key(
+            egui::Key::Escape,
+            egui::Modifiers::NONE,
+        )],
+    ] {
+        screen.run(events, |ui| {
+            draw(ui.ctx());
+            closed |= show_escapable(ui.ctx(), Id::unique("on-top"), 240.0, |ui| {
+                ui.label("Question");
+            })
+            .1;
+        });
+    }
+    assert!(closed, "the top sheet should take Escape");
+}
+
 #[cfg(test)]
 mod tests {
     /// The ids a sheet's body hands out in the window `viewport`.
@@ -249,6 +305,35 @@ mod tests {
         let first = body_id(&ctx, egui::ViewportId::ROOT);
         assert_ne!(first, body_id(&ctx, second));
         assert_eq!(first, body_id(&ctx, egui::ViewportId::ROOT));
+
+        // Typing in one window must not prevent dismissing a different copy of the sheet.
+        let mut screen = crate::ui::render_tests::Screen::new(Vec2::new(400.0, 300.0));
+        let mut text = String::new();
+        let mut ask = |window, events| {
+            let mut escaped = false;
+            screen.run_in(window, events, |ui| {
+                escaped |= show_escapable(ui.ctx(), Id::unique(SHEET), 200.0, |ui| {
+                    if window == egui::ViewportId::ROOT {
+                        ui.text_edit_singleline(&mut text).request_focus();
+                    } else {
+                        ui.label("Other window");
+                    }
+                })
+                .1;
+            });
+            escaped
+        };
+        for _ in 0..3 {
+            ask(second, vec![]);
+            ask(egui::ViewportId::ROOT, vec![]);
+        }
+        assert!(ask(
+            second,
+            vec![focus::testing::key(
+                egui::Key::Escape,
+                egui::Modifiers::NONE
+            )]
+        ));
     }
 
     use super::*;
@@ -314,6 +399,10 @@ mod tests {
             frame(&ctx, false, &mut body);
         }
         assert!(!frame(&ctx, true, &mut body), "typing takes it");
+        assert!(
+            !ctx.input(|i| i.key_pressed(egui::Key::Escape)),
+            "nothing below the field gets Escape"
+        );
         frame(&ctx, false, &mut body);
         assert!(frame(&ctx, true, &mut body));
     }

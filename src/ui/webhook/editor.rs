@@ -17,7 +17,7 @@ use eframe::egui::{self, Color32, FontId, Id, Pos2, Rect, RichText, Sense, Strok
 
 /// What the sheet hands back when the user saves: already trimmed and stripped of blank
 /// header rows, ready for the store.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct WebhookEditorResult {
     /// `None` creates a new endpoint.
     pub id: Option<EndpointId>,
@@ -49,7 +49,7 @@ pub enum SecretStatus {
     Idle,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct WebhookEditorState {
     existing_id: Option<EndpointId>,
     pub name: String,
@@ -62,12 +62,28 @@ pub struct WebhookEditorState {
     pub is_enabled: bool,
     /// Set by the host when saving failed, shown under the form.
     pub failure: Option<String>,
-    secret_revealed: bool,
     /// A half-typed address is not an error yet: the message waits for the field to lose focus.
     url_has_focus: bool,
     focus_name: bool,
     /// A header row whose name should take the cursor next frame.
     focus_header: Option<u64>,
+}
+
+// A webhook can contain credentials in several places, including a URL being edited.
+impl std::fmt::Debug for WebhookEditorResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebhookEditorResult")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for WebhookEditorState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebhookEditorState")
+            .field("id", &self.existing_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl WebhookEditorState {
@@ -83,7 +99,6 @@ impl WebhookEditorState {
             headers_expanded: false,
             is_enabled: true,
             failure: None,
-            secret_revealed: false,
             url_has_focus: false,
             focus_name: true,
             focus_header: None,
@@ -103,7 +118,6 @@ impl WebhookEditorState {
             headers_expanded: !endpoint.headers.is_empty(),
             is_enabled: endpoint.is_enabled,
             failure: None,
-            secret_revealed: false,
             url_has_focus: false,
             focus_name: false,
             focus_header: None,
@@ -307,7 +321,8 @@ pub fn show(ctx: &egui::Context, state: &mut WebhookEditorState) -> Option<Webho
     } else {
         tr!("Edit Webhook")
     };
-    sheet::show(ctx, Id::unique("webhook-editor"), FORM_WIDTH, |ui| {
+    let sheet_id = Id::unique("webhook-editor");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, FORM_WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
             // No badge in the corner: the title leads.
@@ -336,7 +351,7 @@ pub fn show(ctx: &egui::Context, state: &mut WebhookEditorState) -> Option<Webho
                     let label = if state.is_new() {
                         tr!("Add Webhook")
                     } else {
-                        tr!("Save Changes")
+                        tr!("Update")
                     };
                     if kit::sheet_button(ui, label, true, state.can_save()).clicked() {
                         outcome = state.result().map(WebhookEditorOutcome::Save);
@@ -351,7 +366,7 @@ pub fn show(ctx: &egui::Context, state: &mut WebhookEditorState) -> Option<Webho
     });
     // A menu that is open takes Return and Escape for itself.
     if !crate::ui::kit::focus::any_menu_open(ctx) {
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        if escaped {
             outcome = Some(WebhookEditorOutcome::Cancel);
         } else if outcome.is_none() && ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
             outcome = state.result().map(WebhookEditorOutcome::Save);
@@ -743,25 +758,15 @@ fn secret_section(ui: &mut egui::Ui, state: &mut WebhookEditorState) {
     let invalid = matches!(status, SecretStatus::Problem(_));
     field(ui, secret_id, invalid, |ui| {
         icons::inline(ui, Icon::LockFill, 12.0, theme::text_secondary());
-        let width = ui.available_width() - 22.0 - 8.0;
         input_with(
             ui,
             secret_id,
             &mut state.secret,
             tr!("API token or key"),
-            state.secret_revealed,
-            !state.secret_revealed,
-            width,
+            false,
+            true,
+            ui.available_width(),
         );
-        let (slot, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
-        let (icon, tip) = if state.secret_revealed {
-            (Icon::EyeSlash, tr!("Hide"))
-        } else {
-            (Icon::Eye, tr!("Show"))
-        };
-        if kit::hover_button(ui, slot, secret_id.with("eye"), icon, tip, true, true).clicked() {
-            state.secret_revealed = !state.secret_revealed;
-        }
     });
 
     match status {
@@ -1048,6 +1053,30 @@ mod tests {
     }
 
     #[test]
+    fn a_covered_webhook_sheet_keeps_its_draft() {
+        let mut state = WebhookEditorState::new_blank();
+        kit::sheet::under_another_sheet("min-webhook", egui::vec2(960.0, 620.0), |ctx| {
+            assert!(show(ctx, &mut state).is_none());
+        });
+    }
+
+    #[test]
+    fn the_secret_leaves_only_in_the_result() {
+        use crate::ui::render_tests::Screen;
+        let mut state = filled();
+        state.apply_placement(&SecretPlacement::BearerToken);
+        state.secret = "sample-secret-value".into();
+        let mut screen = Screen::new(egui::vec2(400.0, 250.0));
+        let output = screen.run(vec![], |ui| secret_section(ui, &mut state));
+        let words = Screen::words(&output);
+        assert!(words.iter().any(|w| w == "Secret"));
+        assert!(!words.iter().any(|w| w.contains(&state.secret)));
+        assert!(output.platform_output.commands.is_empty());
+        let result = state.result().unwrap();
+        assert!(!format!("{state:?} {result:?}").contains(&state.secret));
+    }
+
+    #[test]
     fn a_blank_sheet_cannot_be_saved_and_a_name_plus_url_can() {
         let mut state = WebhookEditorState::new_blank();
         assert!(state.is_new());
@@ -1263,7 +1292,6 @@ mod tests {
         state.failure = Some("The Keychain is locked.".into());
         assert_eq!(draw(&mut state), None);
         state.url = "ftp://nope".into();
-        state.secret_revealed = true;
         state.is_enabled = false;
         assert_eq!(draw(&mut state), None);
         state.headers_expanded = false;

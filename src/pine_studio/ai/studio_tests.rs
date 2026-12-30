@@ -157,8 +157,8 @@ fn accepting_puts_the_script_in_the_editor_and_clears_the_proposal() {
     let before = source(&rig);
     let new = format!("{before}// by the assistant\n");
     ask(&mut rig, script_reply(&new));
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    open_review(&mut rig);
+    review(&mut rig, ReviewAction::Apply);
     assert_eq!(source(&rig), new);
     assert!(rig.manager.ai.proposal.is_none());
     assert!(!rig.manager.ai.notice.as_ref().unwrap().error);
@@ -176,8 +176,8 @@ fn accepting_is_refused_when_the_editor_changed_since() {
     );
     let typed = format!("{before}// typed meanwhile\n");
     rig.set_source(&typed);
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    open_review(&mut rig);
+    review(&mut rig, ReviewAction::Apply);
     assert_eq!(source(&rig), typed, "the user's typing is untouched");
     assert!(rig.manager.ai.proposal.is_none());
     assert!(rig.manager.ai.notice.as_ref().unwrap().error);
@@ -306,8 +306,7 @@ fn a_question_in_ask_mode_leaves_the_editor_and_the_proposal_alone() {
     assert!(rig.manager.ai.proposal.is_none());
     assert_eq!(source(&rig), before);
     // And Apply, were it ever sent, does nothing in Ask.
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    review(&mut rig, ReviewAction::Apply);
     assert_eq!(source(&rig), before);
 }
 
@@ -318,9 +317,9 @@ fn accept_is_refused_in_ask_even_if_a_proposal_somehow_exists() {
     let before = source(&rig);
     ask(&mut rig, script_reply(&format!("{before}// x\n")));
     assert!(rig.manager.ai.proposal.is_some());
+    open_review(&mut rig);
     rig.manager.ai.mode = Mode::Ask;
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    review(&mut rig, ReviewAction::Apply);
     assert_eq!(source(&rig), before, "Ask mode applies nothing");
 }
 
@@ -441,16 +440,143 @@ fn proposing(tag: &str, base: &str, new: &str) -> Rig {
 fn review(rig: &mut Rig, action: ReviewAction) {
     let ctx = rig.ctx.clone();
     rig.manager.ai_review_action(action, &ctx);
+    rig.frame();
 }
 
 fn open_review(rig: &mut Rig) {
     rig.manager.cmds.push(Cmd::Ai(PanelAction::Review));
     rig.frame();
-    assert!(rig.manager.ai.review.is_some());
+    rig.frame();
+    assert!(
+        rig.manager
+            .ai
+            .review
+            .as_ref()
+            .is_some_and(|review| review.ready(rig.ctx.cumulative_frame_nr()))
+    );
 }
 
 #[test]
-fn the_review_sheet_opens_over_a_proposal_and_draws_at_both_sizes() {
+fn a_proposal_and_each_new_selection_must_be_shown_before_apply() {
+    let (base, new) = base_and_three_changes();
+    let mut rig = proposing("ai-show-first", &base, &new);
+    let ctx = rig.ctx.clone();
+    rig.manager.ai_review_action(ReviewAction::Apply, &ctx);
+    assert_eq!(source(&rig), base);
+    rig.manager.ai_open_review(&ctx);
+    rig.manager.ai_review_frame(vec![ReviewAction::Apply], &ctx);
+    assert_eq!(source(&rig), base);
+    rig.frame();
+    rig.manager
+        .ai_review_frame(vec![ReviewAction::Apply, ReviewAction::Toggle(1)], &ctx);
+    assert_eq!(source(&rig), base);
+    rig.frame();
+    rig.manager
+        .ai_review_frame(vec![ReviewAction::Apply, ReviewAction::Close], &ctx);
+    assert!(rig.manager.ai.review.is_none());
+    assert_eq!(source(&rig), base);
+}
+
+#[test]
+fn a_clipped_review_cannot_arm_apply() {
+    let (base, new) = base_and_three_changes();
+    let mut rig = proposing("ai-no-diff", &base, &new);
+    rig.screen = Some(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(700.0, 170.0),
+    ));
+    rig.manager.ai_open_review(&rig.ctx.clone());
+    rig.frame();
+    rig.frame();
+    review(&mut rig, ReviewAction::Apply);
+    assert_eq!(source(&rig), base);
+    rig.press(egui::Key::Escape);
+    assert!(rig.manager.ai.review.is_none());
+}
+
+#[test]
+fn accepting_with_the_keyboard_needs_a_fresh_press_after_the_review_opens() {
+    let (base, new) = base_and_three_changes();
+    let mut rig = proposing("ai-held-key", &base, &new);
+    let enter = |pressed, repeat| egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: Some(egui::Key::Enter),
+        pressed,
+        repeat,
+        modifiers: egui::Modifiers {
+            command: true,
+            mac_cmd: crate::ui::shortcut::is_mac(),
+            ctrl: !crate::ui::shortcut::is_mac(),
+            ..egui::Modifiers::NONE
+        },
+    };
+    rig.manager.ai_open_review(&rig.ctx.clone());
+    rig.frame_with(vec![enter(true, false)]);
+    assert_eq!(source(&rig), base);
+    rig.frame_with(vec![enter(true, true)]);
+    assert_eq!(source(&rig), base);
+    rig.frame_with(vec![enter(false, false)]);
+    rig.frame_with(vec![enter(true, false)]);
+    assert_eq!(source(&rig), new);
+}
+
+#[test]
+fn review_and_resize_leave_both_drafts_and_their_script_alone() {
+    use crate::pine_studio::library::prefs::ChartPosition;
+    let (base, new) = base_and_three_changes();
+    let mut rig = proposing("ai-drafts", &base, &new);
+    let draft = "First line\nΔεύτερη γραμμή 🪴";
+    rig.manager.ai.input = draft.into();
+    for (i, position) in ChartPosition::ALL.into_iter().enumerate() {
+        rig.manager.prefs.chart_position = position;
+        rig.manager.prefs.chart_visible = i != 1;
+        rig.screen = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            if i % 2 == 0 {
+                egui::vec2(705.0, 420.0)
+            } else {
+                egui::vec2(1420.0, 900.0)
+            },
+        ));
+        open_review(&mut rig);
+        rig.press(egui::Key::Escape);
+        rig.frame();
+        assert_eq!(source(&rig), base);
+        assert_eq!(rig.manager.ai.input, draft);
+        assert_eq!(rig.manager.ai.proposal.as_ref().unwrap().script, new);
+    }
+}
+
+#[test]
+fn even_identical_text_in_a_different_script_cannot_receive_a_review() {
+    let (base, new) = base_and_three_changes();
+    let mut rig = proposing("ai-same-text", &base, &new);
+    open_review(&mut rig);
+    rig.manager.ai.script_id = Some("different".into());
+    review(&mut rig, ReviewAction::Apply);
+    assert_eq!(source(&rig), base);
+}
+
+#[test]
+fn adjacent_fixes_are_separate_choices_and_keep_the_files_line_endings() {
+    let mut rig = Rig::new("ai-adjacent");
+    let base = "//@version=6\r\nindicator(\"Δ\")\r\nfast = 1\r\nslow = 2\r\nplot(fast + slow)\r\n";
+    let new = base.replace("= 1", "= 9").replace("= 2", "= 21");
+    rig.set_source(base);
+    open_panel(&mut rig);
+    ask(&mut rig, script_reply(&new));
+    open_review(&mut rig);
+    assert_eq!(
+        rig.manager.ai.review.as_ref().unwrap().accepted,
+        [true, true]
+    );
+    review(&mut rig, ReviewAction::Toggle(0));
+    review(&mut rig, ReviewAction::Apply);
+    assert_eq!(source(&rig), base.replace("= 2", "= 21"));
+}
+
+#[test]
+fn review_opens_for_a_proposal_and_draws_at_both_sizes() {
     let (base, new) = base_and_three_changes();
     let mut rig = proposing("ai-review-open", &base, &new);
     for size in [egui::vec2(1400.0, 900.0), egui::vec2(700.0, 420.0)] {
@@ -559,8 +685,14 @@ fn escape_closes_the_sheet_and_keeps_the_proposal() {
     let (base, new) = base_and_three_changes();
     let mut rig = proposing("ai-review-esc", &base, &new);
     open_review(&mut rig);
+    rig.press(egui::Key::Space);
     rig.press(egui::Key::Escape);
     assert!(rig.manager.ai.review.is_none());
+    open_review(&mut rig);
+    assert_eq!(
+        rig.manager.ai.review.as_ref().unwrap().accepted,
+        vec![false, true, true]
+    );
     assert!(rig.manager.ai.proposal.is_some());
     assert_eq!(source(&rig), base);
 }
@@ -914,8 +1046,8 @@ fn an_assistant_with_tools_edits_a_draft_and_the_editor_waits_for_apply() {
     assert_eq!(rig.manager.ai.steps.len(), 2);
     // The trail draws, closed and with one step opened.
     rig.frame();
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    open_review(&mut rig);
+    review(&mut rig, ReviewAction::Apply);
     assert_eq!(source(&rig), proposal.script);
 }
 
@@ -1060,8 +1192,8 @@ fn approving_a_plan_switches_to_edit_asks_for_it_and_the_plan_stays_in_the_conve
         ],
     );
     assert_eq!(source(&rig), before);
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    open_review(&mut rig);
+    review(&mut rig, ReviewAction::Apply);
     assert!(source(&rig).starts_with("// A script.\n"));
 }
 
@@ -1165,7 +1297,7 @@ fn manual_is_the_default_and_keeps_the_review_card() {
 }
 
 #[test]
-fn auto_applies_a_clean_change_and_one_undo_brings_the_script_back() {
+fn auto_opens_review_and_only_explicit_apply_changes_the_script_in_one_undo_step() {
     let mut rig = Rig::new("ai-auto-apply");
     open_panel(&mut rig);
     set_auto(&mut rig, true);
@@ -1176,15 +1308,19 @@ fn auto_applies_a_clean_change_and_one_undo_brings_the_script_back() {
     ];
     ask_with_tools(&mut rig, Mode::Edit, turns);
     rig.frame();
+    assert_eq!(source(&rig), before, "Auto never changes the editor");
+    assert!(
+        rig.manager
+            .ai
+            .review
+            .as_ref()
+            .is_some_and(|review| review.ready(rig.ctx.cumulative_frame_nr()))
+    );
+    review(&mut rig, ReviewAction::Apply);
     assert!(source(&rig).starts_with("// auto\n"));
     assert!(rig.manager.ai.proposal.is_none());
     let notice = rig.manager.ai.notice.clone().expect("a notice");
     assert!(!notice.error);
-    assert!(
-        notice.text.starts_with("Applied automatically"),
-        "{}",
-        notice.text
-    );
     assert!(notice.text.contains("Undo"));
     // It is applied to the editor, not saved.
     assert!(rig.manager.open.as_ref().unwrap().editor.is_dirty());
@@ -1201,6 +1337,28 @@ fn auto_applies_a_clean_change_and_one_undo_brings_the_script_back() {
         before,
         "one undo brings back the whole change"
     );
+}
+
+#[test]
+fn auto_does_not_pull_a_typist_or_a_closed_panel_into_review() {
+    for (case, hide) in [("typing", false), ("closed", true)] {
+        let mut rig = Rig::new(&format!("ai-auto-{case}"));
+        open_panel(&mut rig);
+        set_auto(&mut rig, true);
+        let before = source(&rig);
+        let turns = vec![Ok(comment_edit(&rig)), Ok(Scripted::say("Done."))];
+        begin_with_tools(&mut rig, Mode::Edit, turns);
+        if hide {
+            rig.manager.prefs.ai_open = false;
+        } else {
+            let focus = rig.manager.open.as_ref().unwrap().editor.focus_id();
+            rig.ctx.memory_mut(|m| m.request_focus(focus));
+        }
+        wait_for_request(&mut rig);
+        assert!(rig.manager.ai.review.is_none());
+        assert!(rig.manager.ai.proposal.is_some());
+        assert_eq!(source(&rig), before);
+    }
 }
 
 #[test]
@@ -1224,7 +1382,7 @@ fn auto_holds_a_result_that_does_not_compile() {
     assert!(proposal.errors > 0);
     let note = proposal.note.unwrap();
     assert!(
-        note.starts_with("Not applied automatically: it has"),
+        note.starts_with("Automatic review paused · it has"),
         "{note}"
     );
 }
@@ -1245,7 +1403,7 @@ fn auto_holds_a_request_that_did_not_finish() {
     let note = rig.manager.ai.proposal.clone().unwrap().note.unwrap();
     assert!(note.starts_with("Incomplete"), "{note}");
     assert!(
-        note.ends_with("Not applied automatically: it did not finish."),
+        note.ends_with("Automatic review paused · it did not finish."),
         "{note}"
     );
 }
@@ -1288,8 +1446,9 @@ fn auto_leaves_ask_and_plan_alone() {
 }
 
 #[test]
-fn an_approved_plan_ends_applied_when_auto_is_on() {
+fn approving_a_plan_does_not_approve_the_resulting_edit_even_in_auto() {
     let mut rig = Rig::new("ai-auto-plan");
+    let before = source(&rig);
     open_panel(&mut rig);
     set_auto(&mut rig, true);
     ask_with_tools(&mut rig, Mode::Plan, plan_turns());
@@ -1303,7 +1462,8 @@ fn an_approved_plan_ends_applied_when_auto_is_on() {
     ];
     ask_with_tools(&mut rig, Mode::Edit, turns);
     rig.frame();
-    assert!(source(&rig).starts_with("// auto\n"));
+    assert_eq!(source(&rig), before);
+    assert!(rig.manager.ai.review.is_some());
 }
 
 #[test]
@@ -1382,8 +1542,8 @@ fn a_file_edited_outside_makes_a_waiting_proposal_stale_instead_of_being_overwri
     }
     assert_eq!(source(&rig), outside);
     // Applying the proposal now is refused, as it is when the person types: the outside edit stays.
-    rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
-    rig.frame();
+    open_review(&mut rig);
+    review(&mut rig, ReviewAction::Apply);
     assert_eq!(source(&rig), outside);
     assert!(rig.manager.ai.proposal.is_none());
     assert!(rig.manager.ai.notice.as_ref().unwrap().error);
@@ -1457,4 +1617,35 @@ fn a_signed_out_claude_code_is_said_and_nothing_is_sent() {
     assert!(!rig.manager.ai.is_running());
     assert_eq!(rig.manager.ai.input, "hello");
     assert!(rig.manager.ai.notice.is_some());
+}
+
+#[test]
+fn a_covered_review_keeps_the_proposal_open() {
+    let (base, new) = base_and_three_changes();
+    let mut rig = proposing("ai-review-covered", &base, &new);
+    open_review(&mut rig);
+    rig.frame();
+    let ctx = rig.ctx.clone();
+    let mut closed = false;
+    for pressed in [false, false, true] {
+        let events = pressed
+            .then(|| crate::ui::kit::focus::testing::key(egui::Key::Escape, egui::Modifiers::NONE));
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: events.into_iter().collect(),
+                ..Default::default()
+            },
+            |ui| {
+                rig.manager.ui(ui, None);
+                let on_top = egui::Id::unique("on-top");
+                closed |= crate::ui::kit::sheet::show_escapable(ui.ctx(), on_top, 240.0, |ui| {
+                    ui.label("Question");
+                })
+                .1;
+            },
+        );
+        output.textures_delta.clear();
+        assert!(rig.manager.ai.review.is_some());
+    }
+    assert!(closed, "the sheet on top took Escape");
 }

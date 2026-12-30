@@ -26,7 +26,7 @@ fn last_value(script: &str, bars: &[Kline], ticker_id: &str) -> f64 {
     };
     let (output, failure) = run_script_checked(script, bars, &symbol, &HashMap::new());
     assert_eq!(failure, None);
-    output.plots[0].values.last().copied().flatten().unwrap()
+    output.plots[0].values.iter().next_back().flatten().unwrap()
 }
 
 #[test]

@@ -60,7 +60,8 @@ pub(super) struct Listed {
 }
 
 /// A stock's contracts, and when they were asked for.
-pub(super) type HeldContracts = HashMap<String, (i64, Arc<Vec<Listed>>)>;
+pub(super) type HeldContracts =
+    HashMap<String, (i64, local_charts_market_core::cache::Resident<Vec<Listed>>)>;
 
 impl OptionChains for Alpaca {
     fn fetch_option_chain(
@@ -145,9 +146,10 @@ impl Alpaca {
         self.auth()?;
         let now = self.clock.now_ms();
         if let Some((asked, held)) = lock(&self.contracts).get(underlying)
-            && (0..LIST_HOLD_MS).contains(&(now - asked))
+            && (0..LIST_HOLD_MS).contains(&now.saturating_sub(*asked))
+            && let Some(contracts) = held.get()
         {
-            return Ok(held.clone());
+            return Ok(contracts);
         }
         let today = session::local_day(now);
         let first = format!(
@@ -174,7 +176,24 @@ impl Alpaca {
             url = format!("{first}&page_token={}", encode_component(token));
         }
         let contracts = Arc::new(contracts);
-        lock(&self.contracts).insert(underlying.to_owned(), (now, contracts.clone()));
+        let bytes = underlying.len()
+            + size_of::<Vec<Listed>>()
+            + contracts.capacity() * size_of::<Listed>()
+            + contracts
+                .iter()
+                .map(|contract| contract.symbol.capacity())
+                .sum::<usize>();
+        let cached = self.pool.keep(
+            local_charts_market_core::cache::Class::Parsed,
+            bytes,
+            contracts.clone(),
+        );
+        let mut held = lock(&self.contracts);
+        held.retain(|_, (at, entry)| {
+            entry.is_resident()
+                && (entry.is_pinned() || (0..LIST_HOLD_MS).contains(&now.saturating_sub(*at)))
+        });
+        held.insert(underlying.to_owned(), (now, cached));
         Ok(contracts)
     }
 
@@ -497,5 +516,21 @@ mod tests {
         assert_eq!((quote.price, quote.previous_day_price), (4.35, Some(4.0)));
         assert_eq!(quote.volume_24h, Some(1200.0));
         assert_eq!(quote.volume_kind, Some(VolumeKind::Contracts));
+    }
+
+    #[test]
+    fn the_contract_list_is_shared_while_read_and_released_under_pressure() {
+        let rig = rig();
+        let mut alpaca = venue(&rig);
+        alpaca.pool = local_charts_market_core::cache::Budget::new(0);
+        let active = alpaca.contracts("AAPL").unwrap();
+        alpaca.pool.trim();
+        assert!(Arc::ptr_eq(&active, &alpaca.contracts("AAPL").unwrap()));
+        let symbols = active.iter().map(|row| row.symbol.len()).sum::<usize>();
+        assert!(symbols > size_of::<Vec<Listed>>() + "AAPL".len());
+        assert!(alpaca.pool.bytes() >= active.capacity() * size_of::<Listed>() + symbols);
+        drop(active);
+        alpaca.pool.trim();
+        assert!(lock(&alpaca.contracts)["AAPL"].1.get().is_none());
     }
 }

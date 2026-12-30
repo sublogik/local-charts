@@ -118,7 +118,7 @@ impl Snapshot {
 
     /// The built-in indicators `chart` has now.
     pub(super) fn built_ins_of(chart: &Chart) -> Self {
-        Self::BuiltIns(chart.indicators)
+        Self::BuiltIns(chart.indicators.clone())
     }
 
     /// The scripts `chart` holds now.
@@ -207,7 +207,12 @@ impl Snapshot {
             Self::Market(state) => Self::Market(chart.swap_market(state)),
             Self::Overlays { list, scale_mode } => Self::Overlays {
                 list: std::mem::replace(&mut chart.overlays, list),
-                scale_mode: scale_mode.map(|mode| std::mem::replace(&mut chart.scale_mode, mode)),
+                scale_mode: scale_mode.map(|mode| {
+                    if mode != crate::model::chart::price_scale::PriceScaleMode::Regular {
+                        chart.chart.set_price_bar_ratio(mode, None);
+                    }
+                    std::mem::replace(&mut chart.scale_mode, mode)
+                }),
             },
             Self::View { step, direction } => Self::View {
                 step: chart.chart.apply_view(step, direction)?,
@@ -274,6 +279,20 @@ pub(super) struct UndoHistory {
 }
 
 impl UndoHistory {
+    pub(super) fn include_linked_chart(
+        &mut self,
+        chart: &Chart,
+        sources: &[Chart],
+        defaults: &IndicatorConfig,
+    ) {
+        super::pine::join_history::include(
+            [&mut self.undo, &mut self.redo],
+            chart,
+            sources,
+            defaults,
+        );
+    }
+
     /// Takes a new step: what `chart_id` held before the change. It ends the redo line and any
     /// run of restyles.
     pub(super) fn record(&mut self, chart_id: u64, before: Snapshot) {
@@ -1649,7 +1668,7 @@ mod tests {
         // The built-in's eye and period record no step of their own.
         workspace.charts[0].indicators.show_ema = true;
         workspace.charts[0].indicators.ema_period = 200;
-        let as_set = workspace.charts[0].indicators;
+        let as_set = workspace.charts[0].indicators.clone();
 
         workspace.undo(&ctx);
         assert!(workspace.charts[0].chart.pine_instances()[0].visible);

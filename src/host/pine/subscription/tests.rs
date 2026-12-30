@@ -462,6 +462,41 @@ fn a_panicking_script_stops_only_its_own_alerts_until_restarted() {
     assert_eq!(update(&mut host, &data, NOW + 5).len(), 2);
 }
 
+#[test]
+fn an_alert_still_fires_while_the_attached_study_is_hidden_on_this_timeframe() {
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    let mut instance = PineInstance::new(4, None, "S", CALL);
+    let mut subscription = row(7, CALL);
+    subscription.instance_id = Some(instance.id);
+    let (_, mut host) = setup(&[subscription.clone()]);
+    let mut data = market();
+    assert!(update(&mut host, &data, NOW).is_empty());
+
+    instance.set_rule(Rule {
+        intervals: Intervals::Only([Timeframe::MINUTE_15].into()),
+        ..Default::default()
+    });
+    assert!(!instance.runs_on(Some(TF)));
+    tick(&mut data);
+    let events = update(&mut host, &data, NOW + 1);
+    assert_eq!(events.len(), 1);
+    assert_eq!((events[0].0.id, events[0].1.message.as_str()), (7, "any"));
+
+    // An alert created before snapshots existed can still find this instance.
+    subscription.snapshot = None;
+    let chart = ChartFeed {
+        on: ChartKey {
+            workspace_id: 1,
+            chart_id: subscription.chart_id,
+        },
+        symbol_key: SYMBOL.into(),
+        timeframe: TF.interval(),
+        construction: None,
+        instances: vec![instance],
+    };
+    assert_eq!(confirmed_legacy(&[subscription], &[chart]), [7]);
+}
+
 /// Forex, metals, CFDs and bonds report no volume (`NaN`): an alert on one hears each new price and
 /// each close, as on any other market, and nothing when nothing is new.
 #[test]
@@ -586,18 +621,21 @@ fn a_script_fires_without_a_series_that_a_continuous_future_does_not_have() {
     // There are no bars under a minute, and the account may not read the others. A script that does
     // not ignore that stops with an error, as with any market nobody serves.
     desk.fake.options().refuse_history = Some((162, "No market data permissions for CME"));
-    for request in [
-        format!(
-            "request.security_lower_tf(\"IBKR:{ZQD}\", \"10S\", close, ignore_invalid_symbol=true)"
-        ),
-        format!("request.security(\"IBKR:{ZQD}\", \"5\", close, ignore_invalid_symbol=true)"),
+    for (request, interval) in [
+        ("request.security_lower_tf", "10S"),
+        ("request.security", "5"),
     ] {
-        let source = format!(
-            "//@version=6\nindicator(\"S\")\nx = {request}\nalert(\"any\", alert.freq_all)"
-        );
-        // The second takes the first one's answer.
-        let other = source.replace("any", "other");
-        let (_, mut host) = setup(&[row(1, &source), row(2, &other)]);
+        let script = |id, option: &str| {
+            let source = format!(
+                "//@version=6\nindicator(\"S\")\n\
+                 x = {request}(\"IBKR:{ZQD}\", \"{interval}\", close{option})\n\
+                 alert(\"{id}\", alert.freq_all)"
+            );
+            row(id, &source)
+        };
+        // Independent scripts share the refusal. Only the ones that opted in can continue.
+        let ignore = ", ignore_invalid_symbol=true";
+        let (_, mut host) = setup(&[script(1, ignore), script(2, ignore), script(3, "")]);
         let mut data = market();
         let first = NOW - NOW % HOUR - 4 * HOUR;
         for (index, bar) in Arc::make_mut(&mut data.bars).iter_mut().enumerate() {
@@ -608,7 +646,20 @@ fn a_script_fires_without_a_series_that_a_continuous_future_does_not_have() {
         assert!(update(&mut host, &data, NOW).is_empty(), "history");
         tick(&mut data);
         let fired = update(&mut host, &data, NOW + 1);
-        assert_eq!(fired.len(), 2, "{request}: {:?}", host.data_status(1));
-        assert_eq!(host.data_status(2), Some(PineAlertDataStatus::Ready));
+        let Some(ScriptFailure::Runtime(diagnostic)) = host.failure(3) else {
+            panic!("{request} should reject an unserved series by default");
+        };
+        assert_eq!(diagnostic.code, "PINE4022", "{request}");
+        for id in [1, 2] {
+            assert_eq!(host.failure(id), None, "{request}");
+            assert_eq!(
+                host.data_status(id),
+                Some(PineAlertDataStatus::Ready),
+                "{request}"
+            );
+        }
+        let mut ids = fired.into_iter().map(|(row, _)| row.id).collect::<Vec<_>>();
+        ids.sort_unstable();
+        assert_eq!(ids, [1, 2], "{request}");
     }
 }

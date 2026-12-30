@@ -143,13 +143,17 @@ impl Work<'_> {
         self.put_row(TRANSACTIONS, local.as_ref().map(|l| l.index), row)
     }
 
-    pub(super) fn delete_transaction(&mut self, name: &RecordName) -> Result<(), SyncError> {
+    pub(super) fn delete_transaction(
+        &mut self,
+        name: &RecordName,
+        as_of_ms: i64,
+        delete_seq: Option<i64>,
+    ) -> Result<(), SyncError> {
         let kind = EntityKind::PortfolioTransaction;
         let sync_id = name.id.as_str();
         let local_id = self.ids.to_local_string(sync_id);
-        if !self.table_writable(TRANSACTIONS)? {
-            self.report.inboxed += 1;
-            return Ok(());
+        if !self.table_writable(TRANSACTIONS)? || !self.table_writable("portfolio")? {
+            return self.keep_deletion_at(name, as_of_ms, delete_seq);
         }
         let Some(local) = self.find_local(kind, sync_id)? else {
             self.store
@@ -217,36 +221,61 @@ impl Work<'_> {
     }
 
     /// Whether this Mac holds a transaction of the portfolio that the Mac which deleted it cannot
-    /// have seen: added or changed here and still waiting to upload, or uploaded from here a moment
-    /// ago. Adding to a portfolio counts as editing it, so the delete must not take it.
-    pub(super) fn has_unseen_transactions(&mut self, portfolio: u64) -> Result<bool, SyncError> {
+    /// have seen: added or changed here and still waiting to upload, acknowledged locally after
+    /// this deferred delete arrived, or uploaded from here a moment ago. Adding to a portfolio
+    /// counts as editing it, so the delete must not take it.
+    pub(super) fn has_unseen_transactions(
+        &mut self,
+        portfolio: u64,
+        as_of_ms: i64,
+        delete_seq: Option<i64>,
+    ) -> Result<bool, SyncError> {
         let ids = self.ids;
         let kind = EntityKind::PortfolioTransaction;
-        let now = self.ctx.now_ms;
         let this_mac = self.ctx.device_id.clone();
-        let local: Vec<String> = self
+        let local: Vec<(String, Option<String>)> = self
             .rows(TRANSACTIONS)?
             .iter()
             .filter(|row| portfolio_of(row) == Some(portfolio))
-            .map(row_id)
+            .map(|row| {
+                let id = row_id(row);
+                let hash =
+                    project_transaction(ids, &id, &row.to_string()).map(|entity| entity.hash);
+                (id, hash)
+            })
             .collect();
-        for id in local {
+        for (id, projected_hash) in local {
             let sync_id = ids.to_global_string(&id);
             let meta = self.store.entity_meta(kind, &sync_id)?;
-            let confirmed = meta
-                .as_ref()
-                .is_some_and(|meta| !meta.deleted && meta.synced_hash.is_some());
+            let confirmed = meta.as_ref().is_some_and(|meta| {
+                !meta.deleted
+                    && projected_hash.is_some()
+                    && meta.synced_hash.as_deref() == projected_hash.as_deref()
+            });
             let queued = self
                 .store
                 .outbox_entry(kind, &sync_id)?
                 .is_some_and(|row| row.op == OutboxOp::Upsert);
+            let uploaded_after_delete = delete_seq.is_some_and(|delete_seq| {
+                meta.as_ref().is_some_and(|meta| {
+                    meta.origin_device == this_mac
+                        && meta.ack_seq.is_some_and(|ack_seq| ack_seq > delete_seq)
+                })
+            });
+            let both_pre_upgrade =
+                delete_seq == Some(0) && meta.as_ref().is_some_and(|meta| meta.ack_seq.is_none());
+            let upper_ms = if both_pre_upgrade {
+                as_of_ms.max(self.ctx.now_ms)
+            } else {
+                as_of_ms
+            };
             let just_uploaded = meta.as_ref().is_some_and(|meta| {
                 meta.origin_device == this_mac
-                    && meta
-                        .cloud_modified_ms
-                        .is_some_and(|at| now - at <= RECENT_UPLOAD_MS)
+                    && meta.cloud_modified_ms.is_some_and(|at| {
+                        at >= as_of_ms.saturating_sub(RECENT_UPLOAD_MS) && at <= upper_ms
+                    })
             });
-            if !confirmed || queued || just_uploaded {
+            if !confirmed || queued || uploaded_after_delete || just_uploaded {
                 return Ok(true);
             }
         }

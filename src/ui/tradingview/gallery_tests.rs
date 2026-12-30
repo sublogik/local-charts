@@ -146,3 +146,15 @@ fn tradingview_gallery() {
     );
     frame("done", &View::Done(&summary));
 }
+
+#[test]
+fn a_covered_import_waits_for_its_own_escape() {
+    for (name, view) in [
+        ("min-welcome", View::Welcome(None)),
+        ("min-tv-import", View::Working(Work::Preparing)),
+    ] {
+        sheet::under_another_sheet(name, vec2(960.0, 620.0), |ctx| {
+            assert!(show(ctx, &view).is_empty());
+        });
+    }
+}

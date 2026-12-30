@@ -39,21 +39,24 @@ impl Store {
         Ok(())
     }
 
-    /// Alerts this Mac must not evaluate. A read failure means none: alerts keep working.
+    /// Display-only callers use the last available list. The runtime must stop
+    /// on a read error. Otherwise both computers could evaluate a synced alert.
     pub fn muted_alerts(&self) -> HashSet<u64> {
-        let Ok(mut statement) = self
-            .connection
-            .prepare("SELECT alert_id FROM price_alert_local WHERE evaluate_here = 0")
-        else {
-            return HashSet::new();
-        };
-        statement
-            .query_map([], |row| row.get::<_, String>(0))
-            .map(|rows| {
-                rows.filter_map(Result::ok)
-                    .filter_map(|id| id.parse().ok())
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.muted_alerts_strict().unwrap_or_default()
+    }
+
+    pub(crate) fn muted_alerts_strict(&self) -> rusqlite::Result<HashSet<u64>> {
+        self.connection
+            .prepare_cached("SELECT alert_id FROM price_alert_local WHERE evaluate_here = 0")?
+            .query_map([], |row| {
+                row.get::<_, String>(0)?.parse().map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })
+            })?
+            .collect()
     }
 }

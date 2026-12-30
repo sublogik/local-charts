@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 9,
+    "text": {
+      "en": "On Android, open Yahoo Finance or Binance spot charts with your PC off. Yahoo prices may be delayed. For read-only Interactive Brokers charts, pair with your PC using the QR code in Settings under Phone. Your PC and Gateway or TWS must stay connected. You can also pair over your own Tailscale network.",
+      "de": "Auf Android kannst du Charts von Yahoo Finance oder vom Binance-Spotmarkt auch bei ausgeschaltetem PC öffnen. Yahoo-Kurse können verzögert sein. Für den Lesezugriff auf Charts von Interactive Brokers verbinde dein Handy per QR-Code unter Einstellungen → Telefon mit dem PC. Der PC und Gateway oder TWS müssen verbunden bleiben. Das funktioniert auch über dein eigenes Tailscale-Netzwerk.",
+      "es": "En Android puedes abrir gráficos de Yahoo Finance o del mercado al contado de Binance con el PC apagado. Los precios de Yahoo pueden llegar con retraso. Para ver gráficos de Interactive Brokers en modo de solo lectura, vincula el móvil al PC con el código QR de Ajustes → Teléfono. El PC y Gateway o TWS deben seguir conectados. También puedes usar tu propia red de Tailscale.",
+      "hi": "Android पर पीसी बंद होने पर भी Yahoo Finance या Binance स्पॉट के चार्ट खोलें। Yahoo के भाव देरी से आ सकते हैं। Interactive Brokers के चार्ट सिर्फ़ देखने के लिए सेटिंग्स → फ़ोन में दिए गए QR कोड से फ़ोन को पीसी से जोड़ें। पीसी और Gateway या TWS का कनेक्शन चालू रहना चाहिए। आप अपना Tailscale नेटवर्क भी इस्तेमाल कर सकते हैं।",
+      "pl": "Na Androidzie możesz otwierać wykresy Yahoo Finance i rynku spot Binance przy wyłączonym komputerze. Ceny z Yahoo mogą być opóźnione. Aby wyświetlać wykresy Interactive Brokers w trybie tylko do odczytu, sparuj telefon z komputerem kodem QR z sekcji Ustawienia → Telefon. Komputer i Gateway lub TWS muszą pozostać połączone. Możesz też użyć własnej sieci Tailscale.",
+      "ru": "На Android графики Yahoo Finance и спотового рынка Binance доступны даже при выключенном компьютере. Цены Yahoo могут запаздывать. Чтобы просматривать графики Interactive Brokers, свяжите телефон с компьютером с помощью QR-кода в разделе «Настройки → Телефон». Компьютер и Gateway или TWS должны оставаться на связи. Можно использовать и собственную сеть Tailscale.",
+      "zh": "在 Android 上，即使电脑关机，也能查看 Yahoo Finance 或币安现货图表。Yahoo 的价格可能有延迟。要以只读方式查看盈透证券图表，请用电脑上“设置 → 手机”中的二维码配对。电脑和 Gateway 或 TWS 需保持连接。也可以使用自己的 Tailscale 网络。",
+      "zh-Hant": "在 Android 上，即使電腦關機，也能查看 Yahoo Finance 或幣安現貨圖表。Yahoo 的報價可能延遲。若要以唯讀方式查看盈透證券圖表，請使用電腦上「設定 → 手機」中的 QR 碼配對。電腦和 Gateway 或 TWS 須保持連線。也可以使用自己的 Tailscale 網路。"
+    }
+  }
+]

@@ -27,7 +27,6 @@ use crate::mcp::bridge::{self, BridgeClient, BridgeInbox, McpError, Request};
 use crate::mcp::state::{McpShared, McpStatus};
 use crate::mcp::transport::auth::{generate_token, verifier_hex};
 use crate::mcp::transport::seal;
-use crate::mcp::transport::tls::{self, TlsIdentity};
 use crate::mcp::{Listen, McpServer};
 use crate::model::mcp::{
     AUDIT_LOG_LIMIT, BindMode, Cidr, MAX_CIDRS, MAX_CLIENTS, McpAction, McpAuditEntry,
@@ -37,6 +36,7 @@ use crate::model::mcp::{
 use crate::model::watchlist::new_id;
 use crate::pine_studio::PineStudio;
 use crate::service::keychain::mcp_seal::{KeyState, SealKey, SealKeyStore};
+use crate::service::tls_identity::{self, TlsIdentity};
 use crate::store::SharedStore;
 use crate::workspace::ChartWorkspace;
 use std::sync::Arc;
@@ -58,6 +58,16 @@ pub trait McpTabs {
 
     /// The first answer `find` gives, asking each open Pine Studio in turn.
     fn find_in_pine_studios<R>(&self, find: impl FnMut(&mut PineStudio) -> Option<R>) -> Option<R>;
+}
+
+/// Has a chart about to be read hold its candles again, or every chart of the workspace. One nobody
+/// has seen for a while keeps them on disk alone (`workspace::chart::rest`).
+fn rouse_charts(tabs: &impl McpTabs, workspace_id: u64, chart_id: Option<u64>) {
+    // A workspace that is not there is the command's own error to report.
+    let _ = tabs.with_workspace(workspace_id, |workspace| {
+        workspace.rouse_for_reading(chart_id);
+        Ok(())
+    });
 }
 
 /// Whether the credential seal is off. Tests and debug builds run without it: every rebuild
@@ -736,7 +746,7 @@ impl McpHost {
             .tls_dir
             .as_deref()
             .ok_or_else(|| tr!("There is no folder to keep the TLS certificate in"))?;
-        tls::load_or_create(dir, address).map(Some)
+        tls_identity::load_or_create(&tls_identity::MCP, dir, address).map(Some)
     }
 
     fn stop_server(&mut self) {

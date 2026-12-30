@@ -113,7 +113,7 @@ impl ChartCard {
         let instance = self
             .instances
             .iter()
-            .find(|instance| instance.id == id && instance.visible)?;
+            .find(|instance| instance.id == id && self.runs_here(instance))?;
         let declaration = self.declaration(instance);
         let values = instance.input_values();
         let points: Vec<PointValue> = declaration

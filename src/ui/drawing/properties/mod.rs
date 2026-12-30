@@ -330,8 +330,11 @@ impl DrawingProperties {
             ui.spacing_mut().item_spacing.y = 0.0;
             outcome = kit::sheet::per_window(ui, |ui| self.body(ui, templates));
         });
-        if matches!(outcome, Outcome::Open) && !calendar_open {
-            if ctx.input(|input| input.key_pressed(Key::Escape)) {
+        if matches!(outcome, Outcome::Open)
+            && !calendar_open
+            && ctx.memory(|m| m.top_modal_layer().is_none())
+        {
+            if kit::focus::take_escape(ctx) {
                 outcome = Outcome::Cancel;
             } else if !typing && ctx.input(|input| input.key_pressed(Key::Enter)) {
                 outcome = Outcome::Apply(Box::new(self.draft.clone()));

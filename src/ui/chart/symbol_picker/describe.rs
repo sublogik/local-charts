@@ -32,19 +32,29 @@ pub(super) fn listing(result: &SearchResult) -> Option<String> {
     }
 }
 
+// A general ticker dictionary names US shares. For a qualified listing
+// only the company supplied with that exact result is safe to show.
+fn qualified(result: &SearchResult) -> bool {
+    match result.source {
+        DataSource::Ibkr => result.full_symbol.contains('@'),
+        DataSource::Yahoo => {
+            result.full_symbol.contains('.') && result.source.is_stock(&result.full_symbol)
+        }
+        DataSource::Vci | DataSource::Moex => result.source.is_stock(&result.full_symbol),
+        _ => false,
+    }
+}
+
 /// The Description column: what the market trades. A pool or a forex pair is named on both
 /// sides, since neither side is a given; a prediction market says which event it belongs to.
 pub fn column(result: &SearchResult, names: &AssetNames) -> String {
     if result.source.is_prediction_market() {
         return event_title(result).to_owned();
     }
-    if result.source == DataSource::Ibkr
-        && listing(result).is_some()
-        && let Some((_, company)) = result
-            .symbol
-            .split_once(local_charts_market::venue::search::NAME_SEPARATOR)
-    {
-        return company.split(" · ").next().unwrap_or(company).to_owned();
+    if qualified(result) {
+        return crate::service::discovery::names::listed_company(result)
+            .unwrap_or_default()
+            .to_owned();
     }
     if matches!(
         result.source,
@@ -83,7 +93,7 @@ pub fn pair_line(result: &SearchResult) -> String {
 /// The line under the preview's ticker: `Bitcoin / Tether`, or the company or coin alone; the
 /// pair while no name is known.
 pub fn headline(result: &SearchResult, names: &AssetNames) -> String {
-    if result.future.is_some() {
+    if result.future.is_some() || qualified(result) {
         return column(result, names);
     }
     let named = match result.source {

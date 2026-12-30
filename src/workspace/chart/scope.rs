@@ -30,14 +30,13 @@ impl ChartWorkspace {
     /// 1-based indices match the order used to navigate the layout. Count the
     /// entire grid before filtering to keep the same indices in every chooser.
     pub(in crate::workspace) fn charts_in_grid(&self) -> impl Iterator<Item = (usize, &Chart)> {
-        self.columns
-            .iter()
-            .flat_map(|column| column.chart_ids())
+        self.charts_by_place()
+            .into_iter()
             .enumerate()
             .filter_map(move |(index, id)| {
                 self.charts
                     .iter()
-                    .find(|chart| chart.id == *id)
+                    .find(|chart| chart.id == id)
                     .map(|chart| (index + 1, chart))
             })
     }

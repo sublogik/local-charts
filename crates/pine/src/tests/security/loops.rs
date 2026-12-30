@@ -93,7 +93,7 @@ fn assert_same(one: &str, each: &str) {
             .enumerate()
         {
             assert_eq!(left.values, right.values, "{when}: plot {index}");
-            assert!(left.values.iter().any(Option::is_some), "plot {index}");
+            assert!(left.values.iter().any(|v| v.is_some()), "plot {index}");
         }
     };
     step(&bars, 29 * HOUR + 60_000, "history");
@@ -214,7 +214,7 @@ fn a_finer_series_keeps_counting_on_live_bars() {
     }
     let update = script.update(&bars, None, 34 * HOUR + 1);
     let expected: Vec<Option<f64>> = (0..34).map(|hour| Some(f64::from(4 * hour + 1))).collect();
-    assert_eq!(update.output.plots[0].values, expected);
+    assert_eq!(update.output.plots[0].values.to_vec(), expected);
 }
 
 /// The newest candle of each series closes at 1.0 until `closed` is set, then at 2.0.
@@ -268,5 +268,5 @@ fn a_finer_candle_read_forming_is_read_again_when_the_bar_closes() {
     next.push(candle(3 * HOUR, HOUR, 1.0));
     let update = script.update(&next, None, 3 * HOUR + 60_000);
     // Twelve intrabars at 2.0, but for the one bar 1 closed on before the source had its end.
-    assert_eq!(update.output.plots[0].values[2], Some(23.0));
+    assert_eq!(update.output.plots[0].values.at(2), Some(23.0));
 }

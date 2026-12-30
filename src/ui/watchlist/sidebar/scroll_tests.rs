@@ -3,8 +3,9 @@
 
 use super::*;
 use crate::model::watchlist::quote::Freshness;
-use crate::model::watchlist::{WatchlistEntry, WatchlistSection, WatchlistSortKey};
-use crate::service::cache::lookup;
+use crate::model::watchlist::{
+    WatchlistColumn, WatchlistEntry, WatchlistSection, WatchlistSortKey,
+};
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::ui::render_tests::{Random, frame_cost, random_events, seen, wheel};
 use eframe::egui::load::{SizeHint, SizedTexture, TextureLoadResult, TextureLoader, TexturePoll};
@@ -76,7 +77,7 @@ fn quote(index: usize, tick: usize) -> WatchlistQuote {
         volume: Some(1_000.0 * index as f64),
         timestamp_ms: Some(1_000),
         freshness: Freshness::Live,
-        // One stock in ten trades outside its hours, which makes its row taller.
+        // One stock in ten trades outside its hours.
         extended: (index % 10 == 3).then_some(ExtendedQuote {
             session: ExtendedSession::Pre,
             price: last + 1.0,
@@ -106,12 +107,8 @@ impl Rig {
                 format!("T{index}"),
             );
             item.id = 10 + index as EntryId;
+            item.image_url = Some(format!("https://logo.test/{index}.png"));
             list.entries.push(WatchlistEntry::Instrument(item));
-            lookup::shared().put(
-                "icon_url",
-                &format!("{}:tst{index}", DataSource::Ibkr.watchlist_slug()),
-                &Some(format!("https://logo.test/{index}.png")),
-            );
         }
         Self::of(list)
     }
@@ -151,6 +148,18 @@ impl Rig {
     }
 
     fn frame(&mut self, seconds: f64, events: Vec<Event>) -> (Vec<WatchlistAction>, FullOutput) {
+        self.frame_with(seconds, events, Default::default(), |book, id| {
+            book.get_at_chart(id, 1_000)
+        })
+    }
+
+    fn frame_with(
+        &mut self,
+        seconds: f64,
+        events: Vec<Event>,
+        extra: crate::ui::watchlist::values::Extra<'_>,
+        read: impl Fn(&WatchlistQuoteBook, &InstrumentId) -> Option<WatchlistQuote>,
+    ) -> (Vec<WatchlistAction>, FullOutput) {
         self.time += seconds;
         let raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
@@ -159,8 +168,9 @@ impl Rig {
             ..Default::default()
         };
         let book = &self.book;
-        let quote = |id: &InstrumentId| book.get_at_chart(id, 1_000);
+        let quote = |id: &InstrumentId| read(book, id);
         let input = WatchlistSidebarInput {
+            extra,
             volume: &|_| None,
             fundamentals: &|_| None,
             today: crate::model::chart::events::new_york(0).0,
@@ -285,7 +295,7 @@ impl Session {
         log.push(format!(
             "picked {:?} dragging {:?}",
             self.rig.state.selected_entry,
-            self.rig.state.drag.as_ref().map(|drag| drag.index)
+            self.rig.state.drag.as_ref().map(|drag| drag.entry)
         ));
         log.push(format!(
             "focus {:?} menu {} cursor {:?}",
@@ -358,6 +368,121 @@ fn leaving_out_the_rows_out_of_view_changes_nothing() {
     );
 }
 
+impl Rig {
+    fn control(&mut self, label: &str) -> (egui::accesskit::NodeId, egui::accesskit::Node) {
+        self.ctx.enable_accesskit();
+        self.frame(0.1, Vec::new())
+            .1
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            // A heading gains its live counts as it scrolls into view.
+            .find(|(_, node)| {
+                node.label().is_some_and(|name| {
+                    name == label
+                        || name
+                            .strip_prefix(label)
+                            .is_some_and(|tail| tail.starts_with(": "))
+                })
+            })
+            .unwrap_or_else(|| panic!("missing {label}"))
+    }
+
+    fn focus(&mut self, label: &str) {
+        use egui::accesskit::{Action, ActionRequest, TreeId};
+        let (target_node, _) = self.control(label);
+        let focus = Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data: None,
+        });
+        self.frame(0.1, vec![focus]);
+        assert_eq!(
+            self.ctx.memory(|m| m.focused()).map(|id| id.accesskit_id()),
+            Some(target_node),
+            "focus {label}"
+        );
+    }
+
+    fn arrow_to(&mut self, direction: egui::Key, expected: &str) {
+        use crate::ui::kit::focus::testing::key;
+        let (actions, _) = self.frame(0.1, vec![key(direction, Modifiers::NONE)]);
+        assert!(actions.is_empty(), "{actions:?}");
+        // egui applies menu focus at the start of the following frame.
+        let (target, _) = self.control(expected);
+        let focused = self.ctx.memory(|m| m.focused()).map(|id| id.accesskit_id());
+        assert_eq!(focused, Some(target), "{direction:?} to {expected}");
+    }
+}
+
+/// A row and its Actions button are separate keyboard stops even when a
+/// section heading separates the markets and both started out of view.
+#[test]
+fn vertical_arrows_keep_the_same_control_across_a_section() {
+    use egui::Key::{ArrowDown, ArrowUp};
+    let mut rig = Rig::stocks(50, 25);
+    for [before, heading, after] in [
+        [
+            "Test 24 IBKR:TST24",
+            "Group 25 section, 25 symbols",
+            "Test 25 IBKR:TST25",
+        ],
+        [
+            "Actions for Test 24",
+            "Actions for Group 25",
+            "Actions for Test 25",
+        ],
+    ] {
+        rig.focus(after);
+        rig.arrow_to(ArrowUp, heading);
+        rig.arrow_to(ArrowUp, before);
+        rig.arrow_to(ArrowDown, heading);
+        rig.arrow_to(ArrowDown, after);
+    }
+}
+
+#[test]
+fn down_from_the_last_row_reaches_the_footer() {
+    let mut rig = Rig::stocks(3, 10);
+    for last in ["Test 2 IBKR:TST2", "Actions for Test 2"] {
+        rig.focus(last);
+        rig.arrow_to(egui::Key::ArrowDown, "Scroll");
+    }
+}
+
+#[test]
+fn the_context_menu_gets_its_arrows_before_the_rows_under_it() {
+    use egui::Key::{ArrowDown, ArrowUp};
+    let mut rig = Rig::stocks(8, 10);
+    let row = "Test 2 IBKR:TST2";
+    let bounds = rig.control(row).1.bounds().unwrap();
+    let pos = Pos2::new(
+        (bounds.x0 + bounds.x1) as f32 / 2.0,
+        (bounds.y0 + bounds.y1) as f32 / 2.0,
+    );
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    rig.frame(0.1, vec![Event::PointerMoved(pos)]);
+    rig.frame(0.1, vec![button(true), button(false)]);
+    assert!(egui::Popup::is_any_open(&rig.ctx));
+
+    // Shift+Tab can leave the focus on an unrelated row while the menu is up.
+    rig.focus("Actions for Test 6");
+    rig.arrow_to(ArrowUp, "Actions for Test 6");
+    rig.focus(row);
+    rig.arrow_to(ArrowDown, "Open in Focused Chart");
+    rig.arrow_to(ArrowDown, "Add as New Chart");
+    rig.arrow_to(ArrowUp, "Open in Focused Chart");
+    assert!(egui::Popup::is_any_open(&rig.ctx));
+}
+
 /// A row held by the pointer is still the one that moves after the wheel has taken it out of view.
 #[test]
 fn a_row_scrolled_away_while_dragged_is_the_one_dropped() {
@@ -374,7 +499,7 @@ fn a_row_scrolled_away_while_dragged_is_the_one_dropped() {
     rig.frame(0.1, vec![button(from, true)]);
     let to = Pos2::new(100.0, 500.0);
     rig.frame(0.1, vec![Event::PointerMoved(to)]);
-    let held = rig.state.drag.as_ref().expect("dragging").index as EntryId + 10;
+    let held = rig.state.drag.as_ref().expect("dragging").entry;
     for _ in 0..30 {
         let (actions, _) = rig.frame(0.1, vec![wheel(-200.0)]);
         assert!(actions.is_empty());
@@ -388,16 +513,22 @@ fn a_row_scrolled_away_while_dragged_is_the_one_dropped() {
     assert!(mv.before.is_some_and(|before| before > held + 40), "{mv:?}");
 }
 
-/// Every row of a long list is asked for and spoken, and only those in view are drawn.
+/// A reader gets the whole list and logos load ahead. Price demand stays on screen.
 #[test]
-fn a_long_list_draws_what_it_shows_and_asks_for_everything() {
+fn a_long_list_reads_every_row_but_requests_prices_only_for_visible_rows() {
     let mut rig = Rig::stocks(400, 25);
     let short = Rig::stocks(40, 25).frame(0.1, Vec::new()).1.shapes.len();
     rig.frame(0.1, Vec::new());
     let long = rig.frame(0.1, Vec::new()).1.shapes.len();
     assert!(long < short * 2, "{long} shapes, {short} in a list of 40");
-    assert_eq!(rig.state.quote_demand().len(), 400);
-    assert_eq!(rig.state.trend_demand().len(), 400);
+    let drawn = rig.state.drawn_markets().to_vec();
+    assert!(!drawn.is_empty() && drawn.len() < 400);
+    assert_eq!(rig.state.quote_demand(), drawn);
+    if rig.state.columns.month {
+        assert_eq!(rig.state.trend_demand(), drawn);
+    } else {
+        assert!(rig.state.trend_demand().is_empty());
+    }
     let asked = rig.pictures.0.lock().unwrap().clone();
     let logos: BTreeSet<_> = asked
         .iter()
@@ -406,11 +537,56 @@ fn a_long_list_draws_what_it_shows_and_asks_for_everything() {
     assert_eq!(logos.len(), 400);
     let mut nodes = crate::ui::accessibility::AccessNodes::start(&rig.ctx);
     nodes.absorb(rig.frame(0.1, Vec::new()).1);
+    assert_eq!(rig.state.quote_demand(), drawn);
     for index in [0, 199, 399] {
         let name = format!("Test {index} IBKR:TST{index}");
         assert!(nodes.find(&name).is_some(), "{name} is not spoken");
         assert!(nodes.find(&format!("Actions for Test {index}")).is_some());
     }
+}
+
+#[test]
+fn a_visible_section_rechecks_chart_prices_without_reading_hidden_sections() {
+    use crate::ui::watchlist::values::Extra;
+    use std::cell::Cell;
+
+    let mut rig = Rig::stocks(400, 200);
+    rig.lists[0]
+        .entries
+        .insert(0, WatchlistEntry::Section(WatchlistSection::new("First")));
+    let mut nodes = crate::ui::accessibility::AccessNodes::start(&rig.ctx);
+    let mut check = |now_ms, sleeping, reread, expected: &str| {
+        let read_other = Cell::new(false);
+        let extra = Extra {
+            revision: Some(Default::default()),
+            now_ms: Some(now_ms),
+            charted: Some(&|id| id.symbol == "TST197"),
+            ..Default::default()
+        };
+        let read = |_: &WatchlistQuoteBook, id: &InstrumentId| {
+            assert_ne!(id.symbol, "TST399", "read a market in a hidden section");
+            if id.symbol == "TST198" {
+                read_other.set(true);
+            }
+            Some(quote(
+                0,
+                if sleeping && id.symbol == "TST197" {
+                    0
+                } else {
+                    9
+                },
+            ))
+        };
+        nodes.absorb(rig.frame_with(1., vec![], extra, read).1);
+        assert!(nodes.find(expected).is_some(), "{expected}");
+        assert_eq!(read_other.get(), reread);
+    };
+    let up = "First section, 200 symbols: 200 advancing, 0 declining";
+    let changed = "First section, 200 symbols: 199 advancing, 1 declining";
+    check(1_000, false, true, up);
+    check(2_000, false, false, up);
+    check(3_000, true, true, changed);
+    check(4_000, false, true, up);
 }
 
 /// Prints one line per random session, for `diff` between two builds. `WATCHLIST_SEEDS` sets how

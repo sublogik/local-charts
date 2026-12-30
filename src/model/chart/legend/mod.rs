@@ -164,6 +164,12 @@ pub fn built_in_row(
 }
 
 impl Row {
+    /// The eye records a manual choice. The name and screen reader describe
+    /// what is actually drawn at this interval.
+    pub fn shown(&self) -> bool {
+        self.visible && self.mark != Some(Mark::HiddenOnTimeframe)
+    }
+
     /// The horizontal profile reads a price bucket, independent of a candle's time.
     /// A pointer outside the histogram's range is distinct from missing volume data.
     pub fn read_profile(
@@ -266,7 +272,7 @@ pub fn script_values(
     for plot in output.plots.iter().filter(|plot| listed(plot.display)) {
         let slot = slot(plot.values.len());
         let color = slot
-            .and_then(|slot| plot.colors.get(slot).copied().flatten())
+            .and_then(|slot| plot.colors.at(slot))
             .unwrap_or(plot.color);
         values.push(Value {
             text: format.text(slot.and_then(|slot| plot.drawn_value(slot))),

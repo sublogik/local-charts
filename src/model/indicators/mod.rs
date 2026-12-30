@@ -1,8 +1,10 @@
 pub mod catalog;
+pub mod intervals;
 
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::kind::Rgba;
-use local_charts_market_core::{Kline, same_bars};
+use local_charts_market_core::Kline;
+use local_charts_pine::runtime::bars::BarSnapshot;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -29,8 +31,10 @@ pub use profile::VisibleProfile;
 /// like MACD. `show_rsi` and `hide_rsi` are what a layout saved before that holds. They are still
 /// written (a build older than the pane decodes a row only when `show_rsi` is there) but nothing
 /// sets them: [`IndicatorConfig::take_legacy_rsi`] hands them over when a chart opens.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct IndicatorConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study_rules: Option<intervals::NativeRules>,
     pub show_volume: bool,
     /// Recompute price rows for the bars in view as the window changes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -83,6 +87,7 @@ pub struct IndicatorConfig {
 impl Default for IndicatorConfig {
     fn default() -> Self {
         Self {
+            study_rules: None,
             show_volume: false,
             visible_volume_profile: false,
             hide_volume_profile: false,
@@ -132,15 +137,27 @@ impl IndicatorConfig {
 
     /// The flags shown in the settings sheet mean "applied". Rendering additionally
     /// respects the header eye controls, while the chips remain available to restore them.
-    pub fn drawn(self) -> Self {
+    pub fn drawn(&self) -> Self {
         Self {
             show_volume: self.show_volume && !self.hide_volume,
             visible_volume_profile: self.visible_volume_profile && !self.hide_volume_profile,
             show_ema: self.show_ema && !self.hide_ema,
             show_bollinger: self.show_bollinger && !self.hide_bollinger,
             show_trend_flips: self.show_trend_flips && !self.hide_trend_flips,
-            ..self
+            ..self.clone()
         }
+    }
+
+    pub fn drawn_on(&self, timeframe: Option<local_charts_market_core::Timeframe>) -> Self {
+        let mut drawn = self.drawn();
+        // The calculation cache needs the resulting flags alone.
+        drawn.study_rules = None;
+        for kind in BuiltIn::ALL {
+            if kind.applied(&drawn) && !kind.shows(self, timeframe) {
+                kind.set_applied(&mut drawn, false);
+            }
+        }
+        drawn
     }
 }
 
@@ -284,6 +301,8 @@ impl BuiltIn {
         }
         if applied {
             self.set_hidden(config, false);
+        } else {
+            self.reset_rule(config);
         }
     }
 
@@ -534,13 +553,32 @@ pub fn supertrend_flips(candles: &[Kline], period: usize, multiplier: f64) -> Ve
     flips
 }
 
+/// Only inputs to a plotted calculation belong in the series and table
+/// caches. Editing a study excluded here must not walk the bars again.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub(crate) struct SeriesKey {
+    ema: Option<usize>,
+    bands: Option<StudyParameters>,
+    trend: Option<StudyParameters>,
+}
+
+impl IndicatorConfig {
+    pub(crate) fn series_key(&self) -> SeriesKey {
+        SeriesKey {
+            ema: self.show_ema.then_some(self.ema_period),
+            bands: self.show_bollinger.then_some(self.bands),
+            trend: self.show_trend_flips.then_some(self.trend),
+        }
+    }
+}
+
 /// A chart's built-in series, kept from one frame to the next: computing them walks every bar,
 /// several times over, and most frames draw bars that have not changed.
 #[derive(Debug, Default)]
 pub struct IndicatorCache {
     /// What `series` was computed from.
-    bars: Vec<Kline>,
-    config: IndicatorConfig,
+    bars: Arc<BarSnapshot>,
+    config: SeriesKey,
     series: Option<Arc<IndicatorSeries>>,
 }
 
@@ -548,21 +586,29 @@ impl IndicatorCache {
     /// [`IndicatorSeries::compute`] of `candles` under `config`, computed again only when either
     /// differs from last time. The bars are compared one by one, which costs far less than the
     /// indicators and cannot miss a change anywhere in them.
-    pub fn series(&mut self, candles: &[Kline], config: &IndicatorConfig) -> Arc<IndicatorSeries> {
+    pub fn series(
+        &mut self,
+        candles: &[Kline],
+        config: &IndicatorConfig,
+        snapshot: impl FnOnce() -> Arc<BarSnapshot>,
+    ) -> Arc<IndicatorSeries> {
         // Nothing to compute, so nothing worth keeping a copy of the bars for.
-        if !(config.show_ema || config.show_bollinger || config.show_trend_flips) {
-            *self = Self::default();
+        let key = config.series_key();
+        if key == SeriesKey::default() {
+            if self.series.is_some() {
+                *self = Self::default();
+            }
             return Arc::default();
         }
         if let Some(series) = &self.series
-            && self.config == *config
-            && same_bars(&self.bars, candles)
+            && self.config == key
+            && self.bars.matches(candles)
         {
             return Arc::clone(series);
         }
-        self.bars.clear();
-        self.bars.extend_from_slice(candles);
-        self.config = *config;
+        self.bars = snapshot();
+        debug_assert!(self.bars.matches(candles));
+        self.config = key;
         let series = Arc::new(IndicatorSeries::compute(candles, config));
         self.series = Some(Arc::clone(&series));
         series
@@ -576,7 +622,7 @@ mod tests {
         let config = IndicatorConfig::default();
         assert_eq!((config.volume_up, config.volume_down), (None, None));
         assert!(!config.volume_by_previous_close);
-        let mut row = serde_json::to_value(config).unwrap();
+        let mut row = serde_json::to_value(&config).unwrap();
         let object = row.as_object_mut().unwrap();
         for key in ["volume_up", "volume_down", "volume_by_previous_close"] {
             object.remove(key);
@@ -589,7 +635,7 @@ mod tests {
             ..IndicatorConfig::default()
         };
         let back: IndicatorConfig =
-            serde_json::from_value(serde_json::to_value(chosen).unwrap()).unwrap();
+            serde_json::from_value(serde_json::to_value(&chosen).unwrap()).unwrap();
         assert_eq!(back, chosen);
     }
 
@@ -618,7 +664,7 @@ mod tests {
         assert_eq!(loaded.profile.rows, 37);
         assert!(loaded.profile.right);
         BuiltIn::Vrvp.toggle_visible(&mut loaded);
-        let saved = serde_json::to_value(loaded).unwrap();
+        let saved = serde_json::to_value(&loaded).unwrap();
         let mut restored: IndicatorConfig = serde_json::from_value(saved).unwrap();
         assert_eq!(restored.study_count(), 1);
         assert!(!restored.drawn().visible_volume_profile);
@@ -704,7 +750,7 @@ mod tests {
         config.trend.period = 4;
         config.trend.multiplier = 90;
         let config: IndicatorConfig =
-            serde_json::from_value(serde_json::to_value(config).unwrap()).unwrap();
+            serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
         let series = IndicatorSeries::compute(&candles, &config);
         assert_eq!(
             series.bollinger.unwrap().upper,
@@ -788,38 +834,73 @@ mod tests {
             ..IndicatorConfig::default()
         };
         let mut cache = IndicatorCache::default();
-        let first = cache.series(&candles, &config);
+        let snapshot = Arc::new(BarSnapshot::new(Arc::new(candles.clone())));
+        let first = cache.series(&candles, &config, || Arc::clone(&snapshot));
+        assert!(Arc::ptr_eq(&snapshot, &cache.bars));
         assert!(
-            Arc::ptr_eq(&first, &cache.series(&candles, &config)),
+            Arc::ptr_eq(&first, &cache.series(&candles, &config, || unreachable!())),
             "an unchanged frame computes nothing"
         );
+
+        config.bands.period += 10;
+        assert!(
+            Arc::ptr_eq(
+                &first,
+                &cache.series(&candles, &config, || snapshot.updated(&candles))
+            ),
+            "inactive bands cannot invalidate the EMA"
+        );
+        config.show_bollinger = true;
+        assert!(
+            cache
+                .series(&candles, &config, || snapshot.updated(&candles))
+                .bollinger
+                .is_some()
+        );
+        config.show_bollinger = false;
+        let first = cache.series(&candles, &config, || snapshot.updated(&candles));
+        assert!(first.bollinger.is_none());
 
         // Nor does one of a market that reports no volume.
         let mut unknown = candles.clone();
         unknown.iter_mut().for_each(|bar| bar.volume = f64::NAN);
-        let without = cache.series(&unknown, &config);
-        assert!(Arc::ptr_eq(&without, &cache.series(&unknown, &config)));
-        let first = cache.series(&candles, &config);
+        let without = cache.series(&unknown, &config, || snapshot.updated(&unknown));
+        assert!(Arc::ptr_eq(
+            &without,
+            &cache.series(&unknown, &config, || unreachable!())
+        ));
+        let first = cache.series(&candles, &config, || Arc::clone(&snapshot));
 
         // The forming candle moves in place: same count, same times.
         candles.last_mut().expect("bars").close += 5.0;
-        let ticked = cache.series(&candles, &config);
+        let ticked = cache.series(&candles, &config, || snapshot.updated(&candles));
         assert!(!Arc::ptr_eq(&first, &ticked));
         assert_ne!(ticked.ema.last(), first.ema.last());
 
         // A bar further back is corrected, then the newest ones are cut, as by a replay.
         candles[3].close += 1.0;
-        let corrected = cache.series(&candles, &config);
+        let corrected = cache.series(&candles, &config, || snapshot.updated(&candles));
         assert!(!Arc::ptr_eq(&ticked, &corrected));
-        assert_eq!(cache.series(&candles[..40], &config).ema.len(), 40);
+        assert_eq!(
+            cache
+                .series(&candles[..40], &config, || snapshot.updated(&candles[..40]))
+                .ema
+                .len(),
+            40
+        );
 
         config.ema_period = 20;
-        let slower = cache.series(&candles, &config);
+        let slower = cache.series(&candles, &config, || snapshot.updated(&candles));
         assert_ne!(slower.ema.last(), corrected.ema.last());
 
         // With nothing drawn nothing is kept.
         config.show_ema = false;
-        assert!(cache.series(&candles, &config).ema.is_empty());
+        assert!(
+            cache
+                .series(&candles, &config, || unreachable!())
+                .ema
+                .is_empty()
+        );
         assert!(cache.bars.is_empty());
     }
 }

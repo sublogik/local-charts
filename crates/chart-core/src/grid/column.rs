@@ -71,6 +71,13 @@ impl ChartColumn {
         (self.chart_ids.remove(row), height)
     }
 
+    /// Gives the place of the card `from` to the card `to`, its size with it.
+    pub fn rename(&mut self, from: u64, to: u64) {
+        for id in self.chart_ids.iter_mut().filter(|id| **id == from) {
+            *id = to;
+        }
+    }
+
     fn row_of(&self, chart: u64) -> Option<usize> {
         self.chart_ids.iter().position(|id| *id == chart)
     }

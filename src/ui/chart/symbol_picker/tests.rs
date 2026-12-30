@@ -1,3 +1,5 @@
+#[path = "look_tests.rs"]
+mod look;
 use super::*;
 use crate::model::portfolio::card::CardKind;
 use crate::model::watchlist::quote::Freshness;
@@ -203,6 +205,13 @@ fn stub_related(asset: &str) -> Vec<SearchResult> {
     }
 }
 
+impl SymbolPicker {
+    /// Exercise the actual picker from other sheets, without a provider connection.
+    pub(crate) fn offline(store: SharedStore) -> Self {
+        Self::with_backend(store, STUB)
+    }
+}
+
 const STUB: Backend = Backend {
     ibkr_cached: |_| None,
     ibkr_state: || (0, std::time::Duration::ZERO),
@@ -340,6 +349,7 @@ struct Rig {
     quote: Option<WatchlistQuote>,
     replacing: Option<String>,
     overlaid: Vec<InstrumentId>,
+    overlays: crate::model::overlay::OverlayList,
     can_overlay: bool,
     cards_on_tab: Vec<PortfolioCard>,
     in_list: Vec<InstrumentId>,
@@ -370,6 +380,7 @@ impl Rig {
             quote: None,
             replacing: Some("ETHUSDT".to_owned()),
             overlaid: Vec::new(),
+            overlays: Default::default(),
             can_overlay: false,
             cards_on_tab: Vec::new(),
             in_list: Vec::new(),
@@ -412,6 +423,7 @@ impl Rig {
     ) -> (Option<Output>, egui::FullOutput) {
         let mut found = None;
         let picker = &mut self.picker;
+        picker.set_overlay_styles(self.overlays.as_slice());
         let env = Env {
             on_tab: &self.on_tab,
             quote: self.quote.as_ref(),
@@ -439,6 +451,7 @@ impl Rig {
         let highlighted = self.picker.highlighted.as_ref().and_then(Item::market);
         let highlighted = highlighted.cloned();
         self.picker.listing(&ctx).searching
+            || self.picker.home.loading()
             || highlighted.is_some_and(|of| self.picker.search.related(&ctx, &of).is_none())
             || self.picker.caches.names.is_loading()
             || self.picker.caches.chart.is_loading(&ctx)
@@ -493,12 +506,7 @@ impl Rig {
     fn names(&mut self) -> Vec<String> {
         let ctx = self.screen.ctx.clone();
         let listing = self.picker.listing(&ctx);
-        self.picker
-            .rows(&listing)
-            .items
-            .iter()
-            .map(item_name)
-            .collect()
+        self.picker.rows(&listing).iter().map(item_name).collect()
     }
 }
 
@@ -508,6 +516,7 @@ fn item_name(item: &Item) -> String {
         Item::Market(result) | Item::Choice(result) => result.symbol.clone(),
         Item::Family(family) => family.key.root.clone(),
         Item::Event(head) => head.title.clone(),
+        Item::List(group) => group.name.clone(),
         Item::Tile(tile) => tile.title.clone(),
         Item::Underlying(result) => result.full_symbol.clone(),
         Item::Strike(strike) => strike
@@ -913,10 +922,12 @@ fn the_previews_button_opens_a_stocks_option_chain() {
     rig.picker.set_scope(Scope::Options);
     rig.settle();
     assert_eq!(rig.picker.options.underlying(), None);
+    let target = egui::Id::unique("symbol_picker_action")
+        .with(Some(rig.picker.highlighted().unwrap().key()));
     let button = rig
         .screen
         .ctx
-        .read_response(egui::Id::unique("symbol_picker_action"))
+        .read_response(target)
         .expect("the preview's button")
         .rect
         .center();
@@ -1171,8 +1182,7 @@ fn long_result_list_frame_cost() {
                 .collect(),
         }]);
         rig.settle();
-        let cpu =
-            crate::ui::render_tests::frame_cost(|_| rig.frame_with_output(Vec::new()).1);
+        let cpu = crate::ui::render_tests::frame_cost(|_| rig.frame_with_output(Vec::new()).1);
         println!("{count:>7} {cpu:>13.3}");
     }
 }
@@ -2952,6 +2962,15 @@ fn futures_enter_uses_real_continuous_and_arrow_keys_reach_exact_dated_contracts
     rig.key(Key::ArrowLeft, Modifiers::NONE);
     rig.settle();
     assert_eq!(rig.names(), ["MES"]);
+    // Opening by key cannot restore a selection from the folded group.
+    rig.key(Key::ArrowRight, Modifiers::NONE);
+    rig.settle();
+    assert_eq!(
+        rig.picker.highlighted().unwrap().symbol,
+        "MES@CME.USD.CONTFUT.1"
+    );
+    rig.key(Key::ArrowLeft, Modifiers::NONE);
+    rig.settle();
     let expand = rig.at_text("+7");
     rig.frame(vec![egui::Event::PointerMoved(expand)]);
     assert!(rig.frame(click_at(expand)).is_none());
@@ -3258,9 +3277,17 @@ fn enter_uses_an_enabled_exact_pair_after_stock_preferences_even_when_already_op
     ] {
         let mut rig = waiting_for_nvda();
         for source in [Binance, Coinbase] {
-            assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Set(source, true)));
+            assert!(
+                rig.picker
+                    .feeds
+                    .save(&rig.store, feeds::Change::Set(source, true))
+            );
         }
-        assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Priority(1, Some(Yahoo))));
+        assert!(
+            rig.picker
+                .feeds
+                .save(&rig.store, feeds::Change::Priority(1, Some(Yahoo)))
+        );
         rig.picker.open_typed(query);
         let key = query.to_lowercase();
         let pairs = vec![
@@ -3272,7 +3299,11 @@ fn enter_uses_an_enabled_exact_pair_after_stock_preferences_even_when_already_op
         let send = late.then(|| rig.picker.search.delay_answer(Binance, &key));
         if !late {
             rig.picker.search.receive(Binance, &key, Ok(pairs.clone()));
-            rig.picker.search.receive(Coinbase, &key, Ok(vec![pair(Coinbase, "ETH-USDT", "ETH", "USDT")]));
+            rig.picker.search.receive(
+                Coinbase,
+                &key,
+                Ok(vec![pair(Coinbase, "ETH-USDT", "ETH", "USDT")]),
+            );
         }
         rig.frame(vec![]);
         assert!(rig.frame(vec![press(Key::Enter, modifiers)]).is_none());
@@ -3349,6 +3380,47 @@ fn ibkr_directory_answers_before_debounce_and_the_last_character_wins_over_enter
     assert!(
         matches!(rig.frame(vec![press(Key::Enter, Modifiers::NONE)]), Some(Output::Replace(hit)) if hit == broker_nvda())
     );
+}
+
+#[test]
+fn only_edits_before_return_are_submitted_and_escape_never_commits() {
+    let mut rig = waiting_for_nvda();
+    rig.picker.backend.ibkr_cached = |query| (query == "nvda").then(|| (vec![broker_nvda()], true));
+    for one_packet in [true, false] {
+        rig.picker.open_typed("nv");
+        rig.frame(vec![]);
+        rig.frame(vec![]);
+        let mut events = vec![
+            egui::Event::Text("D".into()),
+            press(Key::Enter, Modifiers::NONE),
+        ];
+        if one_packet {
+            events.push(egui::Event::Text("A".into()));
+        }
+        assert!(rig.frame(events).is_none());
+        if !one_packet {
+            assert!(rig.frame(vec![egui::Event::Text("A".into())]).is_none());
+        }
+        assert!(
+            rig.frame(vec![]).is_none(),
+            "only the old spelling was submitted"
+        );
+        assert!(rig.picker.query().eq_ignore_ascii_case("nvda"));
+        assert!(rig.picker.is_open());
+        assert!(
+            matches!(rig.key(Key::Enter,Modifiers::NONE),Some(Output::Replace(hit)) if hit==broker_nvda())
+        );
+    }
+    rig.picker.open_typed("nvda");
+    rig.frame(vec![]);
+    assert!(
+        rig.frame(vec![
+            press(Key::Enter, Modifiers::NONE),
+            press(Key::Escape, Modifiers::NONE)
+        ])
+        .is_none()
+    );
+    assert!(!rig.picker.is_open());
 }
 
 #[test]
@@ -3742,4 +3814,206 @@ fn gallery_of_new_search() {
         let (_, out) = rig.frame_with_output(vec![]);
         rig.screen.save(&format!("picker-new-{expanded}"), out);
     }
+}
+
+#[test]
+fn a_covered_symbol_picker_waits_for_its_own_escape() {
+    let mut rig = Rig::sized(960.0, 620.0, "btc");
+    let env = Env {
+        on_tab: &[],
+        quote: None,
+        replacing: None,
+        overlaid: &[],
+        can_overlay: false,
+        cards_on_tab: &[],
+        in_list: &[],
+    };
+    kit::sheet::under_another_sheet("min-symbol-picker", vec2(960.0, 620.0), |ctx| {
+        assert!(rig.picker.show(ctx, &env).is_none());
+        assert!(rig.picker.is_open());
+    });
+}
+
+/// The same edit, production layout and local inputs before and after a picker change.
+/// Measure the event frame and the frame immediately after it. Do not wait out the network
+/// debounce or put the cost of constructing the fixtures on the typing path.
+#[test]
+#[ignore = "timing and pictures on a quiet machine"]
+fn typing_with_loaded_listings() {
+    let mut rig = Rig::new(1536., "");
+    rig.picker.set_watchlists(
+        (0..10)
+            .map(|group| WatchlistGroup {
+                name: format!("List {group}"),
+                markets: (0..5000)
+                    .map(|n| {
+                        let ticker = format!("A{group}{n:04}");
+                        SearchResult::new(
+                            DataSource::Yahoo,
+                            format!("{ticker} — Alder {n}"),
+                            ticker,
+                        )
+                    })
+                    .collect(),
+            })
+            .collect(),
+    );
+    rig.picker.offer_dismissed = true;
+    for scope in [Scope::All, Scope::Watchlists] {
+        rig.picker.set_scope(scope);
+        let mut elapsed = Vec::new();
+        let mut immediate = 0;
+        let mut saved = 0;
+        for trial in 0..5 {
+            rig.picker.query.clear();
+            rig.picker.search.edited();
+            rig.frame(vec![]);
+            for text in ["A", "A4", "A42", "A420", "A4201", "A42017"] {
+                let event = egui::Event::Text(text[text.len() - 1..].to_owned());
+                let start = Instant::now();
+                let (_, first) = rig.frame_with_output(vec![event]);
+                let first_time = start.elapsed();
+                let selected = rig.picker.highlighted();
+                let (_, next) = rig.frame_with_output(vec![]);
+                elapsed.push((first_time, start.elapsed()));
+                if first_time >= Duration::from_millis(5) {
+                    eprintln!("{scope:?}, trial {trial}, {text}: {first_time:?}");
+                }
+                assert_eq!(rig.picker.query(), text);
+                // The input field itself can contain an exact ticker.
+                let words = Screen::words(&first);
+                let found = words.iter().any(|word| {
+                    word.len() == 6
+                        && word.starts_with(text)
+                        && word[1..].bytes().all(|b| b.is_ascii_digit())
+                        && (word != text || selected.as_ref().is_some_and(|id| id.symbol == *word))
+                });
+                // On a broad prefix, more highly ranked local markets can fill the viewport.
+                // Count them only if the first visible listing itself matches the new text.
+                let local = selected
+                    .as_ref()
+                    .is_some_and(|id| id.symbol.starts_with(text) && words.contains(&id.symbol));
+                saved += usize::from(found);
+                immediate += usize::from(found || local);
+                if trial == 0 && text == "A" {
+                    rig.screen.save(&format!("first-key-{scope:?}"), next);
+                }
+            }
+        }
+        elapsed.sort_unstable();
+        let n = elapsed.len();
+        eprintln!(
+            "{scope:?}, 50,000 listings: {immediate}/{n} event frames have a local hit ({saved} saved); \
+                   event and two-frame times, p50 {:?}, p95 {:?}, max {:?}",
+            elapsed[n / 2],
+            elapsed[n * 95 / 100],
+            elapsed[n - 1]
+        );
+    }
+}
+
+#[test]
+fn first_key_uses_loaded_listings_and_a_completion_only_replaces_its_own_hints() {
+    let mut rig = Rig::new(1200., "");
+    let stock = |symbol: &str, company: &str| {
+        SearchResult::new(DataSource::Yahoo, format!("{symbol} — {company}"), symbol)
+    };
+    let first = stock("QZA", "Field Test");
+    let second = stock("QZB", "Sữa Việt");
+    rig.picker.set_watchlists(vec![WatchlistGroup {
+        name: "Saved".into(),
+        markets: vec![first.clone(), second.clone(), first.clone()],
+    }]);
+    let (_, frame) = rig.frame_with_output(vec![egui::Event::Text("Q".into())]);
+    assert!(Screen::words(&frame).contains(&"QZA".to_string()));
+    assert_eq!(
+        rig.names()
+            .iter()
+            .filter(|hit| *hit == &first.symbol)
+            .count(),
+        1
+    );
+    rig.frame(vec![egui::Event::Text("Z".into())]);
+    assert_eq!(rig.names(), [first.symbol.clone(), second.symbol.clone()]);
+    rig.picker
+        .search
+        .receive(DataSource::Yahoo, "q", Ok(vec![stock("Q", "Too late")]));
+    rig.frame(vec![press(Key::ArrowDown, Modifiers::NONE)]);
+    assert_eq!(rig.picker.highlighted().unwrap().symbol, "QZB");
+
+    // A late exact match on a different feed must not move an explicit selection.
+    rig.picker.search.receive(
+        DataSource::Alpaca,
+        "qz",
+        Ok(vec![SearchResult::new(DataSource::Alpaca, "QZ", "QZ")]),
+    );
+    rig.frame(vec![]);
+    assert_eq!(rig.picker.highlighted().unwrap().symbol, "QZB");
+    assert_eq!(rig.names(), ["QZ".to_string(), first.symbol, second.symbol]);
+
+    // If the selected listing goes away, Return must not choose its replacement.
+    rig.picker
+        .search
+        .receive(DataSource::Yahoo, "qz", Ok(Vec::new()));
+    assert!(
+        rig.frame(vec![press(Key::Enter, Modifiers::NONE)])
+            .is_none()
+    );
+    assert_eq!(rig.names(), ["QZ"]);
+    rig.picker.query = "sua viet".into();
+    rig.picker.search.edited();
+    assert_eq!(rig.names(), ["QZB — Sữa Việt"]);
+    rig.picker.set_venue(Some(DataSource::Alpaca));
+    assert!(rig.names().is_empty());
+}
+
+#[test]
+fn a_first_frame_hint_is_not_a_provider_answer_to_a_submitted_ticker() {
+    let mut rig = Rig::new(1200., "");
+    rig.picker.set_watchlists(vec![WatchlistGroup {
+        name: "Saved".into(),
+        markets: vec![SearchResult::new(DataSource::Yahoo, "QZZ — Partial", "QZZ")],
+    }]);
+    let delayed = rig.picker.search.delay_answer(DataSource::Yahoo, "qz");
+    assert!(
+        rig.frame(vec![
+            egui::Event::Paste("QZ".into()),
+            press(Key::Enter, Modifiers::NONE)
+        ])
+        .is_none()
+    );
+    assert_eq!(rig.picker.highlighted().unwrap().symbol, "QZZ");
+    assert!(rig.frame(vec![]).is_none());
+    let exact = SearchResult::new(DataSource::Yahoo, "QZ — Exact", "QZ");
+    delayed.send(Ok(vec![exact.clone()])).unwrap();
+    assert!(matches!(rig.frame(vec![]), Some(Output::Replace(hit)) if hit == exact));
+}
+
+#[test]
+fn keyboard_wrap_reaches_an_unpainted_watchlist_market_across_sections() {
+    let mut rig = Rig::new(1000., "");
+    rig.picker.set_scope(Scope::Watchlists);
+    rig.picker.set_watchlists(
+        (0..20)
+            .map(|i| WatchlistGroup {
+                name: format!("Set {i}"),
+                markets: (0..50)
+                    .map(|j| {
+                        let symbol = format!("Z{i:02}{j:02}");
+                        SearchResult::new(DataSource::Yahoo, &symbol, &symbol)
+                    })
+                    .collect(),
+            })
+            .collect(),
+    );
+    rig.settle();
+    let (_, out) = rig.frame_with_output(vec![]);
+    assert!(!Screen::words(&out).contains(&"Z1949".to_owned()));
+    rig.key(Key::ArrowUp, Modifiers::NONE);
+    rig.settle();
+    let (_, out) = rig.frame_with_output(vec![]);
+    assert!(Screen::words(&out).contains(&"Z1949".to_owned()));
+    assert!(
+        matches!(rig.key(Key::Enter, Modifiers::NONE), Some(Output::Replace(hit)) if hit.full_symbol == "Z1949")
+    );
 }

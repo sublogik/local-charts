@@ -15,6 +15,9 @@ fn pair() -> (MockCloud, Mac, Mac) {
     let mut b = mac(&cloud, "Mac B", "acct", Some("acct"));
     a.apply = true;
     b.apply = true;
+    // As on a busy computer, where time passes before the accounts are made.
+    a.advance(-10_000);
+    b.advance(-10_000);
     a.core.start();
     b.core.start();
     (cloud, a, b)
@@ -22,14 +25,45 @@ fn pair() -> (MockCloud, Mac, Mac) {
 
 /// Lets both Macs upload and fetch until nothing moves, after the upload debounce has passed.
 fn settle(a: &mut Mac, b: &mut Mac) {
-    a.advance(6_000);
-    b.advance(6_000);
+    a.let_papers_come_due();
+    b.let_papers_come_due();
     for _ in 0..6 {
         a.core.request_sync();
         a.run();
         b.core.request_sync();
         b.run();
     }
+}
+
+#[test]
+fn lane_d4_40_upgrade_does_not_send_a_legacy_delete_for_a_present_paper_account() {
+    let (cloud, mut a, mut b) = pair();
+    open(&mut host(&a), "Main");
+    settle(&mut a, &mut b);
+    let original = cloud.record(&cloud.names()[0]).unwrap();
+    {
+        let db = b.store.lock().unwrap();
+        db.execute_raw("UPDATE paper_account SET payload = 'not json'")
+            .unwrap();
+        // 1.10.8 omitted unreadable bundles when feeding reconcile_kind.
+        // Persist exactly the deletion it queued before the next upload.
+        let counts = db
+            .reconcile_kind(
+                crate::sync::record::policy::EntityKind::PaperAccount,
+                &std::collections::HashMap::new(),
+            )
+            .unwrap();
+        assert_eq!(counts.deletes, 1);
+    }
+    for _ in 0..3 {
+        b.advance(10_000);
+        b.core.request_sync();
+        b.run();
+    }
+    let kept = cloud
+        .record(&original.name)
+        .expect("the only readable cloud account was deleted");
+    assert_eq!(kept.payload, original.payload);
 }
 
 fn device(mac: &Mac) -> String {
@@ -90,6 +124,55 @@ fn quote(last: f64) -> PaperQuote {
 
 fn snapshot(mac: &Mac) -> crate::model::paper::PaperTradingSnapshot {
     mac.store.lock().unwrap().paper_trading().unwrap()
+}
+
+fn lane_d3_40_reconcile_recreated_paper_account(break_account: &str) {
+    let (cloud, mut a, mut b) = pair();
+    open(&mut host(&a), "Main");
+    settle(&mut a, &mut b);
+    let original = cloud.record(&cloud.names()[0]).unwrap();
+    let name = original.name.clone();
+    b.store.lock().unwrap().execute_raw(break_account).unwrap();
+    cloud.delete_from_elsewhere(&name, "Mac A");
+    b.core.poll();
+    b.run();
+    assert_eq!(
+        b.store.lock().unwrap().inbox().unwrap()[0].reason,
+        "delete_pending"
+    );
+    cloud.put_from_elsewhere(original.clone(), "Mac A");
+    b.core.poll();
+    b.run();
+
+    // The other Mac restored the account. This one still cannot read its local copy.
+    for _ in 0..3 {
+        b.advance(10_000);
+        b.core.request_sync();
+        b.run();
+    }
+    let restored = cloud
+        .record(&name)
+        .expect("Sync Now removed the recreated account");
+    assert_eq!(
+        restored.payload, original.payload,
+        "Sync Now replaced the recreated account"
+    );
+    assert!(
+        b.outbox().is_empty(),
+        "an unreadable account must not be sent"
+    );
+}
+
+#[test]
+fn lane_d3_40_malformed_paper_row_cannot_delete_a_recreated_account() {
+    lane_d3_40_reconcile_recreated_paper_account("UPDATE paper_account SET payload = 'not json'");
+}
+
+#[test]
+fn lane_d3_40_unknown_currency_cannot_replace_a_recreated_account() {
+    lane_d3_40_reconcile_recreated_paper_account(
+        "UPDATE paper_account SET payload = json_set(payload, '$.base_currency', 'future_currency')",
+    );
 }
 
 #[test]
@@ -236,8 +319,8 @@ fn account_changes_uploaded_before_either_mac_fetches_keep_both_versions() {
     on_b.process_quote(quote(110.0)).unwrap();
     on_b.submit(limit_buy(shared, 90.0)).unwrap();
     // The account's upload is debounced; let it come due, then both upload before either fetches.
-    a.advance(10_000);
-    b.advance(10_000);
+    a.let_papers_come_due();
+    b.let_papers_come_due();
     a.run();
     b.run();
     settle(&mut a, &mut b);
@@ -420,4 +503,120 @@ fn the_ids_of_a_mirror_never_move_the_local_counter() {
     let mut on_b = host(&b);
     let own = open(&mut on_b, "Mine");
     assert!(own < crate::model::ids::LEGACY_LIMIT, "minted {own}");
+}
+
+#[test]
+fn lane_d2_40_same_content_recreation_cancels_pending_paper_delete() {
+    let (cloud, mut a, mut b) = pair();
+    open(&mut host(&a), "Main");
+    settle(&mut a, &mut b);
+    let old = cloud.record(&cloud.names()[0]).unwrap();
+    let id = snapshot(&b).accounts[0].id.to_string();
+    let original = b.store.lock().unwrap().paper_parts(&id).unwrap().unwrap();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("UPDATE paper_account SET payload = 'not json'")
+        .unwrap();
+    cloud.delete_from_elsewhere(&old.name, "Mac A");
+    b.core.poll();
+    b.run();
+    assert_eq!(
+        b.store.lock().unwrap().inbox().unwrap()[0].reason,
+        "delete_pending"
+    );
+    cloud.put_from_elsewhere(old, "Mac A");
+    b.core.poll();
+    b.run();
+    b.store
+        .lock()
+        .unwrap()
+        .write_paper_account(&original)
+        .unwrap();
+    b.relaunch(&cloud, "Mac B");
+    b.start();
+    assert_eq!(
+        snapshot(&b).accounts.len(),
+        1,
+        "the server restored the account after deleting it"
+    );
+}
+
+#[test]
+fn lane_d2_40_reconciling_an_unreadable_paper_account_does_not_revive_it() {
+    let (cloud, mut a, mut b) = pair();
+    open(&mut host(&a), "Main");
+    settle(&mut a, &mut b);
+    let name = cloud.names()[0].clone();
+    b.store.lock().unwrap().execute_raw(
+        "UPDATE paper_account SET payload = json_set(payload, '$.base_currency', 'future_currency')"
+    ).unwrap();
+    cloud.delete_from_elsewhere(&name, "Mac A");
+    b.core.poll();
+    b.run();
+    assert_eq!(
+        b.store.lock().unwrap().inbox().unwrap()[0].reason,
+        "delete_pending"
+    );
+    b.core.request_sync();
+    b.run();
+    b.advance(10_000);
+    b.run();
+    assert!(
+        cloud.record(&name).is_none(),
+        "Sync Now re-uploaded a deferred unreadable account"
+    );
+}
+
+#[test]
+fn a_queued_delete_of_an_unreadable_account_cannot_block_the_background_pump() {
+    // Manual sync reconciles first. The normal send loop also has to cancel
+    // a stale deletion when the unreadable row is found during staging.
+    let (finished, done) = std::sync::mpsc::channel();
+    let task = std::thread::spawn(move || {
+        let (cloud, mut a, mut b) = pair();
+        open(&mut host(&a), "Main");
+        settle(&mut a, &mut b);
+        let original = cloud.record(&cloud.names()[0]).unwrap();
+        let kind = crate::sync::record::policy::EntityKind::PaperAccount;
+        {
+            let db = b.store.lock().unwrap();
+            db.execute_raw("UPDATE paper_account SET payload = 'not json'")
+                .unwrap();
+            let counts = db
+                .reconcile_kind(kind, &std::collections::HashMap::new())
+                .unwrap();
+            assert_eq!(counts.deletes, 1);
+            let row = db
+                .outbox()
+                .unwrap()
+                .into_iter()
+                .find(|row| row.kind == kind)
+                .unwrap();
+            assert!(db.entity_is_unreadable(kind, &row.sync_id).unwrap());
+        }
+        for _ in 0..3 {
+            b.advance(10_000);
+            b.core.pump();
+            b.run();
+        }
+        assert!(
+            b.store
+                .lock()
+                .unwrap()
+                .outbox()
+                .unwrap()
+                .iter()
+                .all(|row| row.kind != kind)
+        );
+        let kept = cloud.record(&original.name).expect("unexpected removal");
+        assert_eq!(kept.payload, original.payload);
+        finished.send(()).unwrap();
+    });
+    if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+        done.recv_timeout(std::time::Duration::from_secs(10))
+    {
+        panic!("background sync blocked while cancelling an unreadable delete");
+    }
+    task.join().unwrap();
 }

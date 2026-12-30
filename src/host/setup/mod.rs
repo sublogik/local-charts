@@ -18,6 +18,7 @@ mod tests;
 pub use survey::Survey;
 
 use crate::clock::now_ms;
+use crate::host::link::LinkHost;
 use crate::host::settings::forms::SharedForms;
 use crate::host::sync::SyncHost;
 use crate::model::setup::{Plan, Seen, StepKey, StepSet, on_launch, opened};
@@ -131,6 +132,7 @@ pub struct SetupAssistant {
     store: SharedStore,
     forms: SharedForms,
     sync: SyncHost,
+    link: LinkHost,
     /// What a look does, which a test replaces.
     look: Arc<dyn Fn() -> Survey + Send + Sync>,
     state: Arc<Mutex<State>>,
@@ -142,11 +144,12 @@ impl SetupAssistant {
         store: SharedStore,
         forms: SharedForms,
         sync: SyncHost,
+        link: LinkHost,
         ctx: &egui::Context,
     ) -> Self {
-        let (look_store, look_sync) = (store.clone(), sync.clone());
-        Self::with_look(store, forms, sync, ctx, move || {
-            Survey::look(&look_store, &look_sync)
+        let (look_store, look_sync, look_link) = (store.clone(), sync.clone(), link.clone());
+        Self::with_look(store, forms, sync, link, ctx, move || {
+            Survey::look(&look_store, &look_sync, &look_link)
         })
     }
 
@@ -154,6 +157,7 @@ impl SetupAssistant {
         store: SharedStore,
         forms: SharedForms,
         sync: SyncHost,
+        link: LinkHost,
         ctx: &egui::Context,
         look: impl Fn() -> Survey + Send + Sync + 'static,
     ) -> Self {
@@ -167,6 +171,7 @@ impl SetupAssistant {
             store,
             forms,
             sync,
+            link,
             look,
             state: Arc::new(Mutex::new(state)),
         }
@@ -263,7 +268,17 @@ impl SetupAssistant {
             .as_ref()
             .map(|survey| survey.from_env.clone())
             .unwrap_or_default();
-        let done = survey::done_now(&from_env, &inputs, sync_enabled, &sync_view);
+        let done = survey::done_now(
+            &from_env,
+            &inputs,
+            sync_enabled,
+            &sync_view,
+            self.link.has_phone(),
+        );
+        // Asking for the page is what starts reading the networks, so only its step does.
+        let link = (session.plan.current_step() == Some(StepKey::PhoneLink))
+            .then(|| self.link.page())
+            .unwrap_or_default();
         let actions = {
             let view = SetupView {
                 plan: &session.plan,
@@ -272,6 +287,7 @@ impl SetupAssistant {
                 inputs: &inputs,
                 sync: &self.sync,
                 sync_view: &sync_view,
+                link: &link,
                 now_ms: now_ms(),
                 changed_at: session.changed_at,
                 opened_at,
@@ -315,6 +331,7 @@ impl SetupAssistant {
                     let store = lock(&self.store);
                     self.forms.apply(&store, form);
                 }
+                SetupAction::Link(action) => self.link.act(action),
             }
         }
         (None, false)

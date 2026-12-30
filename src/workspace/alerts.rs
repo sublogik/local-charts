@@ -44,6 +44,7 @@ pub(super) struct AlertUi {
     request: Option<AlertRequest>,
     /// The "Create Price Alert" sheet, over this tab's window.
     editor: Option<PriceAlertEditorState>,
+    editor_drawn: Option<std::time::Instant>,
     pine_editor: Option<PineAlertEditorState>,
     /// USD → currency rates for the sheet's currency menu, pushed in by the app.
     fx_rates: HashMap<AlertCurrency, f64>,
@@ -66,6 +67,11 @@ impl AlertUi {
     /// One of the two alert sheets is up.
     pub(super) fn is_editing(&self) -> bool {
         self.editor.is_some() || self.pine_editor.is_some()
+    }
+
+    /// A detached panel can receive clicks before the chart draws its requested sheet.
+    pub(super) fn has_draft(&self) -> bool {
+        self.request.is_some() || self.is_editing()
     }
 
     /// How many alerts fired unseen, for the bell's badge.
@@ -125,12 +131,43 @@ impl ChartWorkspace {
         }
     }
 
+    pub(super) fn start_drawing_alert(
+        &mut self,
+        chart_id: u64,
+        mut levels: Vec<crate::ui::alert::drawing::Level>,
+    ) {
+        let Some(index) = self.chart_index(chart_id) else {
+            return;
+        };
+        let chart = &self.charts[index];
+        let asset = Self::alert_asset(chart);
+        levels.retain_mut(|row| {
+            if let Some(axis) = &mut row.axis {
+                axis.session = chart.shown_session;
+            }
+            asset.accepts_level(row.reference)
+        });
+        let Some(first) = levels.first() else {
+            self.say(crate::i18n::tr!("There is no price at that point."), true);
+            return;
+        };
+        if let Some(request) = self.chart_alert_request(chart_id, Some(first.reference)) {
+            let mut editor = PriceAlertEditorState::new(request.asset, None);
+            editor.select_drawing(levels);
+            self.alerts.editor = Some(editor);
+        }
+    }
+
     /// The open price-alert sheet is in a currency that needs FX rates.
     pub fn alert_editor_needs_fx_rates(&self) -> bool {
         self.alerts
             .editor
             .as_ref()
             .is_some_and(|editor| editor.draft.needs_fx_rates())
+            && self.alerts.editor_drawn.is_some_and(|at| {
+                at.elapsed().as_millis()
+                    <= crate::service::watchlist_quotes::SIDEBAR_LEASE_MS as u128
+            })
     }
 
     /// Keeps the open sheet's market priced: it asks for the quote for as long as it is open.
@@ -154,7 +191,8 @@ impl ChartWorkspace {
         let Some(state) = self.alerts.editor.as_mut() else {
             return Vec::new();
         };
-        self.quote_coordinator.set_demand(
+        self.alerts.editor_drawn = Some(std::time::Instant::now());
+        self.quote_coordinator.set_sidebar_demand(
             owner,
             vec![state.draft.asset().instrument.clone()],
             true,
@@ -175,6 +213,13 @@ impl ChartWorkspace {
                 });
                 finished = true;
             }
+            Some(PriceAlertEditorOutcome::Delete(original)) => {
+                actions.push(WorkspaceAction::DeleteAlert(original));
+                finished = true;
+            }
+            Some(PriceAlertEditorOutcome::OpenMarketSettings(source)) => {
+                actions.extend(Self::alert_market_settings(source));
+            }
             Some(PriceAlertEditorOutcome::Cancel) => finished = true,
             Some(PriceAlertEditorOutcome::OpenWebhookSettings) => {
                 actions.push(WorkspaceAction::OpenWebhookSettings);
@@ -183,6 +228,7 @@ impl ChartWorkspace {
         }
         if finished {
             self.alerts.editor = None;
+            self.alerts.editor_drawn = None;
             self.quote_coordinator.release(owner);
         }
         actions
@@ -240,25 +286,23 @@ impl ChartWorkspace {
             PineAlertEditorOutcome::OpenWebhookSettings => {
                 Some(WorkspaceAction::OpenWebhookSettings)
             }
-            PineAlertEditorOutcome::OpenMarketSettings(DataSource::Alpaca) => {
-                Some(WorkspaceAction::OpenAlpacaSettings)
+            PineAlertEditorOutcome::OpenMarketSettings(source) => {
+                Self::alert_market_settings(source)
             }
-            PineAlertEditorOutcome::OpenMarketSettings(
-                source @ (DataSource::Schwab | DataSource::Massive | DataSource::Ibkr),
-            ) => Some(WorkspaceAction::OpenStockSettings(source)),
-            PineAlertEditorOutcome::OpenMarketSettings(DataSource::Oanda) => {
-                Some(WorkspaceAction::OpenOandaSettings)
+        }
+    }
+
+    fn alert_market_settings(source: DataSource) -> Option<WorkspaceAction> {
+        match source {
+            DataSource::Alpaca => Some(WorkspaceAction::OpenAlpacaSettings),
+            DataSource::Schwab | DataSource::Massive | DataSource::Ibkr => {
+                Some(WorkspaceAction::OpenStockSettings(source))
             }
-            PineAlertEditorOutcome::OpenMarketSettings(DataSource::Tiingo) => {
-                Some(WorkspaceAction::OpenTiingoSettings)
-            }
-            PineAlertEditorOutcome::OpenMarketSettings(DataSource::Bitpanda) => {
-                Some(WorkspaceAction::OpenBitpandaSettings)
-            }
-            PineAlertEditorOutcome::OpenMarketSettings(DataSource::TwelveData) => {
-                Some(WorkspaceAction::OpenTwelveDataSettings)
-            }
-            PineAlertEditorOutcome::OpenMarketSettings(_) => None,
+            DataSource::Oanda => Some(WorkspaceAction::OpenOandaSettings),
+            DataSource::Tiingo => Some(WorkspaceAction::OpenTiingoSettings),
+            DataSource::Bitpanda => Some(WorkspaceAction::OpenBitpandaSettings),
+            DataSource::TwelveData => Some(WorkspaceAction::OpenTwelveDataSettings),
+            _ => None,
         }
     }
 
@@ -268,9 +312,7 @@ impl ChartWorkspace {
     }
 
     pub fn alert_asset_for(symbol: &str, source: DataSource) -> AlertAsset {
-        let instrument = local_charts_market_core::InstrumentId::new(source, symbol);
-        let ticker = instrument.short_name(&source.base_asset(symbol));
-        AlertAsset::new(instrument, ticker.clone(), ticker)
+        AlertAsset::from_instrument(local_charts_market_core::InstrumentId::new(source, symbol))
     }
 }
 
@@ -278,6 +320,93 @@ impl ChartWorkspace {
 mod tests {
     use super::*;
     use crate::ui;
+
+    #[test]
+    fn a_hidden_chart_editor_stops_quotes_until_it_is_drawn_again() {
+        let mut w = crate::workspace::test_support::empty_workspace(1);
+        w.quote_coordinator = crate::service::watchlist_quotes::WatchlistQuoteCoordinator::offline(
+            w.quote_book.clone(),
+        );
+        let asset = ChartWorkspace::alert_asset_for("BTCUSDT", DataSource::Binance);
+        w.alerts.request(AlertRequest::market(asset));
+        let mut screen = crate::ui::render_tests::Screen::new(egui::vec2(960., 720.));
+        let mut draw = |w: &mut ChartWorkspace| {
+            screen.run(Vec::new(), |ui| {
+                w.show_alert_editor(ui.ctx());
+            });
+        };
+        draw(&mut w);
+        assert!(w.quote_coordinator.has_subscriptions());
+        assert!(!w.alert_editor_needs_fx_rates());
+        w.alerts
+            .editor
+            .as_mut()
+            .unwrap()
+            .draft
+            .set_unit(PriceUnit::Converted(AlertCurrency::Eur));
+        assert!(w.alert_editor_needs_fx_rates());
+
+        // Advance both consumers past the same sidebar lease without sleeping.
+        let elapsed = std::time::Duration::from_millis(
+            crate::service::watchlist_quotes::SIDEBAR_LEASE_MS as u64 + 1,
+        );
+        w.alerts.editor_drawn = Some(std::time::Instant::now() - elapsed);
+        w.quote_coordinator.expire_hidden_views();
+        assert!(!w.quote_coordinator.has_subscriptions());
+        assert!(!w.alert_editor_needs_fx_rates());
+        draw(&mut w);
+        assert!(w.quote_coordinator.has_subscriptions());
+        assert!(w.alert_editor_needs_fx_rates());
+    }
+
+    #[test]
+    fn deleting_from_the_editor_confirms_the_saved_alert_and_releases_its_quote() {
+        let mut w = crate::workspace::test_support::empty_workspace(1);
+        w.quote_coordinator = crate::service::watchlist_quotes::WatchlistQuoteCoordinator::offline(
+            w.quote_book.clone(),
+        );
+        let saved = PriceAlert::new(
+            ChartWorkspace::alert_asset_for("BTCUSDT", DataSource::Binance),
+            crate::model::alert::AlertCondition::Crosses { target: 200. },
+            1,
+        );
+        w.alerts.edit(&saved);
+        let mut screen = crate::ui::render_tests::Clicker::new(egui::vec2(960., 820.));
+        let mut actions = Vec::new();
+        let mut draw = |ui: &mut egui::Ui| actions.extend(w.show_alert_editor(ui.ctx()));
+        for _ in 0..4 {
+            screen.frame(vec![], &mut draw);
+        }
+        screen.click_text("Delete…", &mut draw);
+        screen.click_top_text("Cancel", &mut draw);
+        screen.click_text("Delete…", &mut draw);
+        screen.click_top_text("Delete", &mut draw);
+        assert_eq!(actions.len(), 1);
+        let WorkspaceAction::DeleteAlert(confirmed) = actions.pop().unwrap() else {
+            panic!("confirmation must request a deletion")
+        };
+        let command = {
+            let store = w.store.lock().unwrap();
+            store.enqueue_alert_delete(confirmed, 3).unwrap();
+            store.pending_alert_commands().pop().unwrap()
+        };
+        let mut replacement = saved.clone();
+        replacement.asset = ChartWorkspace::alert_asset_for("ETHUSDT", DataSource::Binance);
+        replacement.condition = crate::model::alert::AlertCondition::Crosses { target: 300. };
+        for current in [saved.clone(), replacement.clone()] {
+            let mut engine = crate::model::alert::engine::AlertEngine::new(None);
+            engine.save_alert(current.clone(), None, 2);
+            engine.apply(&command, 4);
+            if current.same_definition(&saved) {
+                assert!(engine.snapshot().alerts.is_empty());
+            } else {
+                assert_eq!(engine.snapshot().alerts.len(), 1, "deleted the replacement");
+                assert!(engine.snapshot().alerts[0].same_definition(&replacement));
+            }
+        }
+        assert!(w.alerts.editor().is_none());
+        assert!(!w.quote_coordinator.has_subscriptions());
+    }
 
     #[test]
     fn the_bell_starts_an_alert_on_the_charts_market() {

@@ -259,19 +259,18 @@ impl Running {
         };
         let replay = self.restated != Some(market.restated) || self.series.restated();
         self.restated = Some(market.restated);
-        let constructed;
+        let symbol = self.key.symbol();
         let bars = if let Some(construction) = self.key.construction {
-            constructed = synthetic::build_with(
-                construction,
-                &market.bars,
-                self.key.symbol().market_time_ms(now_ms),
-            )
-            .klines();
-            &constructed
+            let constructed =
+                synthetic::build_with(construction, &market.bars, symbol.market_time_ms(now_ms))
+                    .klines();
+            std::sync::Arc::new(constructed)
         } else {
-            &market.bars
+            std::sync::Arc::clone(&market.bars)
         };
-        let alerts = controller.update_alerts(bars, now_ms, market.freshness.as_of_ms, replay);
+        let bars = super::chart::history::for_alert(&symbol, self.key.market.timeframe, bars);
+        let alerts =
+            controller.update_alerts_shared(&bars, now_ms, market.freshness.as_of_ms, replay);
         // The pass went on with old candles of a continuous future: what it says of them is not sent.
         if self.series.reads_old() {
             let error = ProviderError::interrupted(local_charts_market_core::DataSource::Ibkr);

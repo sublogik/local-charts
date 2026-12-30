@@ -11,12 +11,11 @@ use crate::model::watchlist::layout::{Filter, Flags, Row};
 use crate::model::watchlist::quote::WatchlistQuote;
 use crate::model::watchlist::text::ImportReport;
 use crate::model::watchlist::{
-    EntryId, Watchlist, WatchlistColumn, WatchlistDisplaySettings, WatchlistError, WatchlistFlag,
-    WatchlistInstrument, WatchlistNotice, WatchlistSort, WatchlistSymbolDisplay,
+    EntryId, Watchlist, WatchlistDisplaySettings, WatchlistError, WatchlistFlag,
+    WatchlistInstrument, WatchlistNotice, WatchlistSort, WatchlistSortKey,
 };
 use crate::service::work_queue::Pending;
 use crate::ui::fundamentals::financials::Place;
-use crate::ui::fundamentals::summary::SummaryState;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
@@ -28,13 +27,22 @@ use header::{filter_field, header};
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::market::trend::{DayVolume, Trend};
 use modals::modals;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 mod content;
 mod detail;
+mod editor;
+pub(crate) use editor::settings_preset;
+#[cfg(test)]
+mod pictures;
+mod plan;
+use super::appearance::{Look, Preferences};
+use super::values::Needs;
+use std::sync::Arc;
 mod header;
 mod menus;
 mod modals;
+mod pages;
 mod stock;
 
 /// What the workspace should do on the sidebar's behalf.
@@ -50,6 +58,14 @@ pub enum WatchlistAction {
         list: Option<EntryId>,
     },
     CreateAlert(WatchlistInstrument),
+    EditAlert(crate::model::alert::AlertId),
+    SetAlertState {
+        id: crate::model::alert::AlertId,
+        state: crate::model::alert::AlertState,
+    },
+    OpenAlerts,
+    OpenPortfolio,
+    ReadNews(crate::model::news::StoryTarget),
     /// A button under the detail card's fundamentals.
     OpenFinancials {
         instrument: InstrumentId,
@@ -117,26 +133,13 @@ pub enum WatchlistAction {
         collapsed: bool,
     },
     // Display.
+    SetPages {
+        list: EntryId,
+        pages: watchlist::PageSettings,
+    },
     SetSort {
         list: EntryId,
         sort: WatchlistSort,
-    },
-    SetColumn {
-        list: EntryId,
-        column: WatchlistColumn,
-        visible: bool,
-    },
-    SetShowsDescription {
-        list: EntryId,
-        shows: bool,
-    },
-    SetShowsChart {
-        list: EntryId,
-        shows: bool,
-    },
-    SetSymbolDisplay {
-        list: EntryId,
-        display: WatchlistSymbolDisplay,
     },
     SetFlag {
         instrument: InstrumentId,
@@ -161,6 +164,7 @@ pub enum WatchlistAction {
 }
 
 pub struct WatchlistSidebarInput<'a> {
+    pub(crate) extra: super::values::Extra<'a>,
     pub lists: &'a [Watchlist],
     pub flags: &'a Flags,
     pub quote: &'a dyn Fn(&InstrumentId) -> Option<WatchlistQuote>,
@@ -230,11 +234,20 @@ impl PromptKind {
 }
 
 struct Drag {
-    /// Index into the rows as shown.
-    index: usize,
+    entry: EntryId,
 }
 
 pub struct WatchlistSidebarState {
+    pub(crate) preferences: Arc<Preferences>,
+    look: Look,
+    plan: plan::Plan,
+    day_bars: content::DayBars,
+    editor: editor::Editor,
+    pub(crate) pinned: Option<WatchlistInstrument>,
+    demand_key: Option<(u64, std::ops::Range<usize>, Option<String>, bool)>,
+    pub(crate) demand_generation: u64,
+    trend_count: usize,
+
     selected_list: Option<EntryId>,
     pub filter: Filter,
     pub filter_visible: bool,
@@ -258,20 +271,26 @@ pub struct WatchlistSidebarState {
     import_error: Option<String>,
     shows_detail: bool,
     pub(crate) stock: stock::Detail,
-    /// The fundamentals under the detail card.
-    summary: SummaryState,
+    company: detail::State,
     /// The market the detail card drew this frame, for the volume feed.
     detail_demand: Option<InstrumentId>,
     drag: Option<Drag>,
-    /// The logos of the rows scrolled out of view.
     hidden_logos: kit::scroll::HiddenPictures,
+    navigation: pages::Navigation,
+    /// Rows of other pages whose place depends on a live figure, for the quote feed's turns.
+    ranked_elsewhere: Vec<InstrumentId>,
+    /// The list's other markets while it is in pages: they keep their last price.
+    kept_elsewhere: Vec<InstrumentId>,
     synced_focus: Option<String>,
     synced_list: Option<EntryId>,
     /// Markets of the rows drawn this frame, for the quote feed.
     demand: Vec<InstrumentId>,
+    pub(crate) columns: Needs,
+    pub(crate) sorting: Needs,
+    pub(crate) detail_days: u32,
+    pub(crate) detail_day: bool,
+    pub(crate) detail_month: bool,
     /// The filter box gave up focus this frame, so its Enter must not reach the rows.
-    /// The list drawn this frame shows the month's chart, so `demand` also wants closes.
-    demands_trends: bool,
     filter_blurred: bool,
 }
 
@@ -279,6 +298,15 @@ impl Default for WatchlistSidebarState {
     fn default() -> Self {
         Self {
             selected_list: None,
+            preferences: Default::default(),
+            look: Look::from_display(&WatchlistDisplaySettings::default()),
+            plan: Default::default(),
+            day_bars: Default::default(),
+            editor: Default::default(),
+            pinned: None,
+            demand_key: None,
+            demand_generation: 0,
+            trend_count: 0,
             filter: Filter::default(),
             filter_visible: false,
             focus_filter: false,
@@ -296,14 +324,21 @@ impl Default for WatchlistSidebarState {
             import_error: None,
             shows_detail: Self::default_shows_detail(),
             stock: stock::Detail::default(),
-            summary: SummaryState::default(),
+            company: detail::State::default(),
             detail_demand: None,
             drag: None,
             hidden_logos: Default::default(),
+            navigation: Default::default(),
+            ranked_elsewhere: Vec::new(),
+            kept_elsewhere: Vec::new(),
             synced_focus: None,
             synced_list: None,
             demand: Vec::new(),
-            demands_trends: false,
+            columns: Needs::default(),
+            sorting: Needs::default(),
+            detail_days: 0,
+            detail_day: false,
+            detail_month: false,
             filter_blurred: false,
         }
     }
@@ -321,11 +356,23 @@ impl WatchlistSidebarState {
         self.import_picker = Some(job);
     }
 
-    pub fn minimum_width(&self, lists: &[Watchlist]) -> f32 {
-        match self.shown_list(lists) {
-            Some(list) => style::minimum_panel_width(&list.display),
-            None => style::minimum_panel_width(&WatchlistDisplaySettings::default()),
-        }
+    fn detail_item(
+        &self,
+        list: Option<&Watchlist>,
+        input: &WatchlistSidebarInput,
+    ) -> Option<WatchlistInstrument> {
+        self.pinned
+            .clone()
+            .or_else(|| {
+                let selected = self.selected_entry?;
+                list?.instruments().find(|i| i.id == selected).cloned()
+            })
+            .or_else(|| {
+                let id = input.focused_market?;
+                Some(WatchlistInstrument::from_market(
+                    id.source, &id.symbol, &id.symbol,
+                ))
+            })
     }
 
     /// Whether the detail card under the watchlist rows is shown.
@@ -414,15 +461,121 @@ impl WatchlistSidebarState {
         &self.demand
     }
 
+    pub(crate) fn ranked_elsewhere(&self) -> &[InstrumentId] {
+        &self.ranked_elsewhere
+    }
+
+    pub(crate) fn kept_elsewhere(&self) -> &[InstrumentId] {
+        &self.kept_elsewhere
+    }
+
+    /// What the quote feed is asked of a drawn list: prices for the rows on screen, a turn now
+    /// and then for the rows of other pages a live sort may bring forward, and nothing but
+    /// patience for the rest. Those a filter or a folded section hides are among the rest, or
+    /// clearing the filter would show them without the price they had.
+    fn note_demand(
+        &mut self,
+        list: &Watchlist,
+        plan: &plan::Plan,
+        shown: std::ops::Range<usize>,
+        folded: bool,
+    ) {
+        let pin = self
+            .pinned
+            .as_ref()
+            .filter(|i| self.shows_detail && i.card.is_none())
+            .map(|i| &i.instrument);
+        let pin_key = pin.map(InstrumentId::key);
+        let key = (plan.generation, shown.clone(), pin_key.clone(), folded);
+        if self.demand_key.as_ref() == Some(&key) {
+            return;
+        }
+        self.demand_key = Some(key);
+        self.demand_generation = self.demand_generation.wrapping_add(1);
+        self.demand.clear();
+        self.ranked_elsewhere.clear();
+        self.kept_elsewhere.clear();
+        if !folded {
+            for row in &plan.rows[shown.clone()] {
+                if let Row::Instrument { item, .. } = row
+                    && item.card.is_none()
+                {
+                    self.demand.push(item.instrument.clone());
+                }
+            }
+        }
+        self.trend_count = self.demand.len();
+        if let Some(pin) = pin
+            && !self.demand.iter().any(|id| Some(id.key()) == pin_key)
+        {
+            self.demand.push(pin.clone());
+        }
+        if !folded && plan.live() {
+            for (i, row) in plan.rows.iter().enumerate() {
+                if !shown.contains(&i)
+                    && let Row::Instrument { item, .. } = row
+                    && item.card.is_none()
+                    && !plan.settled(item.id)
+                    && pin_key.as_ref().is_none_or(|k| *k != item.instrument.key())
+                {
+                    self.ranked_elsewhere.push(item.instrument.clone());
+                }
+            }
+        }
+        if !folded && (list.display.pages.enabled || plan.live()) {
+            let asked: HashSet<_> = self
+                .demand
+                .iter()
+                .chain(&self.ranked_elsewhere)
+                .map(InstrumentId::key)
+                .collect();
+            self.kept_elsewhere.extend(
+                list.instruments()
+                    .filter(|item| item.card.is_none() && !asked.contains(&item.instrument.key()))
+                    .map(|item| item.instrument.clone()),
+            );
+        }
+    }
+
+    fn clear_demand(&mut self) {
+        if self.demand_key.take().is_some() {
+            self.demand_generation = self.demand_generation.wrapping_add(1);
+        }
+        self.demand.clear();
+        self.ranked_elsewhere.clear();
+        self.kept_elsewhere.clear();
+        self.trend_count = 0;
+    }
+
     /// The market whose daily candles the detail card drawn last frame needs, for its volume.
     pub fn detail_demand(&self) -> Option<&InstrumentId> {
         self.detail_demand.as_ref()
     }
 
+    pub(crate) fn drawn_markets(&self) -> &[InstrumentId] {
+        &self.demand[..self.trend_count]
+    }
+
+    /// A stable walk over other rows. Only the value in the sort column needs a turn.
+    pub(crate) fn candidates(&self, start: usize) -> impl Iterator<Item = (usize, &InstrumentId)> {
+        let rows = &self.plan.rows;
+        let offset = start.min(rows.len());
+        rows.iter()
+            .enumerate()
+            .skip(offset)
+            .chain(rows.iter().enumerate().take(offset))
+            .filter_map(|(index, row)| match row {
+                Row::Instrument { item, .. } if item.card.is_none() => {
+                    Some((index, &item.instrument))
+                }
+                _ => None,
+            })
+    }
+
     /// Markets whose month of closes the rows drawn this frame chart; none when the chart is off.
     pub fn trend_demand(&self) -> &[InstrumentId] {
-        if self.demands_trends {
-            &self.demand
+        if self.columns.month {
+            &self.demand[..self.trend_count]
         } else {
             &[]
         }
@@ -437,21 +590,27 @@ impl WatchlistSidebarState {
             .map(|item| item.instrument.clone())
     }
 
-    /// Keeps the highlight on a row that is drawn: a filter, a collapsed section or
-    /// another list can hide it, and Enter/Delete and the detail card act on it.
-    fn reconcile_selection(&mut self, rows: &[Row]) {
-        if let Some(id) = self.selected_entry
-            && !rows
+    /// Keeps the highlight on a row of the list as filtered: a filter, a collapsed section or
+    /// another list can hide it, and the detail card follows it. A row on another page stays the
+    /// one the card is about, since a page turn or a live sort says nothing about what the person
+    /// is reading, but Enter and Delete only act on a row that is drawn.
+    fn reconcile_selection(&mut self, rows: &[Row], shown: std::ops::Range<usize>) {
+        if let Some(id) = self.selected_entry {
+            let at = rows
                 .iter()
-                .any(|row| matches!(row, Row::Instrument { item, .. } if item.id == id))
-        {
-            self.selected_entry = None;
-            self.disarm();
+                .position(|row| matches!(row, Row::Instrument { item, .. } if item.id == id));
+            if at.is_none() {
+                self.selected_entry = None;
+            }
+            if at.is_none_or(|at| !shown.contains(&at)) {
+                self.disarm();
+            }
         }
-        self.group.retain(rows.iter().filter_map(|row| match row {
-            Row::Instrument { item, .. } => Some(&item.id),
-            _ => None,
-        }));
+        self.group
+            .retain(rows[shown].iter().filter_map(|row| match row {
+                Row::Instrument { item, .. } => Some(&item.id),
+                _ => None,
+            }));
     }
 
     /// The highlighted row follows the focused chart's market.
@@ -491,35 +650,32 @@ pub fn show(
             state.import_picker = None;
         }
     }
-    state.demand.clear();
-    state.demands_trends = false;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    state.columns = Needs::default();
+    state.sorting = Needs::default();
+    state.detail_days = 0;
+    state.detail_day = false;
+    state.detail_month = false;
     state.detail_demand = None;
     state.stock.request = None;
     state.filter_blurred = false;
     state.disarm_keys_outside(ui, ui.max_rect());
     let list = state.shown_list(input.lists);
 
-    header(ui, state, input, list, &mut actions);
-    let has_stock = input.focused_market.is_some_and(stock::supported)
-        || list
-            .and_then(|l| state.selected_instrument(l))
-            .as_ref()
-            .is_some_and(stock::supported);
-    if has_stock {
-        stock::sections(ui, &mut state.stock, &mut state.shows_detail);
+    if let Some(list) = list {
+        state.read_look(list);
+        state.sync_selection(list, input.focused_market);
     }
-    let folded = has_stock && state.stock.list_folded;
+    let previous = state.look.clone();
+    header(ui, state, input, list, &mut actions);
+    let has_detail = state.detail_item(list, input).is_some();
+    let folded = has_detail && state.shows_detail && state.stock.list_folded;
     if state.filter_visible && !folded {
         filter_field(ui, state);
     }
-    let separator = ui.painter().clone();
-    let rect = ui.available_rect_before_wrap();
-    separator.line_segment(
-        [rect.left_top(), rect.right_top()],
-        Stroke::new(1.0, theme::border()),
-    );
-    ui.add_space(1.0);
-
+    if input.load_failed || list.is_none() {
+        state.clear_demand();
+    }
     if input.load_failed {
         centered_message(
             ui,
@@ -528,47 +684,56 @@ pub fn show(
             &WatchlistError::PersistenceUnavailable.to_string(),
         );
     } else if let Some(list) = list {
-        state.sync_selection(list, input.focused_market);
-        let rows = watchlist::layout::rows(
+        let mut plan = std::mem::take(&mut state.plan);
+        plan.refresh(
             list,
             &state.filter,
-            input.flags,
-            list.display.sort,
-            input.quote,
+            input,
+            state.extra_sort(list),
+            state.look.list.height(),
         );
-        state.reconcile_selection(&rows);
-        state.demands_trends = list.display.shows_chart;
-        state.demand = rows
-            .iter()
-            .filter_map(|row| match row {
-                Row::Instrument { item, .. } if item.card.is_none() => {
-                    Some(item.instrument.clone())
-                }
-                _ => None,
+        if !folded
+            && state.selected_entry.is_some_and(|selected| {
+                !plan.rows.iter().any(|row| row.entry_id() == Some(selected))
             })
-            .collect();
-        if folded {
-            state.demand.clear();
-            state.demands_trends = false;
+        {
+            state.selected_entry = None;
             state.disarm();
         }
-        if state.shows_detail {
+        if has_detail {
             detail::show(ui, state, input, Some(list), &mut actions, folded);
         }
-        if !folded {
-            content(ui, state, input, list, &rows, &mut actions);
+        if folded {
+            state.disarm();
+            state.note_demand(list, &plan, 0..0, true);
+        } else {
+            let range = pages::visible(ui, state, list, &plan, &mut actions);
+            state.reconcile_selection(&plan.rows, range.clone());
+            let drawn = content(ui, state, input, list, &plan, range.clone(), &mut actions);
+            let shown = if list.display.pages.enabled {
+                range
+            } else {
+                drawn
+            };
+            state.note_demand(list, &plan, shown, false);
         }
-    } else if has_stock && state.shows_detail {
+        state.plan = plan;
+        editor::show(ui.ctx(), state, input, list, &mut actions);
+        if previous != state.look {
+            Arc::make_mut(&mut state.preferences)
+                .lists
+                .insert(list.id, state.look.clone());
+        }
+    } else if has_detail && state.shows_detail {
         detail::show(ui, state, input, None, &mut actions, true);
     } else {
         centered_message(
             ui,
-            Icon::List,
+            Icon::Watchlist,
             tr!("No Watchlists"),
             tr!("Create a watchlist from the menu above."),
         );
     }
-
     modals(ui.ctx(), state, input, list, &mut actions);
     actions
 }

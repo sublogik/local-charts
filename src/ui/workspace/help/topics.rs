@@ -11,6 +11,7 @@ pub(super) enum Topic {
     Yahoo,
     SecEdgar,
     Privacy,
+    DeviceSync,
     Layout,
     Sessions,
     Studies,
@@ -41,6 +42,7 @@ impl Topic {
     pub(super) fn group(self) -> &'static str {
         match self {
             Self::Layout
+            | Self::DeviceSync
             | Self::Sessions
             | Self::Studies
             | Self::Templates
@@ -66,6 +68,7 @@ impl Topic {
             Self::Yahoo => DataSource::Yahoo.display_name(),
             Self::SecEdgar => "SEC EDGAR",
             Self::Privacy => tr!("Privacy"),
+            Self::DeviceSync => tr!("Device sync"),
             Self::Layout => tr!("Chart grid"),
             Self::Sessions => tr!("Trading hours"),
             Self::Studies => tr!("Indicators"),
@@ -104,6 +107,9 @@ impl Topic {
             Self::Yahoo => "finance delayed free keyless",
             Self::SecEdgar => {
                 "sec edgar filings 10-k 10-q 8-k earnings dividends splits financials statements ratios balance sheet cash flow income email contact markers events alpaca"
+            }
+            Self::DeviceSync => {
+                "phone android onedrive google drive laptop pair code sync cloudflare folder workspace server storage offline desktop"
             }
             Self::Privacy => {
                 "developer server privacy security local telemetry network data password keys credentials storage verify source code"
@@ -206,10 +212,14 @@ impl Topic {
             Self::Shortcuts,
             Self::Paste,
             Self::Scan,
+            Self::DeviceSync,
             Self::Missing,
             Self::Privacy,
             Self::Diagnostics,
         ];
+        if !crate::platform::has_device_sync() {
+            results.retain(|t| *t != Self::DeviceSync);
+        }
         if query.trim().is_empty() {
             return results;
         }
@@ -319,10 +329,18 @@ impl Topic {
                 Action::SecSettings,
                 Some("https://www.sec.gov/os/accessing-edgar-data"),
             ),
+            Self::DeviceSync => (
+                tr!("How do I sync my laptop or Android phone?"),
+                tr!(
+                    "On one device, choose Set up here. Use a mirrored folder or your own server. Select what to share and finish the first sync.\nOn your other device, choose Join existing. Use the same storage and pairing code. Check the counts before merging. Keep the code private.\nAndroid syncs Favorites both ways and previews desktop layouts. Each device connects to its own feeds."
+                ),
+                Action::DeviceSync,
+                Some("https://github.com/sublogik/local-charts/blob/main/docs/device-sync.md"),
+            ),
             Self::Privacy => (
                 tr!("What data do the developers receive?"),
                 tr!(
-                    "None. We run no backend for Local Charts. We receive no keys, charts, market data, watchlists, usage reports or crash logs.\nYour providers receive the requests and credentials they need. Optional services you use, such as AI or webhooks, receive the content you send them.\nOn Windows, check Credential Manager → Windows Credentials for LocalCharts entries. Use TCPView to inspect network connections independently."
+                    "We receive no keys, charts, watchlists, usage reports or crash logs. If you enable Live updates, Cloudflare sees your IP address when the app connects for public version notices.\nDevice sync sends encrypted changes to storage you choose. Your providers receive data needed for the features you use."
                 ),
                 Action::Settings(selected),
                 None,

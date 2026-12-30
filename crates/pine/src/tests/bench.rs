@@ -34,7 +34,7 @@ fn mix(hash: &mut u64, bits: u64) {
 pub(crate) fn checksum(output: &VisualOutput) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
     for plot in &output.plots {
-        for value in &plot.values {
+        for value in plot.values.iter() {
             mix(&mut hash, value.map_or(u64::MAX, f64::to_bits));
         }
     }
@@ -697,8 +697,8 @@ fn ticks_after(script: &'static str, history: usize, ticks: usize) -> Box<dyn Fn
             mix(
                 &mut hash,
                 plot.values
-                    .last()
-                    .copied()
+                    .iter()
+                    .next_back()
                     .flatten()
                     .map_or(u64::MAX, f64::to_bits),
             );

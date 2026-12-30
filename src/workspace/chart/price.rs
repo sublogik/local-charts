@@ -56,6 +56,67 @@ impl Chart {
 }
 
 impl ChartWorkspace {
+    /// Read only already acquired, native bars. A replay (including start selection)
+    /// must never expose the unsliced live buffer through another surface.
+    pub(crate) fn news_prices(&self, now: i64) -> Option<crate::model::news::Prices> {
+        use crate::model::news::{Prices, Topic};
+        use local_charts_market_core::market::ibkr_listing;
+        if self.replay.is_bar_visible() || self.replay.is_engaged() {
+            return None;
+        }
+        let chart = self.focused_market_chart()?;
+        let timeframe = chart.data_timeframe?;
+        if timeframe != self.timeframe()
+            || !timeframe.is_intraday()
+            // A folded bucket may start with a later trade when its first base
+            // candle is missing. Its timestamp cannot verify a publication open.
+            || !chart.venue_symbol().plan(timeframe)?.is_native()
+            || chart.borrowed_candles
+            || chart.error.is_some()
+            || chart.series_gap_since_ms.is_some()
+            || chart.chart.shows_taken()
+            || chart.chart.shown_stale()
+            || chart.candles_aged_out(now)
+        {
+            return None;
+        }
+        let instrument = Self::chart_instrument(chart);
+        let topic = if chart.source == DataSource::Ibkr
+            && let Some(contract) = ibkr_listing::parse(&chart.symbol)
+        {
+            Topic::Contract(contract.con_id, contract.ticker.into())
+        } else {
+            Topic::Us(
+                crate::host::fundamentals::security(&instrument)?
+                    .as_str()
+                    .into(),
+            )
+        };
+        let delay = chart
+            .chart
+            .shown_delay(&chart.symbol, chart.source)
+            .max(chart.source.bars_delay(&chart.symbol, chart.shown_session));
+        let delayed = delay.is_some()
+            || self
+                .quote_book
+                .get(&instrument)
+                .is_some_and(|q| q.delayed || q.delivery.is_some_and(|d| d.kind.is_delayed()));
+        let delay_ms = i64::try_from(delay.unwrap_or_default().as_millis()).ok()?;
+        let through = now
+            .min(chart.provided_ms?)
+            .min(chart.data_as_of_ms?)
+            .checked_sub(delay_ms)?;
+        Prices::new(
+            instrument,
+            topic,
+            chart.candles.shared(),
+            timeframe,
+            through,
+            now.checked_sub(delay_ms)?,
+            delayed,
+        )
+    }
+
     /// Publishes what the charts hold, by instrument key, to the quote book every window's
     /// watchlist reads. Of several charts of one market, the one answered last.
     pub(in crate::workspace) fn publish_chart_prices(&self) {
@@ -88,6 +149,31 @@ mod tests {
     // Monday 2026-12-07 14:41 UTC, 09:41 in New York.
     const NOW: i64 = 1_796_654_460_000;
 
+    impl ChartWorkspace {
+        pub(crate) fn set_news_test_delay(&mut self, delay: std::time::Duration) {
+            self.charts[0].chart.set_feed_delay(Some(delay));
+        }
+
+        pub(crate) fn load_news_test_bars(&mut self, start: i64, now: i64) {
+            let mut chart = Chart::blank(1, "ABC", DataSource::Yahoo);
+            let mut first = candle(start, 102.);
+            first.open = 100.;
+            first.low = 100.;
+            chart.candles = vec![
+                first,
+                candle(start + 60_000, 105.),
+                candle(start + 120_000, 150.),
+            ]
+            .into();
+            chart.last_data_ms = Some(now);
+            chart.provided_ms = Some(now);
+            chart.data_as_of_ms = Some(now);
+            chart.data_timeframe = Some(Timeframe::MINUTE_1);
+            self.charts = vec![chart];
+            self.focused = Some(1);
+        }
+    }
+
     impl Chart {
         /// What a row reads of this chart at `now_ms`.
         fn present_price(&self, now_ms: i64) -> Option<ChartObservation> {
@@ -96,11 +182,117 @@ mod tests {
         }
     }
 
+    #[test]
+    fn news_never_moves_a_later_trade_back_to_publication_when_folding() {
+        use crate::model::news::{
+            Cursor, Headline, Provider, Snapshot, Source, State, StoryId, Topic,
+        };
+        use local_charts_market_core::VenueSymbol;
+        let store = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let book = WatchlistQuoteBook::default();
+        let interval = Timeframe::MINUTE_3;
+        let mut w = ChartWorkspace::empty(
+            1,
+            interval,
+            Arc::new(Mutex::new(WatchlistStore::new(store.clone()))),
+            book.clone(),
+            WatchlistQuoteCoordinator::offline(book),
+            store,
+        );
+        let open = NOW - 11 * 60_000;
+        let published = open + 3 * 60_000;
+        let now = open + 6 * 60_000;
+        w.load_news_test_bars(open, now);
+        let plan = VenueSymbol::new(DataSource::Yahoo, "ABC")
+            .plan(interval)
+            .unwrap();
+        assert_eq!(plan.base(), Timeframe::MINUTE_1);
+        // The 09:33 minute is absent. The first available trade after the
+        // headline is from 09:34. The chart stamps that bucket at 09:33.
+        let folded = plan.fold(
+            vec![
+                candle(open, 99.),
+                candle(published + 60_000, 110.),
+                candle(published + 120_000, 112.),
+                candle(now, 115.),
+            ],
+            false,
+        );
+        assert_eq!((folded[1].open_time, folded[1].open), (published, 110.));
+        w.charts[0].candles = folded.into();
+        w.charts[0].own_timeframe = Some(interval);
+        w.charts[0].data_timeframe = Some(interval);
+        let snapshot = Snapshot {
+            state: State::Ready,
+            providers: [Provider {
+                source: Source::Finnhub,
+                name: "Sample".into(),
+            }]
+            .into(),
+            ..Default::default()
+        };
+        let row = Headline {
+            cursor: Cursor {
+                published: Some(published),
+                row: 1,
+            },
+            key: StoryId::new(Source::Finnhub, "sample").unwrap(),
+            title: "Test".into(),
+            topics: [Topic::Us("ABC".into())].into(),
+            read: false,
+            link: None,
+        };
+        let prices = w.news_prices(now);
+        assert!(
+            prices
+                .as_ref()
+                .and_then(|p| p.reaction(&snapshot, &row))
+                .is_none(),
+            "the 09:34 trade cannot be the publication price at 09:33"
+        );
+    }
+
+    #[test]
+    fn news_ignores_replay_stale_foreign_and_transitional_bars() {
+        let mut w = empty_workspace(1);
+        let start = NOW - 120_000;
+        w.load_news_test_bars(start, NOW);
+        w.charts[0].own_timeframe = Some(Timeframe::MINUTE_1);
+        assert!(w.news_prices(NOW).is_some());
+        w.charts[0]
+            .chart
+            .set_feed_delay(Some(std::time::Duration::from_secs(60)));
+        assert!(w.news_prices(NOW).unwrap().delayed);
+        w.charts[0]
+            .chart
+            .set_feed_delay(Some(std::time::Duration::from_secs(900)));
+        assert!(w.news_prices(NOW).is_none());
+        w.charts[0].chart.set_feed_delay(None);
+        w.charts[0].borrowed_candles = true;
+        assert!(w.news_prices(NOW).is_none());
+        w.charts[0].borrowed_candles = false;
+        w.charts[0].chart.set_stale(true);
+        assert!(w.news_prices(NOW).is_none());
+        w.charts[0].chart.set_stale(false);
+        w.charts[0].series_gap_since_ms = Some(start);
+        assert!(w.news_prices(NOW).is_none());
+        w.charts[0].series_gap_since_ms = None;
+        w.charts[0].own_timeframe = Some(Timeframe::MINUTE_5);
+        assert!(w.news_prices(NOW).is_none());
+        w.charts[0].own_timeframe = Some(Timeframe::MINUTE_1);
+        w.charts[0].symbol = "ABC.TO".into();
+        assert!(w.news_prices(NOW).is_none());
+        w.charts[0].symbol = "ABC".into();
+        assert!(w.news_prices(NOW).is_some());
+        w.toggle_replay();
+        assert!(w.news_prices(NOW).is_none());
+    }
+
     fn chart(id: u64, price: f64, provided_ms: i64) -> Chart {
         let mut chart = Chart::blank(id, "TSLA", DataSource::Yahoo);
         let mut newest = candle(NOW - 60_000, price);
         newest.close_time = NOW + 4 * 60_000 - 1;
-        chart.candles = vec![newest];
+        chart.candles = vec![newest].into();
         chart.last_data_ms = Some(provided_ms);
         chart.provided_ms = Some(provided_ms);
         chart.data_timeframe = Some(Timeframe::MINUTE_5);
@@ -228,7 +420,7 @@ mod tests {
         let mut btc = Chart::blank(1, "BTCUSDT", DataSource::Binance);
         let mut newest = candle(now - 30_000, 61_234.5);
         newest.close_time = now + 30_000;
-        btc.candles = vec![newest];
+        btc.candles = vec![newest].into();
         btc.last_data_ms = Some(now);
         btc.provided_ms = Some(now);
         btc.data_timeframe = Some(Timeframe::MINUTE_1);

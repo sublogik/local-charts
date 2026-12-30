@@ -153,8 +153,8 @@ fn the_hub_sees_the_focused_market_only_for_a_linked_tab() {
     );
     workspace.set_link(Some(LinkColor::Violet));
     let member = workspace.link_member();
-    assert_eq!(member.tab, 4);
-    assert_eq!(member.color, Some(LinkColor::Violet));
+    assert_eq!(member.id, 4.into());
+    assert_eq!(member.group, Some(LinkColor::Violet.into()));
     assert_eq!(
         member.market.map(|row| row.instrument),
         Some(InstrumentId::new(DataSource::Binance, "BTCUSDT"))
@@ -231,7 +231,7 @@ fn tick(
         let member = tab.link_member();
         let said = tab.take_link_signals();
         if !said.is_empty() {
-            signals.push((member.tab, said));
+            signals.push((member.id, said));
         }
         members.push(member);
     }
@@ -239,7 +239,7 @@ fn tick(
     for delivery in hub.tick(&members, table, signals) {
         let tab = tabs
             .iter_mut()
-            .find(|tab| tab.id() == delivery.target)
+            .find(|tab| tab.id() == delivery.target.tab())
             .expect("a member");
         applied += usize::from(tab.apply_link(delivery.sequence, &delivery.signal, ctx));
     }

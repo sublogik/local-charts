@@ -34,20 +34,48 @@ function Get-SetupTool([string] $Override, [string] $Name, [string[]] $Candidate
     throw "Cannot find $Name. See packaging/windows/local-charts.md."
 }
 
+function Confirm-GuideLinks([string] $Program, [hashtable] $Expected) {
+    # Check the user guides in the unpacked installer. Engineering references
+    # in the build instructions belong to the accompanying source archive.
+    $root = [IO.Path]::GetFullPath($Program) + '\'
+    foreach ($page in 'WINDOWS.md','docs\interactive-brokers.md','docs\privacy.md','docs\account-pages.md',
+        'docs\device-sync.md','docs\phone-link.md','docs\phone-link-protocol.md',
+        'android\README.md','android\tailnet\README.md','services\workspace\README.md') {
+        $path = Join-Path $Program $page
+        $body = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+        foreach ($link in [regex]::Matches($body, '(?:\]\(|src=")([^)"\s#?]+)')) {
+            $ref = $link.Groups[1].Value
+            if ($ref -match '^\w+:' -or $ref -notmatch '\.(md|png|jpg|jpeg|webp|gif)$') { continue }
+            $target = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $path) $ref))
+            if (-not $target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or
+                -not $Expected.ContainsKey($target.Substring($root.Length))) {
+                throw "Missing installed guide link in $page -> $ref"
+            }
+        }
+    }
+}
+
 function Confirm-SetupFiles([string] $Unpacked, [string] $App, [string] $Zip) {
     # Deliberately separate from the Inno file list. An extra installer file must fail verification.
     $expected = @{
         'Local Charts.exe' = $App
+        'Local Charts Alerts.exe' = Join-Path (Split-Path -Parent $App) 'Local Charts Alerts.exe'
         'Local-Charts-Source.zip' = $Zip
         'WINDOWS.md' = 'WINDOWS.md'
         'LICENSE.md' = 'LICENSE.md'
         'licenses\FONTS.md' = 'assets\fonts\README.md'
         'licenses\YAHOO.md' = 'crates\market\src\yahoo\NOTICE.md'
     }
-    foreach ($page in 'stock-data-sources','stock-screener','chart-paste','indicator-templates','performance','privacy','interactive-brokers','windows-shortcuts','economic-events','snapshots') {
+    foreach ($guide in 'BUILDING.md','packaging\windows\local-charts.md','android\README.md',
+        'android\lab\README.md','android\tailnet\README.md','services\workspace\README.md') {
+        $expected[$guide] = $guide
+    }
+    foreach ($page in 'stock-data-sources','stock-screener','chart-paste','indicator-templates','performance','privacy','interactive-brokers','windows-shortcuts','economic-events','snapshots',
+        'account-pages','device-sync','phone-link','phone-link-protocol') {
         $expected["docs\$page.md"] = "docs\$page.md"
     }
-    foreach ($image in 'windows-shortcut-remap','windows-symbol-search','windows-performance','windows-calendar','windows-calendar-filters','windows-camera') {
+    foreach ($image in 'windows-shortcut-remap','windows-symbol-search','windows-performance','windows-calendar','windows-calendar-filters','windows-camera',
+        'device-sync','android-chart-dark','android-chart-light') {
         $expected["docs\images\$image.png"] = "docs\images\$image.png"
     }
     foreach ($font in 'Inter','JetBrainsMono','NotoSansSymbols2','NotoSansSC','NotoSansDevanagari') {
@@ -72,6 +100,7 @@ function Confirm-SetupFiles([string] $Unpacked, [string] $App, [string] $Zip) {
         $inputHash = (Get-FileHash -LiteralPath $pair.Value -Algorithm SHA256).Hash
         if ($actualHash -ne $inputHash) { throw "Incorrect installer content for $($pair.Key)" }
     }
+    Confirm-GuideLinks $program $expected
     Write-Output "Verified all $($expected.Count) installed files against their SHA-256 hashes."
 }
 
@@ -97,7 +126,8 @@ try {
     # A tree argument (rather than a commit) avoids embedding the Git commit ID as a ZIP comment.
     git archive --format=zip "--output=$zip" $tree
     if ($LASTEXITCODE -ne 0) { throw 'Source export failed.' }
-    & $checker -Binary $app -SourceArchive $zip -Personal:$Personal
+    $agent = Join-Path (Split-Path -Parent $app) 'Local Charts Alerts.exe'
+    & $checker -Binary $app -SourceArchive $zip -AdditionalFiles @($agent) -Personal:$Personal
 
     $version = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion
     if ($version -notmatch '^(\d+\.\d+\.\d+)(?:-rc\.[1-9]\d*)?$') { throw 'Invalid product version.' }
@@ -116,7 +146,7 @@ try {
     Confirm-SetupFiles $test $app $zip
     $unpacked = Join-Path $test '{app}'
     $extras = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File | Where-Object { $_.Extension -in '.md','.txt' } | ForEach-Object { $_.FullName })
-    & $checker -Binary (Join-Path $unpacked 'Local Charts.exe') -SourceArchive (Join-Path $unpacked 'Local-Charts-Source.zip') -AdditionalFiles ($extras + $setup + (Join-Path $test 'install_script.iss')) -Personal:$Personal
+    & $checker -Binary (Join-Path $unpacked 'Local Charts.exe') -SourceArchive (Join-Path $unpacked 'Local-Charts-Source.zip') -AdditionalFiles ($extras + (Join-Path $unpacked 'Local Charts Alerts.exe') + $setup + (Join-Path $test 'install_script.iss')) -Personal:$Personal
     if ((Get-SourceTree) -ne $tree) { throw 'Source changed during packaging.' }
 
     if (-not $Personal -and -not $StageOnly) {

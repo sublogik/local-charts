@@ -385,7 +385,7 @@ plot(b)";
         let mut bars = crate::fixtures::bars(60, crate::fixtures::MINUTE_MS);
         let now = bars[59].close_time + 100;
         let missed = |update: &crate::runtime::execution::ExecutionUpdate| {
-            update.output.plots[0].values.last().copied().flatten()
+            update.output.plots[0].values.iter().next_back().flatten()
         };
         let first = kept.update(&bars, None, now);
         plain.update(&bars, None, now);

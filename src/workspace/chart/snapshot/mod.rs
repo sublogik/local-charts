@@ -262,7 +262,7 @@ impl ChartWorkspace {
                 chart.chart.open_notes()
             },
             drawings,
-            indicators: chart.indicators,
+            indicators: chart.indicators.clone(),
             replay_active: replay_ms.is_some(),
             countdown: chart.bar_countdown(timeframe, replay_ms.is_some(), now_ms),
             extended: chart
@@ -1398,7 +1398,8 @@ mod tests {
             low: 99.0,
             close: 100.0,
             volume: 1.0,
-        }];
+        }]
+        .into();
         chart.note_arrival(Timeframe::HOUR_1, NOW);
     }
 

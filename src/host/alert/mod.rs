@@ -3,6 +3,7 @@
 //! fallback or the embedded login-item agent.
 
 pub mod activity;
+mod history;
 mod pine_delivery;
 pub(crate) mod pine_worker;
 pub mod rates;
@@ -31,7 +32,7 @@ use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::service::webhook::delivery::{self, Mode, UreqTransport};
 use crate::store::alert::AlertChanges;
 use crate::store::{SharedStore, Store};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 /// Plays the sound each trigger carries (`AlertTriggerEvent::sound`, decided when it fired), so
@@ -47,24 +48,31 @@ pub fn play_alert_sounds(events: &[AlertTriggerEvent], sounder: &dyn Sounder, no
     }
 }
 
-/// How long a price that moved without crossing anything may wait for its row. Until then the
-/// stored copy differs from the alert only in how far the price is from the level, on the same
-/// side of it, which no judgement asks ([`crate::model::alert::PriceAlert::judges_like`]).
+#[derive(Default)]
+struct ViewChanges {
+    full: bool,
+    health: bool,
+    rules: BTreeSet<usize>,
+    records: BTreeSet<usize>,
+}
+
+/// Maximum age of a deferred, same-side price.
 const DRIFT_SAVE_MS: i64 = 30_000;
 
 pub struct AlertHost {
+    changes: Option<ViewChanges>,
+    chart_rules: std::sync::OnceLock<Arc<[crate::model::alert::PriceAlert]>>,
     engine: AlertEngine,
     unseen: UnseenAlerts,
-    /// Whether the store holds a snapshot. The first save writes a whole one, each later one what
-    /// changed.
     stored: bool,
-    /// The health as last read from the store or saved to it.
     stored_health: AlertRuntimeHealth,
-    /// Since when a price that only drifted has been waiting for its row.
     drifting_since_ms: Option<i64>,
+    saved_revision: u64,
+    quote_sequence: i64,
+    saved_history: usize,
+    pending_dispatch: Vec<AlertTriggerEvent>,
+    save_error: Option<String>,
     pending_ack_ids: Vec<u64>,
-    /// An alert was added, resumed or loaded that the standing quotes have to be shown to.
-    look_again: bool,
     load_error: Option<String>,
     transport: Arc<UreqTransport>,
     secrets: Arc<KeychainWebhookSecretStore>,
@@ -74,31 +82,154 @@ impl AlertHost {
     /// Loads the snapshot (or starts from defaults when nothing was ever saved) and seeds the
     /// unseen-count from the stored last-seen timestamp.
     pub fn load(store: &Store, now_ms: i64) -> Self {
-        let loaded = store.load_alert_snapshot();
+        let loaded = store.load_alert_state();
         let load_error = loaded.as_ref().err().map(ToString::to_string);
-        let loaded = loaded.ok().flatten();
+        let (loaded, quote_sequence) = loaded.unwrap_or_default();
         let stored = loaded.is_some();
         let engine = AlertEngine::new(loaded);
-        let (unseen, to_save) = UnseenAlerts::new(store.last_seen_at(), now_ms);
+        let (mut unseen, to_save) = UnseenAlerts::new(store.last_seen_at(), now_ms);
         if let Some(ms) = to_save {
             let _ = store.set_last_seen_at(ms);
         }
-        let mut host = Self {
+        for event in &engine.snapshot().history {
+            unseen.receive(crate::model::alert::AlertDomainEvent::PriceAlertTriggered {
+                event_id: event.id,
+                at_ms: event.timestamp_ms,
+            });
+        }
+        Self {
+            changes: None,
+            chart_rules: Default::default(),
             stored,
             stored_health: engine.snapshot().health.clone(),
             drifting_since_ms: None,
+            saved_revision: engine.snapshot().revision,
+            quote_sequence,
+            saved_history: engine.snapshot().history.len(),
+            pending_dispatch: engine
+                .snapshot()
+                .history
+                .iter()
+                .filter(|e| e.delivery.pending_dispatch)
+                .cloned()
+                .collect(),
+            save_error: None,
             engine,
             unseen,
             pending_ack_ids: Vec::new(),
-            look_again: true,
             load_error,
             transport: Arc::new(UreqTransport::default()),
             secrets: Arc::new(KeychainWebhookSecretStore::default()),
+        }
+    }
+
+    pub(crate) fn watch_view(&mut self) {
+        self.changes = Some(ViewChanges {
+            full: true,
+            ..Default::default()
+        });
+    }
+
+    pub(crate) fn chart_rules(&self) -> Arc<[crate::model::alert::PriceAlert]> {
+        self.chart_rules
+            .get_or_init(|| self.snapshot().alerts.clone().into())
+            .clone()
+    }
+
+    pub(crate) fn report_error(&mut self, message: String) {
+        self.load_error = Some(message);
+    }
+
+    /// Do not hold a GUI mutex while evaluating, writing SQLite, playing a
+    /// sound or calling the notification service. If a window is busy, the next
+    /// turn picks up all commits since its last successful refresh.
+    pub(crate) fn publish_view(
+        &mut self,
+        shared: &std::sync::Mutex<Self>,
+        store: &Store,
+        now: i64,
+    ) -> bool {
+        let Some(changes) = &mut self.changes else {
+            return false;
         };
-        // What the login item fired while the app was closed counts on the bell.
-        let history = host.snapshot().history.clone();
-        host.receive_events(&history, store, now_ms);
-        host
+        let Ok(mut view) = shared.try_lock() else {
+            return false;
+        };
+        let error = self.load_error.clone().or_else(|| self.save_error.clone());
+        let changed = view.load_error != error;
+        view.load_error = error;
+        if view.load_error.is_some()
+            || self.engine.unsaved().is_urgent()
+            || !self.pending_ack_ids.is_empty()
+        {
+            return changed;
+        }
+        if !changes.full && !changes.health && self.saved_revision == view.saved_revision {
+            return changed;
+        }
+        // Sample non-triggering activity on the heartbeat as well as at commits. A busy
+        // window retains every changed position until the next successful publication.
+        changes.rules.append(&mut self.engine.changed_alerts);
+        let start = view.saved_history;
+        let snapshot = self.engine.snapshot();
+        let full = changes.full
+            || start > snapshot.history.len()
+            || self.engine.demand_revision != view.engine.demand_revision;
+        let progressed = !changes.rules.is_empty();
+        let cached = view.chart_rules.get().is_some();
+        drop(view);
+
+        // Only this worker replaces the mirror. Prepare the changed rows and any shared
+        // chart copy here so a chart frame never waits for a large collection to clone.
+        let mut replacement = full.then(|| {
+            let mut engine = AlertEngine::new(Some(snapshot.clone()));
+            engine.demand_revision = self.engine.demand_revision;
+            engine
+        });
+        let mut rows = Vec::new();
+        if !full {
+            rows.extend(
+                changes
+                    .rules
+                    .iter()
+                    .map(|&i| (i, snapshot.alerts[i].clone())),
+            );
+        }
+        let prices =
+            (cached && (full || progressed)).then(|| Arc::<[_]>::from(snapshot.alerts.as_slice()));
+        let Ok(mut view) = shared.try_lock() else {
+            return changed;
+        };
+        if let Some(engine) = &mut replacement {
+            std::mem::swap(&mut view.engine, engine);
+        } else {
+            view.engine
+                .update_view(&self.engine, &changes.records, &mut rows);
+        }
+        let _old_prices = (full || progressed).then(|| view.chart_rules.take());
+        if let Some(prices) = prices {
+            view.chart_rules = std::sync::OnceLock::from(prices);
+        }
+        view.saved_revision = self.saved_revision;
+        view.quote_sequence = self.quote_sequence;
+        view.saved_history = self.saved_history;
+        let added = if full {
+            &snapshot.history[..]
+        } else {
+            &snapshot.history[start..]
+        };
+        view.receive_events(added, store, now);
+        drop(view);
+        *changes = ViewChanges::default();
+        full || progressed || changed || !added.is_empty()
+    }
+
+    pub(crate) fn demand_revision(&self) -> u64 {
+        self.engine.demand_revision
+    }
+
+    pub(crate) fn watched_markets(&self) -> impl Iterator<Item = String> + '_ {
+        self.engine.watched().cloned()
     }
 
     pub fn snapshot(&self) -> &AlertPersistenceSnapshot {
@@ -131,7 +262,18 @@ impl AlertHost {
     }
 
     pub fn load_error(&self) -> Option<&str> {
-        self.load_error.as_deref()
+        self.load_error.as_deref().or(self.save_error.as_deref())
+    }
+
+    pub(crate) fn watching(&self) -> bool {
+        self.engine.watched().next().is_some()
+    }
+
+    pub(crate) fn needs_rates(&self) -> bool {
+        self.snapshot()
+            .alerts
+            .iter()
+            .any(|alert| self.engine.evaluates(alert) && alert.unit.needs_rates())
     }
 
     pub fn active_instruments(&self) -> Vec<local_charts_market_core::InstrumentId> {
@@ -142,16 +284,13 @@ impl AlertHost {
             .collect()
     }
 
-    /// An alert judged here is converted from its market's quote.
-    pub fn needs_rates(&self) -> bool {
-        self.snapshot()
-            .alerts
-            .iter()
-            .any(|alert| self.engine.evaluates(alert) && alert.unit.needs_rates())
-    }
-
     pub fn update_health(&mut self, health: AlertRuntimeHealth) {
-        self.engine.replace_health(health);
+        if self.engine.snapshot().health != health {
+            self.engine.replace_health(health);
+            if let Some(changes) = &mut self.changes {
+                changes.health = true;
+            }
+        }
     }
 
     /// Whether the health must reach the store. The login item's heartbeat is how the app knows
@@ -162,7 +301,7 @@ impl AlertHost {
         match health.owner {
             AlertRuntimeOwner::Agent => *health != self.stored_health,
             AlertRuntimeOwner::App | AlertRuntimeOwner::None => {
-                !health.same_standing(&self.stored_health)
+                self.stored && !health.same_standing(&self.stored_health)
             }
         }
     }
@@ -171,29 +310,43 @@ impl AlertHost {
     /// events are returned for banners and fed into the unseen counter exactly once. Asked every
     /// frame, so the alerts and the history are read only when their revision moved.
     pub fn reload_from_store(&mut self, store: &Store, now_ms: i64) -> Vec<AlertTriggerEvent> {
-        if self.stored
-            && self.load_error.is_none()
-            && let Ok(Some(revision)) = store.alert_revision()
-            && revision == self.engine.snapshot().revision
-        {
-            match store.alert_health() {
-                Ok(health) if health != self.stored_health => {
-                    self.engine.replace_health(health.clone());
-                    self.stored_health = health;
+        if self.stored && self.load_error.is_none() {
+            match store.alert_progress(self.saved_revision, self.quote_sequence) {
+                Ok(Some((health, sequence, prices))) => {
+                    if health != self.stored_health {
+                        self.update_health(health.clone());
+                        self.stored_health = health;
+                    }
+                    if !prices.is_empty() {
+                        self.engine.receive_positions(prices);
+                        self.chart_rules.take();
+                        if let Some(changes) = &mut self.changes {
+                            changes.health = true;
+                        }
+                    }
+                    self.quote_sequence = sequence;
+                    return Vec::new();
                 }
-                Ok(_) => {}
-                Err(error) => self.load_error = Some(error.to_string()),
+                Ok(None) => {}
+                Err(error) => {
+                    self.load_error = Some(error.to_string());
+                    return Vec::new();
+                }
             }
-            return Vec::new();
         }
-        let loaded = match store.load_alert_snapshot() {
-            Ok(Some(snapshot)) => snapshot,
-            Ok(None) => return Vec::new(),
+        let (loaded, sequence) = match store.load_alert_state() {
+            Ok(snapshot) => snapshot,
             Err(error) => {
                 self.load_error = Some(error.to_string());
                 return Vec::new();
             }
         };
+        if loaded.is_none() && !self.stored && self.load_error.is_none() {
+            return Vec::new();
+        }
+        self.stored = loaded.is_some();
+        let loaded = loaded.unwrap_or_default();
+        self.stored_health = loaded.health.clone();
         let known: HashSet<u64> = self
             .engine
             .snapshot()
@@ -207,15 +360,23 @@ impl AlertHost {
             .filter(|event| !known.contains(&event.id))
             .cloned()
             .collect();
-        self.engine = AlertEngine::new(Some(loaded));
-        self.engine.set_muted(store.muted_alerts());
-        self.stored = true;
-        self.stored_health = self.engine.snapshot().health.clone();
-        self.drifting_since_ms = None;
-        // What this process applied and could not save went with its engine: the commands are
-        // still queued, for whoever owns the runtime.
+        self.saved_revision = loaded.revision;
+        self.quote_sequence = sequence;
+        self.saved_history = loaded.history.len();
+        self.pending_dispatch = loaded
+            .history
+            .iter()
+            .filter(|e| e.delivery.pending_dispatch)
+            .cloned()
+            .collect();
         self.pending_ack_ids.clear();
-        self.look_again = true;
+        self.drifting_since_ms = None;
+        self.save_error = None;
+        self.engine = AlertEngine::new(Some(loaded));
+        self.chart_rules.take();
+        if let Some(changes) = self.changes.as_mut() {
+            changes.full = true;
+        }
         self.load_error = None;
         self.receive_events(&events, store, now_ms);
         events
@@ -243,6 +404,15 @@ impl AlertHost {
         }
     }
 
+    /// Mark the current feed read without changing the Alerts window's focus.
+    /// An unsuccessful persistence attempt leaves the badge unchanged.
+    pub(crate) fn mark_alerts_read(&mut self, store: &Store, now: i64) -> rusqlite::Result<()> {
+        let at = self.unseen.last_seen_ms().max(now);
+        store.set_last_seen_at(at)?;
+        self.unseen.mark_all_seen(at);
+        Ok(())
+    }
+
     pub fn set_alerts_window_active(&mut self, active: bool, store: &Store, now_ms: i64) {
         if active == self.unseen.window_is_active() {
             return;
@@ -255,30 +425,56 @@ impl AlertHost {
         }
     }
 
-    /// Applies every queued command exactly once (idempotent by command id). It leaves the queue
-    /// in the transaction that saves its effect.
-    pub fn drain_commands(&mut self, store: &Store, now_ms: i64) {
+    /// Applies every queued command exactly once (idempotent by command id) and marks the
+    /// snapshot dirty.
+    pub fn drain_commands(&mut self, store: &Store, now_ms: i64) -> bool {
         if self.load_error.is_some() {
-            return;
+            return false;
         }
-        // Synced alerts that this Mac has not switched on are defined here but never evaluated.
-        let mut changed = self.engine.set_muted(store.muted_alerts());
-        for command in store.pending_alert_commands() {
+        let (muted, commands) = match store.alert_inputs() {
+            Ok(inputs) => inputs,
+            Err(error) => {
+                self.load_error = Some(error.to_string());
+                return false;
+            }
+        };
+        self.engine.set_muted_at(muted, now_ms);
+        let mut authorize = false;
+        for command in commands {
             if self.pending_ack_ids.contains(&command.id) {
                 continue;
             }
+            authorize |=
+                matches!(&command.payload,
+                crate::model::alert::AlertRuntimeCommandPayload::RequestNotificationAuthorization);
+            let before = self.snapshot().history.len();
             self.engine.apply(&command, now_ms);
+            let history = &self.engine.snapshot().history;
+            if history.len() < before {
+                self.pending_dispatch.clear();
+            }
+            if history.len() > before {
+                self.pending_dispatch.extend_from_slice(&history[before..]);
+            }
             self.pending_ack_ids.push(command.id);
-            changed = true;
         }
-        self.look_again |= changed && self.engine.awaits_a_side();
-    }
-
-    /// Whether the quotes have to be judged although none has changed: without that, an alert
-    /// resumed on a quiet market takes the next price, however far it jumped, as its start.
-    /// True once per change.
-    pub fn takes_another_look(&mut self) -> bool {
-        std::mem::take(&mut self.look_again)
+        if self
+            .snapshot()
+            .alerts
+            .iter()
+            .any(|alert| alert.watch.list.is_some())
+        {
+            match store.documents_strict("watchlist") {
+                Ok(lists) => {
+                    self.engine.follow_lists(&lists, now_ms);
+                }
+                Err(error) => {
+                    self.load_error = Some(error.to_string());
+                    return false;
+                }
+            }
+        }
+        authorize
     }
 
     /// Delivers each trigger to the alert's webhook endpoints: claim → deliver → finish. One
@@ -300,7 +496,7 @@ impl AlertHost {
         }
         let delivery_enabled = self.engine.snapshot().settings.delivery_enabled;
         for event in events {
-            if !price_event_is_sendable(event, delivery_enabled, now_ms) {
+            if event.delivery.test || !price_event_is_sendable(event, delivery_enabled, now_ms) {
                 continue;
             }
             let Some(alert) = self
@@ -368,9 +564,7 @@ impl AlertHost {
         self.evaluate_confirmed(book, &HashSet::new(), rates, now_ms)
     }
 
-    /// Judges the markets of `book` but those in `unconfirmed`, whose price there is from before
-    /// their alerts were resumed: it would be the start of a move that happened meanwhile.
-    pub fn evaluate_confirmed(
+    fn evaluate_confirmed(
         &mut self,
         book: &WatchlistQuoteBook,
         unconfirmed: &HashSet<String>,
@@ -378,56 +572,84 @@ impl AlertHost {
         now_ms: i64,
     ) -> Vec<AlertTriggerEvent> {
         let mut events = Vec::new();
-        for asset in self.engine.active_assets() {
-            let source = asset.source();
-            let key = asset.key();
-            if unconfirmed.contains(&key) {
-                continue;
-            }
-            let Some(quote) = book.get_by_key(&key) else {
-                continue;
-            };
-            if (source == local_charts_market_core::DataSource::Ibkr
-                && !quote.verified_live(source, now_ms))
-                || quote.delayed
-                || quote.previous_close_only
-                || matches!(
-                    quote.freshness,
-                    Freshness::Delayed
-                        | Freshness::PreviousClose
-                        | Freshness::Frozen
-                        | Freshness::Unverified
-                )
+        for key in self.engine.watched().cloned().collect::<Vec<_>>() {
+            if !unconfirmed.contains(&key)
+                && let Some(quote) = book.get_by_key(&key)
             {
-                continue;
-            }
-            let (Some(last), Some(source_timestamp_ms)) = (quote.last, quote.timestamp_ms) else {
-                continue;
-            };
-            for unit in self.engine.units_on(&key) {
-                let Some(price) = unit.rate(&asset, rates).map(|rate| last * rate) else {
-                    continue;
-                };
-                let market = MarketQuote {
-                    asset: asset.clone(),
-                    price,
-                    unit,
-                    source_timestamp_ms,
-                    received_at_ms: now_ms,
-                    maximum_age_secs: maximum_price_age_secs((&asset.instrument.symbol, source))
-                        as f64,
-                    // A corrected value keeps its time, and still has to be looked at.
-                    fingerprint: if source.restates_history(&asset.instrument.symbol) {
-                        format!("{source_timestamp_ms}:{last}")
-                    } else {
-                        source_timestamp_ms.to_string()
-                    },
-                    own: quote.own.clone(),
-                };
-                events.extend(self.engine.process(&market, None, Some(unit)));
+                self.evaluate_quote(&key, &quote, rates, now_ms, &mut events, true);
             }
         }
         events
+    }
+
+    fn evaluate_quote(
+        &mut self,
+        key: &str,
+        quote: &crate::model::watchlist::quote::WatchlistQuote,
+        rates: &FxRates,
+        now_ms: i64,
+        events: &mut Vec<AlertTriggerEvent>,
+        confirmed: bool,
+    ) -> Option<i64> {
+        let Some((asset, units)) = self.engine.market_units(key) else {
+            return None;
+        };
+        let source = asset.source();
+        // A live IBKR midpoint is dated by the arrival of the bid and ask. It can price
+        // the watchlist, but the alert evaluates these markets from completed bars.
+        if (source == local_charts_market_core::DataSource::Ibkr
+            && (!quote.verified_live(source, now_ms)
+                || local_charts_market_core::market::ibkr_listing::parse(&asset.instrument.symbol)
+                    .is_some_and(|listing| listing.uses_midpoint())))
+            || quote.delayed
+            || quote.previous_close_only
+            || matches!(
+                quote.freshness,
+                Freshness::Delayed
+                    | Freshness::PreviousClose
+                    | Freshness::Frozen
+                    | Freshness::Unverified
+            )
+        {
+            return None;
+        }
+        let (Some(last), Some(source_timestamp_ms)) = (quote.last, quote.timestamp_ms) else {
+            return None;
+        };
+        // IBKR alerts use their own lines outside the coordinator's confirmation cycle.
+        // Reading a retained watchlist quote again is not a new delivery.
+        let confirmed_at_ms = match (confirmed, source) {
+            (false, _) => None,
+            (true, local_charts_market_core::DataSource::Ibkr) => {
+                quote.delivery.map(|d| d.received_at_ms)
+            }
+            (true, _) => Some(now_ms),
+        };
+        let mut accepted = None;
+        for unit in units {
+            let Some(price) = unit.rate(&asset, rates).map(|rate| last * rate) else {
+                continue;
+            };
+            let market = MarketQuote {
+                asset: asset.clone(),
+                price,
+                unit,
+                source_timestamp_ms,
+                received_at_ms: now_ms,
+                maximum_age_secs: maximum_price_age_secs((&asset.instrument.symbol, source)) as f64,
+                // Several trades can have the same provider timestamp.
+                fingerprint: format!("{source_timestamp_ms}:{last}"),
+                own: quote.own.clone(),
+            };
+            if market.is_fresh() {
+                accepted = Some(source_timestamp_ms);
+            }
+            events.extend(
+                self.engine
+                    .process_quote(&market, None, Some(unit), confirmed_at_ms),
+            );
+        }
+        accepted
     }
 
     /// Delivers the in-app/macOS notification for every trigger that is owed one, then records the
@@ -467,9 +689,9 @@ impl AlertHost {
         }
     }
 
-    /// The save at the end of each second: whatever a later judgement, another process or the
-    /// person depends on now, and prices that only drifted every [`DRIFT_SAVE_MS`].
-    pub fn save_due(&mut self, store: &Store, now_ms: i64) {
+    /// Commit any new quote positions at the end of the batch. Same-side moves can
+    /// wait [`DRIFT_SAVE_MS`] before rewriting their full alert documents.
+    pub fn save_due(&mut self, store: &Store, now_ms: i64) -> bool {
         let drifted = !self.engine.unsaved().drifted.is_empty();
         let since = *self.drifting_since_ms.get_or_insert(now_ms);
         // A clock set back counts as waited long enough.
@@ -477,17 +699,17 @@ impl AlertHost {
         if !drifted {
             self.drifting_since_ms = None;
         }
-        self.save(store, drifted && waited);
+        self.save(store, drifted && waited)
     }
 
     /// Everything not saved yet, before the runtime stops or another process takes it over.
-    pub fn save_if_dirty(&mut self, store: &Store) {
-        self.save(store, true);
+    pub fn save_if_dirty(&mut self, store: &Store) -> bool {
+        self.save(store, true)
     }
 
-    fn save(&mut self, store: &Store, with_drift: bool) {
+    fn save(&mut self, store: &Store, with_drift: bool) -> bool {
         if self.load_error.is_some() {
-            return;
+            return false;
         }
         let snapshot = self.engine.snapshot();
         let unsaved = self.engine.unsaved();
@@ -495,48 +717,81 @@ impl AlertHost {
         let changed = unsaved.is_urgent()
             || (with_drift && !unsaved.drifted.is_empty())
             || !self.pending_ack_ids.is_empty();
-        if !changed && !with_health {
-            return;
+        let positions = !with_drift && !self.engine.positions.is_empty();
+        if !changed && !with_health && !positions {
+            return true;
         }
         let revision = snapshot.revision.wrapping_add(1);
-        if !self.stored {
-            let whole = AlertPersistenceSnapshot {
-                revision,
-                ..snapshot.clone()
-            };
-            if store
-                .save_alert_snapshot_and_acknowledge(&whole, &self.pending_ack_ids)
-                .is_ok()
-            {
-                self.stored = true;
-                self.saved(revision, true, true);
+        let first = !self.stored;
+        let result = store.commit_alerts(
+            self.stored.then_some(self.saved_revision),
+            self.quote_sequence,
+            || {
+                if first {
+                    let whole = AlertPersistenceSnapshot {
+                        revision,
+                        ..snapshot.clone()
+                    };
+                    return store
+                        .save_alert_snapshot_and_acknowledge(&whole, &self.pending_ack_ids);
+                }
+                if changed {
+                    store.save_alert_changes(&AlertChanges {
+                        snapshot,
+                        unsaved,
+                        revision,
+                        with_drift,
+                        with_health,
+                        command_ids: &self.pending_ack_ids,
+                    })?;
+                } else if with_health {
+                    store.save_alert_health(&snapshot.health)?;
+                }
+                if positions {
+                    store.save_alert_quotes(&self.engine.positions, &unsaved.drifted)?;
+                }
+                Ok(())
+            },
+        );
+        // A failed transaction retains cursors, commands and pending effects for retry.
+        self.quote_sequence = match result {
+            Ok(sequence) => sequence,
+            Err(error) => {
+                self.save_error = Some(error.to_string());
+                return false;
             }
-        } else if changed {
-            let changes = AlertChanges {
-                snapshot,
-                unsaved,
-                revision,
-                with_drift,
-                with_health,
-                command_ids: &self.pending_ack_ids,
-            };
-            if store.save_alert_changes(&changes).is_ok() {
-                self.saved(revision, with_drift, with_health);
-            }
-        } else if store.save_alert_health(&snapshot.health).is_ok() {
-            self.stored_health = snapshot.health.clone();
-        }
-    }
-
-    fn saved(&mut self, revision: u64, with_drift: bool, with_health: bool) {
-        self.engine.saved(revision, with_drift);
-        self.pending_ack_ids.clear();
-        if with_drift {
-            self.drifting_since_ms = None;
-        }
-        if with_health {
+        };
+        self.engine.positions.clear();
+        if first || with_health {
             self.stored_health = self.health().clone();
         }
+        if first || changed {
+            self.stored = true;
+            self.saved_revision = revision;
+            self.saved_history = self.snapshot().history.len();
+            if let Some(changes) = &mut self.changes {
+                changes.full |= !self.pending_ack_ids.is_empty();
+                changes.rules.append(&mut self.engine.changed_alerts);
+                changes.records.extend(&self.engine.changed_events);
+            }
+            self.engine.saved(revision, first || with_drift);
+            self.pending_ack_ids.clear();
+            if first || with_drift {
+                self.drifting_since_ms = None;
+            }
+        }
+        self.save_error = None;
+        true
+    }
+
+    fn take_dispatches(&mut self) -> Vec<AlertTriggerEvent> {
+        let events = std::mem::take(&mut self.pending_dispatch);
+        for event in &events {
+            let mut record = event.delivery.clone();
+            record.pending_dispatch = false;
+            self.engine.mark_delivery(event.id, record);
+        }
+        events
     }
 }
 
@@ -685,7 +940,7 @@ mod tests {
         let alert = PriceAlert::new(
             AlertAsset::new(instrument, symbol, symbol),
             AlertCondition::CrossesAbove { target: 20.0 },
-            now_ms,
+            now_ms - 1_000_000,
         );
         store
             .enqueue_alert_command(&AlertRuntimeCommand::new(
@@ -693,7 +948,7 @@ mod tests {
                     alert: Box::new(alert),
                     baseline: Some(18.0),
                 },
-                now_ms,
+                now_ms - 1_000_000,
             ))
             .expect("enqueue");
         let mut host = AlertHost::load(&store, now_ms);
@@ -775,6 +1030,78 @@ mod tests {
     }
 
     #[test]
+    fn an_ibkr_midpoint_is_a_watchlist_price_but_only_a_completed_bar_triggers() {
+        use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert};
+        use crate::model::watchlist::quote::WatchlistQuote;
+        use local_charts_market::ports::fakes::Rig;
+        use local_charts_market::ports::gateway::{MarketDataKind, Price, PriceBasis};
+        use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+        use local_charts_market::venues::Venues;
+        use local_charts_market_core::exchange::Market;
+        use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe};
+
+        let now = 1_797_435_090_000; // Wednesday, 10:31:30 in New York.
+        let symbol = "EUR.USD@IDEALPRO.USD.CASH.12087792";
+        let instrument = InstrumentId::new(DataSource::Ibkr, symbol);
+        let rig = Rig::new();
+        rig.gateway.answer_prices(vec![Price {
+            ticker: symbol.into(),
+            last: 1.21,
+            bid: Some(1.20),
+            ask: Some(1.22),
+            previous_close: None,
+            trade_at_ms: None,
+            received_at_ms: now,
+            closed: false,
+            data_kind: MarketDataKind::Realtime,
+            basis: PriceBasis::Midpoint,
+        }]);
+        let requests = [QuoteRequest::plain(DataSource::Ibkr, symbol)];
+        let fetched = Venues::new(&rig.context())
+            .ibkr
+            .fetch_quotes(Market::Spot, &requests)
+            .unwrap();
+        let snapshot = WatchlistQuote::from_source(
+            (symbol, DataSource::Ibkr),
+            &fetched.outcome.quotes[symbol],
+            now,
+        );
+        assert_eq!(snapshot.last, Some(1.21));
+        assert!(snapshot.verified_live(DataSource::Ibkr, now));
+        let book = WatchlistQuoteBook::default();
+        book.apply([(instrument.key(), snapshot)].into());
+
+        let start = now - 30_000;
+        let mut alert = PriceAlert::new(
+            AlertAsset::new(instrument, "EURUSD", "Euro"),
+            AlertCondition::CrossesAbove { target: 1.20 },
+            start,
+        );
+        alert.watch.timeframe = Timeframe::MINUTE_1;
+        let market = alert.market();
+        let mut host = AlertHost::load(&Store::open_in_memory().unwrap(), start);
+        host.engine.save_alert(alert, Some(1.19), start);
+        assert!(
+            host.evaluate_from_book_with_rates(&book, &Default::default(), now)
+                .is_empty()
+        );
+        assert_eq!(host.snapshot().alerts[0].previous_value, Some(1.19));
+        let bar = Kline {
+            open_time: start,
+            close_time: start + 59_999,
+            open: 1.19,
+            high: 1.22,
+            low: 1.18,
+            close: 1.21,
+            volume: f64::NAN,
+        };
+        let events = host
+            .engine
+            .replay(&market, Timeframe::MINUTE_1, &[bar], start + 90_000);
+        assert_eq!(events.len(), 1);
+    }
+
+    #[test]
     fn ibkr_delayed_untimed_and_close_only_quotes_do_not_fire_live_alerts() {
         use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert};
         use crate::model::watchlist::quote::WatchlistQuote;
@@ -790,7 +1117,7 @@ mod tests {
             let alert = PriceAlert::new(
                 AlertAsset::new(instrument, "AAPL", "Apple"),
                 AlertCondition::CrossesAbove { target: 200.0 },
-                now_ms,
+                now_ms - 1_000_000,
             );
             store
                 .enqueue_alert_command(&AlertRuntimeCommand::new(
@@ -798,7 +1125,7 @@ mod tests {
                         alert: Box::new(alert),
                         baseline: Some(195.0),
                     },
-                    now_ms,
+                    now_ms - 1_000_000,
                 ))
                 .expect("enqueue");
             let mut host = AlertHost::load(&store, now_ms);

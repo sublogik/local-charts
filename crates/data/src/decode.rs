@@ -74,6 +74,9 @@ pub enum Record<'a> {
         arrays: &'a serde_json::Map<String, Value>,
         index: usize,
     },
+    /// A row from a flat columnar table (Parquet): keys are literal column names, never JSON
+    /// Pointers.
+    Flat(&'a serde_json::Map<String, Value>),
     /// A line that could not be read.
     Broken,
 }
@@ -114,10 +117,40 @@ fn cell(value: &Value) -> Option<Cell<'_>> {
     }
 }
 
+/// Escapes a single JSON object key as an RFC 6901 reference token.
+pub fn escape_pointer(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// Column name for a JSON object key: keys starting with `/` are escaped as RFC 6901 pointers so
+/// they stay distinct from nested pointer paths and match across object rows and parallel arrays.
+pub fn json_column_name(key: &str) -> String {
+    if key.starts_with('/') {
+        format!("/{}", escape_pointer(key))
+    } else {
+        key.to_owned()
+    }
+}
+
+/// Unescapes a single RFC 6901 reference token (`~1` before `~0`).
+pub fn unescape_pointer(token: &str) -> String {
+    if !token.contains('~') {
+        return token.to_owned();
+    }
+    token.replace("~1", "/").replace("~0", "~")
+}
+
 impl<'a> Record<'a> {
     /// What the record holds under `name`: a column's name, a key, an index, or a JSON Pointer
     /// (`/data/price`) into a JSON record.
     pub fn get(&self, name: &str) -> Option<Cell<'a>> {
+        self.get_with(name, true)
+    }
+
+    /// Like [`Self::get`], controlling whether `/`-prefixed names on [`Record::Parallel`] are
+    /// resolved as RFC 6901 JSON Pointers (`true`, for newly detected mappings) or as literal
+    /// object keys (`false`, for legacy saved sources and v1 setups).
+    pub fn get_with(&self, name: &str, parallel_pointers: bool) -> Option<Cell<'a>> {
         match *self {
             Self::Row { columns, cells } => {
                 let index = *columns.at.get(name)?;
@@ -131,10 +164,41 @@ impl<'a> Record<'a> {
                 };
                 found.and_then(cell)
             }
-            Self::Parallel { arrays, index } => match arrays.get(name)? {
-                Value::Array(items) => items.get(index).and_then(cell),
-                constant => cell(constant),
-            },
+            Self::Flat(map) => map.get(name).and_then(cell),
+            Self::Parallel { arrays, index } => {
+                if parallel_pointers && let Some(rest) = name.strip_prefix('/') {
+                    let mut tokens = rest.split('/');
+                    let first = tokens.next()?;
+                    let found = if first.contains('~') {
+                        arrays.get(&unescape_pointer(first))?
+                    } else {
+                        arrays.get(first)?
+                    };
+                    let mut current = match found {
+                        Value::Array(items) => items.get(index)?,
+                        constant => constant,
+                    };
+                    for token in tokens {
+                        current = match current {
+                            Value::Object(map) => {
+                                if token.contains('~') {
+                                    map.get(&unescape_pointer(token))?
+                                } else {
+                                    map.get(token)?
+                                }
+                            }
+                            Value::Array(items) => items.get(token.parse::<usize>().ok()?)?,
+                            _ => return None,
+                        };
+                    }
+                    cell(current)
+                } else {
+                    match arrays.get(name)? {
+                        Value::Array(items) => items.get(index).and_then(cell),
+                        constant => cell(constant),
+                    }
+                }
+            }
             Self::Broken => None,
         }
     }
@@ -252,7 +316,10 @@ impl Decoder {
             State::Json { document, rows } => {
                 let value: Value = serde_json::from_slice(document)
                     .map_err(|error| DecodeError::Json(error.to_string()))?;
-                json_rows(&value, rows, &mut each)
+                json_rows(&value, rows, &mut |record| {
+                    each(record);
+                    true
+                })
             }
             State::Columnar => Ok(()),
         }
@@ -290,16 +357,18 @@ fn json_line(line: &[u8], each: &mut impl FnMut(Record<'_>)) {
     }
 }
 
-fn json_rows(
+pub(crate) fn json_rows(
     document: &Value,
     pointer: &str,
-    each: &mut impl FnMut(Record<'_>),
+    each: &mut impl FnMut(Record<'_>) -> bool,
 ) -> Result<(), DecodeError> {
     let nothing = || DecodeError::NoRows(pointer.to_owned());
     match document.pointer(pointer).ok_or_else(nothing)? {
         Value::Array(rows) => {
             for row in rows {
-                each(Record::Json(row));
+                if !each(Record::Json(row)) {
+                    break;
+                }
             }
             Ok(())
         }
@@ -310,7 +379,9 @@ fn json_rows(
                 .max()
                 .ok_or_else(nothing)?;
             for index in 0..length {
-                each(Record::Parallel { arrays, index });
+                if !each(Record::Parallel { arrays, index }) {
+                    break;
+                }
             }
             Ok(())
         }

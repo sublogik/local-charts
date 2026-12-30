@@ -448,7 +448,7 @@ mod tests {
         let ctx = egui::Context::default();
         workspace.add_chart_for(&InstrumentId::new(DataSource::Alpaca, "AAPL"), &ctx);
         let chart = workspace.charts.last_mut().expect("chart");
-        chart.candles = vec![candle(1_000, close)];
+        chart.candles = vec![candle(1_000, close)].into();
         chart.last_data_ms = Some(crate::clock::now_ms());
         workspace
     }
@@ -523,7 +523,7 @@ mod tests {
             workspace.add_chart_for(&market, &egui::Context::default());
             let chart = workspace.charts.last_mut().expect("chart");
             // The chart's own close is not the price an order takes.
-            chart.candles = vec![candle(1_000, 100.0)];
+            chart.candles = vec![candle(1_000, 100.0)].into();
             chart.last_data_ms = Some(crate::clock::now_ms());
             let instrument = ChartWorkspace::paper_instrument(chart);
 

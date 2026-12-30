@@ -4,10 +4,12 @@
 //! fetching historical FX rates, the "Match…" asset picker) and feeds results back through the
 //! state's methods.
 
+use super::dialog;
 use crate::i18n::{tr, tr_n};
 use crate::model::portfolio::csv::{CmcPreview, CmcRow, CsvPreview, Mint};
 use crate::model::portfolio::{PortfolioAsset, PortfolioCurrency, PortfolioTransaction};
 use crate::ui::icons::{self, Icon};
+use crate::ui::kit;
 use crate::ui::kit::matching::{self, RowAction, RowState, Tally, section_heading};
 use crate::ui::kit::sheet;
 use crate::ui::kit::sheet_parts::{problem_card, status_dot};
@@ -15,10 +17,6 @@ use crate::ui::portfolio::grid;
 use crate::ui::portfolio::import_preview::warning_title;
 use crate::ui::portfolio::table::paint_asset_icon;
 use crate::ui::theme;
-use crate::ui::{
-    chart::picker_kit::{art, widgets},
-    kit,
-};
 use eframe::egui::{self, Color32, Id, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use local_charts_market_core::DataSource;
 use std::collections::{HashMap, HashSet};
@@ -303,9 +301,6 @@ pub fn tally(state: &CmcImportState, preview: &CmcPreview) -> Tally {
 
 // MARK: View
 
-const HEADER_PADDING: f32 = 24.0;
-/// Room under the scrolling body for the footer: its hairline, padding and 28 pt buttons.
-const FOOTER_HEIGHT: f32 = 58.0;
 const FEE_ROW_HEIGHT: f32 = 46.0;
 
 pub fn show(
@@ -315,60 +310,46 @@ pub fn show(
 ) -> Vec<CmcImportAction> {
     let mut actions = Vec::new();
     let preview = input.preview;
-    sheet::show(ctx, Id::unique("portfolio-cmc-import"), SIZE.x, |ui| {
-        let height = sheet::fit_height(ctx, SIZE.y);
-        ui.set_height(height);
-        let top = ui.cursor().top();
-        ui.add_space(HEADER_PADDING);
-        sheet::inset(ui, |ui| {
-            widgets::header(
-                ui,
-                art::Scene::CoinMarketCap,
-                tr!("Import from CoinMarketCap"),
-                &subtitle(preview),
-            );
-            ui.add_space(16.0);
-            let tally = tally(state, preview);
-            let caption = tr_n!(tally.total, "ticker matched", "tickers matched");
-            matching::band(ui, &tally, &caption);
-        });
-        ui.add_space(16.0);
-        let height = height - (ui.cursor().top() - top) - FOOTER_HEIGHT;
-        egui::ScrollArea::vertical()
-            .max_height(height)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                sheet::inset(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    body(ui, state, input, &mut actions);
-                    ui.add_space(12.0);
-                });
+    let size = dialog::size(ctx, SIZE);
+    let (_, escaped) =
+        sheet::show_escapable(ctx, Id::unique("portfolio-cmc-import"), size.x, |ui| {
+            let buttons = dialog::Buttons::new(tr!("Continue to Preview"));
+            dialog::body(ui, size.y - buttons.height(ui), |ui, _| {
+                dialog::heading(ui, tr!("Import from CoinMarketCap"), &subtitle(preview));
+                ui.add_space(16.);
+                let tally = tally(state, preview);
+                let caption = tr_n!(tally.total, "ticker matched", "tickers matched");
+                if ui.available_width() >= 520. {
+                    matching::band(ui, &tally, &caption);
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong(matching::matched_title(&tally));
+                        ui.label(&caption);
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for (kind, text) in matching::tally_legend(&tally) {
+                            status_dot(
+                                ui,
+                                kind.color(),
+                                &text,
+                                kit::REGULAR,
+                                theme::text_secondary(),
+                            );
+                        }
+                    });
+                }
+                ui.add_space(8.);
+                ui.horizontal_wrapped(|ui| summary(ui, state, preview));
+                ui.add_space(16.);
+                body(ui, state, input, &mut actions);
             });
-        sheet::footer_split(
-            ui,
-            |ui| summary(ui, state, preview),
-            |ui| {
-                let enabled = state.can_continue(preview);
-                if kit::footer_button(
-                    ui,
-                    tr!("Continue to Preview"),
-                    kit::FooterButton::Primary,
-                    enabled,
-                    150.0,
-                )
-                .clicked()
-                {
-                    actions.push(CmcImportAction::Continue);
-                }
-                if kit::footer_button(ui, tr!("Cancel"), kit::FooterButton::Secondary, true, 0.0)
-                    .clicked()
-                {
-                    actions.push(CmcImportAction::Cancel);
-                }
-            },
-        );
-    });
-    if actions.is_empty() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            match buttons.show(ui, state.can_continue(preview), false) {
+                Some(dialog::Action::Accept) => actions.push(CmcImportAction::Continue),
+                Some(dialog::Action::Cancel) => actions.push(CmcImportAction::Cancel),
+                None => {}
+            }
+        });
+    if actions.is_empty() && escaped {
         actions.push(CmcImportAction::Cancel);
     }
     actions
@@ -433,11 +414,16 @@ fn tokens_section(
             "Only transactions for matched tickers are imported. Skip a ticker to leave all of its \
              transactions out."
         ),
-        searching
-            .is_some()
+        (searching.is_some() && ui.available_width() >= 520.)
             .then_some(tr!("Searching exchanges\u{2026}")),
     );
     if let Some(note) = searching {
+        if ui.available_width() < 520. {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.weak(tr!("Searching exchanges…"));
+            });
+        }
         ui.add(egui::Label::new(kit::text(
             note,
             kit::size::CAPTION + 0.5,
@@ -489,20 +475,25 @@ fn token_row(
         },
     };
     let caption = tr_n!(count, "{count} transaction", "{count} transactions");
-    let clicked = matching::row(
-        ui,
-        Id::unique(("cmc-row", symbol)),
-        &matching::Row {
-            name: symbol,
-            caption: &caption,
-            state: row_state,
-            target_left: matching::TARGET_LEFT,
-        },
-        |ui, rect| match state.mappings.get(symbol) {
-            Some(asset) => paint_asset_icon(ui, rect, asset),
-            None => matching::placeholder_icon(ui, rect, symbol),
-        },
-    );
+    let clicked = if ui.available_width() < 580. {
+        ui.push_id(symbol, |ui| compact_token(ui, symbol, &caption, &row_state))
+            .inner
+    } else {
+        matching::row(
+            ui,
+            Id::unique(("cmc-row", symbol)),
+            &matching::Row {
+                name: symbol,
+                caption: &caption,
+                state: row_state,
+                target_left: matching::TARGET_LEFT,
+            },
+            |ui, rect| match state.mappings.get(symbol) {
+                Some(asset) => paint_asset_icon(ui, rect, asset),
+                None => matching::placeholder_icon(ui, rect, symbol),
+            },
+        )
+    };
     match clicked {
         Some(RowAction::Match) => {
             state.skipped_symbols.remove(symbol);
@@ -513,6 +504,70 @@ fn token_row(
         Some(RowAction::Reset) => state.reset(symbol),
         None => {}
     }
+}
+
+/// The market and its actions go below the ticker in a narrow import.
+fn compact_token(
+    ui: &mut Ui,
+    symbol: &str,
+    caption: &str,
+    row: &RowState<'_>,
+) -> Option<RowAction> {
+    ui.separator();
+    ui.add_space(5.);
+    ui.horizontal_wrapped(|ui| {
+        ui.strong(symbol);
+        ui.weak(caption);
+    });
+    ui.add_space(4.);
+    let (label, second) = match row {
+        RowState::Searching(note) => {
+            ui.weak(*note);
+            return None;
+        }
+        RowState::Matched {
+            source,
+            ticker,
+            detail,
+            badge,
+            other,
+        } => {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(*ticker);
+                ui.label(source.display_name());
+                if let Some((tag, _)) = badge {
+                    ui.weak(*tag);
+                }
+            });
+            ui.weak(*detail);
+            (tr!("Change\u{2026}"), *other)
+        }
+        RowState::Skipped { note } => {
+            ui.label(tr!("Skipped"));
+            ui.weak(*note);
+            (tr!("Match\u{2026}"), RowAction::Reset)
+        }
+        RowState::Unmatched { note } => {
+            ui.label(tr!("Not matched"));
+            ui.weak(*note);
+            (tr!("Match\u{2026}"), RowAction::Skip)
+        }
+    };
+    ui.add_space(7.);
+    ui.horizontal_wrapped(|ui| {
+        if kit::push_button(ui, None, label, true).clicked() {
+            return Some(RowAction::Match);
+        }
+        let second_label = if second == RowAction::Skip {
+            tr!("Skip")
+        } else {
+            tr!("Reset")
+        };
+        kit::push_button(ui, None, second_label, true)
+            .clicked()
+            .then_some(second)
+    })
+    .inner
 }
 
 fn fee_section(ui: &mut Ui, state: &mut CmcImportState, preview: &CmcPreview) {

@@ -16,9 +16,11 @@ mod credentials;
 pub mod desktop;
 mod diagnostics;
 pub mod gateway;
+pub(crate) mod gateway_trading;
 mod http;
 pub(crate) mod ibkr;
 mod legs;
+mod message_rate;
 mod socket;
 
 pub(crate) use cache::SharedLookups;
@@ -53,6 +55,12 @@ fn context() -> MarketContext {
 pub(super) fn gateway() -> Arc<ibkr::IbkrGateway> {
     static GATEWAY: OnceLock<Arc<ibkr::IbkrGateway>> = OnceLock::new();
     GATEWAY.get_or_init(Arc::default).clone()
+}
+
+/// Only Trader Workstation and IB Gateway speak the socket protocol. Their readers
+/// share the market-data connection owned by the program selector.
+pub(super) fn tws_gateway() -> Arc<gateway::TwsGateway> {
+    gateway().tws()
 }
 
 /// The app's venues and the registry of the catalogs they were built with.

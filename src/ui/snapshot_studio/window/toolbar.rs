@@ -1,8 +1,7 @@
-//! The controls under the title: Area, Style, Size, Background and Include, each a small muted
-//! label over its control, with a hairline between neighbours. Where the window is too narrow the
-//! groups that do not fit wrap onto a second line.
+//! The picture's options stay beside the preview. Controls can wrap inside the column
+//! for longer translations. A narrow or short window scrolls only the settings.
 
-use super::{Action, Input, Output, PAD, swatches};
+use super::{Action, Input, Output, footer, swatches};
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::snapshot::studio::{Area, AspectRatio, Include, Style};
 use crate::ui::icons::{self, Icon};
@@ -12,53 +11,10 @@ use eframe::egui::{
     self, Align, Id, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
 
-/// The height of a group: its label, the gap and the control.
-const GROUP_HEIGHT: f32 = 13.0 + LABEL_GAP + CONTROL_HEIGHT;
-const LABEL_GAP: f32 = 7.0;
-const CONTROL_HEIGHT: f32 = kit::outline::HEIGHT;
-/// The room around a hairline between two groups, each side.
-const GROUP_GAP: f32 = 14.0;
-const LINE_GAP: f32 = 14.0;
-/// The room above the first line and below the last.
-const TOP: f32 = 4.0;
-const BOTTOM: f32 = 18.0;
-/// One toggle of the Include pill.
-const TOGGLE: egui::Vec2 = vec2(30.0, CONTROL_HEIGHT - 2.0 * kit::outline::INSET);
-/// The room between neighbouring toggles.
-const TOGGLE_GAP: f32 = 2.0;
-/// What the three toggles and their gaps take, with the well's inset around them.
-const INCLUDE_WIDTH: f32 = 3.0 * TOGGLE.x + 2.0 * TOGGLE_GAP + 2.0 * kit::outline::INSET;
+/// Enough for the three area choices, all six swatches and the two rulers.
+pub(super) const WIDTH: f32 = 344.;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Group {
-    Area,
-    Style,
-    Size,
-    Background,
-    Include,
-}
-
-impl Group {
-    const ALL: [Self; 5] = [
-        Self::Area,
-        Self::Style,
-        Self::Size,
-        Self::Background,
-        Self::Include,
-    ];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::Area => tr_c!("what the image shows", "Area"),
-            Self::Style => tr!("Style"),
-            Self::Size => tr_c!("text or image size", "Size"),
-            Self::Background => tr!("Background"),
-            Self::Include => tr!("Include"),
-        }
-    }
-}
-
-/// Which groups share a line: each takes the next place on the line it is on unless it would
+/// Which segments share a line: each takes the next place on the line it is on unless it would
 /// pass `room`, then starts the next. Always at least one group a line.
 pub(super) fn lines(widths: &[f32], room: f32, gap: f32) -> Vec<Vec<usize>> {
     let mut lines: Vec<Vec<usize>> = Vec::new();
@@ -106,172 +62,212 @@ fn size_options(enabled: bool) -> Vec<Segment<'static, AspectRatio>> {
         .collect()
 }
 
-/// The Size control shows what is applied: the capture's own proportions in the Chart style.
-fn size_shown(input: &Input<'_>) -> AspectRatio {
-    input.config.effective_size()
-}
-
-fn control_width(ui: &Ui, group: Group, input: &Input<'_>) -> f32 {
-    match group {
-        Group::Area => kit::segments_width(ui, &area_options(input)),
-        Group::Style => kit::segments_width(ui, &style_options()),
-        Group::Size => kit::segments_width(ui, &size_options(input.config.size_enabled())),
-        Group::Background => swatches::WIDTH,
-        Group::Include => INCLUDE_WIDTH,
-    }
-}
-
-fn group_width(ui: &Ui, group: Group, input: &Input<'_>) -> f32 {
-    let label = kit::galley(
-        ui,
-        group.label(),
-        size::SUBHEADLINE,
-        REGULAR,
-        theme::text_secondary(),
-        f32::INFINITY,
-    );
-    control_width(ui, group, input).max(label.size().x)
-}
-
-/// Draws the groups, wrapped to the window, and the hairline under them.
-pub(super) fn show(ui: &mut Ui, input: &Input<'_>, width: f32, output: &mut Output) {
-    let widths: Vec<f32> = Group::ALL
+fn options<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: Id,
+    choices: &[Segment<'_, T>],
+    current: T,
+    enabled: bool,
+) -> Option<T> {
+    let width = ui.available_width();
+    let widths = choices
         .iter()
-        .map(|group| group_width(ui, *group, input))
-        .collect();
-    let rows = lines(&widths, width - 2.0 * PAD, 2.0 * GROUP_GAP + 1.0);
-    let height =
-        TOP + rows.len() as f32 * GROUP_HEIGHT + (rows.len() - 1) as f32 * LINE_GAP + BOTTOM;
-    let (band, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    for (row, line) in rows.iter().enumerate() {
-        let y = band.top() + TOP + row as f32 * (GROUP_HEIGHT + LINE_GAP);
-        let mut x = band.left() + PAD;
-        for (place, &index) in line.iter().enumerate() {
-            if place > 0 {
-                let at = x - GROUP_GAP - 0.5;
-                ui.painter().vline(
-                    at,
-                    y..=(y + GROUP_HEIGHT),
-                    Stroke::new(1.0, theme::separator()),
-                );
-            }
-            let rect = Rect::from_min_size(pos2(x, y), vec2(widths[index], GROUP_HEIGHT));
-            let group = Group::ALL[index];
-            // A child that is not allocated: the band is already, and a scope would move the
-            // cursor back to its own bottom.
-            let mut child = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(rect)
-                    .layout(Layout::top_down(Align::Min)),
-            );
-            draw(&mut child, group, input, output);
-            x += widths[index] + 2.0 * GROUP_GAP + 1.0;
+        .map(|choice| kit::segments_width(ui, std::slice::from_ref(choice)))
+        .collect::<Vec<_>>();
+    let mut picked = None;
+    for row in lines(&widths, width, -2. * kit::outline::INSET) {
+        let first = row[0];
+        let items = &choices[first..first + row.len()];
+        let key = if first == 0 {
+            id
+        } else {
+            id.with(("wrap", first))
+        };
+        let even = width / items.len() as f32;
+        let response = if enabled && row.iter().all(|&i| widths[i] <= even) {
+            kit::segments_filling(ui, key, items, current, width)
+        } else {
+            kit::segments(ui, key, items, current, enabled)
+        };
+        if response.is_some() {
+            picked = response;
         }
     }
-    ui.painter().hline(
-        band.x_range(),
-        band.bottom(),
-        Stroke::new(1.0, theme::separator()),
-    );
+    picked
 }
 
-fn draw(ui: &mut Ui, group: Group, input: &Input<'_>, output: &mut Output) {
-    ui.spacing_mut().item_spacing = vec2(0.0, LABEL_GAP);
-    ui.label(kit::text(
-        group.label(),
-        size::SUBHEADLINE,
-        REGULAR,
-        theme::text_secondary(),
-    ));
-    let config = input.config;
-    match group {
-        Group::Area => {
-            let id = Id::unique("studio-area");
-            if let Some(area) = kit::segments(ui, id, &area_options(input), config.area, true)
-                && (area != config.area || area == Area::Portion)
+fn label(ui: &mut Ui, name: &str, value: Option<&str>) {
+    let left = kit::galley(
+        ui,
+        name,
+        size::BODY,
+        kit::SEMIBOLD,
+        theme::text_primary(),
+        f32::INFINITY,
+    );
+    let right = value.map(|text| {
+        kit::paragraph(
+            ui,
+            text,
+            size::SUBHEADLINE,
+            REGULAR,
+            theme::text_secondary(),
+            ui.available_width(),
+        )
+    });
+    let together = right
+        .as_ref()
+        .is_none_or(|v| v.size().x + left.size().x + 8. <= ui.available_width());
+    let extra = right.as_ref().map_or(0., |v| v.size().y);
+    let height = if together {
+        left.size().y.max(extra)
+    } else {
+        left.size().y + extra
+    };
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    ui.painter().galley(row.min, left, theme::text_primary());
+    if let Some(value) = right {
+        let pos = if together {
+            pos2(
+                row.right() - value.size().x,
+                row.center().y - value.size().y * 0.5,
+            )
+        } else {
+            pos2(row.left(), row.bottom() - value.size().y)
+        };
+        ui.painter().galley(pos, value, theme::text_secondary());
+    }
+}
+
+pub(super) fn show(ui: &mut Ui, rect: Rect, input: &Input<'_>, output: &mut Output) {
+    let mut side = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    side.set_clip_rect(rect.intersect(ui.clip_rect()));
+    let short = rect.height() < 550.;
+    let gap = if short { 4. } else { 9. };
+    side.spacing_mut().item_spacing = vec2(0., gap);
+    egui::ScrollArea::vertical()
+        .id_salt("picture-options")
+        .auto_shrink([false, false])
+        .show(&mut side, |ui| {
+            let config = input.config;
+            let divider = |ui: &mut Ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), gap), Sense::hover());
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.center().y,
+                    Stroke::new(1., theme::separator()),
+                );
+            };
+            ui.add_space(gap);
+            label(ui, tr_c!("what the image shows", "Area"), None);
+            if let Some(area) = options(
+                ui,
+                Id::unique("studio-area"),
+                &area_options(input),
+                config.area,
+                true,
+            ) && (area != config.area || area == Area::Portion)
             {
                 output.actions.push(Action::SetArea(area));
             }
-        }
-        Group::Style => {
-            let id = Id::unique("studio-style");
-            if let Some(style) = kit::segments(ui, id, &style_options(), config.style, true)
-                && style != config.style
+            ui.add_space(gap);
+            label(ui, tr!("Style"), None);
+            if let Some(style) = options(
+                ui,
+                Id::unique("studio-style"),
+                &style_options(),
+                config.style,
+                true,
+            ) && style != config.style
             {
                 output.actions.push(Action::SetStyle(style));
             }
-        }
-        Group::Size => {
+            ui.add_space(gap);
+            let shown = config.effective_size();
+            label(ui, tr!("Aspect ratio"), Some(shown.tooltip()));
             let enabled = config.size_enabled();
-            let options = size_options(enabled);
-            let id = Id::unique("studio-size");
-            if let Some(size) = kit::segments(ui, id, &options, size_shown(input), enabled)
-                && size != config.size
+            if let Some(size) = options(
+                ui,
+                Id::unique("studio-size"),
+                &size_options(enabled),
+                shown,
+                enabled,
+            ) && size != config.size
             {
                 output.actions.push(Action::SetSize(size));
             }
-        }
-        Group::Background => {
-            if let Some(background) = swatches::row(ui, config.background)
+            divider(ui);
+            label(ui, tr!("Background"), Some(config.background.label()));
+            ui.add_space(3.);
+            if let Some(background) = swatches::row(ui, config.background, rect.height() >= 665.)
                 && background != config.background
             {
                 output.actions.push(Action::SetBackground(background));
             }
-        }
-        Group::Include => include(ui, input, output),
-    }
+            ui.add_space(3.);
+            divider(ui);
+            label(ui, tr!("Include"), None);
+            include(ui, input, output);
+            divider(ui);
+            footer::framing(ui, input, output);
+            ui.add_space(gap);
+        });
 }
 
 /// What an Include toggle says, and whether it can be used.
 struct Toggle {
-    icon: Icon,
     name: &'static str,
     on: bool,
     /// Why it cannot be used, if it cannot.
     unavailable: Option<&'static str>,
 }
 
-/// The three toggles in one pill, each switching its part on and off by itself.
+/// Three named checkboxes, each switching its part on and off by itself.
 fn include(ui: &mut Ui, input: &Input<'_>, output: &mut Output) {
     let config = input.config;
     let include = config.include;
     let toggles = [
         Toggle {
-            icon: Icon::Indicators,
             name: tr!("Indicators"),
             on: include.indicators,
             unavailable: (!input.has_indicators).then_some(tr!("No indicators on this chart")),
         },
         Toggle {
-            icon: Icon::Pencil,
             name: tr!("Drawings"),
             on: include.drawings,
             unavailable: (!input.has_drawings).then_some(tr!("No visible drawings")),
         },
         Toggle {
-            icon: Icon::Branding,
             name: tr!("Local Charts mark"),
             on: include.branding,
             unavailable: (config.style != Style::Styled)
                 .then_some(tr!("The mark belongs to the Styled look")),
         },
     ];
-    let (track, _) = ui.allocate_exact_size(vec2(INCLUDE_WIDTH, CONTROL_HEIGHT), Sense::hover());
-    kit::outline::paint_track(
-        ui.painter(),
-        track,
-        kit::outline::RADIUS,
-        kit::outline::Wash::Rest,
-    );
     for (index, toggle) in toggles.iter().enumerate() {
-        let cell = Rect::from_min_size(
-            pos2(
-                track.left() + kit::outline::INSET + index as f32 * (TOGGLE.x + TOGGLE_GAP),
-                track.top() + kit::outline::INSET,
-            ),
-            TOGGLE,
-        );
         let usable = toggle.unavailable.is_none();
+        let lit = toggle.on && usable;
+        let color = if usable {
+            theme::text_primary()
+        } else {
+            theme::text_tertiary()
+        };
+        let width = ui.available_width();
+        let text = kit::paragraph(
+            ui,
+            toggle.name,
+            size::BODY,
+            REGULAR,
+            color,
+            (width - 32.).max(32.),
+        );
+        let (cell, _) =
+            ui.allocate_exact_size(vec2(width, (text.size().y + 4.).max(23.)), Sense::hover());
         let response = ui.interact(
             cell,
             Id::unique(("studio-include", index)),
@@ -281,42 +277,44 @@ fn include(ui: &mut Ui, input: &Input<'_>, output: &mut Output) {
                 Sense::hover()
             },
         );
-        let described = if toggle.on && usable {
+        let described = if lit {
             tr!("{name}, on", name = toggle.name)
         } else {
             tr!("{name}, off", name = toggle.name)
         };
         let response = crate::ui::accessibility::label(response, described)
             .on_hover_text(toggle.unavailable.unwrap_or(toggle.name));
-        let lit = toggle.on && usable;
-        if lit {
-            kit::outline::paint_plate(ui.painter(), cell, kit::outline::PLATE_RADIUS, false);
-        } else if usable && response.hovered() {
-            ui.painter()
-                .rect_filled(cell, kit::outline::PLATE_RADIUS, theme::ink(10));
+        if usable && response.hovered() {
+            ui.painter().rect_filled(cell, 4., theme::ink(10));
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        if usable && response.has_focus() {
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(cell, 4., Stroke::new(1., color), StrokeKind::Inside);
+        }
+        let check =
+            Rect::from_center_size(pos2(cell.left() + 10., cell.center().y), vec2(16., 16.));
+        if lit {
+            ui.painter().rect_filled(check, 4., color);
+            icons::paint(
+                ui.painter(),
+                check.shrink(2.),
+                Icon::Check,
+                theme::floating(),
+            );
+        } else {
             ui.painter().rect_stroke(
-                cell,
-                kit::outline::PLATE_RADIUS,
-                Stroke::new(1.5, theme::text_secondary()),
+                check,
+                4.,
+                Stroke::new(1., theme::text_tertiary()),
                 StrokeKind::Inside,
             );
         }
-        let tint = match (usable, lit) {
-            (false, _) => theme::text_tertiary(),
-            (true, true) => theme::text_primary(),
-            (true, false) => theme::text_secondary(),
-        };
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(cell.center(), egui::Vec2::splat(13.0)),
-            toggle.icon,
-            tint,
+        ui.painter().galley(
+            pos2(cell.left() + 28., cell.center().y - text.size().y * 0.5),
+            text,
+            color,
         );
-        if usable && response.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
         if usable && response.clicked() {
             output
                 .actions

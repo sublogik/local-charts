@@ -9,10 +9,15 @@
 //!
 //! # Rules
 //!
+//! * Who takes part is a [`MemberId`]: a tab, one slot of a layout that has a link of its own, or
+//!   a slot popped out of its layout into a tab or window of its own.
 //! * A tab is in one group (a [`LinkColor`]) or none. Membership lives on the tab; the hub reads
 //!   it fresh every tick from the tabs that exist, so a closed, moved or recoloured tab cannot
 //!   leave a stale subscriber behind and a group with no tabs keeps nothing.
-//! * The four switches ([`LinkToggles`]) belong to the group: one set per colour.
+//! * Colours join tabs across the app. A layout has groups of its own beside them, numbered
+//!   without a limit, which join its slots ([`GroupKey`]).
+//! * The four switches ([`LinkToggles`]) belong to the group: one set per colour, and one per
+//!   numbered group, kept with its layout.
 //! * Only a user's action is a [`LinkSignal`]. What the hub delivers is applied by the target
 //!   without queueing a signal of its own, so nothing echoes (there is no value comparison in
 //!   the loop guard; see `ChartWorkspace::apply_link`).
@@ -36,6 +41,49 @@ use local_charts_market_core::Timeframe;
 
 /// Tabs are named by the same id the tab strip uses.
 pub type TabId = u64;
+
+/// Who is in a group.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum MemberId {
+    Tab(TabId),
+    /// A slot of a tab's layout, with a link of its own.
+    Slot {
+        tab: TabId,
+        slot: u64,
+    },
+    /// A slot that left its layout and is a tab of its own, still in the layout's group.
+    Window(TabId),
+}
+
+impl From<TabId> for MemberId {
+    fn from(tab: TabId) -> Self {
+        Self::Tab(tab)
+    }
+}
+
+impl MemberId {
+    /// The tab it is, or is in.
+    pub fn tab(self) -> TabId {
+        match self {
+            Self::Tab(tab) | Self::Slot { tab, .. } | Self::Window(tab) => tab,
+        }
+    }
+}
+
+/// What joins members.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum GroupKey {
+    /// A colour, for tabs of any window.
+    Color(LinkColor),
+    /// A numbered group of the layout open in `tab`.
+    Layout { tab: TabId, number: u32 },
+}
+
+impl From<LinkColor> for GroupKey {
+    fn from(color: LinkColor) -> Self {
+        Self::Color(color)
+    }
+}
 
 /// The nine colour tags, in the order the menu shows them.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -76,6 +124,12 @@ impl LinkColor {
             Self::Pink => tr!("Pink"),
             Self::Violet => tr!("Violet"),
         }
+    }
+
+    /// The colour that marks a layout's group `number`, from 1. Higher ones are marked by number.
+    pub fn of_group(number: u32) -> Option<Self> {
+        let index = usize::try_from(number).ok()?.checked_sub(1)?;
+        Self::ALL.get(index).copied()
     }
 
     /// The spelling stored on disk.
@@ -182,6 +236,8 @@ impl LinkToggles {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LinkTable {
     by_color: BTreeMap<LinkColor, LinkToggles>,
+    /// Those of the numbered groups, as the open layouts say. Stored with the layouts, not here.
+    by_layout: BTreeMap<(TabId, u32), LinkToggles>,
 }
 
 impl LinkTable {
@@ -190,6 +246,22 @@ impl LinkTable {
 
     pub fn toggles(&self, color: LinkColor) -> LinkToggles {
         self.by_color.get(&color).copied().unwrap_or_default()
+    }
+
+    pub fn toggles_of(&self, group: GroupKey) -> LinkToggles {
+        match group {
+            GroupKey::Color(color) => self.toggles(color),
+            GroupKey::Layout { tab, number } => self
+                .by_layout
+                .get(&(tab, number))
+                .copied()
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Notes the switches of a layout's group, for as long as this table lasts.
+    pub fn note_layout_group(&mut self, tab: TabId, number: u32, toggles: LinkToggles) {
+        self.by_layout.insert((tab, number), toggles);
     }
 
     /// Returns whether anything changed.
@@ -291,22 +363,23 @@ impl LinkOutbox {
     }
 }
 
-/// What the hub needs to know about one tab, read from the tabs themselves each tick.
+/// What the hub needs to know about one member, read from the tabs themselves each tick.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
-    pub tab: TabId,
-    pub color: Option<LinkColor>,
-    /// The market of the tab's focused chart, when it has one, as a whole row (so a group's
-    /// first tab can seed it). Only filled for a tab that has a colour. Lets the hub skip telling
-    /// a tab what it already shows.
+    pub id: MemberId,
+    pub group: Option<GroupKey>,
+    /// The market of the tab's focused chart, or of what the slot shows, when it has one, as a
+    /// whole row (so a group's first member can seed it). Only filled for one that is in a group.
+    /// Lets the hub skip telling a member what it already shows.
     pub market: Option<Box<WatchlistInstrument>>,
-    pub timeframe: Timeframe,
+    /// `None` for a panel, which has none and is told none.
+    pub timeframe: Option<Timeframe>,
 }
 
-/// Something one tab is told to apply.
+/// Something one member is told to apply.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Delivery {
-    pub target: TabId,
+    pub target: MemberId,
     /// Grows across the whole app. A target keeps the newest it has applied per kind and drops
     /// anything older.
     pub sequence: u64,
@@ -315,18 +388,18 @@ pub struct Delivery {
 
 #[derive(Debug, Default)]
 struct Group {
-    members: BTreeSet<TabId>,
+    members: BTreeSet<MemberId>,
     market: Option<Box<WatchlistInstrument>>,
     timeframe: Option<Timeframe>,
     view: Option<HorizontalChange>,
 }
 
-/// The coordinator. It keeps, per colour, who is in it and the latest value of each kind that was
+/// The coordinator. It keeps, per group, who is in it and the latest value of each kind that was
 /// shared, and turns signals into deliveries. It holds no tab and does no I/O.
 #[derive(Debug, Default)]
 pub struct LinkHub {
     sequence: u64,
-    groups: HashMap<LinkColor, Group>,
+    groups: HashMap<GroupKey, Group>,
 }
 
 impl LinkHub {
@@ -342,28 +415,28 @@ impl LinkHub {
     /// tick, a recolour, a restore) is a joiner; at a restore every tab is new at once and the
     /// hub is empty, so nothing is delivered and no restored tab is overwritten.
     pub fn reconcile(&mut self, members: &[Member], table: &LinkTable) -> Vec<Delivery> {
-        let mut now: HashMap<LinkColor, Vec<&Member>> = HashMap::new();
+        let mut now: HashMap<GroupKey, Vec<&Member>> = HashMap::new();
         for member in members {
-            if let Some(color) = member.color {
-                now.entry(color).or_default().push(member);
+            if let Some(key) = member.group {
+                now.entry(key).or_default().push(member);
             }
         }
         // A group with no tabs keeps nothing.
-        self.groups.retain(|color, _| now.contains_key(color));
+        self.groups.retain(|key, _| now.contains_key(key));
 
         let mut deliveries = Vec::new();
-        let mut colors: Vec<_> = now.keys().copied().collect();
-        colors.sort();
-        for color in colors {
-            let present = &now[&color];
-            let toggles = table.toggles(color);
-            let group = self.groups.entry(color).or_default();
-            let ids: BTreeSet<TabId> = present.iter().map(|member| member.tab).collect();
+        let mut keys: Vec<_> = now.keys().copied().collect();
+        keys.sort();
+        for key in keys {
+            let present = &now[&key];
+            let toggles = table.toggles_of(key);
+            let group = self.groups.entry(key).or_default();
+            let ids: BTreeSet<MemberId> = present.iter().map(|member| member.id).collect();
             // Members seen before this call are not joiners; closed ones simply vanish.
             let joiners: Vec<&Member> = present
                 .iter()
                 .copied()
-                .filter(|member| !group.members.contains(&member.tab))
+                .filter(|member| !group.members.contains(&member.id))
                 .collect();
             // The tab that has been in the group longest (the lowest id, so it does not depend on
             // the order tabs are listed in) stands for what the group holds until someone changes
@@ -371,8 +444,8 @@ impl LinkHub {
             let veteran = present
                 .iter()
                 .copied()
-                .filter(|member| group.members.contains(&member.tab))
-                .min_by_key(|member| member.tab);
+                .filter(|member| group.members.contains(&member.id))
+                .min_by_key(|member| member.id);
             group.members = ids;
 
             // The first tab of a group seeds what the group holds, so the next one to join has
@@ -389,7 +462,7 @@ impl LinkHub {
                     group.market = seed.market.clone();
                 }
                 if toggles.interval && group.timeframe.is_none() {
-                    group.timeframe = Some(seed.timeframe);
+                    group.timeframe = seed.timeframe;
                 }
             }
 
@@ -407,19 +480,19 @@ impl LinkHub {
                     let sequence = self.sequence + 1;
                     self.sequence = sequence;
                     deliveries.push(Delivery {
-                        target: joiner.tab,
+                        target: joiner.id,
                         sequence,
                         signal: LinkSignal::Market(market.clone()),
                     });
                 }
                 if toggles.interval
                     && let Some(timeframe) = group.timeframe
-                    && joiner.timeframe != timeframe
+                    && joiner.timeframe.is_some_and(|held| held != timeframe)
                 {
                     let sequence = self.sequence + 1;
                     self.sequence = sequence;
                     deliveries.push(Delivery {
-                        target: joiner.tab,
+                        target: joiner.id,
                         sequence,
                         signal: LinkSignal::Timeframe(timeframe),
                     });
@@ -430,7 +503,7 @@ impl LinkHub {
                     let sequence = self.sequence + 1;
                     self.sequence = sequence;
                     deliveries.push(Delivery {
-                        target: joiner.tab,
+                        target: joiner.id,
                         sequence,
                         signal: LinkSignal::View(view),
                     });
@@ -447,24 +520,24 @@ impl LinkHub {
     /// shows is not sent again.
     pub fn ingest(
         &mut self,
-        origin: TabId,
+        origin: MemberId,
         signal: LinkSignal,
         members: &[Member],
         table: &LinkTable,
     ) -> Vec<Delivery> {
-        let Some(color) = members
+        let Some(key) = members
             .iter()
-            .find(|member| member.tab == origin)
-            .and_then(|member| member.color)
+            .find(|member| member.id == origin)
+            .and_then(|member| member.group)
         else {
             return Vec::new();
         };
-        let toggles = table.toggles(color);
+        let toggles = table.toggles_of(key);
         if !toggles.enables(signal.kind()) {
             return Vec::new();
         }
         let sequence = self.next_sequence();
-        let group = self.groups.entry(color).or_default();
+        let group = self.groups.entry(key).or_default();
         group.members.insert(origin);
         match &signal {
             LinkSignal::Market(market) => group.market = Some(market.clone()),
@@ -473,17 +546,19 @@ impl LinkHub {
         }
         members
             .iter()
-            .filter(|member| member.tab != origin && member.color == Some(color))
+            .filter(|member| member.id != origin && member.group == Some(key))
             .filter(|member| match &signal {
                 LinkSignal::Market(market) => !member
                     .market
                     .as_ref()
                     .is_some_and(|held| held.instrument.is_same_market(&market.instrument)),
-                LinkSignal::Timeframe(timeframe) => member.timeframe != *timeframe,
+                LinkSignal::Timeframe(timeframe) => {
+                    member.timeframe.is_some_and(|held| held != *timeframe)
+                }
                 LinkSignal::View(_) => true,
             })
             .map(|member| Delivery {
-                target: member.tab,
+                target: member.id,
                 sequence,
                 signal: signal.clone(),
             })
@@ -499,13 +574,13 @@ impl LinkHub {
         &mut self,
         members: &[Member],
         table: &LinkTable,
-        signals: Vec<(TabId, Vec<LinkSignal>)>,
+        signals: Vec<(MemberId, Vec<LinkSignal>)>,
     ) -> Vec<Delivery> {
         let mut all = self.reconcile(members, table);
         // What each tab said itself this tick, and when. `ingest` leaves a signal's own origin
         // out of its deliveries, so without this a tab that spoke last would still be handed
         // an older signal of another tab, and end up unlike the tabs that took its value.
-        let mut said: HashMap<(TabId, LinkKind), u64> = HashMap::new();
+        let mut said: HashMap<(MemberId, LinkKind), u64> = HashMap::new();
         for (origin, signals) in signals {
             for signal in signals {
                 let kind = signal.kind();
@@ -527,19 +602,21 @@ impl LinkHub {
     /// The most recent value the group shares, for tests.
     #[cfg(test)]
     pub fn group_timeframe(&self, color: LinkColor) -> Option<Timeframe> {
-        self.groups.get(&color).and_then(|group| group.timeframe)
+        self.groups
+            .get(&color.into())
+            .and_then(|group| group.timeframe)
     }
 
     #[cfg(test)]
     pub fn group_market(&self, color: LinkColor) -> Option<&WatchlistInstrument> {
         self.groups
-            .get(&color)
+            .get(&color.into())
             .and_then(|group| group.market.as_deref())
     }
 
     #[cfg(test)]
     pub fn has_group(&self, color: LinkColor) -> bool {
-        self.groups.contains_key(&color)
+        self.groups.contains_key(&color.into())
     }
 }
 

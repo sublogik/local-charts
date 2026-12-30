@@ -29,12 +29,15 @@ pub(super) fn win_panel(ui: &mut Ui, stats: &PortfolioStatistics, content_height
                 );
                 return;
             }
-            header.label(kit::text(
-                tr!("{n} priced", n = priced),
-                kit::size::SUBHEADLINE,
-                REGULAR,
-                caption_color(),
-            ));
+            header.add(
+                eframe::egui::Label::new(kit::text(
+                    tr!("{n} priced", n = priced),
+                    kit::size::SUBHEADLINE,
+                    REGULAR,
+                    caption_color(),
+                ))
+                .truncate(),
+            );
             paint_win_rate(ui, area, stats);
         },
     );
@@ -75,7 +78,14 @@ fn paint_win_rate(ui: &Ui, area: Rect, stats: &PortfolioStatistics) {
         SEMIBOLD,
         theme::text_primary(),
     );
-    let caption = line(ui, tr!("win rate"), kit::size::CAPTION, REGULAR, secondary);
+    let caption = kit::galley_fitted(
+        ui,
+        tr!("win rate"),
+        kit::size::CAPTION,
+        REGULAR,
+        secondary,
+        (diameter - 2. * width - 7.).max(1.),
+    );
     let stack = rate.size().y + caption.size().y;
     let top = centre.y - stack / 2.0;
     draw(ui, pos2(centre.x - rate.size().x / 2.0, top), &rate);
@@ -100,9 +110,13 @@ fn paint_win_rate(ui: &Ui, area: Rect, stats: &PortfolioStatistics) {
         let middle = first + (index as f32 + 0.5) * row_height;
         ui.painter()
             .circle_filled(pos2(x0 + 5.0, middle), 4.5, *colour);
-        text_at(
+        let bounds = eframe::egui::Rect::from_min_max(
+            pos2(x0 + 16., middle - 10.),
+            pos2(x0 + legend_width - 28., middle + 10.),
+        );
+        crate::ui::portfolio::overview::hero::text(
             ui,
-            pos2(x0 + 18.0, middle),
+            bounds,
             Align2::LEFT_CENTER,
             label,
             kit::size::SUBHEADLINE,

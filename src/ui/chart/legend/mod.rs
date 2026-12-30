@@ -128,7 +128,7 @@ impl Set {
 /// Sets `row` to at most `room` wide: values go from the end first, then the inputs, then the
 /// name is cut.
 fn set(painter: &egui::Painter, row: &Row, room: f32, look: Look) -> Set {
-    let ink = if row.visible {
+    let ink = if row.shown() {
         look.text
     } else {
         look.text.gamma_multiply(HIDDEN)
@@ -394,7 +394,7 @@ fn icon(button: Button, row: &Row) -> Icon {
         Button::Eye if row.visible => Icon::Eye,
         Button::Eye => Icon::EyeSlash,
         Button::Settings => Icon::Sliders,
-        Button::Source => Icon::Braces,
+        Button::Source => Icon::Code,
         Button::Remove => Icon::Trash,
         Button::More => Icon::Ellipsis,
     }
@@ -535,7 +535,7 @@ fn show_row(
     let name = ui.interact(resting, id, Sense::click_and_drag());
     let name = crate::ui::accessibility::label(
         name,
-        if row.visible {
+        if row.shown() {
             tr!("{title}, shown", title = row.full_title)
         } else {
             tr!("{title}, hidden", title = row.full_title)
@@ -596,6 +596,9 @@ fn show_row(
             Some(Mark::LoadingHistory { .. }) => tr!("Loading…").to_owned(),
             Some(Mark::HistoryUnavailable) => tr!("Could not calculate this indicator.").to_owned(),
             Some(Mark::NoVolume) => tr!("No volume data").to_owned(),
+            Some(Mark::HiddenOnTimeframe) if matches!(row.key, IndicatorKey::Script(_)) => {
+                tr!("Hidden on this timeframe. Script alerts stay active.").to_owned()
+            }
             Some(Mark::HiddenOnTimeframe) => tr!("Hidden on this timeframe").to_owned(),
             _ => return,
         };

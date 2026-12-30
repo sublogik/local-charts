@@ -23,9 +23,12 @@ pub enum StepKey {
     CoinMarketCap,
     Schwab,
     Massive,
+    Finnhub,
     IbkrDesktop,
     MetaTrader,
+    IbkrFlex,
     SecEdgar,
+    PhoneLink,
     Sync,
     TradingView,
 }
@@ -33,7 +36,7 @@ pub enum StepKey {
 impl StepKey {
     /// Every step, in the order the assistant shows them. TradingView is last: it is not a setting
     /// but an offer to bring a whole account over, which is best done once the rest is ready.
-    pub const ORDER: [Self; 12] = [
+    pub const ORDER: [Self; 15] = [
         Self::Alpaca,
         Self::SecEdgar,
         Self::Oanda,
@@ -42,8 +45,11 @@ impl StepKey {
         Self::CoinMarketCap,
         Self::Schwab,
         Self::Massive,
+        Self::Finnhub,
         Self::IbkrDesktop,
         Self::MetaTrader,
+        Self::IbkrFlex,
+        Self::PhoneLink,
         Self::Sync,
         Self::TradingView,
     ];
@@ -58,9 +64,12 @@ impl StepKey {
             Self::CoinMarketCap => "coinmarketcap",
             Self::Schwab => "schwab",
             Self::Massive => "massive",
+            Self::Finnhub => "finnhub",
             Self::IbkrDesktop => "ibkr-desktop",
             Self::MetaTrader => "metatrader",
+            Self::IbkrFlex => "ibkr-flex",
             Self::SecEdgar => "sec-edgar",
+            Self::PhoneLink => "phone-link",
             Self::Sync => "icloud-sync",
             Self::TradingView => "tradingview",
         }

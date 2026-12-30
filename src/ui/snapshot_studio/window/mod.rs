@@ -4,11 +4,8 @@
 //! state of its own beyond what egui remembers (focus, a drag in progress), makes no thread and
 //! never touches the configuration. The workspace applies the actions and draws again.
 //!
-//! Layout, top to bottom: the title and the close button; the controls in groups (Area, Style,
-//! Size, Background, Include), wrapped onto a second line where the window is too narrow; the
-//! preview in a rounded well; the Width and Height rulers with Reset view; and the footer with
-//! the image's summary and the two ways to export it. The window is as wide as the screen allows
-//! up to [`MAX_WIDTH`] and as tall as the screen allows; the preview takes what the rest leaves.
+//! The image keeps its own space. Options scroll independently beside it (below in a very
+//! narrow window). The actual PNG dimensions and export actions stay in the footer.
 
 mod footer;
 mod preview;
@@ -23,7 +20,7 @@ use crate::model::chart::snapshot::studio::{
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, SEMIBOLD, sheet, size};
 use crate::ui::theme;
-use eframe::egui::{self, Id, Key, Modifiers, TextureId, Vec2, pos2, vec2};
+use eframe::egui::{self, Id, TextureId, Vec2, pos2, vec2};
 
 /// The widest the window gets, in points.
 pub const MAX_WIDTH: f32 = 1120.0;
@@ -121,6 +118,9 @@ pub struct Preview<'a> {
 
 /// What the workspace tells the window each frame.
 pub struct Input<'a> {
+    pub symbol: Option<&'a str>,
+    /// Wall-clock time of this capture, not the last bar or the last preview paint.
+    pub frozen_at: i64,
     pub config: &'a StudioConfig,
     /// The areas on offer, in order.
     pub areas: &'a [Area],
@@ -159,38 +159,75 @@ pub fn window_size(screen: Vec2) -> Vec2 {
 pub fn show(ctx: &egui::Context, id: Id, input: &Input<'_>) -> Output {
     let size = window_size(ctx.content_rect().size());
     let mut output = Output::default();
-    sheet::show(ctx, id, size.x, |ui| {
-        let top = ui.cursor().top();
-        header(ui, size.x, &mut output);
-        toolbar::show(ui, input, size.x, &mut output);
-        let used = ui.cursor().top() - top;
-        let preview_height =
-            (size.y - used - footer::FRAMING_HEIGHT - footer::BAR_HEIGHT).max(MIN_PREVIEW);
-        preview::show(ui, input, size.x, preview_height, &mut output);
-        footer::framing(ui, input, size.x, &mut output);
+    let (_, escaped) = sheet::show_escapable(ctx, id, size.x, |ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        header(ui, size.x, input, &mut output);
+        let height = (size.y - HEADER_HEIGHT - footer::BAR_HEIGHT).max(MIN_PREVIEW);
+        let (body, _) = ui.allocate_exact_size(vec2(size.x, height), egui::Sense::hover());
+        let mut well = body;
+        let mut side = body;
+        let line = egui::Stroke::new(1., theme::separator());
+        ui.painter().hline(body.x_range(), body.top(), line);
+        if size.x >= 660. {
+            well.max.x -= toolbar::WIDTH;
+            side.min.x = well.right();
+            ui.painter().vline(side.left(), side.y_range(), line);
+        } else {
+            well.max.y = well.top() + (height * 0.52).max(MIN_PREVIEW).min(height - 60.);
+            side.min.y = well.bottom();
+            ui.painter().hline(body.x_range(), side.top(), line);
+        }
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(well));
+        preview::show(&mut child, input, well.width(), well.height(), &mut output);
+        toolbar::show(ui, side.shrink2(vec2(PAD, 6.)), input, &mut output);
         footer::bar(ui, input, size.x, &mut output);
     });
-    if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+    if escaped {
         output.actions.push(Action::Close);
     }
     output
 }
 
-fn header(ui: &mut egui::Ui, width: f32, output: &mut Output) {
+fn header(ui: &mut egui::Ui, width: f32, input: &Input<'_>, output: &mut Output) {
     let (row, _) = ui.allocate_exact_size(vec2(width, HEADER_HEIGHT), egui::Sense::hover());
     let title = kit::galley(
         ui,
-        tr!("Studio"),
+        tr!("Screenshot Studio"),
         size::TITLE2,
         SEMIBOLD,
         theme::text_primary(),
         f32::INFINITY,
     );
+    let icon =
+        egui::Rect::from_center_size(pos2(row.left() + PAD + 9., row.center().y), vec2(18., 18.));
+    crate::ui::icons::paint(ui.painter(), icon, Icon::Camera, theme::text_primary());
+    let x = icon.right() + 12.;
+    let end = x + title.size().x + 20.;
     ui.painter().galley(
-        pos2(row.left() + PAD, row.center().y - title.size().y / 2.0),
+        pos2(x, row.center().y - title.size().y / 2.),
         title,
         theme::text_primary(),
     );
+    let area = input.config.area.label();
+    let detail = match input.symbol {
+        Some(symbol) => format!("{symbol}   ·   {area}"),
+        None => area.to_owned(),
+    };
+    let detail = kit::galley(
+        ui,
+        &detail,
+        size::BODY,
+        kit::REGULAR,
+        theme::text_secondary(),
+        f32::INFINITY,
+    );
+    if end + detail.size().x < row.right() - PAD - 40. {
+        ui.painter().galley(
+            pos2(end, row.center().y - detail.size().y / 2.),
+            detail,
+            theme::text_secondary(),
+        );
+    }
     let close = egui::Rect::from_center_size(
         pos2(row.right() - PAD + 4.0 - 14.0, row.center().y),
         vec2(28.0, 28.0),

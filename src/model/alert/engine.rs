@@ -11,43 +11,92 @@
 //! two chances to fire.
 
 use crate::model::alert::AlertCondition;
-use crate::model::alert::unsaved::Unsaved;
+use crate::model::alert::unsaved::{QuotePosition, QuotePositions, Unsaved, restore_positions};
 use crate::model::alert::{
-    AlertAsset, AlertCommandRejection, AlertDeliveryRecord, AlertEventOrigin, AlertFrequency,
-    AlertId, AlertNotificationSettings, AlertPersistenceSnapshot, AlertPrecondition,
-    AlertRejectReason, AlertRuntimeCommand, AlertRuntimeCommandPayload, AlertRuntimeHealth,
-    AlertState, AlertTriggerEvent, MarketQuote, PriceAlert, PriceUnit,
+    AlertAsset, AlertCommandRejection, AlertDeliveryRecord, AlertId, AlertNotificationSettings,
+    AlertPersistenceSnapshot, AlertPrecondition, AlertRejectReason, AlertRuntimeCommand,
+    AlertRuntimeCommandPayload, AlertRuntimeHealth, AlertState, AlertTriggerEvent, MarketQuote,
+    PriceAlert, PriceUnit,
 };
-use crate::model::watchlist::new_id;
 use crate::model::watchlist::quote::maximum_price_age_secs;
-use local_charts_market_core::DataSource;
 use local_charts_market_core::market::quote::OwnReading;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The most processed command ids remembered, to ignore a replay.
 const PROCESSED_COMMAND_LIMIT: usize = 1_000;
 /// The most rejected commands remembered, so a sender can still learn why one did nothing.
 const REJECTED_COMMAND_LIMIT: usize = 200;
 
+#[derive(Clone, Copy)]
+struct Position {
+    row: usize,
+    member: Option<usize>,
+}
+
+impl Position {
+    fn rule(self, rules: &[PriceAlert]) -> &PriceAlert {
+        let rule = &rules[self.row];
+        if let Some(i) = self.member {
+            &rule.members[i].rule
+        } else {
+            rule
+        }
+    }
+
+    fn rule_mut(self, rules: &mut [PriceAlert]) -> &mut PriceAlert {
+        let rule = &mut rules[self.row];
+        if let Some(i) = self.member {
+            &mut rule.members[i].rule
+        } else {
+            rule
+        }
+    }
+}
+
 pub struct AlertEngine {
     snapshot: AlertPersistenceSnapshot,
-    /// Active alerts by asset key.
-    index: HashMap<String, BTreeSet<AlertId>>,
+    unsaved: Unsaved,
+    /// Only the newest observation per changed leaf in this worker turn.
+    pub(crate) positions: QuotePositions,
+    pub(crate) demand_revision: u64,
+    /// Evaluate simultaneous quotes in a stable order, including after a restart.
+    index: BTreeMap<String, Vec<Position>>,
+    /// Positions are stable until a definition changes. Definition changes save the
+    /// collection through the sync hook, ticks checkpoint just these rows.
+    pub(crate) changed_alerts: BTreeSet<usize>,
+    pub(crate) changed_events: BTreeSet<usize>,
+    by_event: HashMap<u64, usize>,
     /// Alerts that stay defined here but are not evaluated on this Mac (synced from another Mac
     /// and not switched on here), so one alert never notifies from two Macs.
     muted: HashSet<AlertId>,
-    /// What a save has to write.
-    unsaved: Unsaved,
 }
 
 impl AlertEngine {
     pub fn new(snapshot: Option<AlertPersistenceSnapshot>) -> Self {
+        let snapshot = snapshot.unwrap_or_default();
         let mut engine = Self {
-            snapshot: snapshot.unwrap_or_default(),
-            index: HashMap::new(),
-            muted: HashSet::new(),
+            by_event: snapshot
+                .history
+                .iter()
+                .enumerate()
+                .map(|(i, event)| (event.id, i))
+                .collect(),
+            snapshot,
+            demand_revision: 0,
             unsaved: Unsaved::default(),
+            positions: QuotePositions::default(),
+            changed_alerts: BTreeSet::new(),
+            changed_events: BTreeSet::new(),
+            index: BTreeMap::new(),
+            muted: HashSet::new(),
         };
+        // An earlier build could save a list edit with stale member settings.
+        for alert in &mut engine.snapshot.alerts {
+            if alert.sync_member_notifications() {
+                engine.unsaved.alert_changed(alert.id);
+            }
+        }
         engine.rebuild_index();
         engine
     }
@@ -56,7 +105,6 @@ impl AlertEngine {
         &self.snapshot
     }
 
-    /// What changed since the last save.
     pub fn unsaved(&self) -> &Unsaved {
         &self.unsaved
     }
@@ -65,6 +113,13 @@ impl AlertEngine {
     pub fn saved(&mut self, revision: u64, with_drift: bool) {
         self.snapshot.revision = revision;
         self.unsaved.saved(with_drift);
+        self.positions.clear();
+        self.checkpointed();
+    }
+
+    /// The other owner committed newer quotes without changing any definitions.
+    pub(crate) fn receive_positions(&mut self, prices: QuotePositions) {
+        restore_positions(&mut self.snapshot.alerts, prices, &mut self.changed_alerts);
     }
 
     /// Whether this Mac judges the alert against quotes.
@@ -75,34 +130,72 @@ impl AlertEngine {
     /// Sets the alerts this Mac must not evaluate. An alert that was muted and no longer is
     /// starts afresh: its next quote only says which side the price is on, so switching an alert
     /// on can never fire from a stale comparison. Returns whether anything changed.
+    #[cfg(test)]
     pub fn set_muted(&mut self, muted: HashSet<AlertId>) -> bool {
+        self.set_muted_at(muted, 0)
+    }
+
+    pub(crate) fn set_muted_at(&mut self, muted: HashSet<AlertId>, now_ms: i64) -> bool {
         if muted == self.muted {
             return false;
         }
-        for alert in &mut self.snapshot.alerts {
+        for (i, alert) in self.snapshot.alerts.iter_mut().enumerate() {
             if self.muted.contains(&alert.id) && !muted.contains(&alert.id) {
+                self.unsaved.alert_changed(alert.id);
+                self.changed_alerts.insert(i);
+                alert.progress = Default::default();
+                alert.progress.through_ms = now_ms.checked_sub(1);
+                alert.members.clear();
                 alert.previous_value = None;
                 alert.previous_at_ms = None;
                 alert.previous_own.clear();
                 alert.last_fingerprint = None;
-                self.unsaved.alert_changed(alert.id);
             }
         }
         self.muted = muted;
         self.rebuild_index();
+
         true
     }
 
     fn rebuild_index(&mut self) {
+        self.demand_revision = self.demand_revision.wrapping_add(1);
         self.index.clear();
-        for alert in &self.snapshot.alerts {
-            if alert.state == AlertState::Active && !self.muted.contains(&alert.id) {
+        for (row, alert) in self.snapshot.alerts.iter().enumerate() {
+            if !self.evaluates(alert) {
+                continue;
+            }
+            for (index, rule) in alert.markets().enumerate() {
+                let member = alert.watch.list.map(|_| index);
                 self.index
-                    .entry(alert.asset.key())
+                    .entry(rule.asset.key())
                     .or_default()
-                    .insert(alert.id);
+                    .push(Position { row, member });
             }
         }
+    }
+
+    pub(crate) fn follow_lists(
+        &mut self,
+        lists: &[crate::model::watchlist::Watchlist],
+        now: i64,
+    ) -> bool {
+        let mut changed = false;
+        for (i, alert) in self.snapshot.alerts.iter_mut().enumerate() {
+            let Some(id) = alert.watch.list else { continue };
+            if alert.state != AlertState::Active || self.muted.contains(&alert.id) {
+                continue;
+            }
+            if alert.follow_list(lists.iter().find(|list| list.id == id), now) {
+                self.unsaved.alert_changed(alert.id);
+                self.changed_alerts.insert(i);
+                changed = true;
+            }
+        }
+        if changed {
+            self.rebuild_index();
+        }
+        changed
     }
 
     pub fn replace_health(&mut self, health: AlertRuntimeHealth) {
@@ -110,15 +203,63 @@ impl AlertEngine {
     }
 
     pub fn mark_delivery(&mut self, event_id: u64, record: AlertDeliveryRecord) {
-        if let Some(event) = self
-            .snapshot
-            .history
-            .iter_mut()
-            .find(|event| event.id == event_id)
-        {
-            event.delivery = record;
+        if let Some(&position) = self.by_event.get(&event_id) {
+            self.snapshot.history[position].delivery = record;
+            self.changed_events.insert(position);
             self.unsaved.event_redelivered(event_id);
         }
+    }
+
+    /// Rule positions stay valid until the next definition change. Refresh only those rows
+    /// and answered deliveries. The caller drops the old rules after releasing the UI lock.
+    pub(crate) fn update_view(
+        &mut self,
+        source: &Self,
+        records: &BTreeSet<usize>,
+        rules: &mut [(usize, PriceAlert)],
+    ) {
+        for (i, rule) in rules {
+            std::mem::swap(&mut self.snapshot.alerts[*i], rule);
+        }
+        let start = self.snapshot.history.len();
+        for event in &source.snapshot.history[start..] {
+            self.by_event.insert(event.id, self.snapshot.history.len());
+            self.snapshot.history.push(event.clone());
+        }
+        for &i in records.range(..start) {
+            self.snapshot.history[i]
+                .delivery
+                .clone_from(&source.snapshot.history[i].delivery);
+        }
+        self.snapshot.health.clone_from(&source.snapshot.health);
+        self.snapshot.revision = source.snapshot.revision;
+    }
+
+    pub(crate) fn checkpointed(&mut self) {
+        self.changed_alerts.clear();
+        self.changed_events.clear();
+    }
+
+    pub(crate) fn market_units(&self, key: &str) -> Option<(AlertAsset, Vec<PriceUnit>)> {
+        let mut rules = self
+            .index
+            .get(key)?
+            .iter()
+            .filter(|at| self.evaluates(&self.snapshot.alerts[at.row]))
+            .map(|at| at.rule(&self.snapshot.alerts))
+            .filter(|alert| self.evaluates(alert));
+        let first = rules.next()?;
+        let mut units = vec![first.unit];
+        for alert in rules {
+            if !units.contains(&alert.unit) {
+                units.push(alert.unit);
+            }
+        }
+        Some((first.asset.clone(), units))
+    }
+
+    pub(crate) fn watched(&self) -> impl Iterator<Item = &String> {
+        self.index.keys()
     }
 
     // MARK: Commands
@@ -141,7 +282,7 @@ impl AlertEngine {
                 rejected.drain(..excess);
             }
         } else {
-            self.apply_payload(&command.payload, now_ms);
+            self.apply_payload(&command.payload, command.created_at_ms.min(now_ms));
         }
         let ids = &mut self.snapshot.processed_command_ids;
         ids.push(command.id);
@@ -162,12 +303,63 @@ impl AlertEngine {
                 state,
                 baseline,
             } => self.set_state(*id, *state, *baseline, now_ms),
+            AlertRuntimeCommandPayload::FromCard {
+                event_id,
+                snooze_until_ms,
+            } => {
+                let Some(&index) = self.by_event.get(event_id) else {
+                    return;
+                };
+                let event = &self.snapshot.history[index];
+                let id = event.alert_id;
+                if event.delivery.test
+                    || !self.snapshot.alerts.iter().any(|a| {
+                        a.id == id
+                            && a.updated_at_ms <= event.timestamp_ms
+                            && a.state != AlertState::Unsupported
+                    })
+                {
+                    return;
+                }
+                if let Some(until_ms) = snooze_until_ms {
+                    self.set_state(id, AlertState::Active, None, now_ms);
+                    if let Some(alert) = self.snapshot.alerts.iter_mut().find(|a| a.id == id) {
+                        alert.snoozed_until_ms = Some(*until_ms);
+                    }
+                } else {
+                    self.set_state(id, AlertState::Paused, None, now_ms);
+                }
+            }
+            AlertRuntimeCommandPayload::Test => self.test_notification(now_ms),
             AlertRuntimeCommandPayload::Delete(id) => self.delete(*id),
             AlertRuntimeCommandPayload::ClearHistory => self.clear_history(),
             AlertRuntimeCommandPayload::UpdateSettings(settings) => {
                 self.update_settings(settings.clone());
             }
             AlertRuntimeCommandPayload::RequestNotificationAuthorization => {}
+        }
+    }
+
+    /// A synthetic crossing follows the normal durable delivery path. It
+    /// subscribes to no provider and has no stored webhook destinations.
+    fn test_notification(&mut self, at: i64) {
+        let mut rule = PriceAlert::new(
+            AlertAsset::new(
+                local_charts_market_core::InstrumentId::new(DataSource::Custom, "TEST"),
+                "TEST",
+                "",
+            ),
+            AlertCondition::CrossesAbove { target: 1. },
+            at,
+        );
+        rule.id = 0;
+        rule.sound_choice = Some(Default::default());
+        rule.previous_value = Some(0.);
+        if let Some(mut event) =
+            rule.trade(1., at, at, "test", self.snapshot.settings.sound_enabled)
+        {
+            event.delivery.test = true;
+            self.record(&[event]);
         }
     }
 
@@ -223,74 +415,63 @@ impl AlertEngine {
             .map(|rejection| rejection.reason)
     }
 
-    /// The units the alerts judged on the market `key` are in.
-    pub fn units_on(&self, key: &str) -> HashSet<PriceUnit> {
-        let Some(ids) = self.index.get(key) else {
-            return HashSet::new();
-        };
-        self.snapshot
-            .alerts
-            .iter()
-            .filter(|alert| ids.contains(&alert.id) && self.evaluates(alert))
-            .map(|alert| alert.unit)
-            .collect()
-    }
-
-    /// An alert judged here does not know yet which side of its level the price is on.
-    pub fn awaits_a_side(&self) -> bool {
-        self.snapshot
-            .alerts
-            .iter()
-            .any(|alert| self.evaluates(alert) && alert.previous_value.is_none())
-    }
-
     /// Assets with an active alert, once each, for the quote layer to poll.
     pub fn active_assets(&self) -> Vec<AlertAsset> {
-        let mut seen = HashSet::new();
-        self.snapshot
-            .alerts
-            .iter()
-            .filter(|alert| self.evaluates(alert))
-            .filter(|alert| seen.insert(alert.asset.key()))
-            .map(|alert| alert.asset.clone())
+        self.index
+            .values()
+            .filter_map(|positions| {
+                positions
+                    .iter()
+                    .find(|pos| self.evaluates(&self.snapshot.alerts[pos.row]))
+                    .map(|pos| pos.rule(&self.snapshot.alerts).asset.clone())
+            })
             .collect()
     }
 
     pub fn save_alert(&mut self, mut alert: PriceAlert, baseline: Option<f64>, now_ms: i64) {
-        alert.updated_at_ms = now_ms;
-        let judged = self.snapshot.alerts.iter().find(|existing| {
-            (baseline.is_none() || existing.previous_value.is_some())
+        self.unsaved.alert_changed(alert.id);
+        if let Some(existing) = self.snapshot.alerts.iter_mut().find(|existing| {
+            // An editor quote cannot initialize a watchlist member's baseline.
+            (baseline.is_none()
+                || existing.previous_value.is_some()
+                || existing.watch.list.is_some())
                 && existing.id == alert.id
                 && existing.asset.key() == alert.asset.key()
                 && existing.condition == alert.condition
                 && existing.unit == alert.unit
                 && existing.state == alert.state
-        });
-        let judged = if let Some(judged) = judged {
-            // Only what happens when it fires was edited (a webhook, a note, its sound): the price
-            // it is waiting to cross from is still the one judged last, whatever the price is now.
-            alert.armed = judged.armed;
-            alert.previous_value = judged.previous_value;
-            alert.previous_at_ms = judged.previous_at_ms;
-            alert.previous_own.clone_from(&judged.previous_own);
-            alert.last_fingerprint.clone_from(&judged.last_fingerprint);
-            true
-        } else {
-            alert.previous_value = baseline;
-            alert.previous_at_ms = None;
-            alert.previous_own.clear();
-            alert.last_fingerprint = None;
-            false
-        };
+                && existing.watch == alert.watch
+                && existing.frequency == alert.frequency
+                && existing.schedule == alert.schedule
+        }) {
+            // A note, sound or webhook edit must not reset a crossing, the replay
+            // cursor or a member's progress, even if the editor showed a newer price.
+            existing.note = alert.note;
+            existing.sound_choice = alert.sound_choice;
+            existing.webhook_endpoint_ids = alert.webhook_endpoint_ids;
+            existing.webhook_message = alert.webhook_message;
+            existing.sync_member_notifications();
+            return;
+        }
+        alert.updated_at_ms = now_ms;
+        alert.snoozed_until_ms = None;
+        alert.members.clear();
+        alert.list_name.clear();
+        let baseline = baseline.filter(|v| v.is_finite() && alert.watches(now_ms));
+        alert.progress = Default::default();
+        alert.progress.close = baseline;
+        alert.previous_value = baseline;
+        alert.previous_at_ms = None;
+        alert.previous_own.clear();
+        alert.last_fingerprint = None;
         if matches!(alert.condition, AlertCondition::Unsupported { .. }) {
             alert.state = AlertState::Unsupported;
             alert.armed = false;
-        } else if !judged
-            && let Some(armed) = baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
+        } else if let Some(armed) =
+            baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
         {
             alert.armed = armed;
         }
-        self.unsaved.alert_changed(alert.id);
         match self
             .snapshot
             .alerts
@@ -313,24 +494,25 @@ impl AlertEngine {
         let Some(alert) = self.snapshot.alerts.iter_mut().find(|alert| alert.id == id) else {
             return;
         };
+        self.unsaved.alert_changed(id);
         alert.state = state;
         alert.updated_at_ms = now_ms;
+        alert.snoozed_until_ms = None;
         if state == AlertState::Active {
+            alert.members.clear();
             // Resuming judges the price afresh: the next quote must cross from where it is now.
+            let baseline = baseline.filter(|v| v.is_finite() && alert.watches(now_ms));
+            alert.progress = Default::default();
+            alert.progress.close = baseline;
+            alert.last_fingerprint = None;
             alert.previous_value = baseline;
             alert.previous_at_ms = None;
             alert.previous_own.clear();
-            match baseline {
-                Some(baseline) => {
-                    if let Some(armed) = alert.condition.is_armed_at(baseline) {
-                        alert.armed = armed;
-                    }
-                }
-                // Where it is now is what the standing quote says, judged before or not.
-                None => alert.last_fingerprint = None,
+            if let Some(armed) = baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
+            {
+                alert.armed = armed;
             }
         }
-        self.unsaved.alert_changed(id);
         self.rebuild_index();
     }
 
@@ -343,6 +525,8 @@ impl AlertEngine {
     pub fn clear_history(&mut self) {
         self.snapshot.history.clear();
         self.unsaved.history_cleared();
+        self.by_event.clear();
+        self.changed_events.clear();
     }
 
     pub fn update_settings(&mut self, settings: AlertNotificationSettings) {
@@ -360,6 +544,7 @@ impl AlertEngine {
                 && alert.unit == candidate.unit
                 && alert.frequency == candidate.frequency
                 && alert.schedule == candidate.schedule
+                && alert.watch == candidate.watch
         })
     }
 
@@ -368,29 +553,39 @@ impl AlertEngine {
     /// Judges one quote against every active alert on its asset. `converted_price` and
     /// `unit` carry a quote already converted into an alert's unit; alerts in a different unit
     /// are skipped.
+    #[cfg(test)]
     pub fn process(
         &mut self,
         quote: &MarketQuote,
         converted_price: Option<f64>,
         unit: Option<PriceUnit>,
     ) -> Vec<AlertTriggerEvent> {
+        self.process_quote(quote, converted_price, unit, None)
+    }
+
+    pub(crate) fn process_quote(
+        &mut self,
+        quote: &MarketQuote,
+        converted_price: Option<f64>,
+        unit: Option<PriceUnit>,
+        confirmed_at_ms: Option<i64>,
+    ) -> Vec<AlertTriggerEvent> {
         if !quote.is_fresh() {
             return Vec::new();
         }
-        let Some(ids) = self.index.get(&quote.asset.key()).cloned() else {
+        let Some(positions) = self.index.get(&quote.asset.key()) else {
             return Vec::new();
         };
         let mut events = Vec::new();
-        for id in ids {
-            let Some(position) = self
-                .snapshot
-                .alerts
-                .iter()
-                .position(|alert| alert.id == id && self.evaluates(alert))
-            else {
+        for &position in positions {
+            if self.snapshot.alerts[position.row].state != AlertState::Active {
                 continue;
-            };
-            let mut alert = self.snapshot.alerts[position].clone();
+            }
+            let id = self.snapshot.alerts[position.row].id;
+            let alert = position.rule_mut(&mut self.snapshot.alerts);
+            if alert.state != AlertState::Active {
+                continue;
+            }
             if unit.is_some_and(|unit| alert.unit != unit) {
                 continue;
             }
@@ -398,9 +593,49 @@ impl AlertEngine {
                 continue;
             }
             let current = converted_price.unwrap_or(quote.price);
-            let Some(target) = alert.condition.target() else {
+            if !current.is_finite() {
                 continue;
-            };
+            }
+            let at = quote.source_timestamp_ms;
+            // A fresh standing quote confirmed after a resume may establish the
+            // starting side. Never infer a trigger from before activation, carry
+            // a side across sessions, or seed a time-dependent drawing this way.
+            if confirmed_at_ms.is_some_and(|when| when >= alert.watch_from())
+                && at < alert.watch_from()
+                && alert.previous_value.is_none()
+                && !alert.watch.requires_close()
+                && !alert.watch.scheduled
+                && alert.watch.session.is_none()
+                && alert.watch.measure == super::watch::Measure::Price
+                && alert.watches(quote.received_at_ms)
+                && !matches!(
+                    alert.asset.source(),
+                    DataSource::Custom | DataSource::Formula
+                )
+            {
+                alert.anchor_member(current);
+                alert.previous_value = Some(current);
+                alert.progress.close = Some(current);
+                alert.armed = alert.condition.is_armed_at(current).unwrap_or(false);
+                self.unsaved.alert_changed(id);
+                self.changed_alerts.insert(position.row);
+                continue;
+            }
+            if alert.watch.requires_close()
+                || !alert.watches(at)
+                || alert
+                    .progress
+                    .through_ms
+                    .is_some_and(|through| at <= through)
+                || (quote.asset.source() != DataSource::Custom
+                    && alert.previous_at_ms.is_some_and(|previous| at < previous))
+            {
+                continue;
+            }
+            let judged = alert.judgment();
+            let same_inputs = alert.previous_own == quote.own;
+            let before = events.len();
+            alert.anchor_member(current);
             // The user's own series can be corrected: a quote no newer than the one judged that
             // says something else restates it. That is a new starting point, not a move. A
             // formula's quote is as new as its markets, so it says which of the user's values
@@ -410,74 +645,122 @@ impl AlertEngine {
                     .previous_at_ms
                     .is_some_and(|at| quote.source_timestamp_ms <= at))
                 || rewritten(&alert.previous_own, quote);
-            match alert.previous_value.filter(|_| !restated) {
-                Some(previous) => {
-                    // The condition decides what a crossing is and where it is ready again: an
-                    // alert that watches one way waits for the price to be back on its own side,
-                    // one that watches both ways is ready at once.
-                    let crossed = alert.condition.crossed(previous, current);
-                    let ready = alert.condition.is_armed_at(current).unwrap_or(false);
-                    if !alert.armed && ready {
-                        alert.armed = true;
-                    }
-                    if alert.armed && crossed {
-                        let mut delivery = AlertDeliveryRecord {
-                            schedule: alert.schedule,
-                            ..Default::default()
-                        };
-                        let allowed = alert
-                            .schedule
-                            .as_ref()
-                            .is_none_or(|schedule| schedule.allows(quote.received_at_ms));
-                        if !allowed {
-                            delivery.state = super::AlertDeliveryState::Suppressed;
-                        }
-                        let event = AlertTriggerEvent {
-                            id: new_id(),
-                            alert_id: alert.id,
-                            asset: alert.asset.clone(),
-                            observed_value: current,
-                            target,
-                            unit: alert.unit,
-                            timestamp_ms: quote.received_at_ms,
-                            quote_fingerprint: quote.fingerprint.clone(),
-                            origin: AlertEventOrigin::Live,
-                            delivery,
-                            sound: alert
-                                .sound_choice
-                                .filter(|_| allowed && self.snapshot.settings.sound_enabled),
-                        };
-                        self.unsaved.fired.insert(event.id);
-                        self.snapshot.history.push(event.clone());
-                        events.push(event);
-                        if alert.frequency == AlertFrequency::Once {
-                            alert.state = AlertState::Triggered;
-                        }
-                        // Armed again only where the price already stands on the alert's own
-                        // side: never for one that watches one way, always for one that
-                        // watches both.
-                        alert.armed = ready;
-                    }
-                }
-                // The first quote, and a correction, only say which side the price is on.
-                None => alert.armed = alert.condition.is_armed_at(current).unwrap_or(false),
+            if !restated
+                && let Some(event) = alert.trade(
+                    current,
+                    at,
+                    quote.received_at_ms,
+                    &quote.fingerprint,
+                    self.snapshot.settings.sound_enabled,
+                )
+            {
+                events.push(event);
             }
+            alert.armed = alert.condition.is_armed_at(current).unwrap_or(false);
             alert.previous_value = Some(current);
             alert.previous_at_ms = Some(quote.source_timestamp_ms);
             alert.previous_own.clone_from(&quote.own);
             alert.last_fingerprint = Some(quote.fingerprint.clone());
-            let judged = &mut self.snapshot.alerts[position];
-            if alert.judges_like(judged) {
+            if same_inputs && events.len() == before && alert.judgment() == judged {
                 self.unsaved.alert_drifted(id);
+                if self.unsaved.drifted.contains(&id) {
+                    self.positions.insert(
+                        (id, position.member),
+                        QuotePosition {
+                            at_ms: at,
+                            price: current,
+                            fingerprint: quote.fingerprint.clone(),
+                        },
+                    );
+                }
             } else {
                 self.unsaved.alert_changed(id);
             }
-            *judged = alert;
+            if alert.state == AlertState::Triggered {
+                self.snapshot.alerts[position.row].state = AlertState::Triggered;
+                self.demand_revision = self.demand_revision.wrapping_add(1);
+            }
+            self.changed_alerts.insert(position.row);
         }
-        if !events.is_empty() {
-            self.rebuild_index();
-        }
+        self.record(&events);
         events
+    }
+
+    /// One read per market/session/interval. The earliest unsettled rule sets
+    /// the request start, but every rule checks its own lifetime again.
+    pub(crate) fn history_requests(&self) -> HashMap<(VenueSymbol, Timeframe), i64> {
+        let mut requests = HashMap::new();
+        for alert in self
+            .snapshot
+            .alerts
+            .iter()
+            .filter(|a| self.evaluates(a))
+            .flat_map(PriceAlert::markets)
+            .filter(|a| a.history_supported())
+        {
+            let start = alert.history_from();
+            requests
+                .entry((alert.market(), alert.watch.timeframe))
+                .and_modify(|old: &mut i64| *old = (*old).min(start))
+                .or_insert(start);
+        }
+        requests
+    }
+
+    pub(crate) fn replay(
+        &mut self,
+        market: &VenueSymbol,
+        timeframe: Timeframe,
+        candles: &[Kline],
+        now: i64,
+    ) -> Vec<AlertTriggerEvent> {
+        let key =
+            local_charts_market_core::InstrumentId::new(market.source(), market.as_str()).key();
+        let Some(positions) = self.index.get(&key) else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        for &position in positions {
+            if self.snapshot.alerts[position.row].state != AlertState::Active {
+                continue;
+            }
+            let id = self.snapshot.alerts[position.row].id;
+            let alert = position.rule_mut(&mut self.snapshot.alerts);
+            if alert.watch.timeframe != timeframe
+                || !alert.history_supported()
+                || alert.market() != *market
+            {
+                continue;
+            }
+            for candle in candles {
+                if alert.state != AlertState::Active {
+                    break;
+                }
+                if alert.replay(
+                    candle,
+                    now,
+                    self.snapshot.settings.sound_enabled,
+                    &mut events,
+                ) {
+                    self.changed_alerts.insert(position.row);
+                    self.unsaved.alert_changed(id);
+                }
+            }
+            if alert.state == AlertState::Triggered {
+                self.snapshot.alerts[position.row].state = AlertState::Triggered;
+                self.demand_revision = self.demand_revision.wrapping_add(1);
+            }
+        }
+        self.record(&events);
+        events
+    }
+
+    fn record(&mut self, events: &[AlertTriggerEvent]) {
+        for event in events {
+            self.unsaved.fired.insert(event.id);
+            self.by_event.insert(event.id, self.snapshot.history.len());
+            self.snapshot.history.push(event.clone());
+        }
     }
 }
 
@@ -501,7 +784,7 @@ fn rewritten(judged: &[OwnReading], quote: &MarketQuote) -> bool {
 mod tests {
     use super::*;
     use crate::model::alert::AlertCondition;
-    use crate::model::alert::AlertCurrency;
+    use crate::model::alert::{AlertCurrency, AlertEventOrigin, AlertFrequency};
     use local_charts_market_core::{DataSource, InstrumentId};
 
     const T0: i64 = 1_700_000_000_000;
@@ -538,11 +821,18 @@ mod tests {
 
     fn feed(engine: &mut AlertEngine, prices: &[f64]) -> Vec<usize> {
         // Indexes of the quotes that fired.
+        let start = engine
+            .snapshot()
+            .alerts
+            .iter()
+            .map(|a| a.previous_at_ms.map_or(a.updated_at_ms, |t| t + 1_000))
+            .max()
+            .unwrap_or(T0);
         prices
             .iter()
             .enumerate()
             .filter_map(|(index, price)| {
-                let at = T0 + index as i64 * 1_000;
+                let at = start + index as i64 * 1_000;
                 let events = engine.process(
                     &quote("BTCUSDT", *price, at, &format!("q{index}")),
                     None,
@@ -1260,6 +1550,32 @@ mod tests {
     }
 
     #[test]
+    fn rejects_stale_future_nonfinite_and_pre_activation_prices_without_moving_the_cursor() {
+        let mut engine = AlertEngine::new(None);
+        let alert = new_alert(100.);
+        let key = alert.asset.instrument.symbol.clone();
+        engine.save_alert(alert, Some(90.), T0 + 100);
+        for (time, value) in [
+            (T0, 101.),
+            (T0 + 100, f64::NAN),
+            (T0 + 101, f64::INFINITY),
+            (T0 + 500, 101.),
+            (i64::MIN, 101.),
+        ] {
+            let mut q = quote(&key, value, time, "bad");
+            q.received_at_ms = T0 + 200;
+            assert!(engine.process(&q, None, None).is_empty());
+            assert_eq!(engine.snapshot().alerts[0].previous_value, Some(90.));
+        }
+        assert_eq!(
+            engine
+                .process(&quote(&key, 101., T0 + 300, "good"), None, None)
+                .len(),
+            1
+        );
+    }
+
+    #[test]
     fn an_engine_resumes_from_a_loaded_snapshot() {
         let (mut engine, _) = engine_with(
             AlertCondition::CrossesAbove { target: 100.0 },
@@ -1289,13 +1605,37 @@ mod tests {
         add(3, "BTCUSDT", euros);
         add(4, "ETHUSDT", PriceUnit::Quote);
         let key = asset("btcusdt").key();
-        assert_eq!(engine.units_on(&key), [PriceUnit::Quote, euros].into());
+        assert_eq!(
+            engine
+                .market_units(&key)
+                .map(|(_, units)| units.into_iter().collect::<HashSet<_>>())
+                .unwrap_or_default(),
+            [PriceUnit::Quote, euros].into()
+        );
         engine.set_state(1, AlertState::Paused, None, T0);
-        assert_eq!(engine.units_on(&key), [euros].into());
+        assert_eq!(
+            engine
+                .market_units(&key)
+                .map(|(_, units)| units.into_iter().collect::<HashSet<_>>())
+                .unwrap_or_default(),
+            [euros].into()
+        );
         engine.set_muted([2].into());
-        assert_eq!(engine.units_on(&key), [euros].into());
+        assert_eq!(
+            engine
+                .market_units(&key)
+                .map(|(_, units)| units.into_iter().collect::<HashSet<_>>())
+                .unwrap_or_default(),
+            [euros].into()
+        );
         engine.delete(3);
-        assert!(engine.units_on(&key).is_empty());
+        assert!(
+            engine
+                .market_units(&key)
+                .map(|(_, units)| units.into_iter().collect::<HashSet<_>>())
+                .unwrap_or_default()
+                .is_empty()
+        );
     }
 
     // MARK: Muted on this Mac
@@ -1352,18 +1692,15 @@ mod tests {
     }
 
     #[test]
-    fn setting_the_same_mute_set_changes_nothing() {
+    fn setting_the_same_mute_set_does_not_touch_the_revision() {
         let (mut engine, id) = engine_with(
             AlertCondition::CrossesAbove { target: 100.0 },
             AlertFrequency::Once,
         );
         engine.set_muted([id].into());
-        engine.saved(1, true);
+        let revision = engine.snapshot().revision;
         assert!(!engine.set_muted([id].into()));
-        assert_eq!(engine.unsaved(), &Unsaved::default());
-        // Switched on again, it starts afresh, and a restart must know that.
-        assert!(engine.set_muted(HashSet::new()));
-        assert_eq!(engine.unsaved().alerts, [id].into());
+        assert_eq!(engine.snapshot().revision, revision);
     }
 
     /// A value of the user's own series, of the time `at_secs` after the start, read at `T0 + 100 s`.

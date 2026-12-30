@@ -157,17 +157,25 @@ fn an_open_chart_owns_the_fetch_and_the_last_chart_snapshot_survives_closing() {
         lock(&backend.jobs).is_empty(),
         "the chart's history is on the way"
     );
-    chart.publish(
-        now,
-        &[candle(0, 3.0), candle(3_600_000, 4.0)],
-        0,
-        None,
-        Default::default(),
-        true,
-    );
+    let input = Arc::new(vec![candle(0, 3.0), candle(3_600_000, 4.0)]);
+    chart.publish(now, Some(&input), 0, None, Default::default(), true);
     market.sync([key.clone()], now, None);
     let before = market.snapshot(&key).unwrap();
     assert_eq!(before.bars[1].close, 4.0);
+    assert!(Arc::ptr_eq(&before.bars, &input));
+    let tick = Arc::new(vec![candle(0, 3.0), candle(3_600_000, 5.0)]);
+    chart.publish(now, Some(&tick), 0, None, Default::default(), true);
+    market.sync([key.clone()], now, None);
+    assert!(Arc::ptr_eq(&market.snapshot(&key).unwrap().bars, &tick));
+    assert_eq!(before.bars[1].close, 4.0);
+
+    // A sliding chart window still needs the alert's earlier bars.
+    let later = Arc::new(vec![candle(3_600_000, 5.0), candle(7_200_000, 6.0)]);
+    chart.publish(now, Some(&later), 0, None, Default::default(), true);
+    market.sync([key.clone()], now, None);
+    let before = market.snapshot(&key).unwrap();
+    assert_eq!(before.bars.len(), 3);
+    assert_eq!(before.bars[0].open_time, 0);
     assert!(market.streams.is_empty());
 
     drop(chart);

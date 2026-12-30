@@ -28,6 +28,9 @@ pub fn run(
     ctx: &egui::Context,
 ) -> Result<McpReply, McpError> {
     use ChartCommand as C;
+    if let Some((workspace_id, chart_id)) = command.shown_chart() {
+        super::rouse_charts(tabs, workspace_id, Some(chart_id));
+    }
     match command {
         C::ListWorkspaces => {
             let mut workspaces = Vec::new();
@@ -249,7 +252,7 @@ fn chart_info(chart: ChartSummary) -> ChartInfo {
             chart.chart_type.slug()
         }
         .to_owned(),
-        indicators: indicators_info(indicators, &chart.bundled_shown),
+        indicators: indicators_info(indicators, chart.timeframe, &chart.bundled_shown),
         pine_instances: chart
             .pine_instances
             .into_iter()
@@ -264,9 +267,13 @@ fn chart_info(chart: ChartSummary) -> ChartInfo {
     }
 }
 
-/// What the chart draws now: applied and not hidden with its eye.
-fn indicators_info(config: IndicatorConfig, bundled_shown: &[&str]) -> IndicatorsInfo {
-    let drawn = config.drawn();
+/// What the chart draws now, including the eye and timeframe choices.
+fn indicators_info(
+    config: IndicatorConfig,
+    timeframe: local_charts_market_core::Timeframe,
+    bundled_shown: &[&str],
+) -> IndicatorsInfo {
+    let drawn = config.drawn_on(Some(timeframe));
     IndicatorsInfo {
         volume: drawn.show_volume,
         rsi: bundled_shown.contains(&"rsi"),
@@ -283,7 +290,7 @@ fn indicators_now(workspace: &ChartWorkspace, chart_id: u64) -> Result<Indicator
         .chart_summaries()
         .into_iter()
         .find(|chart| chart.id == chart_id)
-        .map(|chart| indicators_info(chart.indicators, &chart.bundled_shown))
+        .map(|chart| indicators_info(chart.indicators, chart.timeframe, &chart.bundled_shown))
         .ok_or_else(|| no_chart(workspace, chart_id))
 }
 

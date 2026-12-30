@@ -12,6 +12,7 @@ use crate::ui::settings::window::SettingsSection;
 /// The Settings page a step is the setup of; the import has none.
 pub fn section(step: StepKey) -> Option<SettingsSection> {
     match step {
+        StepKey::PhoneLink => Some(SettingsSection::PhoneLink),
         StepKey::Sync => Some(SettingsSection::Sync),
         StepKey::MetaTrader => Some(SettingsSection::MetaTrader),
         StepKey::TradingView => None,
@@ -27,11 +28,13 @@ pub fn service(step: StepKey) -> Option<Service> {
         StepKey::Tiingo => Some(Service::Tiingo),
         StepKey::Schwab => Some(Service::Schwab),
         StepKey::Massive => Some(Service::Massive),
+        StepKey::Finnhub => Some(Service::Finnhub),
         StepKey::DxFeed => Some(Service::DxFeed),
         StepKey::IbkrDesktop => Some(Service::Ibkr),
         StepKey::CoinMarketCap => Some(Service::CoinMarketCap),
         StepKey::SecEdgar => Some(Service::SecEdgar),
-        StepKey::MetaTrader | StepKey::Sync | StepKey::TradingView => None,
+        StepKey::IbkrFlex => Some(Service::Ibkr),
+        StepKey::MetaTrader | StepKey::PhoneLink | StepKey::Sync | StepKey::TradingView => None,
     }
 }
 
@@ -55,11 +58,13 @@ pub fn mark(step: StepKey) -> Option<Icon> {
         | StepKey::Tiingo
         | StepKey::Schwab
         | StepKey::Massive
+        | StepKey::Finnhub
         | StepKey::DxFeed
         | StepKey::IbkrDesktop
         | StepKey::CoinMarketCap
-        | StepKey::SecEdgar => Some(icon(step)),
-        StepKey::MetaTrader | StepKey::Sync | StepKey::TradingView => None,
+        | StepKey::SecEdgar
+        | StepKey::IbkrFlex => Some(icon(step)),
+        StepKey::MetaTrader | StepKey::PhoneLink | StepKey::Sync | StepKey::TradingView => None,
     }
 }
 
@@ -73,6 +78,7 @@ pub fn icon(step: StepKey) -> Icon {
 pub fn title(step: StepKey) -> &'static str {
     match step {
         StepKey::TradingView => tr!("Import from TradingView"),
+        StepKey::IbkrFlex => tr!("IBKR trade history"),
         StepKey::IbkrDesktop => "IBKR Desktop",
         _ => service(step).map_or_else(
             || section(step).map_or("", SettingsSection::title),
@@ -92,7 +98,13 @@ pub fn subtitle(step: StepKey) -> &'static str {
         StepKey::CoinMarketCap => tr!("Market sentiment charts"),
         StepKey::IbkrDesktop => tr!("Interactive Brokers without Trader Workstation"),
         StepKey::MetaTrader => tr!("Your broker's markets"),
+        StepKey::Finnhub => tr!("Market news"),
+        StepKey::IbkrFlex => tr!("Your past trades from Interactive Brokers"),
         StepKey::SecEdgar => tr!("Earnings dates and filings"),
+        StepKey::PhoneLink => tr!("Your Interactive Brokers charts on Android"),
+        StepKey::Sync if crate::platform::has_device_sync() => {
+            tr!("Use your charts on another device")
+        }
         StepKey::Sync => tr!("The same setup on every Mac"),
         StepKey::TradingView => tr!("Bring layouts, drawings, watchlists and scripts over"),
     }
@@ -105,12 +117,17 @@ pub fn chips(step: StepKey) -> Vec<&'static str> {
         StepKey::Oanda => vec![tr!("Free practice account")],
         StepKey::Tiingo => vec![tr!("Free plan")],
         StepKey::Schwab => vec![tr!("Schwab account"), tr!("App key + secret + sign-in")],
-        StepKey::Massive => vec![tr!("Free plan"), tr!("Optional")],
+        StepKey::Massive | StepKey::Finnhub => vec![tr!("Free plan"), tr!("Optional")],
         StepKey::DxFeed => vec![tr!("Free demo"), tr!("Optional")],
         StepKey::CoinMarketCap => vec![tr!("Free Basic plan"), tr!("Optional")],
         StepKey::IbkrDesktop => vec![tr!("Interactive Brokers account"), tr!("Optional")],
         StepKey::MetaTrader => vec![tr!("Free, no account"), tr!("Optional")],
+        StepKey::IbkrFlex => vec![tr!("Free with your IBKR account"), tr!("Optional")],
         StepKey::SecEdgar => vec![tr!("Free, no account")],
+        StepKey::PhoneLink => vec![tr!("Free, no account"), tr!("Optional")],
+        StepKey::Sync if crate::platform::has_device_sync() => {
+            vec![tr!("Optional"), tr!("Use your own storage")]
+        }
         StepKey::Sync => vec![tr!("Free with your Apple Account")],
         StepKey::TradingView => vec![tr!("Preview first")],
     }
@@ -130,6 +147,7 @@ pub fn why(step: StepKey) -> &'static str {
         ),
         StepKey::Schwab => Service::Schwab.about(),
         StepKey::Massive => Service::Massive.about(),
+        StepKey::Finnhub => Service::Finnhub.about(),
         StepKey::DxFeed => tr!(
             "dxFeed's public demo charts a few US stocks, ETFs and indices without an account. With a dxFeed account of your own you get the markets it includes."
         ),
@@ -142,7 +160,16 @@ pub fn why(step: StepKey) -> &'static str {
         StepKey::MetaTrader => tr!(
             "MetaTrader 5 is running on this computer. Local Charts can chart your broker's symbols from it. It only reads: it never signs in or places orders."
         ),
+        StepKey::IbkrFlex => tr!(
+            "Trader Workstation and IB Gateway only hand over the last trades. Older ones come from IBKR's Flex Web Service, which needs a query and a token you make once in Client Portal. The token can only read reports."
+        ),
         StepKey::SecEdgar => crate::ui::settings::sec_edgar::why(),
+        StepKey::PhoneLink => tr!(
+            "Your phone reads these charts from this computer and never signs in to Interactive Brokers. Keep Local Charts and IB Gateway open here while you use it."
+        ),
+        StepKey::Sync if crate::platform::has_device_sync() => tr!(
+            "Sync is free in Local Charts. Your storage or hosting provider may charge for usage."
+        ),
         StepKey::Sync => tr!(
             "iCloud Sync uses your Apple Account and your own iCloud storage, so there is nothing else to sign up for."
         ),
@@ -189,9 +216,28 @@ pub fn benefits(step: StepKey) -> Vec<&'static str> {
             tr!("Your broker's prices and history, under its own symbol names"),
             tr!("Candles load as you open and scroll a chart"),
         ],
+        StepKey::Finnhub => vec![
+            tr!("Market headlines alongside IBKR news"),
+            tr!("Search and filter on this device"),
+        ],
+        StepKey::IbkrFlex => vec![
+            tr!("Your trades of this year and the four before it, on the Trades page"),
+            tr!("Commissions and results that IBKR only settles overnight"),
+            tr!("Kept on this computer and fetched once each morning"),
+        ],
         StepKey::SecEdgar => vec![
             tr!("Earnings dates for US stocks, marked on the chart"),
             tr!("Company filings in the Financials window"),
+        ],
+        StepKey::PhoneLink => vec![
+            tr!("Live charts, their history and symbol search in Local Charts for Android"),
+            tr!("At home on your own network, and away through your own Tailscale"),
+            tr!("Prices only: no orders, accounts, files or settings"),
+        ],
+        StepKey::Sync if crate::platform::has_device_sync() => vec![
+            tr!("Share watchlists and saved chart layouts across computers"),
+            tr!("Open watchlists on Android"),
+            tr!("API keys are never synced"),
         ],
         StepKey::Sync => vec![
             tr!("Watchlists, layouts, drawings, templates and scripts, the same on every Mac"),

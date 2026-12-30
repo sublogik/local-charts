@@ -12,6 +12,7 @@ use degenview_fundamentals::{
 };
 use local_charts_market::ports::credentials::AlpacaAuth as SavedAuth;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
 /// The setting the SEC contact address is kept in. It is this computer's: it is not synced.
@@ -21,6 +22,12 @@ const CONTACT_ENV: &str = "DEGENVIEW_SEC_CONTACT";
 
 static RUNNING: OnceLock<Fundamentals> = OnceLock::new();
 static CONTACT: RwLock<String> = RwLock::new(String::new());
+static REVISION: AtomicU64 = AtomicU64::new(0);
+
+/// A completed company request can change a watchlist rank without a quote tick.
+pub(crate) fn revision() -> u64 {
+    REVISION.load(Ordering::Acquire)
+}
 
 /// Only existing, explicitly configured SEC access can be used for a screen.
 pub(crate) fn for_screen() -> Option<&'static Fundamentals> {
@@ -101,7 +108,10 @@ pub fn start(directory: PathBuf, on_change: Arc<dyn Fn() + Send + Sync>) -> Fund
                 sec: Arc::new(SavedContact),
                 product: format!("Local Charts/{}", crate::build_info::VERSION),
                 clock: Arc::new(SystemClock),
-                on_change,
+                on_change: Arc::new(move || {
+                    REVISION.fetch_add(1, Ordering::Release);
+                    on_change();
+                }),
             })
         })
         .clone()

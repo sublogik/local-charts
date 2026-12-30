@@ -36,7 +36,27 @@ pub fn enable(
 ) -> Result<SyncState, SyncError> {
     let mut state = store.ensure_sync_state(device_name, hardware_hash)?;
     state.enabled = true;
-    state.container_id = Some(ICLOUD_CONTAINER.to_string());
+    let portable = environment == crate::sync::transport::portable::ENVIRONMENT;
+    state.container_id = Some(
+        if portable {
+            "local-charts.device-sync"
+        } else {
+            ICLOUD_CONTAINER
+        }
+        .to_string(),
+    );
+    if portable {
+        // A missing key defaults to on for iCloud. Device sync must opt out of
+        // all other data before any scan can enqueue a record.
+        let mut settings: std::collections::BTreeMap<String, bool> =
+            serde_json::from_str(&state.categories).unwrap_or_default();
+        for category in crate::sync::record::policy::Category::ALL {
+            if !crate::sync::transport::portable::CATEGORIES.contains(&category) {
+                settings.insert(category.key().to_owned(), false);
+            }
+        }
+        state.categories = serde_json::to_string(&settings).expect("boolean category map");
+    }
     state.environment = Some(environment.to_string());
     store.save_sync_state(&state)?;
     Ok(state)
@@ -147,6 +167,16 @@ pub fn after_cloud_delete(store: &Store) -> Result<(), SyncError> {
     })?)
 }
 
+/// This device leaves the encrypted workspace `vault`. What was agreed on is noted first, so that
+/// joining the same one again can tell which side changed an item meanwhile.
+pub fn leave_workspace(store: &Store, vault: &str) -> Result<(), SyncError> {
+    store.in_transaction(|| {
+        store.remember_agreed(vault)?;
+        after_cloud_delete(store)?;
+        Ok(store.remove_setting(crate::sync::transport::portable::SETTING)?)
+    })
+}
+
 /// Another Mac deleted DegenView's data in iCloud. Either upload this Mac's data again as a fresh
 /// start (`reupload`), or stop syncing. Nothing local is removed either way.
 pub fn resolve_remote_deletion(store: &Store, reupload: bool) -> Result<(), SyncError> {
@@ -171,10 +201,17 @@ pub fn resolve_remote_deletion(store: &Store, reupload: bool) -> Result<(), Sync
 /// A copy of the whole database, named by time, that opens as an ordinary DegenView database.
 pub fn stash(store: &Store, backups_dir: &Path, now_ms: i64) -> Result<PathBuf, SyncError> {
     std::fs::create_dir_all(backups_dir)?;
-    let mut path = backups_dir.join(format!("degenview-before-icloud-{now_ms}.sqlite"));
+    let prefix = if store.sync_state()?.is_some_and(|s| {
+        s.environment.as_deref() == Some(crate::sync::transport::portable::ENVIRONMENT)
+    }) {
+        "local-charts-before-merge"
+    } else {
+        "degenview-before-icloud"
+    };
+    let mut path = backups_dir.join(format!("{prefix}-{now_ms}.sqlite"));
     let mut n = 2;
     while path.exists() {
-        path = backups_dir.join(format!("degenview-before-icloud-{now_ms}-{n}.sqlite"));
+        path = backups_dir.join(format!("{prefix}-{now_ms}-{n}.sqlite"));
         n += 1;
     }
     store.backup_to(&path)?;

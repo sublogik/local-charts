@@ -21,6 +21,7 @@ Bindings in Settings are for the workspace. Other shortcuts depend on focus. Cli
 | Choose indicators | **/** |
 | Open a layout · save the current one | **.** · **Ctrl+S** |
 | Show chart values · object tree | **Alt+D** · **Alt+O** |
+| Show or hide the status bar | **Ctrl+Shift+B** or **All tools → Status bar**. When both bars are hidden, find **All tools** in the lower-right corner. |
 | Open the economic calendar | **Ctrl+Shift+E** |
 | Cycle the current feed's available intraday sessions | **Alt+Shift+E** |
 | Jump to a date · write a note for this symbol | **Alt+G** · **Alt+N** |
@@ -57,15 +58,21 @@ To chart a holding, open **Portfolio → Holdings**, right-click the row or clic
 | Reach the first loaded bar · return to the latest bar | **Alt+Shift+← / →** |
 | Zoom in · zoom out | **Ctrl+↑ / ↓** |
 | Scroll horizontally · zoom around the pointer | **Shift+wheel** · **Ctrl+wheel** |
-| Reload chart data in the current tab, including comparisons | **Ctrl+R** |
+| Reload prices and comparisons and recalculate indicators in the current tab | **Ctrl+R** |
 | Save the workspace and restart Local Charts | **Ctrl+Alt+R** |
 | Reset framing · invert the price scale | **Alt+R** · **Alt+I** |
 | Toggle logarithmic · percentage scale | **Alt+L** · **Alt+P** |
+| Expand or collapse the status bar | **Alt+B** |
+| Focus the status bar · move to its expansion arrow | **F6** · **End** |
+| Toggle the focused arrow · collapse the tray | **Enter** or **Space** · **Esc** |
+| Adjust the height with the arrow focused | **Alt+↑ / ↓** for one step, **Alt+Home / End** for one line or the full tray |
 | Play or pause replay · advance one bar | **Shift+↓** · **Shift+→** during replay |
 | Focus the next · previous chart | **Tab** · **Shift+Tab** |
 | Enlarge one chart or return to the grid | **Alt+Enter** or **Alt+click** its plot |
 | Enlarge or restore a pane · collapse or expand it | **Double-click** the plot · **Ctrl+double-click** |
 | Reset the grid proportions · resize aligned edges together | **Double-click** a divider · **Shift+drag** it |
+
+The arrow counts blocks that did not fit and blocks marked **Only when expanded**. Drag the top edge and release to choose a height, or double-click it to reopen the last height. Each window remembers its own size and whether the tray is open. Under **Customize status bar → Display**, **Overlay charts** keeps the chart area the same size. If a popup is open, **Esc** closes it first.
 
 ### Copy an image
 

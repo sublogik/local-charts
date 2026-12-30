@@ -49,6 +49,14 @@ impl RowState {
         }
     }
 
+    fn add_icon(self) -> Icon {
+        if self.offer.primary == Primary::Watch {
+            Icon::WatchlistAdd
+        } else {
+            Icon::Plus
+        }
+    }
+
     /// What the check at the right edge says: while comparing it means "already compared", not
     /// "already a chart".
     fn checked(self) -> bool {
@@ -293,7 +301,7 @@ pub fn marks_at(
         return;
     }
     // The compare button is a target of its own over the row's.
-    if state.highlighted && state.offers_overlay() {
+    if state.highlighted && state.offers_overlay() && state.offer.primary != Primary::Compare {
         let compare = ui.interact(compare_mark, row_id(ui, result, "compare"), Sense::click());
         let compare = compare
             .on_hover_text(tr!("Compare on this chart"))
@@ -315,10 +323,14 @@ pub fn marks_at(
         out.overlay |= compare.clicked();
     }
     // The plus is its own target, over the row's.
-    if state.highlighted && !state.checked() {
+    if state.offer.primary != Primary::Select && !state.checked() {
         let plus = ui.interact(mark, row_id(ui, result, "add"), Sense::click());
         let plus = plus
-            .on_hover_text(state.add_label())
+            .on_hover_text(if state.offer.primary == Primary::Compare {
+                tr!("Compare on this chart")
+            } else {
+                state.add_label()
+            })
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let hot = plus.hovered();
         if hot {
@@ -327,19 +339,27 @@ pub fn marks_at(
         icons::paint(
             ui.painter(),
             Rect::from_center_size(mark.center(), Vec2::splat(14.0)),
-            Icon::Plus,
+            state.add_icon(),
             if hot {
                 theme::text_primary()
             } else {
                 theme::text_secondary()
             },
         );
-        out.add |= plus.clicked();
+        if state.offer.primary == Primary::Compare {
+            out.overlay |= plus.clicked();
+        } else {
+            out.add |= plus.clicked();
+        }
     } else if state.checked() {
         icons::paint(
             ui.painter(),
             Rect::from_center_size(mark.center(), Vec2::splat(15.0)),
-            Icon::Check,
+            if state.offer.primary == Primary::Watch {
+                Icon::WatchlistCheck
+            } else {
+                Icon::Check
+            },
             theme::up(),
         );
     }
@@ -419,7 +439,9 @@ pub fn context_menu(
     state: RowState,
     out: &mut RowOutput,
 ) {
-    if matches!(state.offer.primary, Primary::OpenChain | Primary::Select) {
+    if matches!(state.offer.primary, Primary::OpenChain | Primary::Select)
+        || (state.offer.primary == Primary::Watch && state.checked())
+    {
         return;
     }
     let replace = replacing
@@ -475,7 +497,14 @@ pub fn context_menu(
             out.overlay = true;
             ui.close();
         }
-        if kit::menu_item_with_shortcut(ui, Icon::Plus, state.add_label(), add_key, true, false) {
+        if kit::menu_item_with_shortcut(
+            ui,
+            state.add_icon(),
+            state.add_label(),
+            add_key,
+            true,
+            false,
+        ) {
             out.add = true;
             ui.close();
         }

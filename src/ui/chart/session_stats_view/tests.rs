@@ -51,6 +51,47 @@ fn a_bar_is_placed_in_the_session_by_its_length() {
 }
 
 #[test]
+fn lane_d2_session_statistics_tracks_revised_earlier_candles() {
+    let mut original = bars(40);
+    original[4].high = 110.0;
+    let mut revised = original.clone();
+    for day in &mut revised[..5] {
+        day.open *= 0.95;
+        day.close *= 0.95;
+        day.high *= 0.95;
+        day.low *= 0.95;
+    }
+    let input = Input {
+        chart_id: 1,
+        bars: &original,
+        bar_ms: DAY_MS,
+        hours: MarketHours::Continuous,
+        session: local_charts_market_core::market::session::SessionMode::Regular,
+        replay: false,
+    };
+    let after = Input {
+        bars: &revised,
+        ..input
+    };
+    let make = || StatsViewState {
+        outcome: Outcome::PriorHighBreak,
+        ..StatsViewState::default()
+    };
+    let mut panel = make();
+    let hits = |panel: &mut StatsViewState, bars: &Input| {
+        (*panel.answer(bars)).as_ref().unwrap().estimate.hits
+    };
+    let before_hits = hits(&mut panel, &input);
+    let expected_hits = hits(&mut make(), &after);
+    assert_eq!(before_hits + 1, expected_hits);
+    assert_eq!(
+        hits(&mut panel, &after),
+        expected_hits,
+        "the existing panel still shows the old number of prior-high breaks"
+    );
+}
+
+#[test]
 fn the_answer_is_worked_once_until_something_changes() {
     let data = bars(40);
     let input = Input {

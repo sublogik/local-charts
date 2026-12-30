@@ -17,6 +17,7 @@ pub(in crate::ui::workspace::screener) struct Desk {
     pub presets_hidden: bool,
     pub collapsed: bool,
     pub browse: bool,
+    pub daily: bool,
     pub search: String,
     pub draft: Option<Draft>,
     quick: Option<Quick>,
@@ -267,6 +268,7 @@ fn normalized(id: Metric, mut r: Rule, unit: ProximityUnit, v: &str, upper: &str
 }
 fn apply_with_proximity(
     prefs: &mut Preferences,
+    daily: bool,
     id: Metric,
     old: Option<Field>,
     rule: Option<Rule>,
@@ -277,6 +279,7 @@ fn apply_with_proximity(
     if let Some(r) = rule
         && id == MarketCap
         && !prefs.using_list()
+        && !daily
         && (r.value == 0. || r.comparison != AtLeast)
     {
         return;
@@ -297,8 +300,8 @@ fn apply_with_proximity(
         }
     }
 }
-fn apply(prefs: &mut Preferences, id: Metric, old: Option<Field>, rule: Option<Rule>) {
-    apply_with_proximity(prefs, id, old, rule, None);
+fn apply(prefs: &mut Preferences, daily: bool, id: Metric, old: Option<Field>, rule: Option<Rule>) {
+    apply_with_proximity(prefs, daily, id, old, rule, None);
 }
 fn catalog_entries(search: &str, preset: Preset) -> Vec<(Metric, Option<Field>)> {
     use crate::ui::workspace::screener::query::Query;
@@ -419,7 +422,7 @@ impl Desk {
     }
     fn open_rule(&mut self, prefs: &Preferences, id: Metric, original: Option<Rule>) {
         let mut rule = original.unwrap_or_else(|| id.suggested(prefs.preset));
-        if id == MarketCap && !prefs.using_list() {
+        if id == MarketCap && !prefs.using_list() && !self.daily {
             rule.comparison = AtLeast;
         }
         let mut selection = MaSelection::default();
@@ -466,7 +469,7 @@ impl Desk {
     }
     pub fn show_editor(&mut self, ui: &mut Ui, prefs: &mut Preferences, rect: Rect) {
         if let Some(draft) = &mut self.draft
-            && editor::show(ui, prefs, rect, draft)
+            && editor::show(ui, prefs, self.daily, rect, draft)
         {
             self.draft = None;
         }
@@ -594,7 +597,14 @@ impl Desk {
     }
 }
 impl Quick {
-    fn edit(&mut self, ui: &mut Ui, prefs: &mut Preferences, rule: Rule, r: Rect) -> bool {
+    fn edit(
+        &mut self,
+        ui: &mut Ui,
+        prefs: &mut Preferences,
+        daily: bool,
+        rule: Rule,
+        r: Rect,
+    ) -> bool {
         let id = ui.scope_id().with(("inline", self.key));
         let mut field = ui.new_child(
             egui::UiBuilder::new()
@@ -631,11 +641,11 @@ impl Quick {
         let remove = self.id == MarketCap && next.is_some_and(|r| r.value == 0.);
         if response.lost_focus() || commit {
             if remove {
-                apply(prefs, self.id, Some(self.key), None);
+                apply(prefs, daily, self.id, Some(self.key), None);
                 return true;
             }
             if let Some(next) = next {
-                apply(prefs, self.id, Some(self.key), Some(next));
+                apply(prefs, daily, self.id, Some(self.key), Some(next));
                 return true;
             }
             if commit {

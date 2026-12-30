@@ -1,6 +1,6 @@
 # Stock screener
 
-Select the **Screener** icon in the right sidebar to dock it at the right of the chart tab. **Screener** in the toolbar and **Ctrl+Shift+F** open it where you used it last. Pick a source and a preset, then press **Run**. Editing criteria clears the results. Run again when ready. Use **Stop** to keep partial results. **Reset** restores the current preset only. Click a threshold to edit it in place. Press Enter to commit or Escape to cancel. Each preset remembers its own edits. **Extended hours** adds premarket, after-hours and relative volume at the same time of day when the data are available.
+Open **Screener** from the toolbar, the right sidebar or **All tools**, or press **Ctrl+Shift+F**. The screener starts docked beside the chart and remembers where you last used it. Select it again to hide it when docked. Pick a source and a preset, then press **Run**. Editing criteria clears the results. Run again when ready. Use **Stop** to keep partial results. **Reset** restores the current preset only. Click a threshold to edit it in place. Press Enter to commit or Escape to cancel. Each preset remembers its own edits. **Extended hours** adds premarket, after-hours and relative volume at the same time of day when the data are available.
 
 Click a column heading to sort. Enter a company name or symbol in the search field to narrow the table. Docked beside the charts, click a result to open it in the active chart. **Sync symbol** carries that choice to all linked charts. With the switch off the other tickers stay put.
 

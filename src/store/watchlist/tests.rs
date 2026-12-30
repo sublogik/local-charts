@@ -913,3 +913,43 @@ fn a_preview_names_what_an_edit_takes_away_and_leaves_the_list_alone() {
     assert_eq!(edit.headers_deleted.len(), 1);
     assert_eq!(store.lists().iter().find(|l| l.id == id), Some(&list));
 }
+
+#[test]
+fn page_choices_follow_each_list_locally_without_editing_the_document() {
+    let shared = SharedStore::new(std::sync::Mutex::new(Store::open_in_memory().unwrap()));
+    let mut store = WatchlistStore::new(shared.clone());
+    let favorites = store.favorites();
+    let other = store.create_list("Other", None).unwrap();
+    let before = serde_json::to_value(store.lists()).unwrap();
+    assert!(store.lists().iter().all(|l| !l.display.pages.enabled));
+    let mut scrolling = PageSettings::paged(17);
+    scrolling.enabled = false;
+    assert!(store.set_pages(other, scrolling).unwrap());
+    assert!(store.set_pages(favorites, PageSettings::paged(25)).unwrap());
+    assert!(!store.set_pages(favorites, PageSettings::paged(25)).unwrap());
+    assert_eq!(serde_json::to_value(store.lists()).unwrap(), before);
+    assert!(!crate::sync::record::policy::setting_is_portable(PAGES_KEY));
+    let mut reopened = WatchlistStore::new(shared.clone());
+    reopened.rename_list(other, "Renamed").unwrap();
+    reopened.reload();
+    assert_eq!(reopened.lists()[0].display.pages, PageSettings::paged(25));
+    assert_eq!(reopened.lists()[1].display.pages, scrolling);
+    reopened.delete_list(other).unwrap();
+    assert!(
+        !lock(&shared)
+            .setting::<PageChoices>(PAGES_KEY)
+            .unwrap()
+            .contains_key(&other)
+    );
+    lock(&shared).set_setting(PAGES_KEY, &"unknown").unwrap();
+    assert!(
+        reopened
+            .set_pages(favorites, PageSettings::paged(5))
+            .is_err()
+    );
+    assert_eq!(reopened.lists()[0].display.pages, PageSettings::paged(25));
+    assert_eq!(
+        lock(&shared).setting::<String>(PAGES_KEY).unwrap(),
+        "unknown"
+    );
+}

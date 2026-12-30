@@ -86,6 +86,10 @@ fn tests_never_reach_a_real_gateway_unasked() {
     }
     for port in [7496, 7497, 4001, 4002] {
         let refused = open(&format!("127.0.0.1:{port}")).err().map(|e| e.kind());
-        assert_eq!(refused, Some(std::io::ErrorKind::ConnectionRefused), "{port}");
+        assert_eq!(
+            refused,
+            Some(std::io::ErrorKind::ConnectionRefused),
+            "{port}"
+        );
     }
 }

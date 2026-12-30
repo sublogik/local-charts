@@ -380,7 +380,7 @@ fn add_alert_is_refused_for_a_market_without_alerts() {
             &rig.ctx,
         )
         .chart_id;
-    rig.chart_mut(id).candles = vec![kline(0, 50.0)];
+    rig.chart_mut(id).candles = vec![kline(0, 50.0)].into();
     let context = rig.open(id, 50.0);
     rig.run(context, Command::AddAlert);
     assert!(rig.workspace.alerts.take_request().is_none());
@@ -1194,7 +1194,7 @@ fn legend_clear_counts_a_standalone_visible_range_profile_and_restores_its_custo
     let config = &mut rig.chart_mut(chart).indicators;
     config.visible_volume_profile = true;
     config.profile.rows = 37;
-    let before = *config;
+    let before = config.clone();
     assert_eq!(legends::studies(rig.chart_mut(chart)), 1);
     rig.workspace
         .start_legend_action(chart, LegendAction::Clear);
@@ -1227,7 +1227,7 @@ fn vrvp_open_from_menu_or_tree_and_apply_to_chosen_charts_in_one_undo() {
         .apply_indicator_action(second, &Action::Add(BuiltIn::Ema));
     rig.workspace
         .apply_tree_action(&rig.ctx, first, TreeAction::ToggleShown(item));
-    let config = rig.chart_mut(first).indicators;
+    let config = rig.chart_mut(first).indicators.clone();
     assert!(config.hide_volume_profile && config.visible_volume_profile);
     let facts = rig.workspace.indicator_facts(&rig.ctx, first, key).unwrap();
     assert!(facts.has_settings && !facts.visible);
@@ -1251,7 +1251,7 @@ fn vrvp_open_from_menu_or_tree_and_apply_to_chosen_charts_in_one_undo() {
     assert_eq!(rig.workspace.history.steps(), steps + 1);
     assert!(rig.chart_mut(first).indicators.hide_volume_profile);
     assert_eq!(rig.chart_mut(first).indicators.profile.rows, 47);
-    let other = rig.chart_mut(second).indicators;
+    let other = rig.chart_mut(second).indicators.clone();
     assert!(other.show_ema && other.drawn().visible_volume_profile);
     assert!(other.profile.right && other.profile.rows == 47);
     assert!(!rig.chart_mut(third).indicators.visible_volume_profile);
@@ -1358,7 +1358,7 @@ fn vrvp_reset_side_and_chart_selection_work_through_the_rendered_editor() {
     clicker.click_text("Apply to 2 charts", &mut show);
     assert!(rig.workspace.context.profile_editor.is_none());
     for id in [first, second] {
-        let config = rig.chart_mut(id).indicators;
+        let config = rig.chart_mut(id).indicators.clone();
         assert!(config.drawn().visible_volume_profile);
         assert_eq!(config.profile.rows, IndicatorConfig::default().profile.rows);
         assert!(config.profile.right);
@@ -1375,11 +1375,11 @@ fn a_draft_shows_on_the_charts_it_would_go_to_and_is_stored_on_none() {
         rig.workspace
             .apply_indicator_action(id, &Action::Add(BuiltIn::Ema));
     }
-    let before = [a, b, c].map(|id| rig.chart_mut(id).indicators);
+    let before = [a, b, c].map(|id| rig.chart_mut(id).indicators.clone());
     let steps = rig.workspace.history.steps();
     rig.workspace.open_native_settings(a, BuiltIn::Ema, None);
     let shown = |rig: &mut Rig, id| {
-        let config = rig.chart_mut(id).indicators;
+        let config = rig.chart_mut(id).indicators.clone();
         rig.workspace.context.previewed(id, &config)
     };
     assert_eq!(shown(&mut rig, a), None, "nothing is edited yet");
@@ -1398,12 +1398,18 @@ fn a_draft_shows_on_the_charts_it_would_go_to_and_is_stored_on_none() {
         Some(200)
     );
     assert!(shown(&mut rig, c).is_some_and(|config| config.show_ema));
-    assert_eq!([a, b, c].map(|id| rig.chart_mut(id).indicators), before);
+    assert_eq!(
+        [a, b, c].map(|id| rig.chart_mut(id).indicators.clone()),
+        before
+    );
     rig.workspace.finish_profile_settings(false);
     for id in [a, b, c] {
         assert_eq!(shown(&mut rig, id), None);
     }
-    assert_eq!([a, b, c].map(|id| rig.chart_mut(id).indicators), before);
+    assert_eq!(
+        [a, b, c].map(|id| rig.chart_mut(id).indicators.clone()),
+        before
+    );
     assert_eq!(rig.workspace.history.steps(), steps);
 }
 
@@ -1445,6 +1451,41 @@ fn settings_open_from_the_chart_select_the_indicator_and_ask_before_dropping_edi
     let editor = rig.workspace.context.profile_editor.as_ref().unwrap();
     assert_eq!(editor.panel.original.kind(), BuiltIn::Ema);
     assert_eq!(rig.chart_mut(a).indicators.bands.period, 20);
+
+    // A pending switch to a particular page must survive the same prompt.
+    let script = NewScript::new(
+        None,
+        "MA",
+        "//@version=6\nindicator(\"MA\")\nlength = input.int(9)\nplot(ta.sma(close, length))",
+    );
+    let id = rig.workspace.insert_script(a, script).unwrap();
+    for target in [
+        IndicatorKey::Script(id),
+        IndicatorKey::BuiltIn(BuiltIn::Bollinger),
+    ] {
+        if let Some(editor) = rig.workspace.context.profile_editor.as_mut() {
+            editor.draft.ema_period = 34;
+        } else {
+            rig.workspace
+                .script_popover
+                .as_mut()
+                .unwrap()
+                .edit_for_test("length", InputValue::Int(21));
+        }
+        rig.workspace.open_visibility(a, target, None);
+        let mut show = |ui: &mut egui::Ui| {
+            rig.workspace.show_script_popover(ui.ctx());
+            rig.workspace.show_profile_settings(ui.ctx());
+        };
+        for _ in 0..4 {
+            clicker.frame(Vec::new(), &mut show);
+        }
+        clicker.click_text("Discard", &mut show);
+        for _ in 0..4 {
+            clicker.frame(Vec::new(), &mut show);
+        }
+        assert_eq!(clicker.chosen("15m"), Some(false), "{target:?}");
+    }
 }
 
 #[test]
@@ -2108,9 +2149,10 @@ fn pausing_and_deleting_an_alert_go_out_as_app_actions() {
             state: AlertState::Paused
         }]
     );
+    let original = rig.workspace.context.alerts[0].clone();
     assert_eq!(
         rig.run(context, Command::DeleteAlert(5)),
-        [WorkspaceAction::DeleteAlert(5)]
+        [WorkspaceAction::DeleteAlert(Box::new(original))]
     );
 }
 
@@ -3549,4 +3591,143 @@ fn copy_chart_image_uses_the_right_clicked_chart_even_if_focus_moves() {
     });
     assert_eq!(images, 1);
     assert_eq!(grid.workspace.focused, Some(second));
+}
+
+#[test]
+fn linked_native_settings_preview_cancel_apply_and_quick_period_edit_reach_the_same_charts() {
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    use local_charts_market_core::Timeframe;
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    let b = rig.chart("ETHUSDT", 90.);
+    let c = rig.chart("SOLUSDT", 60.);
+    let link = Some(rig.workspace.fresh_study_link());
+    let kind = BuiltIn::Ema;
+    for id in [a, b, c] {
+        let config = &mut rig.chart_mut(id).indicators;
+        kind.set_applied(config, true);
+        if id != c {
+            kind.set_rule(
+                config,
+                Rule {
+                    link,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    let before = rig.workspace.history.steps();
+    rig.workspace
+        .open_visibility(a, IndicatorKey::BuiltIn(kind), None);
+    let mut clicker = crate::ui::render_tests::Clicker::new(vec2(780., 720.));
+    let mut show = |ui: &mut egui::Ui| rig.workspace.show_profile_settings(ui.ctx());
+    for _ in 0..5 {
+        clicker.frame(Vec::new(), &mut show);
+    }
+    clicker.click_text("15m", &mut show);
+    clicker.click_text("1h", &mut show);
+    clicker.save("indicator-linked-native-visibility", &mut show);
+    clicker.click_text("Cancel", &mut show);
+    assert!(rig.workspace.context.profile_editor.is_none());
+    assert_eq!(rig.workspace.history.steps(), before);
+    assert_eq!(
+        kind.rule(&rig.chart_mut(a).indicators).intervals,
+        Intervals::default()
+    );
+    rig.workspace.open_native_settings(a, kind, None);
+    let mut show = |ui: &mut egui::Ui| rig.workspace.show_profile_settings(ui.ctx());
+    for _ in 0..5 {
+        clicker.frame(Vec::new(), &mut show);
+    }
+    clicker.click_text("Visibility", &mut show);
+    clicker.click_text("15m", &mut show);
+    clicker.click_text("1h", &mut show);
+    let expected = Intervals::Only([Timeframe::MINUTE_15, Timeframe::HOUR_1].into());
+    let preview = rig
+        .workspace
+        .context
+        .previewed(b, &rig.workspace.charts[1].indicators)
+        .unwrap();
+    assert_eq!(kind.rule(&preview).intervals, expected);
+    assert!(
+        rig.workspace
+            .context
+            .previewed(c, &rig.workspace.charts[2].indicators)
+            .is_none()
+    );
+    rig.workspace.finish_profile_settings(true);
+    assert_eq!(rig.workspace.history.steps(), before + 1);
+    for id in [a, b] {
+        assert_eq!(kind.rule(&rig.chart_mut(id).indicators).intervals, expected);
+    }
+    assert_eq!(
+        kind.rule(&rig.chart_mut(c).indicators).intervals,
+        Intervals::default()
+    );
+    rig.workspace
+        .apply_indicator_action(b, &Action::EmaPeriod(50));
+    assert_eq!(
+        [a, b, c].map(|id| rig.chart_mut(id).indicators.ema_period),
+        [50, 50, 20]
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(
+        [a, b, c].map(|id| rig.chart_mut(id).indicators.ema_period),
+        [20; 3]
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(
+        kind.rule(&rig.chart_mut(a).indicators).intervals,
+        Intervals::default()
+    );
+    assert_eq!(
+        kind.rule(&rig.chart_mut(b).indicators).intervals,
+        Intervals::default()
+    );
+}
+
+#[test]
+fn visibility_can_link_the_existing_native_indicator_then_unlink_just_this_chart() {
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    let b = rig.chart("ETHUSDT", 90.);
+    let c = rig.chart("SOLUSDT", 60.);
+    let kind = BuiltIn::Ema;
+    for id in [a, b] {
+        let config = &mut rig.chart_mut(id).indicators;
+        kind.set_applied(config, true);
+        config.ema_period = if id == a { 55 } else { 89 };
+    }
+    let original = [a, b, c].map(|id| rig.chart_mut(id).indicators.clone());
+    let steps = rig.workspace.history.steps();
+    let mut screen = crate::ui::render_tests::Clicker::new(vec2(780., 730.));
+    for (id, apply) in [(a, "Apply to 3 charts"), (b, "Apply")] {
+        rig.workspace
+            .open_visibility(id, IndicatorKey::BuiltIn(kind), None);
+        let mut show = |ui: &mut egui::Ui| rig.workspace.show_profile_settings(ui.ctx());
+        for _ in 0..5 {
+            screen.frame(vec![], &mut show);
+        }
+        screen.click("Whole layout", &mut show);
+        screen.click_text(apply, &mut show);
+        assert!(rig.workspace.context.profile_editor.is_none());
+        let group = kind.link(&rig.chart_mut(a).indicators).unwrap();
+        for target in [a, b, c] {
+            let config = &rig.chart_mut(target).indicators;
+            assert!(kind.applied(config));
+            assert_eq!(config.ema_period, 55);
+            assert_eq!(kind.link(config), (id != b || target != b).then_some(group));
+        }
+    }
+    assert_eq!(rig.workspace.history.steps(), steps + 2);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(
+        kind.link(&rig.chart_mut(b).indicators),
+        kind.link(&rig.chart_mut(a).indicators)
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(
+        [a, b, c].map(|id| rig.chart_mut(id).indicators.clone()),
+        original
+    );
 }

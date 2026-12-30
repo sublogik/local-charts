@@ -5,7 +5,7 @@
 use crate::model::portfolio::PortfolioAsset;
 use crate::model::portfolio::format::Tone;
 use crate::ui::{kit, theme};
-use eframe::egui::{self, Color32, RichText, Sense, Vec2};
+use eframe::egui::{self, Color32, RichText};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::market::emblem;
 
@@ -21,20 +21,15 @@ pub fn tone_option(tone: Option<Tone>) -> Option<Color32> {
     tone.map(tone_color)
 }
 
-/// The Swift ticker slot: a cached logo when available, otherwise a stable two-letter monogram.
-pub fn asset_icon(ui: &mut egui::Ui, asset: &PortfolioAsset, size: f32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    paint_asset_icon(ui, rect, asset);
-}
-
-/// `asset_icon` into a rect the caller has already placed. The artwork is looked up by the
+/// The artwork is looked up by the
 /// asset's own market id (a CoinGecko coin id, a DEX pair address, a Binance pair) with its
 /// ticker as the base symbol, like Swift's `iconURL(ticker: marketSymbol, baseSymbol:)`.
 pub fn paint_asset_icon(ui: &egui::Ui, rect: egui::Rect, asset: &PortfolioAsset) {
     let ticker = asset.display_ticker();
     let looked_up =
         !asset.source.is_prediction_market() && asset.source != DataSource::CoinMarketCap;
-    if looked_up {
+    // The gallery uses synthetic markets and never starts a logo request.
+    if looked_up && !cfg!(test) {
         let market = asset.market_symbol();
         if kit::cached_logo(
             ui,

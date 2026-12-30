@@ -14,9 +14,16 @@ use std::sync::{Arc, Mutex, Weak};
 
 pub(crate) const SYMBOL: &str = "MESH7@CME.USD.FUT.721345679";
 pub(crate) const CONTINUOUS: &str = "MES@CME.USD.CONTFUT.721345679";
+/// A retry can fail without even opening a loopback socket.
+pub(crate) const INTERRUPTED: &str = "MES@CME.USD.CONTFUT.721345680";
 // After market close on 2025-12-31. Fixed charts avoid forming-bar refreshes.
 const END: i64 = 1_767_218_400_000;
 static ACTIVE: Mutex<Weak<Desk>> = Mutex::new(Weak::new());
+static ROOT: Mutex<Weak<Desk>> = Mutex::new(Weak::new());
+
+fn desk_for(symbol: &str) -> &'static Mutex<Weak<Desk>> {
+    if symbol == CONTINUOUS { &ROOT } else { &ACTIVE }
+}
 
 pub(crate) struct Desk {
     symbol: &'static str,
@@ -30,7 +37,7 @@ pub(crate) struct Desk {
 impl Desk {
     pub(crate) fn start(symbol: &'static str) -> Arc<Self> {
         assert!(matches!(symbol, SYMBOL | CONTINUOUS));
-        let mut active = lock(&ACTIVE);
+        let mut active = lock(desk_for(symbol));
         assert!(
             active.upgrade().is_none(),
             "only one synthetic desk at once"
@@ -144,13 +151,46 @@ impl Desk {
     }
 }
 
+/// A synthetic continuous window that could not be refreshed. Never contacts the gateway.
+pub(crate) const LEFT_OVER: &str = "MES@CME.USD.CONTFUT.721345681";
+
 pub(crate) fn intercept(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>, ProviderError>> {
+    if request.symbol.as_str() == LEFT_OVER {
+        use crate::service::served::{self, Served};
+        served::tell(
+            (LEFT_OVER, request.timeframe),
+            Served {
+                age: std::time::Duration::from_secs(35),
+                stale: true,
+            },
+        );
+        // Ten minutes ending at 10:31 ET on 2026-12-16, the desk's fixture clock.
+        let candles = (0..10)
+            .map(|index| {
+                let open_time = 1_797_435_060_000 - (9 - index) * 60_000;
+                let close = 100.0 + index as f64;
+                Kline {
+                    open_time,
+                    close_time: open_time + 59_999,
+                    open: close,
+                    high: close + 1.0,
+                    low: close - 1.0,
+                    close,
+                    volume: 10.0,
+                }
+            })
+            .collect();
+        return Some(Ok(candles));
+    }
+    if request.symbol.source() == DataSource::Ibkr && request.symbol.as_str() == INTERRUPTED {
+        return Some(Err(ProviderError::interrupted(DataSource::Ibkr)));
+    }
     if request.symbol.source() != DataSource::Ibkr
         || !matches!(request.symbol.as_str(), SYMBOL | CONTINUOUS)
     {
         return None;
     }
-    let desk = lock(&ACTIVE).upgrade()?;
+    let desk = lock(desk_for(request.symbol.as_str())).upgrade()?;
     assert_eq!(request.symbol.as_str(), desk.symbol);
     lock(&desk.asks).push((request.timeframe, request.span.count()));
     Some(desk.read(request))
@@ -255,6 +295,10 @@ impl Roll {
         let (_, venues) = on_wire(&self.fake, self.now_ms);
         venues.ibkr.fetch_candles(&request).unwrap()
     }
+}
+
+pub(super) fn roll_gateway(symbol: &str) -> Option<Arc<TwsGateway>> {
+    Roll::of(symbol).map(|desk| desk.gateway.clone())
 }
 
 pub(crate) fn roll_read(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>, ProviderError>> {

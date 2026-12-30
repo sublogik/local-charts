@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "Importing a stream setup file now keeps its backfill request method, headers, body, and pagination options visible and editable in the form for review instead of hiding or dropping them.",
+      "de": "Beim Importieren einer Stream-Konfigurationsdatei bleiben Methode, Header, Text und Paginierungsoptionen der Rückabrufanfrage jetzt zur Prüfung sichtbar und bearbeitbar im Formular, statt verborgen oder verworfen zu werden.",
+      "es": "Al importar un archivo de configuración de transmisión, ahora se mantienen visibles y editables en el formulario el método, los encabezados, el cuerpo y las opciones de paginación de la solicitud de historial para revisarlos, en lugar de ocultarlos o descartarlos.",
+      "hi": "स्ट्रीम सेटअप फ़ाइल आयात करते समय अब उसके बैकफ़िल अनुरोध की विधि, हेडर, बॉडी और पेजिनेशन विकल्प छिपाने या हटाने के बजाय समीक्षा के लिए फ़ॉर्म में दिखते और संपादन योग्य रहते हैं।",
+      "pl": "Importowanie pliku konfiguracji strumienia zachowuje teraz metodę, nagłówki, treść i opcje stronicowania żądania historii jako widoczne i edytowalne w formularzu do sprawdzenia, zamiast je ukrywać lub odrzucać.",
+      "ru": "При импорте файла настройки потока метод, заголовки, тело и параметры пагинации запроса истории теперь остаются видимыми и редактируемыми в форме для проверки, а не скрываются или отбрасываются.",
+      "zh": "导入流配置文件时，现在会将回填请求的方法、请求头、请求体和分页选项保留并显示在表单中供检查和编辑，而不再隐藏或丢弃。",
+      "zh-Hant": "匯入串流設定檔時，現在會將回填請求的方法、標頭、內文與分頁選項保留並顯示在表單中供檢查與編輯，而不再隱藏或捨棄。"
+    }
+  }
+]

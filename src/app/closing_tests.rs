@@ -25,6 +25,7 @@ fn autosaved() -> (SharedStore, TabState) {
                 charts: tab.charts.clone(),
                 columns: Some(tab.columns.clone()),
                 sync: tab.sync,
+                panels: None,
                 created_at_ms: 1000,
                 last_opened_at_ms: None,
                 candle_count: 0,
@@ -249,7 +250,7 @@ fn a_tab_that_draws_no_frames_is_saved_after_the_usual_wait() {
     let (db, tabs) = autosaved();
     edit_all(&tabs);
     let started = Instant::now();
-    tabs.tick_autosave(&ctx);
+    tabs.tick_layouts(&ctx, started);
     assert_eq!(
         written(&db),
         [] as [u64; 0],
@@ -257,7 +258,7 @@ fn a_tab_that_draws_no_frames_is_saved_after_the_usual_wait() {
     );
     while written(&db).len() < 4 && started.elapsed() < Duration::from_secs(20) {
         std::thread::sleep(Duration::from_millis(100));
-        tabs.tick_autosave(&ctx);
+        tabs.tick_layouts(&ctx, Instant::now());
     }
     assert_eq!(written(&db), [1, 2, 3, 4]);
     assert!(started.elapsed() >= Duration::from_secs(2));

@@ -6,6 +6,7 @@
 //! chart alike.
 
 use crate::i18n::tr;
+use crate::model::chart::snapshot::selection::Grip;
 use crate::ui::{kit, theme};
 use eframe::egui::{
     self, Align2, Color32, Context, CornerRadius, Id, Order, Painter, Rect, Response, Sense,
@@ -88,6 +89,16 @@ fn paint_selection(painter: &Painter, grid: Rect, selection: Rect) {
         Stroke::new(1.0, theme::text_primary()),
         StrokeKind::Inside,
     );
+    for grip in Grip::HANDLES {
+        let handle = Rect::from_center_size(grip.at(selection), vec2(7., 7.));
+        painter.rect_filled(handle, 1., theme::text_primary());
+        painter.rect_stroke(
+            handle,
+            1.,
+            Stroke::new(1., theme::chrome()),
+            StrokeKind::Inside,
+        );
+    }
 }
 
 fn paint_idle(painter: &Painter, grid: Rect, plots: Rect) {
@@ -116,6 +127,122 @@ fn paint_idle(painter: &Painter, grid: Rect, plots: Rect) {
         StrokeKind::Inside,
     );
     painter.galley(pill.min + padding, galley, theme::text_primary());
+}
+
+/// The same handles are painted and hit-tested. Use the underlying data rectangle, not a
+/// rounded copy, when the pointer drags a side.
+pub fn cursor(grip: Grip) -> egui::CursorIcon {
+    use egui::CursorIcon::*;
+    match grip.axes() {
+        (0, 0) => Move,
+        (0, _) => ResizeVertical,
+        (_, 0) => ResizeHorizontal,
+        (x, y) if x == y => ResizeNwSe,
+        _ => ResizeNeSw,
+    }
+}
+
+/// A decision belongs to the selection, never a chart underneath. On a short chart the
+/// controls can overlap the selection; these screen widgets are not part of the capture.
+pub fn review(ctx: &Context, id: Id, grid: Rect, selection: Rect) -> (Rect, Option<bool>) {
+    let mut action = None;
+    let ppp = ctx.pixels_per_point();
+    let dimensions = tr!(
+        "{width} × {height} pixels",
+        width = (selection.width() * ppp).round() as u32,
+        height = (selection.height() * ppp).round() as u32
+    );
+    let top = grid.top() + 10.;
+    let y = if selection.top() > top + 54. {
+        selection.top() - 54.
+    } else if selection.bottom() + 54. < grid.bottom() {
+        selection.bottom() + 8.
+    } else {
+        top
+    };
+    let response = egui::Area::new(id)
+        .order(Order::Middle)
+        .pivot(Align2::CENTER_TOP)
+        .fixed_pos(egui::pos2(grid.center().x, y))
+        .constrain_to(grid)
+        .movable(false)
+        .interactable(true)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(theme::floating())
+                .corner_radius(8.)
+                .stroke(Stroke::new(1., theme::border()))
+                .inner_margin(egui::Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    let open = tr!("Open in Studio");
+                    let close = if grid.width() >= 420. {
+                        tr!("Cancel (Esc)")
+                    } else {
+                        tr!("Cancel")
+                    };
+                    let title = tr!("Select portion");
+                    let available = grid.width() - 48.;
+                    let buttons = kit::sheet_button_width(ui, open, true)
+                        + kit::sheet_button_width(ui, close, false)
+                        + 12.;
+                    let text_width = |text: &str| {
+                        kit::galley(
+                            ui,
+                            text,
+                            kit::size::BODY,
+                            kit::MEDIUM,
+                            theme::text_primary(),
+                            f32::INFINITY,
+                        )
+                        .size()
+                        .x
+                    };
+                    let needed = text_width(&dimensions) + buttons + 24.;
+                    let show_title = needed + text_width(title) + 42. <= available;
+                    if needed > available {
+                        ui.label(kit::text(
+                            &dimensions,
+                            kit::size::CAPTION,
+                            kit::REGULAR,
+                            theme::text_secondary(),
+                        ));
+                    }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.;
+                        if show_title {
+                            crate::ui::icons::inline(
+                                ui,
+                                crate::ui::icons::Icon::Camera,
+                                14.,
+                                theme::text_secondary(),
+                            );
+                            ui.label(kit::text(
+                                title,
+                                kit::size::BODY,
+                                kit::SEMIBOLD,
+                                theme::text_primary(),
+                            ));
+                        }
+                        if needed <= available {
+                            ui.label(kit::text(
+                                &dimensions,
+                                kit::size::SUBHEADLINE,
+                                kit::REGULAR,
+                                theme::text_secondary(),
+                            ));
+                        }
+                        let cancel = kit::sheet_button(ui, close, false, true);
+                        if crate::ui::accessibility::label(cancel, close).clicked() {
+                            action = Some(false);
+                        }
+                        let accept = kit::sheet_button(ui, open, true, true);
+                        if crate::ui::accessibility::label(accept, open).clicked() {
+                            action = Some(true);
+                        }
+                    });
+                });
+        });
+    (response.response.rect, action)
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ pub fn label(reach: Option<Reach>) -> &'static str {
 
 pub fn icon(reach: Option<Reach>) -> Icon {
     match reach {
-        None => Icon::ChartLine,
+        None => Icon::LinkOff,
         Some(Reach::Layout) => Icon::Link,
         Some(Reach::Global) => Icon::Globe,
     }

@@ -159,6 +159,8 @@ chart uses (`service::fetch_klines`, `fetch_candles`, `work_queue::submit_for`,
   the feeds only when the hub's version, the overlays or the chart's market changed.
 * **Remove or close while loading**: dropping the entry bumps its generation, so a job not yet started
   does nothing and one running answers a receiver that is gone.
+* **Cover a chart with a panel**: pause its comparisons until the chart is shown again.
+  Other visible charts keep their shared feeds. The saved comparison list stays on the chart.
 * **Timeframe change**: every entry is reset and refetched; an in-flight answer for the old timeframe
   is discarded.
 * **Older history**: a market pages back (`PAGE` candles at a time, on the usual gate) while it starts

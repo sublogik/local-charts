@@ -7,6 +7,10 @@ use std::time::Duration;
 pub struct SharedLookups;
 
 impl CacheStore for SharedLookups {
+    fn memory(&self) -> local_charts_market_core::cache::Budget {
+        crate::service::cache::memory().clone()
+    }
+
     fn get_value(&self, namespace: &str, key: &str, ttl: Duration) -> Option<Cached<Value>> {
         let hit = lookup::shared().get_value(namespace, key, ttl)?;
         Some(Cached {
@@ -14,6 +18,10 @@ impl CacheStore for SharedLookups {
             age: hit.age,
             fresh: hit.fresh,
         })
+    }
+
+    fn put_if(&self, namespace: &str, key: &str, value: Value, current: &dyn Fn() -> bool) {
+        lookup::shared().put_if(namespace, key, value, current);
     }
 
     fn put_value(&self, namespace: &str, key: &str, value: Value) {

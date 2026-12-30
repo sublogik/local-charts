@@ -750,7 +750,7 @@ fn ticked(source: &str) -> Vec<Snapshot> {
                 .output
                 .plots
                 .iter()
-                .map(|plot| plot.values.clone())
+                .map(|plot| plot.values.to_vec())
                 .collect(),
             update
                 .output

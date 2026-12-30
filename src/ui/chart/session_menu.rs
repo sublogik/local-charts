@@ -83,7 +83,7 @@ impl SessionButton {
     }
 
     /// A row's tooltip: its hours, what choosing it does and what its data is short of.
-    fn about(&self, session: SessionMode) -> String {
+    pub(in crate::ui) fn about(&self, session: SessionMode) -> String {
         if session == SessionMode::ExtendedDays {
             if !self.is_open_to(session) {
                 return days_need_traded_prices().to_owned();

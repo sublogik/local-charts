@@ -3,11 +3,26 @@
 //! `local_charts_chart_core::grid`'s.
 
 use crate::i18n::{tr, tr_n};
+use crate::model::panel::slot::Content;
 use crate::workspace::ChartWorkspace;
 use eframe::egui;
 use local_charts_chart_core::grid::{PRESET_GROUPS, Preset};
 
 impl ChartWorkspace {
+    /// How many places the grid has.
+    fn places(&self) -> usize {
+        self.columns
+            .iter()
+            .map(|column| column.chart_ids().len())
+            .sum()
+    }
+
+    /// The place of the chart in use.
+    fn place_in_use(&self) -> Option<u64> {
+        let focused = self.resolved_focused_id()?;
+        Some(self.panels.slots.place_of(focused))
+    }
+
     /// The preset the grid is in, if it is in one.
     pub(in crate::workspace) fn current_preset(&self) -> Option<Preset> {
         PRESET_GROUPS
@@ -22,7 +37,7 @@ impl ChartWorkspace {
     pub(in crate::workspace) fn most_preset_charts(&self) -> usize {
         match self.preset_source() {
             Some(_) => usize::MAX,
-            None => self.charts.len(),
+            None => self.places(),
         }
     }
 
@@ -47,7 +62,7 @@ impl ChartWorkspace {
             return;
         }
         if preset
-            .plan(&self.columns, self.resolved_focused_id())
+            .plan(&self.columns, self.place_in_use())
             .close
             .is_empty()
         {
@@ -58,7 +73,7 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn confirm_preset(&mut self, ctx: &egui::Context, preset: Preset) {
-        let closing = preset.plan(&self.columns, self.resolved_focused_id()).close;
+        let closing = preset.plan(&self.columns, self.place_in_use()).close;
         if closing.is_empty() {
             // The charts it would have closed are gone already.
             self.applying_preset = None;
@@ -66,18 +81,29 @@ impl ChartWorkspace {
         }
         let names: Vec<String> = closing
             .iter()
-            .filter_map(|id| self.charts.iter().find(|chart| chart.id == *id))
-            .map(|chart| chart.display_title())
+            .map(|place| self.place_title(*place))
             .collect();
-        let title = tr_n!(
-            names.len(),
-            "Remove {count} chart?",
-            "Remove {count} charts?"
-        );
-        let message = tr!(
-            "These leave this tab: {charts}. You can add them again from the symbol search.",
-            charts = names.join(", ")
-        );
+        let charts_alone = closing
+            .iter()
+            .all(|place| matches!(self.panels.slots.shown_at(*place), Content::Chart(_)));
+        let (title, message) = if charts_alone {
+            (
+                tr_n!(
+                    names.len(),
+                    "Remove {count} chart?",
+                    "Remove {count} charts?"
+                ),
+                tr!(
+                    "These leave this tab: {charts}. You can add them again from the symbol search.",
+                    charts = names.join(", ")
+                ),
+            )
+        } else {
+            (
+                tr_n!(names.len(), "Remove {count} slot?", "Remove {count} slots?"),
+                tr!("These leave this tab: {names}.", names = names.join(", ")),
+            )
+        };
         let result = crate::ui::kit::confirm(
             ctx,
             egui::Id::unique("grid-preset"),
@@ -98,9 +124,9 @@ impl ChartWorkspace {
 
     pub(in crate::workspace) fn apply_preset(&mut self, preset: Preset, ctx: &egui::Context) {
         let source = self.preset_source();
-        let plan = preset.plan(&self.columns, self.resolved_focused_id());
-        for chart in plan.close {
-            self.remove_chart(chart);
+        let plan = preset.plan(&self.columns, self.place_in_use());
+        for place in plan.close {
+            self.close_place(place);
         }
         let mut charts = plan.keep;
         if let Some(source) = source {

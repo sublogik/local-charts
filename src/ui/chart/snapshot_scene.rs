@@ -51,8 +51,19 @@ fn run_frame<R>(
     (result.expect("egui runs a frame once"), output)
 }
 
+/// Software export uses the original path subdivisions. Replacing two
+/// coplanar triangles with one larger one can round a half-covered pixel
+/// differently in the CPU rasterizer, even when their edges are identical.
+pub(in crate::ui) fn is_export(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp::<Export>(egui::Id::NULL).is_some())
+}
+
+#[derive(Clone)]
+struct Export;
+
 fn scratch_context() -> egui::Context {
     let ctx = egui::Context::default();
+    ctx.data_mut(|data| data.insert_temp(egui::Id::NULL, Export));
     theme::install_offscreen(&ctx);
     ctx
 }

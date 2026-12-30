@@ -273,6 +273,7 @@ impl Store {
             "DELETE FROM sync_entity;
              DELETE FROM sync_outbox;
              DELETE FROM sync_inbox;
+             DELETE FROM sync_delete_mark;
              DELETE FROM sync_conflict;
              DELETE FROM sync_device;",
         )

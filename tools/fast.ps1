@@ -157,6 +157,25 @@ function Get-Counts($Programs) {
     [pscustomobject]@{ Passed = $passed; Ignored = $ignored; Wrong = $wrong }
 }
 
+# Rustdoc runs examples itself, so --no-run produces no executable to inventory.
+function Get-DocCounts {
+    $expected = @($workspace.packages.targets | Where-Object { $_.doctest }).Count
+    $passed = 0; $ignored = 0; $reports = 0
+    if ($expected) {
+        & cargo test --doc --workspace --locked --jobs $Jobs --features $features -- --format pretty |
+            Tee-Object -FilePath (Join-Path $logs 'doctests.log') | ForEach-Object {
+                if ($_ -cmatch '^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored; 0 measured; 0 filtered out;') {
+                    $passed += [int]$Matches[1]
+                    $ignored += [int]$Matches[2]
+                    $reports++
+                }
+                Write-Host $_
+            }
+        if ($LASTEXITCODE -or $reports -lt $expected) { throw 'Documentation tests failed or did not report all results.' }
+    }
+    [pscustomobject]@{ Passed = $passed; Ignored = $ignored }
+}
+
 # Incremental caches of other settings and old names pile up; the oldest go first.
 function Limit-Cache {
     $folder = $workspace.build_directory
@@ -221,10 +240,12 @@ try {
                     throw "No test program for $($package.name) $($target.kind[0]) $($target.name)."
                 }
             }
-            if ($package.targets | Where-Object { $_.doctest }) { throw "$($package.name) has doc tests, which this script does not run." }
         }
+        $docs = Get-DocCounts
         $failed = @(Invoke-Everything $programs)
         $counts = Get-Counts $programs
+        $counts.Passed += $docs.Passed
+        $counts.Ignored += $docs.Ignored
         Show-Failures $failed
         $counts.Wrong | Select-Object -First 40 | ForEach-Object { Write-Host $_ -ForegroundColor Red }
         $seconds = $clock.Elapsed.TotalSeconds

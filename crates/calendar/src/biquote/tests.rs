@@ -13,6 +13,34 @@ fn row(id: &str, time: &str) -> String {
 }
 
 #[test]
+fn lane_d_calendar_rejects_malformed_offsets_without_shifting_events() {
+    let utc = instant("2026-01-01T08:00:00Z").unwrap();
+    for offset in ["+02:00", "+0200"] {
+        assert_eq!(instant(&format!("2026-01-01T10:00:00{offset}")), Some(utc));
+    }
+    for bad in ["+0:2:00", "+02::00", "+020:0", "+0200:"] {
+        assert_eq!(instant(&format!("2026-01-01T10:00:00{bad}")), None, "{bad}");
+    }
+}
+
+#[test]
+fn lane_d2_clock_and_date_component_widths_do_not_shift_events() {
+    assert!(instant("2026-01-01T00:00:00Z").is_some());
+    let accepted: Vec<_> = [
+        "2026-1-001T00:00:00Z",
+        "2026-01-01T1:000:00Z",
+        "2026-01-01T+1:00:00Z",
+    ]
+    .into_iter()
+    .filter(|text| instant(text).is_some())
+    .collect();
+    assert!(
+        accepted.is_empty(),
+        "malformed timestamps accepted: {accepted:?}"
+    );
+}
+
+#[test]
 fn a_release_is_read_with_its_revised_prior() {
     let asked = RefCell::new(Vec::new());
     let answer = format!(
@@ -219,4 +247,16 @@ fn a_range_keeps_both_its_days_whole_and_nothing_past_them() {
         asked.into_inner(),
         [format!("{URL}?limit={PAGE}&from=2026-12-21&to=2026-12-23")]
     );
+}
+
+#[test]
+fn malformed_or_out_of_range_timestamps_are_rejected() {
+    for bad in [
+        "2026-01-01Tinf:00:00Z",
+        "2026-01-01TNaN:00:00Z",
+        "292277025-01-01T00:00:00Z",
+        "2026-02-30T00:00:00Z",
+    ] {
+        assert_eq!(instant(bad), None, "{bad:?}");
+    }
 }

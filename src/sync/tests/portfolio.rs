@@ -27,6 +27,110 @@ fn pair() -> (MockCloud, Mac, Mac) {
     (cloud, a, b)
 }
 
+#[test]
+fn lane_d4_41_late_host_apply_keeps_purchase_accepted_after_delivery() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let id = local_id(&b, "Main");
+    let parent = format!("portfolio.{}", ids(&a).to_global(1));
+    b.hold_applies = true;
+    cloud.delete_from_elsewhere(&parent, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert!(b.batches.iter().any(|batch| b.unapplied.contains(&batch.id)
+        && batch.deletions.iter().any(|name| name.render() == parent)));
+    let mut local = ledger(&b);
+    local.transactions.push(tx(NANO, id, BUY, 2.0, 1_000));
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&local)
+        .unwrap();
+    b.advance(1_000);
+    b.run();
+    assert!(cloud.record(&format!("portfoliotx.{NANO}")).is_some());
+    assert!(b.outbox().is_empty());
+    b.advance(60_000);
+    b.apply_waiting();
+    let after = ledger(&b);
+    assert_eq!((after.portfolios.len(), after.transactions.len()), (1, 1));
+}
+
+#[test]
+fn delete_recreate_delete_batches_keep_purchase_acknowledged_after_second_delete() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let parent = format!("portfolio.{}", ids(&a).to_global(1));
+    let original = cloud.record(&parent).unwrap();
+
+    b.hold_applies = true;
+    let before = b.batches.len();
+    // Batch 1: Delete #1
+    cloud.delete_from_elsewhere(&parent, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    // Batch 2: Recreate
+    let mut recreated = original.clone();
+    recreated.revision += 1;
+    recreated.server_modified_ms = Some(original.server_modified_ms.unwrap_or(0) + 2_000);
+    cloud.put_from_elsewhere(recreated, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    // Batch 3: Delete #2
+    cloud.delete_from_elsewhere(&parent, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+
+    let queued: Vec<_> = b.batches[before..]
+        .iter()
+        .filter(|batch| b.unapplied.contains(&batch.id))
+        .cloned()
+        .collect();
+    assert_eq!(
+        queued.len(),
+        3,
+        "expected Delete #1, Recreate, Delete #2 batches"
+    );
+
+    // Apply Batch 1 (Delete #1) and Batch 2 (Recreate).
+    for batch in &queued[..2] {
+        b.apply_to_store(batch);
+        b.unapplied.retain(|id| *id != batch.id);
+        b.core.remote_applied(batch.id);
+    }
+    let id = local_id(&b, "Main");
+    // Now add and acknowledge a local purchase AFTER Batch 3 (Delete #2) was already delivered.
+    let mut local = ledger(&b);
+    local.transactions.push(tx(NANO, id, BUY, 2.0, 1_000));
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&local)
+        .unwrap();
+    b.advance(2_000);
+    b.run();
+    assert!(cloud.record(&format!("portfoliotx.{NANO}")).is_some());
+    assert!(b.outbox().is_empty());
+
+    // Apply Batch 3 (Delete #2) much later (> 30s).
+    b.advance(60_000);
+    b.apply_to_store(&queued[2]);
+    b.unapplied.retain(|id| *id != queued[2].id);
+    b.core.remote_applied(queued[2].id);
+    let after = ledger(&b);
+    assert_eq!(
+        (after.portfolios.len(), after.transactions.len()),
+        (1, 1),
+        "second deferred delete must keep purchase acknowledged after its delivery"
+    );
+}
+
 fn settle(a: &mut Mac, b: &mut Mac) {
     for _ in 0..6 {
         a.core.request_sync();
@@ -112,6 +216,99 @@ fn ids(mac: &Mac) -> crate::sync::record::ids::IdSpace {
 }
 
 const NANO: u64 = 1_700_000_000_000_000_000;
+
+#[test]
+fn lane_d3_40_an_accepted_rename_keeps_the_pending_child_too() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![tx(NANO, 1, BUY, 2.0, 1_000)]);
+    settle(&mut a, &mut b);
+    let parent = format!("portfolio.{}", ids(&a).to_global(1));
+    let child = format!("portfoliotx.{NANO}");
+    let mut edited = ledger(&b);
+    edited.portfolios[0].name = "Renamed here".into();
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+         VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    // Deleting the whole portfolio sends the transaction delete as well.
+    cloud.delete_from_elsewhere(&parent, "Mac A");
+    cloud.delete_from_elsewhere(&child, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert!(cloud.record(&parent).is_some(), "the rename was accepted");
+    assert!(b.outbox().is_empty());
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 0,
+        records: vec![],
+        deletions: vec![],
+    });
+    let after = ledger(&b);
+    assert_eq!(names(&after), ["Renamed here"]);
+    assert_eq!(
+        after.transactions.len(),
+        1,
+        "accepting the rename must keep its purchase"
+    );
+    assert_eq!(after.transactions[0].id, NANO);
+}
+
+#[test]
+fn queued_upsert_for_unreadable_portfolio_does_not_overwrite_cloud_record() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![tx(NANO, 1, BUY, 2.0, 1_000)]);
+    settle(&mut a, &mut b);
+    let parent = format!("portfolio.{}", ids(&a).to_global(1));
+    let original = cloud.record(&parent).unwrap();
+
+    let mut edited = ledger(&b);
+    edited.portfolios[0].name = "Edited locally".into();
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    assert!(!b.outbox().is_empty());
+
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "UPDATE portfolio SET payload = json_set(payload, '$.base_currency', 'future_currency')",
+        )
+        .unwrap();
+    for _ in 0..3 {
+        b.advance(1_000);
+        b.core.request_sync();
+        b.run();
+    }
+
+    let current = cloud
+        .record(&parent)
+        .expect("unreadable local portfolio must not delete cloud record");
+    assert_eq!(
+        current.payload, original.payload,
+        "queued upsert for unreadable portfolio must not overwrite cloud record"
+    );
+    assert!(
+        b.outbox().is_empty(),
+        "stale upsert for unreadable portfolio must not remain queued"
+    );
+}
 
 #[test]
 fn a_portfolio_and_its_ledger_appear_on_the_other_mac_without_echoing_back() {
@@ -337,6 +534,130 @@ fn a_transaction_moved_between_portfolios_drops_the_history_of_both() {
 
 // MARK: Held ledgers
 
+#[test]
+fn lane_d4_41_migrated_delete_cannot_take_a_purchase_uploaded_after_upgrade() {
+    let (source, portfolio, _, _) = source();
+    let path = std::path::Path::new("file:lane_d4_41_legacy?mode=memory&cache=shared");
+    let old = Store::open(path).unwrap();
+    let mut state = old.ensure_sync_state("Mac", "hw").unwrap();
+    state.enabled = true;
+    old.save_sync_state(&state).unwrap();
+    apply(
+        &old,
+        vec![cloud_record(&source, EntityKind::Portfolio, &portfolio, 1)],
+        vec![],
+    );
+    let mut local = old.portfolio_ledger().unwrap();
+    local
+        .transactions
+        .push(tx(NANO, local.portfolios[0].id, BUY, 2.0, 1_000));
+    old.save_portfolio_ledger(&local).unwrap();
+    // 1.10.8 could persist a pending portfolio deletion without ordering columns.
+    old.raw_connection()
+        .execute_batch(&format!(
+            "ALTER TABLE sync_entity DROP COLUMN ack_seq;
+         ALTER TABLE sync_inbox DROP COLUMN event_seq;
+         INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{{\"future\":true}}');
+         INSERT INTO sync_inbox
+           (record_name, entity_type, schema_version, reason, payload, modified_ms, received_ms)
+         VALUES ('portfolio.{portfolio}', 'portfolio', 1, 'delete_pending', X'', 1000, 1000);"
+        ))
+        .unwrap();
+    let db = Store::open(path).unwrap();
+    drop(old);
+    assert_eq!(db.inbox().unwrap().len(), 1);
+    let row = db
+        .outbox()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.kind == EntityKind::PortfolioTransaction)
+        .unwrap();
+    let Load::Found(sent) = db.load_projected(row.kind, &row.sync_id).unwrap() else {
+        panic!("missing purchase");
+    };
+    db.ack_saved(
+        row.seq,
+        row.kind,
+        &row.sync_id,
+        &sent.hash,
+        crate::store::sync::CloudVersion {
+            system_fields: &[1],
+            server_modified_ms: None,
+        },
+        61_000,
+    )
+    .unwrap();
+    db.execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    apply_at(&db, 121_000, vec![], vec![]);
+    let after = db.portfolio_ledger().unwrap();
+    assert_eq!((after.portfolios.len(), after.transactions.len()), (1, 1));
+}
+
+#[test]
+fn migrated_delete_keeps_pre_upgrade_purchase_uploaded_after_it() {
+    let (source, portfolio, _, _) = source();
+    let path = std::path::Path::new("file:r5_pre_upgrade_both?mode=memory&cache=shared");
+    let old = Store::open(path).unwrap();
+    let mut state = old.ensure_sync_state("Mac", "hw").unwrap();
+    state.enabled = true;
+    old.save_sync_state(&state).unwrap();
+    apply(
+        &old,
+        vec![cloud_record(&source, EntityKind::Portfolio, &portfolio, 1)],
+        vec![],
+    );
+    let mut local = old.portfolio_ledger().unwrap();
+    local
+        .transactions
+        .push(tx(NANO, local.portfolios[0].id, BUY, 2.0, 1_000));
+    old.save_portfolio_ledger(&local).unwrap();
+    let row = old
+        .outbox()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.kind == EntityKind::PortfolioTransaction)
+        .unwrap();
+    let Load::Found(sent) = old.load_projected(row.kind, &row.sync_id).unwrap() else {
+        panic!("missing purchase");
+    };
+    old.ack_saved(
+        row.seq,
+        row.kind,
+        &row.sync_id,
+        &sent.hash,
+        crate::store::sync::CloudVersion {
+            system_fields: &[1],
+            server_modified_ms: None,
+        },
+        61_000,
+    )
+    .unwrap();
+    // Simulate 1.10.8 state: both ack_seq and event_seq were absent (NULL), while the purchase
+    // was acknowledged at t=61_000 after the pending delete arrived at t=1_000.
+    old.raw_connection()
+        .execute_batch(&format!(
+            "ALTER TABLE sync_entity DROP COLUMN ack_seq;
+             ALTER TABLE sync_inbox DROP COLUMN event_seq;
+             INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{{\"future\":true}}');
+             INSERT INTO sync_inbox
+               (record_name, entity_type, schema_version, reason, payload, modified_ms, received_ms)
+             VALUES ('portfolio.{portfolio}', 'portfolio', 1, 'delete_pending', X'', 1000, 1000);"
+        ))
+        .unwrap();
+    let db = Store::open(path).unwrap();
+    drop(old);
+    db.execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    apply_at(&db, 121_000, vec![], vec![]);
+    let after = db.portfolio_ledger().unwrap();
+    assert_eq!(
+        (after.portfolios.len(), after.transactions.len()),
+        (1, 1),
+        "migrated pending delete must not erase a pre-upgrade purchase uploaded after it"
+    );
+}
+
 fn cloud_record(store: &Store, kind: EntityKind, sync_id: &str, revision: u64) -> RemoteRecord {
     let Load::Found(entity) = store.load_projected(kind, sync_id).unwrap() else {
         panic!("{sync_id} is not stored");
@@ -390,6 +711,80 @@ fn syncing_store() -> Store {
     store
 }
 
+// A pending delete and a local purchase on opposite sides of a clock jump.
+// Keep the real upload hash so the ack represents an accepted purchase.
+fn lane_d3_41_delayed_clock_jump(ack_first: bool) -> (usize, usize) {
+    let (source, portfolio, _, _) = source();
+    let db = syncing_store();
+    apply(
+        &db,
+        vec![cloud_record(&source, EntityKind::Portfolio, &portfolio, 1)],
+        vec![],
+    );
+    let mut local = db.portfolio_ledger().unwrap();
+    let id = local.portfolios[0].id;
+    local.transactions.push(tx(NANO, id, BUY, 2.0, 1_000));
+    db.save_portfolio_ledger(&local).unwrap();
+    let row = db
+        .outbox()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.kind == EntityKind::PortfolioTransaction)
+        .unwrap();
+    let Load::Found(sent) = db.load_projected(row.kind, &row.sync_id).unwrap() else {
+        panic!("missing purchase");
+    };
+    let ack = |at| {
+        db.ack_saved(
+            row.seq,
+            row.kind,
+            &row.sync_id,
+            &sent.hash,
+            crate::store::sync::CloudVersion {
+                system_fields: &[1],
+                server_modified_ms: None,
+            },
+            at,
+        )
+        .unwrap()
+    };
+    if ack_first {
+        ack(121_000);
+    }
+    db.execute_raw(
+        "INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{\"future\": true}')",
+    )
+    .unwrap();
+    let parent = RecordName::new(EntityKind::Portfolio, portfolio).unwrap();
+    let received_ms = if ack_first { 1_000 } else { 3_601_000 };
+    apply_at(&db, received_ms, vec![], vec![parent.clone()]);
+    assert!(
+        db.inbox()
+            .unwrap()
+            .iter()
+            .any(|r| r.record_name == parent.render())
+    );
+    if !ack_first {
+        // Delayed acceptance came after the deletion, while the ledger was blocked.
+        ack(1_000);
+    }
+    db.execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    apply_at(&db, 181_000, vec![], vec![]);
+    let after = db.portfolio_ledger().unwrap();
+    (after.portfolios.len(), after.transactions.len())
+}
+
+#[test]
+fn lane_d3_41_delayed_retry_keeps_purchase_acknowledged_after_backward_jump() {
+    assert_eq!(lane_d3_41_delayed_clock_jump(false), (1, 1));
+}
+
+#[test]
+fn lane_d3_41_delayed_retry_ignores_old_future_upload_after_clock_catches_up() {
+    assert_eq!(lane_d3_41_delayed_clock_jump(true), (0, 0));
+}
+
 /// A source Mac's store with a portfolio, a purchase and a sale of it.
 fn source() -> (Store, String, String, String) {
     let source = syncing_store();
@@ -411,6 +806,47 @@ fn source() -> (Store, String, String, String) {
     )
 }
 
+#[test]
+fn lane_d4_40_accepted_rename_keeps_the_purchase_that_blocked_deletion() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![tx(NANO, 1, BUY, 2.0, 1_000)]);
+    settle(&mut a, &mut b);
+    let parent = format!("portfolio.{}", ids(&a).to_global(1));
+    let child = format!("portfoliotx.{NANO}");
+    let mut edited = ledger(&b);
+    edited.portfolios[0].name = "Renamed here".into();
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    // Here the purchase itself, rather than an unrelated row, needs repair.
+    b.store.lock().unwrap().execute_raw(
+        "UPDATE portfolio_transaction SET payload = json_set(payload, '$.price_currency', 'future_currency')"
+    ).unwrap();
+    cloud.delete_from_elsewhere(&parent, "Mac A");
+    cloud.delete_from_elsewhere(&child, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert!(cloud.record(&parent).is_some(), "the rename was accepted");
+    b.store.lock().unwrap().execute_raw(
+        "UPDATE portfolio_transaction SET payload = json_set(payload, '$.price_currency', 'usd')"
+    ).unwrap();
+    assert_eq!(ledger(&b).transactions, edited.transactions);
+    b.apply_to_store(&RemoteBatch {
+        id: 0,
+        records: vec![],
+        deletions: vec![],
+    });
+    let after = ledger(&b);
+    assert_eq!(names(&after), ["Renamed here"]);
+    assert_eq!(
+        after.transactions, edited.transactions,
+        "the protected purchase was erased"
+    );
+}
+
 fn held_reasons(store: &Store) -> Vec<(String, String)> {
     store
         .inbox()
@@ -418,6 +854,51 @@ fn held_reasons(store: &Store) -> Vec<(String, String)> {
         .into_iter()
         .map(|e| (e.record_name, e.reason))
         .collect()
+}
+
+#[test]
+fn lane_d3_40_a_repaired_purchase_edit_survives_pending_parent_and_child_deletion() {
+    let (source, portfolio, buy, _) = source();
+    let db = syncing_store();
+    apply(
+        &db,
+        vec![
+            cloud_record(&source, EntityKind::Portfolio, &portfolio, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &buy, 1),
+        ],
+        vec![],
+    );
+    db.execute_raw(
+        "INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{\"future\": true}')",
+    )
+    .unwrap();
+    apply_at(
+        &db,
+        100_000,
+        vec![],
+        vec![
+            RecordName::new(EntityKind::Portfolio, portfolio).unwrap(),
+            RecordName::new(EntityKind::PortfolioTransaction, buy.clone()).unwrap(),
+        ],
+    );
+    db.execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    // An older build fixes the quantity without a write hook. Reconcile is
+    // the only notification of that edit before the deferred deletes retry.
+    assert_eq!(db.execute_raw(&format!(
+        "UPDATE portfolio_transaction SET payload = json_set(payload, '$.quantity', 4.0) WHERE id = '{buy}'"
+    )).unwrap(), 1);
+    assert_eq!(db.portfolio_ledger().unwrap().transactions[0].quantity, 4.0);
+    db.reconcile_stored().unwrap();
+    apply_at(&db, 181_000, vec![], vec![]);
+    let after = db.portfolio_ledger().unwrap();
+    assert_eq!(
+        after.portfolios.len(),
+        1,
+        "the pending delete erased a local purchase edit"
+    );
+    assert_eq!(after.transactions.len(), 1);
+    assert_eq!(after.transactions[0].quantity, 4.0);
 }
 
 #[test]
@@ -549,6 +1030,87 @@ fn an_edit_beats_a_remote_portfolio_delete_and_keeps_its_transactions() {
 }
 
 #[test]
+fn lane_d2_40_edited_portfolio_keeps_ledger_while_parent_is_unreadable() {
+    let (source, portfolio, buy, sell) = source();
+    let receiver = syncing_store();
+    apply(
+        &receiver,
+        vec![
+            cloud_record(&source, EntityKind::Portfolio, &portfolio, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &buy, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &sell, 1),
+        ],
+        vec![],
+    );
+    let mut local = receiver.portfolio_ledger().unwrap();
+    local.portfolios[0].name = "Renamed here".into();
+    receiver.save_portfolio_ledger(&local).unwrap();
+    receiver.execute_raw(
+        "INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{\"future\": true}')"
+    ).unwrap();
+    apply(
+        &receiver,
+        vec![],
+        vec![
+            RecordName::new(EntityKind::Portfolio, portfolio).unwrap(),
+            RecordName::new(EntityKind::PortfolioTransaction, buy).unwrap(),
+            RecordName::new(EntityKind::PortfolioTransaction, sell).unwrap(),
+        ],
+    );
+    receiver
+        .execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    apply(&receiver, vec![], vec![]);
+    let after = receiver.portfolio_ledger().unwrap();
+    assert_eq!(after.portfolios[0].name, "Renamed here");
+    assert_eq!(
+        after.transactions.len(),
+        2,
+        "the saved edit must keep the full ledger"
+    );
+}
+
+#[test]
+fn lane_d2_40_an_accepted_rename_supersedes_a_pending_portfolio_delete() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![tx(NANO, 1, BUY, 2.0, 1_000)]);
+    settle(&mut a, &mut b);
+    let name = format!("portfolio.{}", ids(&a).to_global(1));
+    let mut edited = ledger(&b);
+    edited.portfolios[0].name = "Renamed here".into();
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+         VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    cloud.delete_from_elsewhere(&name, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert!(cloud.record(&name).is_some(), "the edit was accepted");
+    assert!(b.outbox().is_empty());
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 0,
+        records: vec![],
+        deletions: vec![],
+    });
+    assert_eq!(names(&ledger(&b)), ["Renamed here"]);
+    assert_eq!(ledger(&b).transactions.len(), 1);
+}
+#[test]
 fn the_notice_for_a_held_sale_goes_away_once_its_purchase_arrives() {
     let (source, portfolio, buy, sell) = source();
     let receiver = syncing_store();
@@ -662,12 +1224,15 @@ fn delete_after_upload(uploaded_at: i64, now: i64) -> (usize, usize) {
         .into_iter()
         .find(|row| row.kind == EntityKind::PortfolioTransaction)
         .expect("the purchase is queued");
+    let Load::Found(sent) = receiver.load_projected(row.kind, &row.sync_id).unwrap() else {
+        panic!("the purchase is stored");
+    };
     receiver
         .ack_saved(
             row.seq,
             row.kind,
             &row.sync_id,
-            "sent",
+            &sent.hash,
             crate::store::sync::CloudVersion {
                 system_fields: &[1],
                 server_modified_ms: None,
@@ -696,9 +1261,461 @@ fn a_purchase_uploaded_a_moment_ago_also_keeps_the_portfolio_another_mac_deleted
 }
 
 #[test]
+fn lane_d2_41_a_delayed_delete_still_respects_a_recent_purchase() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let id = local_id(&b, "Main");
+    let mut edited = ledger(&b);
+    edited.transactions.push(tx(NANO, id, BUY, 2.0, 1_000));
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    b.advance(1_000);
+    b.run();
+    assert!(b.outbox().is_empty());
+    assert!(cloud.record(&format!("portfoliotx.{NANO}")).is_some());
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+         VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+
+    // Another Mac deleted the portfolio 10 s after our upload, before seeing the new purchase.
+    b.advance(10_000);
+    cloud.delete_from_elsewhere(&format!("portfolio.{id}"), "Mac A");
+    b.core.poll();
+    b.run();
+    // By the time our build can read the ledger again, a minute has passed.
+    b.advance(60_000);
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 0,
+        records: vec![],
+        deletions: vec![],
+    });
+    let kept = ledger(&b);
+    assert_eq!((kept.portfolios.len(), kept.transactions.len()), (1, 1));
+}
+
+#[test]
+fn pending_portfolio_delete_runs_before_cross_batch_and_earlier_child_delete() {
+    // (a) Child delete arrives in a later batch after parent became writable again.
+    let (source, portfolio, buy, sell) = source();
+    let receiver = syncing_store();
+    apply(
+        &receiver,
+        vec![
+            cloud_record(&source, EntityKind::Portfolio, &portfolio, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &buy, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &sell, 1),
+        ],
+        vec![],
+    );
+    let mut local = receiver.portfolio_ledger().unwrap();
+    local.portfolios[0].name = "Renamed here".into();
+    receiver.save_portfolio_ledger(&local).unwrap();
+    receiver
+        .execute_raw(
+            "INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    apply(
+        &receiver,
+        vec![],
+        vec![RecordName::new(EntityKind::Portfolio, portfolio.clone()).unwrap()],
+    );
+    receiver
+        .execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    apply(
+        &receiver,
+        vec![],
+        vec![
+            RecordName::new(EntityKind::PortfolioTransaction, buy.clone()).unwrap(),
+            RecordName::new(EntityKind::PortfolioTransaction, sell.clone()).unwrap(),
+        ],
+    );
+    let after = receiver.portfolio_ledger().unwrap();
+    assert_eq!(after.portfolios[0].name, "Renamed here");
+    assert_eq!(
+        after.transactions.len(),
+        2,
+        "cross-batch child delete ran before pending parent delete"
+    );
+
+    // (b) Both pending in inbox with child having an earlier received_ms.
+    let (source2, p2, b2, s2) = self::source();
+    let r2 = syncing_store();
+    apply(
+        &r2,
+        vec![
+            cloud_record(&source2, EntityKind::Portfolio, &p2, 1),
+            cloud_record(&source2, EntityKind::PortfolioTransaction, &b2, 1),
+            cloud_record(&source2, EntityKind::PortfolioTransaction, &s2, 1),
+        ],
+        vec![],
+    );
+    let mut local2 = r2.portfolio_ledger().unwrap();
+    local2.portfolios[0].name = "Renamed 2".into();
+    r2.save_portfolio_ledger(&local2).unwrap();
+    r2.execute_raw(
+        "INSERT INTO portfolio (id, position, payload) VALUES ('999', 99, '{\"future\": true}')",
+    )
+    .unwrap();
+    let child_name = RecordName::new(EntityKind::PortfolioTransaction, b2).unwrap();
+    let parent_name = RecordName::new(EntityKind::Portfolio, p2).unwrap();
+    apply_at(&r2, 1_000, vec![], vec![child_name]);
+    apply_at(&r2, 2_000, vec![], vec![parent_name]);
+    r2.execute_raw("DELETE FROM portfolio WHERE id = '999'")
+        .unwrap();
+    apply(&r2, vec![], vec![]);
+    let after2 = r2.portfolio_ledger().unwrap();
+    assert_eq!(after2.portfolios[0].name, "Renamed 2");
+    assert_eq!(
+        after2.transactions.len(),
+        2,
+        "earlier pending child delete ran before pending parent delete"
+    );
+}
+
+#[test]
+fn duplicate_pending_delete_preserves_original_modified_ms() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let id = local_id(&b, "Main");
+    let mut edited = ledger(&b);
+    edited.transactions.push(tx(NANO, id, BUY, 2.0, 1_000));
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    b.advance(1_000);
+    b.run();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+             VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    b.advance(10_000);
+    cloud.delete_from_elsewhere(&format!("portfolio.{id}"), "Mac A");
+    b.core.poll();
+    b.run();
+    // Duplicate/catch-up deletion arrives 100s later while still unreadable.
+    b.advance(100_000);
+    let name = RecordName::new(
+        EntityKind::Portfolio,
+        ids(&b).to_global_string(&id.to_string()),
+    )
+    .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 99,
+        records: vec![],
+        deletions: vec![name],
+    });
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 100,
+        records: vec![],
+        deletions: vec![],
+    });
+    let kept = ledger(&b);
+    assert_eq!(
+        (kept.portfolios.len(), kept.transactions.len()),
+        (1, 1),
+        "duplicate pending delete overwrote original modified_ms"
+    );
+}
+
+#[test]
+fn purchase_uploaded_after_backward_clock_jump_keeps_pending_deleted_portfolio() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let id = local_id(&b, "Main");
+    let mut edited = ledger(&b);
+    edited.transactions.push(tx(NANO, id, BUY, 2.0, 6_400_000));
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+             VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    // Clock is 1h fast when delete arrives.
+    b.now
+        .store(10_000_000, std::sync::atomic::Ordering::Relaxed);
+    cloud.delete_from_elsewhere(&format!("portfolio.{id}"), "Mac A");
+    b.core.poll();
+    b.run();
+    // NTP steps clock backward 1h, then user adds & uploads a purchase.
+    b.now.store(6_400_000, std::sync::atomic::Ordering::Relaxed);
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    b.advance(500);
+    b.run();
+    b.advance(500);
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 101,
+        records: vec![],
+        deletions: vec![],
+    });
+    let kept = ledger(&b);
+    assert_eq!(
+        (kept.portfolios.len(), kept.transactions.len()),
+        (1, 1),
+        "purchase uploaded after backward clock jump was wiped"
+    );
+}
+
+#[test]
+fn duplicate_delete_after_backward_clock_jump_keeps_original_pending_ms() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let id = local_id(&b, "Main");
+    let sync_id = b
+        .store
+        .lock()
+        .unwrap()
+        .id_space()
+        .to_global_string(&id.to_string());
+    let mut edited = ledger(&b);
+    edited.transactions.push(tx(NANO, id, BUY, 2.0, 9_990_000));
+    b.now.store(9_990_000, std::sync::atomic::Ordering::Relaxed);
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    b.run();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+             VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    // Delete arrives while clock is ahead (10_000_000) and table is unreadable.
+    b.now
+        .store(10_000_000, std::sync::atomic::Ordering::Relaxed);
+    cloud.delete_from_elsewhere(&format!("portfolio.{sync_id}"), "Mac A");
+    b.core.poll();
+    b.run();
+    // NTP steps clock back 1h; table clears and duplicate delete arrives in the same batch.
+    b.now.store(6_400_000, std::sync::atomic::Ordering::Relaxed);
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    let name = RecordName::new(EntityKind::Portfolio, sync_id).unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 102,
+        records: vec![],
+        deletions: vec![name],
+    });
+    let kept = ledger(&b);
+    assert_eq!(
+        (kept.portfolios.len(), kept.transactions.len()),
+        (1, 1),
+        "duplicate delete after backward clock jump overwrote pending modified_ms"
+    );
+}
+
+#[test]
+fn on_conflict_same_hash_clears_pending_delete() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let local = local_id(&b, "Main");
+    let sync_id = b
+        .store
+        .lock()
+        .unwrap()
+        .id_space()
+        .to_global_string(&local.to_string());
+    let name = format!("portfolio.{sync_id}");
+    let mut edited = ledger(&b);
+    edited.portfolios[0].name = "Renamed here".into();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+             VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    cloud.delete_from_elsewhere(&name, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert!(
+        b.store.lock().unwrap().inbox().unwrap().iter().any(
+            |e| e.record_name == name && e.reason == crate::sync::engine::apply::DELETE_PENDING
+        )
+    );
+
+    b.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&edited)
+        .unwrap();
+    let projected = crate::sync::record::project::project_row(
+        "portfolio",
+        &local.to_string(),
+        &serde_json::to_string(&edited.portfolios[0]).unwrap(),
+    )
+    .pop()
+    .unwrap();
+    cloud.put_from_elsewhere(
+        crate::sync::tests::core::raw(
+            &name,
+            &serde_json::from_slice(&projected.payload).unwrap(),
+            2,
+            2_000,
+            "Mac B-before-crash",
+        ),
+        "Mac B",
+    );
+    b.advance(1_000);
+    b.run();
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&RemoteBatch {
+        id: 50,
+        records: vec![],
+        deletions: vec![],
+    });
+    assert_eq!(names(&ledger(&b)), ["Renamed here"]);
+    assert!(
+        b.store
+            .lock()
+            .unwrap()
+            .inbox()
+            .unwrap()
+            .iter()
+            .all(|e| e.reason != crate::sync::engine::apply::DELETE_PENDING),
+        "on_conflict same-hash path left stale DELETE_PENDING"
+    );
+}
+
+#[test]
+fn admit_keeps_same_content_recreation_while_deletion_batch_is_unapplied() {
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![]);
+    settle(&mut a, &mut b);
+    let local = local_id(&b, "Main");
+    let sync_id = b
+        .store
+        .lock()
+        .unwrap()
+        .id_space()
+        .to_global_string(&local.to_string());
+    let name = format!("portfolio.{sync_id}");
+    let original = cloud.record(&name).unwrap();
+    let before = b.batches.len();
+    b.hold_applies = true;
+    cloud.delete_from_elsewhere(&name, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert_eq!(b.batches.len(), before + 1);
+    assert_eq!(b.batches.last().unwrap().deletions.len(), 1);
+
+    let mut recreated = original.clone();
+    recreated.server_modified_ms = Some(original.server_modified_ms.unwrap_or(0) + 5_000);
+    cloud.put_from_elsewhere(recreated, "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    let saw_recreation = b.batches[before..]
+        .iter()
+        .flat_map(|batch| &batch.records)
+        .any(|rec| rec.record.name.render() == name);
+    assert!(
+        saw_recreation,
+        "admit dropped same-content recreation while deletion batch was unapplied"
+    );
+}
+#[test]
 fn a_purchase_uploaded_long_ago_does_not_keep_the_portfolio() {
     // Uploaded two minutes earlier: the other Mac had time to see it and deleted anyway.
     assert_eq!(delete_after_upload(1_000, 121_000), (0, 0));
+    // A clock that jumped backward after the upload must not make it look just uploaded forever.
+    assert_eq!(delete_after_upload(121_000, 1_000), (0, 0));
+}
+
+#[test]
+fn a_remote_transaction_deletion_for_an_unreadable_table_is_kept_and_applied_later() {
+    let (source, portfolio, buy, sell) = source();
+    let receiver = syncing_store();
+    apply(
+        &receiver,
+        vec![
+            cloud_record(&source, EntityKind::Portfolio, &portfolio, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &buy, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &sell, 1),
+        ],
+        vec![],
+    );
+    receiver
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+             VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    let sell_name = RecordName::new(EntityKind::PortfolioTransaction, sell.clone()).unwrap();
+    apply(&receiver, vec![], vec![sell_name.clone()]);
+    let kept = receiver.inbox().unwrap();
+    assert!(
+        kept.iter().any(|r| r.record_name == sell_name.render()
+            && r.reason == crate::sync::engine::apply::DELETE_PENDING),
+        "{kept:?}"
+    );
+    receiver
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    apply(&receiver, vec![], vec![]);
+    assert_eq!(receiver.portfolio_ledger().unwrap().transactions.len(), 1);
+    assert!(
+        receiver
+            .inbox()
+            .unwrap()
+            .iter()
+            .all(|r| r.reason != crate::sync::engine::apply::DELETE_PENDING)
+    );
 }
 
 #[test]
@@ -726,6 +1743,33 @@ fn a_remote_portfolio_delete_still_takes_transactions_that_icloud_already_has() 
     let after = receiver.portfolio_ledger().unwrap();
     assert!(after.portfolios.is_empty());
     assert!(after.transactions.is_empty());
+}
+
+/// Nothing is queued while the switch is off, so only the content says that it changed.
+#[test]
+fn a_purchase_changed_while_the_switch_was_off_keeps_the_portfolio_another_mac_deleted() {
+    use crate::sync::record::policy::Category;
+    let (source, portfolio, buy, sell) = source();
+    let receiver = syncing_store();
+    let names = [
+        (EntityKind::Portfolio, &portfolio),
+        (EntityKind::PortfolioTransaction, &buy),
+        (EntityKind::PortfolioTransaction, &sell),
+    ];
+    let records = names.map(|(kind, id)| cloud_record(&source, kind, id, 1));
+    apply(&receiver, records.into(), vec![]);
+    let switch = |on| receiver.set_category_enabled(Category::Portfolios, on);
+    switch(false).unwrap();
+    let mut ledger = receiver.portfolio_ledger().unwrap();
+    ledger.transactions[0].notes = "Checked".into();
+    receiver.save_portfolio_ledger(&ledger).unwrap();
+    assert!(receiver.outbox().unwrap().is_empty());
+    switch(true).unwrap();
+    let gone = names.map(|(kind, id)| RecordName::new(kind, id.clone()).unwrap());
+    apply(&receiver, vec![], gone.into());
+    let after = receiver.portfolio_ledger().unwrap();
+    assert_eq!(after.portfolios.len(), 1);
+    assert_eq!(after.transactions.len(), 2);
 }
 
 #[test]
@@ -912,6 +1956,39 @@ fn quitting_before_a_revived_portfolio_is_fetched_again_does_not_lose_its_transa
     assert_eq!(cloud.names().len(), 2, "{:?}", cloud.names());
 }
 
+/// The fetch that hands the ledger back runs while the category is off.
+#[test]
+fn a_ledger_handed_back_while_its_category_is_off_returns_with_its_portfolio() {
+    use super::away::switch;
+    use crate::sync::record::policy::Category;
+    let (cloud, mut a, mut b) = pair();
+    save(&a, &[(1, "Main")], vec![tx(NANO, 1, BUY, 2.0, 1_000)]);
+    settle(&mut a, &mut b);
+    switch(&mut b, Category::Portfolios, false);
+    let mut snapshot = ledger(&a);
+    snapshot.portfolios[0].name = "Renamed".into();
+    a.store
+        .lock()
+        .unwrap()
+        .save_portfolio_ledger(&snapshot)
+        .unwrap();
+    settle(&mut a, &mut b);
+    save(&b, &[], vec![]);
+    b.core.transport_mut().offline = true;
+    switch(&mut b, Category::Portfolios, true);
+    switch(&mut b, Category::Portfolios, false);
+    b.core.transport_mut().offline = false;
+    settle(&mut a, &mut b);
+    switch(&mut b, Category::Portfolios, true);
+    settle(&mut a, &mut b);
+    for mac in [&a, &b] {
+        assert_eq!(names(&ledger(mac)), ["Renamed"]);
+        assert_eq!(ledger(mac).transactions.len(), 1);
+        assert_eq!(mac.outbox().len(), 0);
+    }
+    assert_eq!(cloud.names().len(), 2, "{:?}", cloud.names());
+}
+
 /// A transaction the deleting Mac had not placed in the portfolio stays in iCloud. A Mac that
 /// dropped its own copy along with the portfolio is never sent that record again, so it has to
 /// keep it for when the portfolio comes back.
@@ -1033,4 +2110,56 @@ fn a_transaction_deleted_after_its_portfolio_came_back_stays_deleted() {
     let kind = EntityKind::PortfolioTransaction;
     assert!(renamed.delete_queued(kind, &sell).unwrap());
     assert_eq!(renamed.portfolio_ledger().unwrap().transactions.len(), 1);
+}
+
+#[test]
+fn lane_d_40_deleting_a_portfolio_waits_for_its_transaction_table() {
+    use crate::sync::engine::apply::DELETE_PENDING;
+
+    let (source, portfolio, buy, sell) = source();
+    let receiver = syncing_store();
+    apply(
+        &receiver,
+        vec![
+            cloud_record(&source, EntityKind::Portfolio, &portfolio, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &buy, 1),
+            cloud_record(&source, EntityKind::PortfolioTransaction, &sell, 1),
+        ],
+        vec![],
+    );
+    // A different, unsupported row blocks a rewrite of the whole ledger table.
+    receiver
+        .execute_raw(
+            "INSERT INTO portfolio_transaction (id, portfolio_id, timestamp, position, payload) \
+             VALUES ('999', '1', 0, 99, '{\"future\": true}')",
+        )
+        .unwrap();
+    let deletions = [
+        RecordName::new(EntityKind::PortfolioTransaction, sell).unwrap(),
+        RecordName::new(EntityKind::Portfolio, portfolio).unwrap(),
+        RecordName::new(EntityKind::PortfolioTransaction, buy).unwrap(),
+    ];
+    let before = receiver.raw_rows("portfolio_transaction").unwrap();
+    apply(&receiver, vec![], deletions.to_vec());
+    apply(&receiver, vec![], vec![]);
+    let pending = held_reasons(&receiver);
+    for name in &deletions {
+        assert!(
+            pending.contains(&(name.render(), DELETE_PENDING.to_owned())),
+            "{pending:?}"
+        );
+    }
+    assert_eq!(receiver.raw_rows("portfolio").unwrap().len(), 1);
+    assert_eq!(receiver.raw_rows("portfolio_transaction").unwrap(), before);
+    receiver
+        .execute_raw("DELETE FROM portfolio_transaction WHERE id = '999'")
+        .unwrap();
+    apply(&receiver, vec![], vec![]);
+    let after = receiver.portfolio_ledger().unwrap();
+    assert!(after.portfolios.is_empty() && after.transactions.is_empty());
+    assert!(
+        held_reasons(&receiver)
+            .iter()
+            .all(|(_, reason)| reason != DELETE_PENDING)
+    );
 }

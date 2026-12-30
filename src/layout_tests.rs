@@ -123,7 +123,7 @@ const FORBIDDEN_IMPORTS: &[(&str, &[&str])] = &[
     ),
     (
         "service",
-        &["app", "host", "mcp", "sync", "ui", "workspace"],
+        &["app", "host", "link", "mcp", "sync", "ui", "workspace"],
     ),
     (
         "store",
@@ -142,10 +142,28 @@ const FORBIDDEN_IMPORTS: &[(&str, &[&str])] = &[
             "app",
             "host",
             "ingest",
+            "link",
             "mcp",
             "service",
             "store",
             "sync",
+            "ui",
+            "workspace",
+        ],
+    ),
+    // The phone link: what it may ask of the services is in `the_phone_link_reaches_only_market_data`.
+    (
+        "link",
+        &[
+            "app",
+            "host",
+            "ingest",
+            "mcp",
+            "native_bridge",
+            "pine_studio",
+            "store",
+            "sync",
+            "trading",
             "ui",
             "workspace",
         ],
@@ -212,6 +230,7 @@ const EVERY_MODULE: &[&str] = &[
     "http_server",
     "i18n",
     "ingest",
+    "link",
     "mcp",
     "model",
     "native_bridge",
@@ -1086,6 +1105,7 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
     ),
     // Draws tessellated shapes as pixels: egui's shape and image types, and nothing of a window.
     ("raster", &["egui"]),
+    ("screen-core", &[]),
 ];
 
 /// The crates written to run anywhere, a browser included, and what they may not name besides:
@@ -1518,6 +1538,83 @@ fn venues_are_built_only_by_the_wiring_and_tests() {
     );
 }
 
+/// All that the phone link may name of the services: candles, their history, symbol search, how the feed
+/// stands, and what a server needs to run. No orders, accounts, keys, files or settings
+/// (docs/phone-link.md, rule 3). A new line here is a decision about what a phone can reach.
+const LINK_SERVICES: &[&[&str]] = &[
+    &["chart_series"],
+    &["discovery", "names", "listed_company"],
+    &["discovery", "names", "stock_company"],
+    &["fetch_klines_since"],
+    &["ibkr", "ChartLink"],
+    &["ibkr", "GatewayState"],
+    &["ibkr", "Listed"],
+    &["ibkr", "LiveFeed"],
+    &["ibkr", "LivePrice"],
+    &["ibkr", "bars_updated"],
+    &["ibkr", "chart_link"],
+    &["ibkr", "day_session_first"],
+    &["ibkr", "delay_of"],
+    &["ibkr", "forming"],
+    &["ibkr", "history_room"],
+    &["ibkr", "is_trading"],
+    &["ibkr", "listed"],
+    &["ibkr", "live_feed"],
+    &["ibkr", "names_another_session"],
+    &["ibkr", "room"],
+    &["ibkr", "search_state"],
+    &["ibkr", "state"],
+    &["net", "interfaces"],
+    &["notify"],
+    &["pages_back"],
+    &["search"],
+    &["tls_identity"],
+    &["work_queue"],
+];
+
+/// The service paths `source` names that are not in [`LINK_SERVICES`]. A bare `use` of a module on the way
+/// to an allowed one says nothing by itself; what is called through it is named too.
+fn beyond_market_data(source: &str, module: &[String]) -> Vec<String> {
+    survey(source, module)
+        .named
+        .iter()
+        .filter_map(|path| path.strip_prefix(&["crate".to_owned(), "service".to_owned()][..]))
+        .filter(|path| {
+            let allowed = LINK_SERVICES.iter().any(|service| {
+                let shared = path.len().min(service.len());
+                path[..shared] == service[..shared]
+            });
+            !allowed
+        })
+        .map(|path| path.join("::"))
+        .collect()
+}
+
+#[test]
+fn the_phone_link_reaches_only_market_data() {
+    let mut offenders = Vec::new();
+    for (file, text) in module_sources("link") {
+        for path in beyond_market_data(&text, &module_of(&file)) {
+            offenders.push(format!("{file} names `crate::service::{path}`"));
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "the phone link answers for prices only (docs/phone-link.md):\n{}",
+        offenders.join("\n")
+    );
+    let found = |source: &str| !beyond_market_data(source, &module_of("link/door.rs")).is_empty();
+    assert!(found("use crate::service::keychain;"));
+    assert!(found("fn f() { crate::service::ibkr::save(1); }"));
+    assert!(found("use crate::service::*;"));
+    assert!(found(
+        "use crate::service::ibkr;\nfn f() { ibkr::connection(); }"
+    ));
+    assert!(!found(
+        "use crate::service::ibkr;\nfn f() { ibkr::state(); }"
+    ));
+}
+
 /// What opens a connection, looks a name up or builds an HTTP client. Only `service/net` may:
 /// it is where the proxy and the DNS setting are applied (docs/network-proxy.md), so a request
 /// made anywhere else would go past both.
@@ -1596,7 +1693,7 @@ fn a_connector_is_found_however_it_is_written() {
 /// `Ui`, a window or a panel) appears in them. A `Context` to request a repaint or upload a texture
 /// is fine.
 const NON_DRAWING_MODULES: &[&str] = &[
-    "host", "mcp", "model", "service", "store", "sync", "trading",
+    "host", "link", "mcp", "model", "service", "store", "sync", "trading",
 ];
 
 /// What drawing code names.

@@ -968,13 +968,22 @@ impl PaperTradingEngine {
             .account(order.account_id)
             .map(|account| account.settings.slippage_ticks)
             .unwrap_or(0.0);
-        if ticks != 0.0 {
+        if ticks != 0.0 && matches!(order.kind, PaperOrderType::Market | PaperOrderType::Stop) {
+            let original = price;
             let direction = if order.side == PaperOrderSide::Buy {
                 1.0
             } else {
                 -1.0
             };
             price += direction * ticks * order.instrument.tick_size;
+            if price <= 0.0 {
+                let tick = order.instrument.tick_size;
+                price = if tick > 0.0 && original > 0.0 {
+                    tick.min(original)
+                } else {
+                    original.max(f64::MIN_POSITIVE)
+                };
+            }
         }
         let quantity = order.remaining_quantity();
         self.fill(&mut order, quantity, price, source)
@@ -2644,5 +2653,73 @@ mod tests {
         })
         .unwrap();
         assert_eq!(written["note"]["note"], "order_accepted");
+    }
+
+    #[test]
+    fn slippage_never_fills_a_limit_worse_than_its_limit_or_a_sell_at_zero() {
+        let mut engine = PaperTradingEngine::new(PaperTradingSnapshot::default());
+        let account = engine
+            .create_account(
+                "Slippage",
+                PaperCurrency::Usd,
+                100_000.0,
+                PaperAccountSettings {
+                    slippage_ticks: 5.0,
+                    ..PaperAccountSettings::default()
+                },
+            )
+            .unwrap();
+        let mut buy_limit = request(account, PaperOrderType::Limit, 1.0);
+        buy_limit.instrument.tick_size = 1.0;
+        buy_limit.limit_price = Some(100.0);
+        let buy_key = buy_limit.instrument.key.clone();
+        let id = engine.submit(buy_limit).unwrap();
+        engine.process(quote(&buy_key, 99.0)).unwrap();
+        let fill = engine
+            .snapshot()
+            .fills
+            .iter()
+            .find(|f| f.order_id == id)
+            .unwrap()
+            .clone();
+        assert!(
+            fill.price <= 100.0,
+            "buy limit slipped above limit: {}",
+            fill.price
+        );
+
+        // Polymarket-style tiny price: 0.002 - 5 * 0.001 would go negative without a positive floor.
+        let mut sell = request(account, PaperOrderType::Market, 1.0);
+        sell.instrument = PaperInstrument {
+            tick_size: 0.001,
+            quantity_increment: 1.0,
+            minimum_quantity: 1.0,
+            ..instrument("TINY")
+        };
+        sell.side = PaperOrderSide::Sell;
+        engine
+            .process(PaperQuote {
+                instrument_key: sell.instrument.key.clone(),
+                bid: Some(0.002),
+                ask: Some(0.003),
+                last: Some(0.002),
+                timestamp: now_ms(),
+                is_market_open: true,
+            })
+            .unwrap();
+        let sell_id = engine.submit(sell).unwrap();
+        let sell_fill = engine
+            .snapshot()
+            .fills
+            .iter()
+            .find(|f| f.order_id == sell_id)
+            .unwrap()
+            .clone();
+        assert!(
+            sell_fill.price > 0.0,
+            "sell fill must stay positive: {}",
+            sell_fill.price
+        );
+        assert!(engine.snapshot().integrity_issues().is_empty());
     }
 }

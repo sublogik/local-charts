@@ -3,6 +3,7 @@
 //! stocks, forex or DEX pools, whose tickers mean something else.
 
 use super::coin_index::{self, CoinIndex};
+use crate::service::cache::{display, memory};
 use local_charts_market::venue::search::SearchResult;
 use local_charts_market_core::DataSource;
 use local_charts_market_core::market::asset_name::{
@@ -11,6 +12,10 @@ use local_charts_market_core::market::asset_name::{
 use local_charts_market_core::market::ibkr_listing::{self, Kind};
 use local_charts_market_core::market::traditional::TraditionalAsset;
 use local_charts_market_core::market::well_known;
+use local_charts_market_core::{
+    cache::{Budget, Class, Resident},
+    lock::lock,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -31,12 +36,57 @@ impl CompanyId {
     }
 }
 
-static STOCK_COMPANIES: std::sync::LazyLock<std::sync::Mutex<HashMap<CompanyId, String>>> =
+#[derive(Default)]
+struct Companies {
+    // TWS can supply a description only during a search. Once a listing
+    // is used or restored, keep that one name for the session. Unused
+    // search results and listings with a lookup endpoint stay evictable.
+    used_ibkr: HashMap<String, String>,
+    names: HashMap<CompanyId, Resident<String>>,
+    until_sweep: usize,
+}
+
+static STOCK_COMPANIES: std::sync::LazyLock<std::sync::Mutex<Companies>> =
     std::sync::LazyLock::new(Default::default);
+
+impl Companies {
+    fn remember(&mut self, pool: &Budget, id: CompanyId, name: String) {
+        if id.ibkr
+            && let Some(known) = self.used_ibkr.get_mut(&id.symbol)
+        {
+            *known = name;
+            return;
+        }
+        // Amortize sweeping weak keys across searches.
+        if self.until_sweep == 0 {
+            self.names.retain(|_, name| name.is_resident());
+            self.until_sweep = self.names.len().max(256);
+        }
+        self.until_sweep -= 1;
+        let value = Arc::new(name);
+        display::show(&value);
+        let bytes = size_of::<(CompanyId, String)>() + id.symbol.capacity() + value.capacity();
+        self.names.insert(id, pool.keep(Class::Text, bytes, value));
+    }
+
+    fn company(&mut self, id: &CompanyId) -> Option<String> {
+        if id.ibkr {
+            if let Some(known) = self.used_ibkr.get(&id.symbol) {
+                return Some(known.clone());
+            }
+            let value = self.names.remove(id)?.get()?;
+            self.used_ibkr.insert(id.symbol.clone(), (*value).clone());
+            return Some((*value).clone());
+        }
+        let value = self.names.get(id)?.get()?;
+        display::show(&value);
+        Some((*value).clone())
+    }
+}
 
 /// The picker appends identity details to some IBKR descriptions. Only
 /// strip a suffix that agrees with the actual listing, never part of a name.
-fn listed_company(hit: &SearchResult) -> Option<&str> {
+pub(crate) fn listed_company(hit: &SearchResult) -> Option<&str> {
     let company = hit.company()?;
     if hit.source != DataSource::Ibkr {
         return Some(company);
@@ -76,7 +126,10 @@ pub fn remember_stock_companies(hits: &[SearchResult]) {
         })
         .collect();
     if !names.is_empty() {
-        local_charts_market_core::lock::lock(&STOCK_COMPANIES).extend(names);
+        let mut companies = lock(&STOCK_COMPANIES);
+        for (id, name) in names {
+            companies.remember(memory(), id, name);
+        }
     }
 }
 
@@ -86,9 +139,11 @@ pub(crate) fn restore_ibkr_company(hit: &SearchResult) {
     if hit.source == DataSource::Ibkr
         && let Some(company) = listed_company(hit)
     {
-        local_charts_market_core::lock::lock(&STOCK_COMPANIES)
-            .entry(CompanyId::new(hit.source, &hit.full_symbol))
-            .or_insert_with(|| company.to_owned());
+        let id = CompanyId::new(hit.source, &hit.full_symbol);
+        let mut companies = lock(&STOCK_COMPANIES);
+        if companies.company(&id).is_none() {
+            companies.used_ibkr.insert(id.symbol, company.to_owned());
+        }
     }
 }
 
@@ -96,9 +151,7 @@ pub(crate) fn restore_ibkr_company(hit: &SearchResult) {
 /// future or currency pair of that id.
 pub fn stock_company(source: DataSource, ticker: &str) -> Option<String> {
     let id = CompanyId::new(source, ticker);
-    let held = local_charts_market_core::lock::lock(&STOCK_COMPANIES)
-        .get(&id)
-        .cloned();
+    let held = lock(&STOCK_COMPANIES).company(&id);
     let ticker = id.symbol;
     held.or_else(|| well_known::company(&ticker).map(str::to_owned))
         .or_else(|| source.index(&ticker).map(|index| index.name.to_owned()))
@@ -524,5 +577,44 @@ mod tests {
             stock_company(DataSource::Yahoo, "zzqx").as_deref(),
             Some("Zed Quartz Inc.")
         );
+    }
+
+    #[test]
+    fn an_ibkr_listing_keeps_its_only_company_name_when_its_tab_returns() {
+        let pool = Budget::new(300);
+        let id = || CompanyId::new(DataSource::Ibkr, "ABC@NYS.USD.123");
+        let mut names = Companies::default();
+        names.remember(&pool, id(), "ABC Inc".into());
+        assert_eq!(names.company(&id()).as_deref(), Some("ABC Inc"));
+        // No visible chart pins the name, and another tab fills the idle allowance.
+        let _more = pool.keep(Class::Text, 300, Arc::new([0u8; 300]));
+        pool.trim();
+        assert_eq!(names.company(&id()).as_deref(), Some("ABC Inc"));
+        names.remember(&pool, id(), "ABC Holdings".into());
+        assert_eq!(names.company(&id()).as_deref(), Some("ABC Holdings"));
+    }
+
+    #[test]
+    fn the_displayed_listing_keeps_its_name_until_the_frame_changes() {
+        let pool = Budget::new(300);
+        let id = || CompanyId::new(DataSource::Yahoo, "ABC");
+        let mut names = Companies::default();
+        let mut window = display::Window::default();
+        let (wake, _) = crate::service::notify::counting::counter();
+        window.begin(wake.clone());
+        names.remember(&pool, id(), "ABC Inc".into());
+        let _pressure = pool.keep(Class::Text, 300, Arc::new([0u8; 300]));
+        window.end();
+        pool.trim();
+        window.begin(wake.clone());
+        assert_eq!(names.company(&id()).as_deref(), Some("ABC Inc"));
+        window.end();
+        pool.trim();
+        assert_eq!(names.company(&id()).as_deref(), Some("ABC Inc"));
+        window.begin(wake);
+        window.end();
+        // Newer and idle, and the whole of the room: a name nobody shows goes first.
+        let _more = pool.keep(Class::Text, 300, Arc::new([0u8; 300]));
+        assert_eq!(names.company(&id()), None);
     }
 }

@@ -45,6 +45,13 @@ pub struct CardRuntime {
     range: RangeMemo,
 }
 
+impl CardRuntime {
+    /// Stops asking for prices, and keeps what it has. The next view asks again.
+    pub fn release(&self) {
+        self.feed.release(self.owner);
+    }
+}
+
 impl Drop for CardRuntime {
     fn drop(&mut self) {
         self.feed.release(self.owner);
@@ -74,6 +81,12 @@ impl PortfolioCardEnv {
         }
     }
 
+    /// Borrow the existing portfolio for a read-only display. Never creates
+    /// card runtimes or express price demand on behalf of the status bar.
+    pub(crate) fn published(&self) -> Option<std::sync::MutexGuard<'_, PortfolioHost>> {
+        self.host.try_lock().ok()
+    }
+
     pub fn runtime(&self) -> CardRuntime {
         CardRuntime {
             owner: NEXT_OWNER.fetch_add(1, Ordering::Relaxed),
@@ -82,6 +95,11 @@ impl PortfolioCardEnv {
             valuation: ValuationMemo::default(),
             range: RangeMemo::default(),
         }
+    }
+
+    /// Whether the person has the amounts hidden.
+    pub fn hides_amounts(&self) -> bool {
+        self.host.lock().map_or(true, |host| host.privacy_mode())
     }
 
     /// The portfolios a card can be scoped to, in the Portfolio tab's order.

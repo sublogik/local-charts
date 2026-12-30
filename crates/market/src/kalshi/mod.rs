@@ -10,7 +10,8 @@ mod quotes;
 mod search;
 mod wire;
 
-use self::search::SeriesStore;
+use self::search::Series;
+use super::catalog::Catalog;
 use super::ports::clock::Clock;
 use super::ports::context::MarketContext;
 use super::ports::http::Http;
@@ -19,16 +20,17 @@ use super::venue::candles::Candles;
 use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
-use local_charts_market_core::DataSource;
-use std::sync::{Arc, Mutex};
+use local_charts_market_core::{DataSource, Listing};
+use std::sync::Arc;
+use std::time::Duration;
 
 const BASE_URL: &str = "https://external-api.kalshi.com/trade-api/v2";
 
 pub struct Kalshi {
     http: Arc<dyn Http>,
     clock: Arc<dyn Clock>,
-    /// The series list, which is one unpaginated request (~18 MB), held in memory for 12 hours.
-    series: SeriesStore,
+    /// Only the searchable fields of the large, unpaginated series list.
+    series: Catalog<Series>,
 }
 
 impl Kalshi {
@@ -36,7 +38,12 @@ impl Kalshi {
         Self {
             http: context.http.clone(),
             clock: context.clock.clone(),
-            series: Mutex::new(None),
+            series: Catalog::new(
+                Listing::spot(DataSource::Kalshi),
+                "catalog_kalshi_series",
+                context,
+            )
+            .with_ttl(Duration::from_secs(12 * 3_600)),
         }
     }
 }

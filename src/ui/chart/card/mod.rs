@@ -504,6 +504,7 @@ pub struct ChartCard {
     pine: ChartRuns,
     adjusted_history: Option<crate::model::chart::adjusted::AdjustedHistory>,
     adjustment_failed: bool,
+    market_revision: u64,
     /// The last output each script pane drew while its script was shown, by instance id. A hidden
     /// script does not run, but its pane keeps the scale its drawings are laid on, so they stay
     /// where they were drawn (TradingView keeps drawing them).
@@ -599,6 +600,9 @@ pub struct ChartCard {
     table_feed: Option<Arc<crate::model::chart::table::TableFeed>>,
     /// Fingerprint of what `table_feed` was built from.
     table_stamp: u64,
+    /// The script outputs in that stamp. It knows them by address, so they are held: a freed one's
+    /// address could be given to the next run, which would then look like no change.
+    table_outputs: Vec<std::sync::Arc<local_charts_pine::compiler::program::VisualOutput>>,
     /// The price alerts to draw as lines (the workspace fills them each frame), and the tag
     /// right-clicked since the last request was read.
     alert_lines: Vec<crate::model::alert::line::AlertLine>,
@@ -666,6 +670,7 @@ pub struct ChartCard {
 struct ConstructedSeries {
     construction: Construction,
     revision: RunRevision,
+    series_revision: u64,
     series: SyntheticSeries,
     /// `series` as the candles scripts, indicators and the price scale read.
     klines: Vec<Kline>,
@@ -732,6 +737,7 @@ impl Default for ChartCard {
             pine: ChartRuns::default(),
             adjusted_history: None,
             adjustment_failed: false,
+            market_revision: 0,
             pane_scales: HashMap::new(),
             pick_kind: overlay::PickKind::default(),
             constructed: None,
@@ -772,6 +778,7 @@ impl Default for ChartCard {
             table_wanted: false,
             table_feed: None,
             table_stamp: 0,
+            table_outputs: Vec::new(),
             alert_lines: Vec::new(),
             alert_menu: None,
             alert_market: lines::Market::default(),
@@ -830,6 +837,19 @@ impl ChartCard {
         }
     }
 
+    /// How a compared overlay prints its own prices: in the overlay market's own quoted decimal
+    /// places and unit formatting, never the main chart's pinned precision.
+    pub fn overlay_price_format(
+        &self,
+        overlay: &crate::model::overlay::ChartOverlay,
+    ) -> PriceFormat {
+        let mut format = PriceFormat::quoted(overlay.instrument.source, &overlay.instrument.symbol);
+        if format.decimals.is_none() {
+            format.small = self.appearance.axis_small_prices;
+        }
+        format
+    }
+
     pub fn appearance_mut(&mut self) -> &mut ChartAppearance {
         &mut self.appearance
     }
@@ -876,7 +896,11 @@ impl ChartCard {
     }
 
     pub fn set_timeframe(&mut self, timeframe: Timeframe) {
-        self.timeframe = Some(timeframe);
+        if self.timeframe != Some(timeframe) {
+            self.timeframe = Some(timeframe);
+            self.suspend_hidden();
+            self.overlay.clear_memo();
+        }
     }
 
     /// The hours of the day the candles drawn cover.
@@ -1036,7 +1060,7 @@ impl ChartCard {
     }
 
     /// Whether the chart says that its live data went to another session; a replay shows none.
-    fn shows_taken(&self) -> bool {
+    pub(crate) fn shows_taken(&self) -> bool {
         self.feed_taken && self.series_cutoff.is_none()
     }
 
@@ -1118,9 +1142,10 @@ impl ChartCard {
         self.set_chart_type(style.chart_type);
     }
 
-    /// What the card has to know of the market it is about to draw: whether it has volume at this
-    /// timeframe, and whether it is a series of values, which have chart types of their own.
+    /// Set the timeframe before a restored chart can be inspected, even when
+    /// its first fetch and first frame have been deferred.
     pub fn set_market(&mut self, source: DataSource, symbol: &str, timeframe: Timeframe) {
+        self.set_timeframe(timeframe);
         self.set_market_volume(source.provides_volume(symbol, timeframe));
         if let Some(values) = source.series_of_values(symbol) {
             self.set_market_values(values);
@@ -1231,6 +1256,7 @@ impl ChartCard {
         Some(Arc::new(ConstructedSeries {
             construction,
             revision,
+            series_revision: crate::model::chart::next_series_revision(),
             series,
             klines,
         }))

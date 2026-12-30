@@ -103,6 +103,11 @@ impl Hours {
         }
     }
 
+    /// The midnight on the market's own clock at which the date of `at` began.
+    pub fn midnight_ms(self, at: i64) -> i64 {
+        self.instant(self.local_ms(at).div_euclid(DAY_MS), 0)
+    }
+
     pub fn zone(self) -> &'static str {
         match self {
             Self::Continuous => "UTC",

@@ -7,6 +7,7 @@ use eframe::egui::{self, Ui, vec2};
 use std::time::Duration;
 
 fn heading(ui: &mut Ui, text: &str) {
+    super::window::reveal(ui, text);
     ui.label(kit::text(text, 15., kit::SEMIBOLD, theme::text_primary()));
 }
 fn note(ui: &mut Ui, text: &str, warning: bool) {

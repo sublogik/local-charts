@@ -3,6 +3,7 @@
 //! person and no network, so the venues (`local-charts-market`) and the app both stand on it.
 //! docs/agent-guides/market-data.md.
 
+pub mod cache;
 pub mod calendar;
 pub mod decimal;
 pub mod depth;

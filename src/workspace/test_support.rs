@@ -128,7 +128,7 @@ impl ChartWorkspace {
 
     /// Has the saved layout `id` open, with nothing to save.
     pub(crate) fn adopt_layout(&mut self, id: u64) {
-        self.layout.set_active_view(id, format!("Layout {id}"));
+        self.layout.set_active_view(&self.as_layout(id));
         self.set_baseline();
     }
 

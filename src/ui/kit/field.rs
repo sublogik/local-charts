@@ -138,10 +138,7 @@ pub fn plain_field(
     )
 }
 
-/// The identity of a [`field`]: its focus, its text edit and whether a secret is shown are kept under
-/// it. It comes from `id_salt`, a fixed name for the field; never from its title, which is words in
-/// the language in use (a field would lose its focus and its reveal when the language changes, and two
-/// fields with the same title would share both).
+/// Focus and edits belong to a stable name, even when two titles translate to the same words.
 pub(crate) fn field_id(id_salt: impl std::hash::Hash + std::fmt::Debug) -> Id {
     Id::unique("settings-field").with(id_salt)
 }
@@ -170,8 +167,8 @@ pub fn field_hint(ui: &mut egui::Ui, hint: &str) {
     ));
 }
 
-/// A labelled text field in the app's field style. A secret field hides its text and offers an
-/// eye button to reveal it, so a pasted key can be checked before saving. `id_salt` names the field
+/// A labelled text field. Secret fields stay masked even while editing or focused.
+/// `id_salt` names the field
 /// (see [`field_id`]).
 pub fn field(
     ui: &mut egui::Ui,
@@ -183,8 +180,6 @@ pub fn field(
     secret: bool,
 ) -> egui::Response {
     let id = field_id(id_salt);
-    let revealed_id = id.with("revealed");
-    let mut revealed: bool = ui.data(|data| data.get_temp(revealed_id)).unwrap_or(false);
     field_title(ui, title);
     let focused = ui.memory(|memory| memory.has_focus(id));
     let mut edit = None;
@@ -192,11 +187,6 @@ pub fn field(
         ui.set_width(ui.available_width());
         ui.set_height(FIELD_HEIGHT);
         ui.horizontal_centered(|ui| {
-            let eye = if secret {
-                22.0 + ui.spacing().item_spacing.x
-            } else {
-                0.0
-            };
             edit = Some(
                 ui.add(
                     crate::ui::kit::TextEdit::singleline(value)
@@ -205,21 +195,10 @@ pub fn field(
                         .font(egui::FontId::proportional(size::BODY))
                         .text_color(theme::text_primary())
                         .hint_text(text(prompt, size::BODY, REGULAR, theme::text_tertiary()))
-                        .password(secret && !revealed)
-                        .desired_width(ui.available_width() - eye),
+                        .password(secret)
+                        .desired_width(ui.available_width()),
                 ),
             );
-            if secret {
-                let (icon, tip) = if revealed {
-                    (Icon::EyeSlash, tr!("Hide {title}", title = title))
-                } else {
-                    (Icon::Eye, tr!("Show {title}", title = title))
-                };
-                if icons::button(ui, icon, 22.0, theme::text_secondary(), &tip).clicked() {
-                    revealed = !revealed;
-                    ui.data_mut(|data| data.insert_temp(revealed_id, revealed));
-                }
-            }
         });
     });
     if let Some(hint) = hint {
@@ -250,8 +229,30 @@ mod tests {
         screen.ctx.memory(|memory| memory.has_focus(field_id(salt)))
     }
 
-    /// A field is the same field when the language changes: it keeps its focus (and its reveal, which
-    /// lives under the same id) while its title is other words.
+    #[test]
+    fn secrets_stay_masked_during_paste_edit_and_copy() {
+        let mut screen = Screen::new(vec2(400.0, 150.0));
+        let id = field_id("sample-secret");
+        let mut value = String::new();
+        screen.ctx.memory_mut(|m| m.request_focus(id));
+        for events in [
+            vec![egui::Event::Paste("sample-secret-value".into())],
+            vec![egui::Event::Copy],
+            vec![],
+        ] {
+            let output = screen.run(events, |ui| {
+                field(ui, "sample-secret", "Token", None, "", &mut value, true);
+            });
+            assert!(value == "sample-secret-value");
+            assert!(
+                !Screen::words(&output)
+                    .iter()
+                    .any(|w| w.contains("sample-secret-value"))
+            );
+            assert!(output.platform_output.commands.is_empty());
+        }
+    }
+
     #[test]
     fn a_field_keeps_its_focus_when_its_title_changes_language() {
         let mut screen = Screen::new(vec2(400.0, 300.0));

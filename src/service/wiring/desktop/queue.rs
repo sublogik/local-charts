@@ -300,6 +300,11 @@ impl Queue {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn lane_d2_online_without_io(&self) {
+        lock(&self.0.state).up = true;
+    }
+
     pub(super) fn is_up(&self) -> bool {
         lock(&self.0.state).up
     }

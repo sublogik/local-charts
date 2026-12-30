@@ -28,9 +28,7 @@ impl Editor {
                 .map(|(_, rows)| rows.clone())
                 .unwrap_or_else(|| preview::rows(entry));
             let mut edit = PineSettingsPopover::open(u64::MAX, entry, rows, egui::Rect::NOTHING);
-            edit.set_docked(true);
-            edit.set_undockable();
-            edit.set_compact(true);
+            edit.edit_template();
             self.edits = Some(edit);
         }
     }
@@ -55,7 +53,9 @@ impl Editor {
         });
         match study {
             Study::Profile => {
+                kit::scroll::keep_bars_visible(ui);
                 egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
                     .id_salt("profile")
                     .show(ui, |ui| {
                         title(ui, BuiltIn::Vrvp.display_title());
@@ -64,9 +64,9 @@ impl Editor {
                             self.draft.native.hide_volume_profile = !visible;
                             self.saved = false;
                         }
-                        let saved = self.draft.native.profile;
-                        profile_controls(ui, &mut self.draft.native.profile);
-                        if saved != self.draft.native.profile {
+                        let saved = self.draft.native.clone();
+                        profile_controls(ui, &mut self.draft.native);
+                        if saved != self.draft.native {
                             self.saved = false;
                         }
                         if kit::sheet_button(ui, tr!("Remove"), false, true).clicked() {
@@ -83,6 +83,7 @@ impl Editor {
                     return;
                 };
                 let mut shift = None;
+                let mut reset = false;
                 ui.horizontal_wrapped(|ui| {
                     if icons::button(
                         ui,
@@ -131,16 +132,26 @@ impl Editor {
                     if kit::sheet_button(ui, tr!("Reset"), false, true).clicked() {
                         script.inputs.clear();
                         script.style_overrides.clear();
+                        script.study_rule = None;
                         self.saved = false;
+                        reset = true;
                         shift = Some(i);
                     }
                 });
-                if let Some(editor) = &mut self.edits {
+                if !reset && let Some(editor) = &mut self.edits {
                     editor.follow(script);
-                    match editor.show_docked(ui) {
+                    // Salt the docked input widgets by `reset_gen` so a Reset clears any draft
+                    // string or pending focus-loss commit kept under the previous field ids.
+                    let outcome = ui
+                        .push_id(("study-inputs", self.reset_gen), |ui| {
+                            editor.show_docked(ui)
+                        })
+                        .inner;
+                    match outcome {
                         Outcome::Open => {}
                         Outcome::Cancel => back = true,
                         Outcome::Apply { inputs, style } | Outcome::Live { inputs, style } => {
+                            editor.apply_intervals(script);
                             if let Some(input) = inputs {
                                 script.set_input_values(&input);
                             }
@@ -152,6 +163,15 @@ impl Editor {
                     }
                 }
                 if let Some(j) = shift {
+                    if reset {
+                        self.reset_gen = self.reset_gen.wrapping_add(1);
+                        ui.ctx().memory_mut(|m| {
+                            if let Some(id) = m.focused() {
+                                m.surrender_focus(id);
+                            }
+                            m.stop_text_input();
+                        });
+                    }
                     self.draft.scripts.swap(i, j);
                     self.open_details(Study::Script(j));
                     self.saved = false;

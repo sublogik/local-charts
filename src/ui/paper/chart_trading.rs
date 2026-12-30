@@ -17,7 +17,7 @@ use crate::ui::accessibility;
 use crate::ui::chart::card::PriceScale;
 use crate::ui::paper::tables::{pnl_color, position_tint, side_tint};
 use crate::ui::theme;
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use std::sync::Arc;
 
 pub const PILL_HEIGHT: f32 = 20.0;
@@ -110,6 +110,23 @@ pub fn quick_trade_buttons(ui: &mut egui::Ui, price_text: &str) -> Option<PaperO
 
 // MARK: Pills
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::ui) enum PillAction {
+    Close,
+    Cancel,
+}
+
+impl PillAction {
+    fn label(self, compact: bool) -> &'static str {
+        match (self, compact) {
+            (Self::Close, false) => tr!("Close position"),
+            (Self::Close, true) => tr!("Close"),
+            (Self::Cancel, false) => tr!("Cancel order"),
+            (Self::Cancel, true) => tr!("Cancel"),
+        }
+    }
+}
+
 /// What one marker's tag pill says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pill {
@@ -117,6 +134,7 @@ pub struct Pill {
     pub tint: Color32,
     pub text: String,
     pub pnl: Option<(String, Color32)>,
+    pub(in crate::ui) action: PillAction,
     pub close_label: String,
 }
 
@@ -132,6 +150,7 @@ pub fn position_pill(position: &PaperPosition, pnl: f64, currency: PaperCurrency
             fmt::signed_money(pnl, currency),
             pnl_color(pnl_tone(pnl), theme::text_secondary()),
         )),
+        action: PillAction::Close,
         close_label: if side.is_long() {
             tr!("Close paper long position, {size}", size = size)
         } else {
@@ -165,6 +184,7 @@ pub fn order_pill(order: &PaperOrder, displayed_price: f64) -> Pill {
         tint: order_tint(order),
         text: format!("{} {quantity} @ {price}", order.side.badge_text()),
         pnl: None,
+        action: PillAction::Cancel,
         close_label: cancel_label(order.side, order.kind, &price),
     }
 }
@@ -396,6 +416,7 @@ struct PillLayout {
     y: f32,
     rect: Rect,
     close_rect: Rect,
+    action: Arc<egui::Galley>,
     tag_width: f32,
     tag: Arc<egui::Galley>,
     text: Arc<egui::Galley>,
@@ -417,21 +438,41 @@ fn layout_pill(
         .as_ref()
         .map(|(text, color)| painter.layout_no_wrap(text.clone(), FontId::monospace(10.5), *color));
     let tag_width = tag.size().x + 12.0;
-    let body_width =
-        text.size().x + pnl.as_ref().map_or(0.0, |pnl| pnl.size().x + 6.0) + 6.0 + 10.0 + 14.0;
-    let width = tag_width + body_width;
+    let body_width = tag_width + text.size().x + pnl.as_ref().map_or(0., |g| g.size().x + 6.) + 12.;
+    let word = |compact| {
+        painter.layout_no_wrap(
+            pill.action.label(compact).to_owned(),
+            FontId::proportional(10.5),
+            Color32::PLACEHOLDER,
+        )
+    };
+    let mut action = word(plot.width() < 420.);
+    let room = (plot.width() - PILL_MARGIN - 12.).max(1.);
+    if plot.width() >= 420. && body_width + action.size().x > room {
+        action = word(true);
+    }
+    if action.size().x > room {
+        action = painter.layout_no_wrap(
+            pill.action.label(true).to_owned(),
+            FontId::proportional(10.5 * room / action.size().x),
+            Color32::PLACEHOLDER,
+        );
+    }
+    let action_width = action.size().x + 12.;
+    let width = body_width + action_width;
     let rect = Rect::from_min_size(
         Pos2::new(plot.right() - PILL_MARGIN - width, y - PILL_HEIGHT / 2.0),
         Vec2::new(width, PILL_HEIGHT),
     );
     let close_rect = Rect::from_center_size(
-        Pos2::new(rect.right() - 11.0, rect.center().y),
-        Vec2::splat(PILL_HEIGHT - 2.0),
+        Pos2::new(rect.right() - action_width * 0.5, rect.center().y),
+        Vec2::new(action_width, PILL_HEIGHT - 2.0),
     );
     PillLayout {
         y,
         rect,
         close_rect,
+        action,
         tag_width,
         tag,
         text,
@@ -460,6 +501,7 @@ fn paint_pill(painter: &egui::Painter, layout: PillLayout, pill: &Pill, hot: boo
     let PillLayout {
         rect,
         close_rect,
+        action,
         tag_width,
         tag,
         text,
@@ -495,13 +537,14 @@ fn paint_pill(painter: &egui::Painter, layout: PillLayout, pill: &Pill, hot: boo
             Color32::WHITE,
         );
     }
-    let alpha = if hot { 1.0 } else { 0.55 };
-    painter.text(
-        close_rect.center(),
-        Align2::CENTER_CENTER,
-        "✕",
-        FontId::proportional(9.0),
-        Color32::from_gray(170).gamma_multiply(alpha),
+    painter.galley(
+        close_rect.center() - action.size() * 0.5,
+        action,
+        if hot {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        },
     );
 }
 
@@ -529,9 +572,12 @@ pub(in crate::ui) fn marker(
     paint_rule(&painter, plot, &layout, pill);
 
     // Close first, so it takes the click over the draggable body.
-    let close = ui.interact(close_rect, id.with("close"), Sense::click());
+    let close = accessibility::label(
+        ui.interact(close_rect.intersect(plot), id.with("close"), Sense::click()),
+        &pill.close_label,
+    );
     let body = ui.interact(
-        rect,
+        rect.intersect(plot),
         id.with("body"),
         if draggable {
             Sense::click_and_drag()

@@ -66,6 +66,10 @@ fn one() -> f64 {
     1.0
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// How records become observations.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Mapping {
@@ -96,6 +100,11 @@ pub struct Mapping {
     /// taken as written.
     #[serde(default = "one")]
     pub scale: f64,
+    /// Whether `/`-prefixed column names are resolved as RFC 6901 JSON Pointers on parallel-array
+    /// JSON objects (`true` for newly detected mappings; `false` for legacy saved sources/setups
+    /// that stored literal raw keys).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub parallel_pointers: bool,
 }
 
 impl Mapping {
@@ -118,7 +127,66 @@ impl Mapping {
             values,
             decimal_comma: false,
             scale: one(),
+            parallel_pointers: false,
         }
+    }
+
+    /// Converts a legacy parallel-JSON mapping whose column names were stored as literal object
+    /// keys (`parallel_pointers == false`) into the RFC 6901 escaped pointer form emitted by
+    /// `detect`, and sets `parallel_pointers = true`.
+    pub fn escape_parallel_columns(&mut self) {
+        if self.parallel_pointers {
+            return;
+        }
+        let esc = |name: &mut String| {
+            *name = crate::decode::json_column_name(name);
+        };
+        let esc_opt = |name: &mut Option<String>| {
+            if let Some(col) = name {
+                esc(col);
+            }
+        };
+        esc(&mut self.time);
+        esc_opt(&mut self.published);
+        esc_opt(&mut self.symbol);
+        esc_opt(&mut self.key);
+        match &mut self.values {
+            ValueColumns::Candles {
+                open,
+                high,
+                low,
+                close,
+                volume,
+            } => {
+                esc(open);
+                esc(high);
+                esc(low);
+                esc(close);
+                esc_opt(volume);
+            }
+            ValueColumns::Trades { price, size } => {
+                esc(price);
+                esc_opt(size);
+            }
+            ValueColumns::Ticks { price } => esc(price),
+            ValueColumns::Quotes {
+                bid,
+                ask,
+                bid_size,
+                ask_size,
+            } => {
+                esc_opt(bid);
+                esc_opt(ask);
+                esc_opt(bid_size);
+                esc_opt(ask_size);
+            }
+            ValueColumns::Values { fields } => {
+                for (_, col) in fields {
+                    esc(col);
+                }
+            }
+        }
+        self.parallel_pointers = true;
     }
 }
 
@@ -245,7 +313,7 @@ impl Converter {
     }
 
     fn time(&self, record: &Record<'_>, column: &str) -> Result<i64, RowError> {
-        let read = match record.get(column) {
+        let read = match record.get_with(column, self.mapping.parallel_pointers) {
             Some(Cell::Text(text)) => self.time.read(text),
             Some(Cell::Number(number)) => self.time.read(&number.to_string()),
             None => Err(TimeError::Missing),
@@ -267,7 +335,7 @@ impl Converter {
         let bad = || RowError::NotANumber {
             column: column.clone(),
         };
-        match record.get(column) {
+        match record.get_with(column, self.mapping.parallel_pointers) {
             None => Ok(None),
             Some(Cell::Number(value)) => value.as_f64().map(Some).ok_or_else(bad),
             Some(Cell::Text(text)) => {
@@ -358,14 +426,20 @@ impl Converter {
         else {
             return false;
         };
-        [open, high, low, close].iter().all(
-            |column| matches!(record.get(column), Some(Cell::Text(text)) if is_blank(text.trim())),
-        )
+        [open, high, low, close].iter().all(|column| {
+            matches!(
+                record.get_with(column, self.mapping.parallel_pointers),
+                Some(Cell::Text(text)) if is_blank(text.trim())
+            )
+        })
     }
 
     /// The series a record names, when the data holds several.
     pub fn symbol_of(&self, record: &Record<'_>) -> Option<String> {
-        match record.get(self.mapping.symbol.as_deref()?)? {
+        match record.get_with(
+            self.mapping.symbol.as_deref()?,
+            self.mapping.parallel_pointers,
+        )? {
             Cell::Text(text) => Some(text.trim().to_owned()),
             Cell::Number(number) => Some(number.to_string()),
         }
@@ -411,7 +485,7 @@ impl Converter {
             .mapping
             .key
             .as_deref()
-            .and_then(|column| record.get(column))
+            .and_then(|column| record.get_with(column, self.mapping.parallel_pointers))
             .map_or_else(String::new, |cell| match cell {
                 Cell::Text(text) => text.trim().chars().take(64).collect(),
                 Cell::Number(number) => number.to_string(),

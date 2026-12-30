@@ -5,8 +5,8 @@
 //! The accounting is unit-naive: a holding's cost basis is in the currency its transactions were
 //! priced in. The app's Portfolio tab converts between currencies with an FX service; this
 //! read does not. A holding whose cost currency differs from the currency its market quotes in
-//! therefore gets no profit figure (`currency_mismatch`), and totals are kept per currency
-//! instead of being added across them.
+//! therefore gets no unrealized profit figure (`currency_mismatch`). Realized profit on
+//! closed positions is reported in the transaction currency, separately from open holdings.
 
 pub mod tools;
 
@@ -19,7 +19,7 @@ use crate::model::watchlist::quote::WatchlistQuote;
 use local_charts_market_core::{DataSource, InstrumentId};
 use schemars::JsonSchema;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// What the portfolio tools hand the app thread, run in `host::mcp::portfolio`. All reads.
 #[derive(Debug, Clone, PartialEq)]
@@ -125,8 +125,10 @@ pub struct HoldingBase {
 pub struct HoldingsBase {
     pub portfolio: Option<PortfolioInfo>,
     pub holdings: Vec<HoldingBase>,
-    /// Profit and loss taken on positions since closed completely, by asset key.
-    pub closed_realized: Vec<(String, f64)>,
+    /// Profit on fully closed positions in each transaction currency.
+    pub closed_realized: HashMap<PortfolioCurrency, f64>,
+    /// One or more closed positions had no single transaction currency.
+    pub unresolved_closed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -140,16 +142,18 @@ pub struct HoldingInfo {
     /// `BTC`, `AAPL`.
     pub ticker: String,
     pub quantity: f64,
-    /// What the position cost, fees included, in `cost_currency`.
-    pub cost_basis: f64,
-    pub average_cost: f64,
-    pub realized_pnl: f64,
+    /// Cost including fees in `cost_currency`, or null when that currency is unknown.
+    pub cost_basis: Option<f64>,
+    /// Cost per unit in `cost_currency`, or null when that currency is unknown.
+    pub average_cost: Option<f64>,
+    /// Profit realized so far in `cost_currency`, or null when that currency is unknown.
+    pub realized_pnl: Option<f64>,
     /// The currency the market quotes in.
     pub quote_currency: String,
-    /// The currency the transactions were entered in; null when they disagree.
+    /// Currency of the position's priced transactions and fees, or null if absent or mixed.
     pub cost_currency: Option<String>,
-    /// True when the cost and quote currencies differ: price and value are shown, but profit,
-    /// return and allocation are not, since converting needs an exchange rate this read lacks.
+    /// True if the cost currency is unknown or differs from the quote currency.
+    /// Price and value can still be shown. Unrealized profit, return and allocation are null.
     pub currency_mismatch: bool,
     pub price: Option<f64>,
     pub previous_day_price: Option<f64>,
@@ -164,7 +168,7 @@ pub struct HoldingInfo {
     pub price_status: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, JsonSchema)]
 pub struct CurrencyTotals {
     pub currency: String,
     pub holdings: usize,
@@ -172,7 +176,10 @@ pub struct CurrencyTotals {
     /// Priced holdings only.
     pub value: f64,
     pub unrealized_pnl: f64,
+    /// Realized profit on the comparable positions still open.
     pub realized_pnl: f64,
+    /// Profit on fully closed positions in this transaction currency, separate from `realized_pnl`.
+    pub closed_positions_realized_pnl: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -180,10 +187,11 @@ pub struct HoldingsResult {
     /// Null when all unarchived portfolios were read together.
     pub portfolio: Option<PortfolioInfo>,
     pub holdings: Vec<HoldingInfo>,
-    /// Per currency: amounts in different currencies are never added together.
+    /// One row per currency, including currencies with only closed positions.
     pub totals: Vec<CurrencyTotals>,
-    /// Profit taken on positions closed completely, which no holding row shows.
-    pub closed_positions_realized_pnl: f64,
+    /// Profit on fully closed positions in one currency. Zero if none closed, null if
+    /// currencies differ or are unknown. See `totals` for the amounts by currency.
+    pub closed_positions_realized_pnl: Option<f64>,
     /// Holdings with no current price.
     pub unpriced: usize,
     pub notes: Vec<String>,
@@ -226,6 +234,9 @@ pub fn value_holdings(
         });
         let quote_currency = holding.asset.quote_currency;
         let mismatch = entry.cost_currency != Some(quote_currency);
+        // A known foreign cost stands on its own. A ledger with mixed units
+        // still gives quantities, but none of its monetary results is safe.
+        let ledger_amount = |amount| entry.cost_currency.map(|_| amount);
         let value = price.map(|price| price * holding.quantity);
         let unrealized = value
             .filter(|_| !mismatch)
@@ -243,9 +254,9 @@ pub fn value_holdings(
                     .unwrap_or_else(|| holding.asset.name.clone()),
                 ticker: holding.asset.display_ticker(),
                 quantity: holding.quantity,
-                cost_basis: holding.cost_basis,
-                average_cost: holding.average_cost,
-                realized_pnl: holding.realized_pnl,
+                cost_basis: ledger_amount(holding.cost_basis),
+                average_cost: ledger_amount(holding.average_cost),
+                realized_pnl: ledger_amount(holding.realized_pnl),
                 quote_currency: currency(quote_currency).to_owned(),
                 cost_currency: entry.cost_currency.map(|c| currency(c).to_owned()),
                 currency_mismatch: mismatch,
@@ -267,25 +278,34 @@ pub fn value_holdings(
         ));
     }
 
-    // Allocation and totals are per quote currency, over holdings whose figures are comparable.
+    // A currency may have no live holdings. Closed profit does not enter
+    // allocation, cost basis or the realized profit of still-open holdings.
     let mut totals: BTreeMap<String, CurrencyTotals> = BTreeMap::new();
+    for (&unit, &profit) in &base.closed_realized {
+        let code = currency(unit);
+        totals.insert(
+            code.to_owned(),
+            CurrencyTotals {
+                currency: code.to_owned(),
+                closed_positions_realized_pnl: profit,
+                ..Default::default()
+            },
+        );
+    }
     for (row, comparable) in &rows {
-        if !comparable {
+        let (true, Some(cost), Some(realized)) = (*comparable, row.cost_basis, row.realized_pnl)
+        else {
             continue;
-        }
+        };
         let total = totals
             .entry(row.quote_currency.clone())
             .or_insert_with(|| CurrencyTotals {
                 currency: row.quote_currency.clone(),
-                holdings: 0,
-                cost_basis: 0.0,
-                value: 0.0,
-                unrealized_pnl: 0.0,
-                realized_pnl: 0.0,
+                ..Default::default()
             });
         total.holdings += 1;
-        total.cost_basis += row.cost_basis;
-        total.realized_pnl += row.realized_pnl;
+        total.cost_basis += cost;
+        total.realized_pnl += realized;
         if let (Some(value), Some(pnl)) = (row.value, row.unrealized_pnl) {
             total.value += value;
             total.unrealized_pnl += pnl;
@@ -303,22 +323,40 @@ pub fn value_holdings(
     let mut notes = Vec::new();
     if rows.iter().any(|(row, _)| row.currency_mismatch) {
         notes.push(
-            "Some holdings were bought in a different currency than their market quotes in. \
-             Their price and value are shown, but profit, return and allocation are left out \
-             and they are not in `totals`: converting needs an exchange rate this read does not \
-             use. The Portfolio tab converts them."
+            "Some holdings have an unknown cost currency or a different currency from the market quote. \
+             They are excluded from open totals. Unrealized profit, return and allocation need an \
+             exchange rate. The Portfolio tab converts them."
                 .to_owned(),
         );
     }
+    if rows.iter().any(|(row, _)| row.cost_currency.is_none()) {
+        notes.push(
+            "Without a single transaction currency, a holding's cost basis, average cost and realized profit are null."
+                .to_owned(),
+        );
+    }
+    if base.unresolved_closed {
+        notes.push("Some closed positions have no single transaction currency. Their profit is excluded from the currency totals.".to_owned());
+    }
+    if base.closed_realized.len() > 1 {
+        notes.push("Closed positions span multiple currencies. See `totals` for realized profit by currency.".to_owned());
+    }
     if !priced {
-        notes.push("Prices were not asked for; value and profit are null.".to_owned());
+        notes.push(
+            "Prices were not asked for. Holding values and unrealized profit are null.".to_owned(),
+        );
     }
     HoldingsResult {
         portfolio: base.portfolio.clone(),
         unpriced: rows.iter().filter(|(row, _)| row.price.is_none()).count(),
         holdings: rows.into_iter().map(|(row, _)| row).collect(),
         totals: totals.into_values().collect(),
-        closed_positions_realized_pnl: base.closed_realized.iter().map(|(_, pnl)| pnl).sum(),
+        closed_positions_realized_pnl: match base.closed_realized.len() {
+            _ if base.unresolved_closed => None,
+            0 => Some(0.0),
+            1 => base.closed_realized.values().next().copied(),
+            _ => None,
+        },
         notes,
     }
 }
@@ -452,7 +490,8 @@ mod tests {
                     cost_currency,
                 })
                 .collect(),
-            closed_realized: vec![("BINANCE:OLD".into(), -2.0)],
+            closed_realized: HashMap::new(),
+            unresolved_closed: false,
         }
     }
 
@@ -467,7 +506,7 @@ mod tests {
 
     #[test]
     fn holdings_are_valued_and_allocated_within_a_currency() {
-        let base = base(vec![
+        let mut base = base(vec![
             (
                 holding("BINANCE:BTCUSDT", 2.0, 100.0, PortfolioCurrency::Usd),
                 Some(PortfolioCurrency::Usd),
@@ -477,6 +516,7 @@ mod tests {
                 Some(PortfolioCurrency::Usd),
             ),
         ]);
+        base.closed_realized.insert(PortfolioCurrency::Usd, -2.0);
         let quotes = |id: &InstrumentId| match id.symbol.as_str() {
             "BTCUSDT" => Some(live(60.0, 10.0)),
             "ETHUSDT" => Some(live(8.0, -2.0)),
@@ -496,7 +536,8 @@ mod tests {
         assert_eq!(result.totals[0].cost_basis, 150.0);
         assert_eq!(result.totals[0].unrealized_pnl, 50.0);
         assert_eq!(result.totals[0].realized_pnl, 10.0);
-        assert_eq!(result.closed_positions_realized_pnl, -2.0);
+        assert_eq!(result.totals[0].closed_positions_realized_pnl, -2.0);
+        assert_eq!(result.closed_positions_realized_pnl, Some(-2.0));
         assert_eq!(result.unpriced, 0);
     }
 
@@ -521,6 +562,16 @@ mod tests {
             assert_eq!(row.return_percent, None);
             assert_eq!(row.allocation_percent, None);
         }
+        let foreign = &result.holdings[0];
+        assert_eq!(foreign.cost_currency.as_deref(), Some("eur"));
+        assert_eq!(foreign.cost_basis, Some(100.0));
+        assert_eq!(foreign.average_cost, Some(100.0));
+        assert_eq!(foreign.realized_pnl, Some(5.0));
+        let mixed = &result.holdings[1];
+        assert_eq!(mixed.cost_currency, None);
+        assert_eq!(mixed.cost_basis, None);
+        assert_eq!(mixed.average_cost, None);
+        assert_eq!(mixed.realized_pnl, None);
         assert!(result.totals.is_empty());
         assert!(
             result
@@ -528,6 +579,20 @@ mod tests {
                 .iter()
                 .any(|note| note.contains("different currency"))
         );
+    }
+
+    #[test]
+    fn holding_costs_accept_null_but_currency_totals_stay_numeric() {
+        let holding = serde_json::to_value(schemars::schema_for!(HoldingInfo)).unwrap();
+        let totals = serde_json::to_value(schemars::schema_for!(CurrencyTotals)).unwrap();
+        for field in ["cost_basis", "average_cost", "realized_pnl"] {
+            let types = holding["properties"][field]["type"].as_array().unwrap();
+            assert!(types.iter().any(|ty| ty == "number"), "{field}");
+            assert!(types.iter().any(|ty| ty == "null"), "{field}");
+        }
+        for field in ["cost_basis", "realized_pnl"] {
+            assert_eq!(totals["properties"][field]["type"], "number");
+        }
     }
 
     #[test]

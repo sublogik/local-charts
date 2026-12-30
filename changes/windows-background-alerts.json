@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "On Windows, you can keep alerts running while Local Charts is closed. Turn this on in Alerts and keep the computer awake and connected to your data source.",
+      "de": "Unter Windows können Alarme auch bei geschlossener App weiterlaufen. Aktiviere die Option unter „Alarme“. Der Computer muss wach und mit der Datenquelle verbunden bleiben.",
+      "es": "En Windows, las alertas pueden seguir activas con Local Charts cerrado. Activa esta opción en Alertas y mantén el equipo despierto y conectado a tu fuente de datos.",
+      "hi": "Windows पर Local Charts बंद होने पर भी अलर्ट चालू रह सकते हैं। अलर्ट में यह विकल्प चालू करें। कंप्यूटर को स्लीप मोड में न जाने दें और डेटा स्रोत से कनेक्ट रखें।",
+      "pl": "W systemie Windows alarmy mogą działać po zamknięciu Local Charts. Włącz tę opcję w sekcji Alarmy. Komputer musi pozostać połączony ze źródłem danych i nie może przejść w stan uśpienia.",
+      "ru": "В Windows оповещения могут работать и после закрытия Local Charts. Включите эту опцию в разделе «Оповещения». Компьютер должен оставаться подключённым к источнику данных и не переходить в спящий режим.",
+      "zh": "在 Windows 上，关闭 Local Charts 后仍可继续运行提醒。请在“提醒”中启用此选项，确保电脑不进入睡眠状态并保持与数据源的连接。",
+      "zh-Hant": "在 Windows 上，關閉 Local Charts 後仍可繼續執行提醒。請在「提醒」中啟用此選項，確保電腦不進入睡眠狀態並保持與資料來源的連線。"
+    }
+  }
+]

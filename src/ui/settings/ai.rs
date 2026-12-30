@@ -642,7 +642,7 @@ fn setup(
     let store = AiKeyStore::shared();
     state.load(input.prefs);
     state.poll_models();
-    provider_section(ui, state, provider_note(input));
+    provider_section(ui, state, provider_note(input), actions);
     ui.add_space(18.0);
     access_section(ui, state, store);
     ui.add_space(18.0);
@@ -668,7 +668,12 @@ fn provider_note(input: &AiSettingsInput) -> Option<&'static str> {
 }
 
 /// Which provider answers.
-fn provider_section(ui: &mut egui::Ui, state: &mut AiSettingsState, subtitle: Option<&str>) {
+fn provider_section(
+    ui: &mut egui::Ui,
+    state: &mut AiSettingsState,
+    subtitle: Option<&str>,
+    actions: &mut Vec<AiAction>,
+) {
     section(ui, tr!("Provider"), subtitle, |ui| {
         card(ui, |ui| {
             // A chip for each provider, a green dot on those with a key ready.
@@ -687,6 +692,10 @@ fn provider_section(ui: &mut egui::Ui, state: &mut AiSettingsState, subtitle: Op
                 }
             });
             if let Some(kind) = chosen {
+                // The key field starts empty for the next provider: this one's key is saved first.
+                if state.autosave.is_pending() && state.can_save() {
+                    actions.extend(state.save(store));
+                }
                 state.select(kind);
                 state.autosave.touch();
             }

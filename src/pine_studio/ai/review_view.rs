@@ -1,7 +1,5 @@
-//! The review sheet over an assistant proposal: every change in a list on the left, and the whole
-//! file's diff on the right, with line numbers, syntax colour, the changed words marked, and
-//! unchanged stretches folded. Each change can be accepted or rejected; only accepted ones are
-//! applied. A view only: it reads the [`Review`] and reports what was pressed; `ai::host` acts on it.
+//! Inline review of a proposed script. Each change can be switched independently.
+//! The optional list navigates the same changes in wide code panes.
 
 use super::Proposal;
 use super::review::{Review, Row, header_row};
@@ -10,26 +8,22 @@ use crate::pine_studio::editor::diff::{ChangeKind, DiffHunk};
 use crate::pine_studio::editor::diff_view;
 use crate::pine_studio::editor::syntax;
 use crate::ui::icons::{self, Icon};
-use crate::ui::{
-    editor_appearance,
-    kit::{self, sheet},
-    theme,
-};
+use crate::ui::{editor_appearance, kit, theme};
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Id, Key, Layout, Rect, Sense, Stroke, Ui, UiBuilder,
     epaint::text::LayoutJob, pos2, vec2,
 };
 
-const ROW_HEIGHT: f32 = 20.0;
+const ROW_HEIGHT: f32 = 24.0;
 const NUMBER_WIDTH: f32 = 44.0;
 const SIGN_WIDTH: f32 = 18.0;
 const RAIL_WIDTH: f32 = 264.0;
 const RAIL_ITEM_HEIGHT: f32 = 50.0;
 const HEADER_HEIGHT: f32 = 64.0;
-const FOOTER_HEIGHT: f32 = 60.0;
-const CODE_SIZE: f32 = 12.0;
+const FOOTER_HEIGHT: f32 = 90.0;
+const CODE_SIZE: f32 = 13.0;
 /// Narrower than this the list of changes is dropped and the diff takes the whole sheet.
-const RAIL_MIN_SHEET_WIDTH: f32 = 760.0;
+const RAIL_MIN_SHEET_WIDTH: f32 = 1020.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReviewAction {
@@ -44,44 +38,70 @@ pub enum ReviewAction {
     Close,
 }
 
-/// How large the sheet is for a window of `screen`.
-pub fn sheet_size(screen: egui::Vec2) -> egui::Vec2 {
-    vec2(
-        (screen.x - 80.0).clamp(520.0, 1040.0),
-        (screen.y - 120.0).clamp(300.0, 720.0),
-    )
+/// Never arm Apply for a collapsed or clipped view with no readable change.
+pub fn has_room(ui: &Ui) -> bool {
+    let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+    rect.width() >= NUMBER_WIDTH * 2.0 + SIGN_WIDTH + 80.0
+        && rect.height() >= HEADER_HEIGHT + FOOTER_HEIGHT + 2.0 + 3.0 * ROW_HEIGHT
 }
 
-pub fn show(ctx: &egui::Context, review: &Review, proposal: &Proposal) -> Vec<ReviewAction> {
+pub struct File<'a> {
+    pub name: &'a str,
+    pub dirty: bool,
+    pub automatic: bool,
+}
+
+pub fn show(
+    ui: &mut Ui,
+    review: &Review,
+    proposal: &Proposal,
+    file: File<'_>,
+) -> Vec<ReviewAction> {
     let mut actions = Vec::new();
-    let size = sheet_size(ctx.content_rect().size());
-    keyboard(ctx, review, &mut actions);
-    sheet::show(ctx, Id::unique("ai-review-sheet"), size.x, |ui| {
-        header(ui, size.x, review, proposal, &mut actions);
-        rule(ui);
-        let body_height = (size.y - HEADER_HEIGHT - FOOTER_HEIGHT).max(120.0);
-        let (_, body) = ui.allocate_space(vec2(size.x, body_height));
-        let hunks = proposal.changes.hunks();
-        let mut diff_rect = body;
-        if size.x >= RAIL_MIN_SHEET_WIDTH {
-            let rail_rect = Rect::from_min_size(body.min, vec2(RAIL_WIDTH, body.height()));
-            rail(ui, rail_rect, review, hunks, &mut actions);
-            ui.painter().vline(
-                rail_rect.right(),
-                body.y_range(),
-                Stroke::new(1.0, kit::hairline()),
-            );
-            diff_rect.min.x = rail_rect.right() + 1.0;
-        }
-        diff_pane(ui, diff_rect, review, hunks, &mut actions);
-        rule(ui);
-        footer(ui, size.x, review, hunks.len(), &mut actions);
-    });
+    let size = ui.available_size();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    // A sheet or a menu on top keeps its keys.
+    if ui.is_enabled()
+        && ui.memory(|memory| memory.allows_interaction(ui.layer_id()))
+        && !kit::focus::any_menu_open(ui.ctx())
+    {
+        keyboard(ui.ctx(), review, &mut actions);
+    }
+    let tall = size.y >= 500.0 && size.x >= 500.0;
+    if tall {
+        file_header(ui, &file);
+    }
+    header(ui, &file, review, proposal, &mut actions, tall);
+    rule(ui);
+    let body_height = (ui.available_height() - FOOTER_HEIGHT - 1.0).max(0.0);
+    let (_, body) = ui.allocate_space(vec2(size.x, body_height));
+    let hunks = proposal.changes.hunks();
+    let mut diff_rect = body;
+    if size.x >= RAIL_MIN_SHEET_WIDTH {
+        let rail_rect = Rect::from_min_size(body.min, vec2(RAIL_WIDTH, body.height()));
+        rail(ui, rail_rect, review, hunks, &mut actions);
+        ui.painter().vline(
+            rail_rect.right(),
+            body.y_range(),
+            Stroke::new(1.0, kit::hairline()),
+        );
+        diff_rect.min.x = rail_rect.right() + 1.0;
+    }
+    if tall {
+        columns(ui, &mut diff_rect, file.name);
+    }
+    diff_pane(ui, diff_rect, review, hunks, &mut actions);
+    rule(ui);
+    footer(ui, review, hunks.len(), &mut actions);
     actions
 }
 
 fn keyboard(ctx: &egui::Context, review: &Review, actions: &mut Vec<ReviewAction>) {
-    ctx.input(|input| {
+    if kit::focus::take_escape(ctx) {
+        actions.push(ReviewAction::Close);
+        return;
+    }
+    ctx.input_mut(|input| {
         if input.key_pressed(Key::ArrowDown) || input.key_pressed(Key::J) {
             actions.push(ReviewAction::Step(true));
         }
@@ -91,7 +111,7 @@ fn keyboard(ctx: &egui::Context, review: &Review, actions: &mut Vec<ReviewAction
         if input.key_pressed(Key::Space) {
             actions.push(ReviewAction::Toggle(review.current));
         }
-        if input.modifiers.command && input.key_pressed(Key::Enter) {
+        if crate::ui::shortcut::ACCEPT_EDITS.consume_once(input) {
             actions.push(ReviewAction::Apply);
         }
     });
@@ -116,148 +136,284 @@ fn kind_color(kind: ChangeKind) -> Color32 {
 
 // MARK: Header and footer
 
+fn file_header(ui: &mut Ui, file: &File<'_>) {
+    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+    ui.painter().rect_filled(bar, 0.0, theme::chrome());
+    let mut row = ui.new_child(
+        UiBuilder::new()
+            .max_rect(bar.shrink2(vec2(12.0, 0.0)))
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    let secondary = theme::text_secondary();
+    for item in [
+        if file.automatic {
+            tr!("Auto")
+        } else {
+            tr!("Manual")
+        },
+        "·",
+        tr!("Edit"),
+        "/",
+        tr!("Doji"),
+    ] {
+        row.label(kit::text(item, kit::size::CALLOUT, kit::REGULAR, secondary));
+    }
+    row.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        icons::inline(ui, Icon::Code, 15.0, secondary);
+        let name = kit::text(
+            file.name,
+            kit::size::BODY,
+            kit::SEMIBOLD,
+            theme::text_primary(),
+        );
+        ui.add(egui::Label::new(name).truncate())
+            .on_hover_text(file.name);
+        if file.dirty && ui.available_width() > 55.0 {
+            ui.add(
+                egui::Label::new(kit::text(
+                    tr!("Unsaved"),
+                    kit::size::CALLOUT,
+                    kit::REGULAR,
+                    secondary,
+                ))
+                .truncate(),
+            );
+        }
+    });
+}
+
+fn columns(ui: &Ui, rect: &mut Rect, name: &str) {
+    let font = FontId::proportional(11.0);
+    for (i, label) in [tr!("Original"), tr_c!("review line numbers", "New")]
+        .iter()
+        .enumerate()
+    {
+        let x = rect.left() + NUMBER_WIDTH * i as f32;
+        let cell = Rect::from_min_size(pos2(x, rect.top()), vec2(NUMBER_WIDTH, 28.0));
+        let title = kit::galley(
+            ui,
+            label,
+            11.0,
+            kit::REGULAR,
+            theme::text_secondary(),
+            cell.width() - 2.0,
+        );
+        ui.painter().galley(
+            cell.center() - title.size() * 0.5,
+            title,
+            theme::text_secondary(),
+        );
+    }
+    ui.painter().with_clip_rect(*rect).text(
+        pos2(
+            rect.left() + NUMBER_WIDTH * 2.0 + SIGN_WIDTH,
+            rect.top() + 14.0,
+        ),
+        Align2::LEFT_CENTER,
+        name,
+        font,
+        theme::text_secondary(),
+    );
+    rect.min.y += 28.0;
+}
+
 fn header(
     ui: &mut Ui,
-    width: f32,
+    file: &File<'_>,
     review: &Review,
     proposal: &Proposal,
     actions: &mut Vec<ReviewAction>,
+    tall: bool,
 ) {
     let total = proposal.changes.hunks().len();
-    let added = proposal.changes.lines_added();
-    let removed = proposal.changes.lines_removed();
-    ui.allocate_ui_with_layout(
-        vec2(width, HEADER_HEIGHT),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.add_space(22.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 3.0;
-                // The block is centred by hand: a vertical layout inside a centred row hugs the top.
-                ui.add_space(11.0);
-                ui.label(kit::text(
-                    tr!("Review changes"),
-                    kit::size::TITLE2,
-                    kit::SEMIBOLD,
-                    theme::text_primary(),
-                ));
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.label(kit::text(
-                        tr!(
-                            "{selected} of {total} selected",
-                            selected = review.selected(),
-                            total = total
-                        ),
-                        kit::size::SUBHEADLINE + 1.0,
-                        kit::REGULAR,
-                        theme::text_secondary(),
-                    ));
-                    ui.label(kit::text(
-                        format!("+{added}"),
-                        kit::size::SUBHEADLINE + 1.0,
-                        kit::MEDIUM,
-                        kit::GREEN,
-                    ));
-                    ui.label(kit::text(
-                        format!("−{removed}"),
-                        kit::size::SUBHEADLINE + 1.0,
-                        kit::MEDIUM,
-                        kit::RED,
-                    ));
-                });
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(14.0);
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let color = theme::text_secondary();
-                if icons::button(ui, Icon::Xmark, 28.0, color, tr!("Close (Esc)")).clicked() {
-                    actions.push(ReviewAction::Close);
-                }
-                ui.add_space(6.0);
-                if total > 1 {
-                    if icons::button(
-                        ui,
-                        Icon::ChevronDown,
-                        28.0,
-                        color,
-                        tr!("Next change (↓ or J)"),
-                    )
-                    .clicked()
-                    {
-                        actions.push(ReviewAction::Step(true));
-                    }
-                    if icons::button(
-                        ui,
-                        Icon::ChevronUp,
-                        28.0,
-                        color,
-                        tr!("Previous change (↑ or K)"),
-                    )
-                    .clicked()
-                    {
-                        actions.push(ReviewAction::Step(false));
-                    }
-                    ui.label(kit::text(
-                        format!("{} / {}", review.current + 1, total),
-                        kit::size::SUBHEADLINE + 1.0,
-                        kit::REGULAR,
-                        theme::text_tertiary(),
-                    ));
-                }
-            });
-        },
+    let width = ui.available_width();
+    let height = if tall { 78.0 } else { HEADER_HEIGHT };
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let mut head = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect.shrink2(vec2(16.0, 0.0)))
+            .layout(Layout::right_to_left(Align::Center)),
     );
+    head.spacing_mut().item_spacing.x = 6.0;
+    let secondary = theme::text_secondary();
+    if icons::button(&mut head, Icon::Xmark, 28.0, secondary, tr!("Close (Esc)")).clicked() {
+        actions.push(ReviewAction::Close);
+    }
+    if total > 1 {
+        for (icon, tip, forward) in [
+            (Icon::ChevronDown, tr!("Next change (↓ or J)"), true),
+            (Icon::ChevronUp, tr!("Previous change (↑ or K)"), false),
+        ] {
+            if icons::button(&mut head, icon, 28.0, secondary, tip).clicked() {
+                actions.push(ReviewAction::Step(forward));
+            }
+        }
+        if width < RAIL_MIN_SHEET_WIDTH {
+            for (label, on) in [
+                (tr_c!("select changes", "None"), false),
+                (tr_c!("select changes", "All"), true),
+            ] {
+                let clicked = if width < 530.0 {
+                    head.add(
+                        egui::Label::new(
+                            kit::text(label, kit::size::CALLOUT, kit::REGULAR, secondary)
+                                .underline(),
+                        )
+                        .sense(Sense::click()),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                } else {
+                    kit::sheet_button(&mut head, label, false, true).clicked()
+                };
+                if clicked {
+                    actions.push(ReviewAction::SetAll(on));
+                }
+            }
+        }
+    }
+    let mut body = head.new_child(
+        UiBuilder::new()
+            .max_rect(head.available_rect_before_wrap())
+            .layout(Layout::top_down(Align::Min)),
+    );
+    body.set_clip_rect(body.max_rect().intersect(head.clip_rect()));
+    body.spacing_mut().item_spacing.y = 0.0;
+    body.add_space(if tall { 7.0 } else { 3.0 });
+    let heading = tr_n!(
+        total,
+        "Doji proposes {count} change",
+        "Doji proposes {count} changes"
+    );
+    body.horizontal(|ui| {
+        icons::inline(ui, Icon::Doji, 17.0, theme::text_primary());
+        ui.add(
+            egui::Label::new(kit::text(
+                &heading,
+                kit::size::HEADLINE,
+                kit::SEMIBOLD,
+                theme::text_primary(),
+            ))
+            .truncate(),
+        )
+        .on_hover_text(heading);
+        if !tall {
+            ui.add(
+                egui::Label::new(kit::text(
+                    file.name,
+                    kit::size::BODY,
+                    kit::REGULAR,
+                    secondary,
+                ))
+                .truncate(),
+            )
+            .on_hover_text(file.name);
+        }
+    });
+    if tall {
+        body.add_space(2.0);
+    }
+    body.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.label(kit::text(
+            tr!(
+                "{selected} of {total} selected",
+                selected = review.selected(),
+                total = total
+            ),
+            kit::size::SUBHEADLINE,
+            kit::REGULAR,
+            secondary,
+        ));
+        ui.label(kit::text(
+            format!("+{}", proposal.changes.lines_added()),
+            kit::size::SUBHEADLINE,
+            kit::MEDIUM,
+            theme::up(),
+        ));
+        ui.label(kit::text(
+            format!("−{}", proposal.changes.lines_removed()),
+            kit::size::SUBHEADLINE,
+            kit::MEDIUM,
+            theme::down(),
+        ));
+    });
+    if let Some(note) = proposal.note.as_ref().or(proposal.explanation.as_ref()) {
+        let color = if proposal.note.is_some() {
+            kit::ORANGE
+        } else {
+            secondary
+        };
+        body.add(
+            egui::Label::new(kit::text(note, kit::size::CALLOUT, kit::REGULAR, color)).truncate(),
+        )
+        .on_hover_text(note);
+    }
 }
 
-fn footer(ui: &mut Ui, width: f32, review: &Review, total: usize, actions: &mut Vec<ReviewAction>) {
+fn footer(ui: &mut Ui, review: &Review, total: usize, actions: &mut Vec<ReviewAction>) {
     let selected = review.selected();
-    ui.allocate_ui_with_layout(
-        vec2(width, FOOTER_HEIGHT),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.add_space(22.0);
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let (icon, color, text) = status(review);
-            icons::inline(ui, icon, 13.0, color);
-            ui.label(kit::text(text, kit::size::BODY, kit::MEDIUM, color));
+    let label = match review.errors > 0 {
+        false => tr!(
+            "Apply {selected} of {total}",
+            selected = selected,
+            total = total
+        ),
+        true => tr!(
+            "Apply {selected} of {total} anyway",
+            selected = selected,
+            total = total
+        ),
+    };
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(16, 6))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (icon, color, text) = status(review);
+                icons::inline(ui, icon, 15.0, color);
+                ui.label(kit::text(text, kit::size::BODY, kit::MEDIUM, color));
+            });
+            ui.add_space(4.0);
+            ui.label(kit::text(
+                tr!("↑↓ move · Space toggles · Apply creates one undo step"),
+                kit::size::CAPTION + 0.5,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ));
+            ui.add_space(7.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(22.0);
                 ui.spacing_mut().item_spacing.x = 10.0;
-                let label = match (selected == total, review.errors > 0) {
-                    (true, false) => tr!("Apply all {total}", total = total),
-                    (true, true) => tr!("Apply all {total} anyway", total = total),
-                    (false, false) => {
-                        tr!(
-                            "Apply {selected} of {total}",
-                            selected = selected,
-                            total = total
-                        )
-                    }
-                    (false, true) => tr!(
-                        "Apply {selected} of {total} anyway",
-                        selected = selected,
-                        total = total
-                    ),
-                };
-                if kit::sheet_button(ui, &label, review.errors == 0, selected > 0)
-                    .on_hover_text("⌘↩")
-                    .clicked()
+                if kit::sheet_button(
+                    ui,
+                    &label,
+                    review.errors == 0,
+                    review.ready(ui.ctx().cumulative_frame_nr()),
+                )
+                .on_hover_text(
+                    crate::ui::shortcut::ACCEPT_EDITS
+                        .hint(tr!("Apply the selection in one undo step")),
+                )
+                .clicked()
                 {
                     actions.push(ReviewAction::Apply);
                 }
-                if kit::sheet_button(ui, tr!("Discard all"), false, true).clicked() {
-                    actions.push(ReviewAction::DiscardAll);
+                let discard = tr!("Discard all");
+                let back = tr!("Back to editor");
+                if ui.available_width()
+                    >= kit::sheet_button_width(ui, discard, false)
+                        + kit::sheet_button_width(ui, back, false)
+                        + 12.0
+                    && kit::sheet_button(ui, back, false, true).clicked()
+                {
+                    actions.push(ReviewAction::Close);
                 }
-                ui.label(kit::text(
-                    tr!("↑↓ move · space toggles"),
-                    kit::size::CAPTION + 0.5,
-                    kit::REGULAR,
-                    theme::text_tertiary(),
-                ));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if kit::sheet_button(ui, discard, false, true).clicked() {
+                        actions.push(ReviewAction::DiscardAll);
+                    }
+                });
             });
-        },
-    );
+        });
 }
 
 /// What the current selection compiles to, in words.
@@ -281,7 +437,7 @@ fn status(review: &Review) -> (Icon, Color32, String) {
     } else if review.warnings > 0 {
         (
             Icon::TriangleFill,
-            Color32::from_rgb(255, 159, 10),
+            kit::ORANGE,
             tr_n!(
                 review.warnings,
                 "Compiles · {count} warning",
@@ -290,9 +446,9 @@ fn status(review: &Review) -> (Icon, Color32, String) {
         )
     } else {
         (
-            Icon::CheckCircleFill,
-            kit::GREEN,
-            tr!("Compiles").to_owned(),
+            Icon::Check,
+            theme::text_primary(),
+            tr!("Selection compiles").to_owned(),
         )
     }
 }
@@ -326,7 +482,7 @@ fn rail(
             label,
             kit::size::SUBHEADLINE,
             kit::MEDIUM,
-            kit::ACCENT,
+            theme::text_primary(),
             f32::INFINITY,
         );
         let at = Rect::from_min_size(
@@ -341,7 +497,10 @@ fn rail(
             Id::unique(("ai-review-link", id)),
             Sense::click(),
         );
-        ui.painter().galley(at.min, galley, kit::ACCENT);
+        ui.painter()
+            .hline(at.x_range(), at.bottom(), (1.0, theme::text_secondary()));
+        ui.painter()
+            .galley_with_override_text_color(at.min, galley, theme::text_secondary());
         let clicked = response
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked();
@@ -369,13 +528,13 @@ fn rail(
     let list = Rect::from_min_max(pos2(rect.left(), strip.bottom()), rect.max);
     let mut list_ui = column.new_child(UiBuilder::new().max_rect(list));
     list_ui.set_clip_rect(list.intersect(column.clip_rect()));
+    list_ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
         .id_salt("ai-review-rail")
         .auto_shrink([false, false])
-        .show(&mut list_ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for (index, hunk) in hunks.iter().enumerate() {
-                rail_item(ui, index, hunk, review, actions);
+        .show_rows(&mut list_ui, RAIL_ITEM_HEIGHT, hunks.len(), |ui, rows| {
+            for index in rows {
+                rail_item(ui, index, &hunks[index], review, actions);
             }
         });
 }
@@ -393,43 +552,16 @@ fn rail_item(
     let accepted = review.accepted[index];
     let painter = ui.painter();
     if current {
-        painter.rect_filled(rect, 0.0, theme::with_alpha(kit::ACCENT, 0.13));
+        painter.rect_filled(rect, 0.0, theme::with_alpha(theme::text_primary(), 0.13));
         painter.rect_filled(
             Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
             0.0,
-            kit::ACCENT,
+            theme::text_primary(),
         );
     } else if response.hovered() {
         painter.rect_filled(rect, 0.0, theme::with_alpha(theme::text_primary(), 0.05));
     }
-    // The accept box.
-    let check = Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(16.0, 16.0));
-    painter.rect(
-        check,
-        4.0,
-        if accepted {
-            kit::ACCENT
-        } else {
-            Color32::TRANSPARENT
-        },
-        Stroke::new(
-            1.2,
-            if accepted {
-                kit::ACCENT
-            } else {
-                theme::text_tertiary()
-            },
-        ),
-        egui::StrokeKind::Inside,
-    );
-    if accepted {
-        icons::paint(
-            painter,
-            Rect::from_center_size(check.center(), vec2(11.0, 11.0)),
-            Icon::Check,
-            Color32::WHITE,
-        );
-    }
+    let check = check_box(painter, pos2(rect.left() + 24.0, rect.center().y), accepted);
     let dim = if accepted { 1.0 } else { 0.5 };
     painter.circle_filled(
         pos2(rect.left() + 46.0, rect.top() + 18.0),
@@ -493,6 +625,22 @@ fn rail_item(
     }
 }
 
+fn check_box(painter: &egui::Painter, at: egui::Pos2, accepted: bool) -> Rect {
+    let rect = Rect::from_center_size(at, vec2(15.0, 15.0));
+    if accepted {
+        painter.rect_filled(rect, 4.0, theme::text_primary());
+        icons::paint(painter, rect.shrink(2.0), Icon::Check, theme::background());
+    } else {
+        painter.rect_stroke(
+            rect,
+            4.0,
+            (1.0, theme::text_secondary()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    rect
+}
+
 // MARK: The diff
 
 fn diff_pane(
@@ -517,6 +665,7 @@ fn diff_pane(
     {
         area = area.vertical_scroll_offset((row as f32 * ROW_HEIGHT - ROW_HEIGHT).max(0.0));
     }
+    pane.spacing_mut().item_spacing.y = 0.0;
     area.show_rows(&mut pane, ROW_HEIGHT, rows.len(), |ui, range| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         ui.set_min_width(content_width);
@@ -612,56 +761,59 @@ fn paint_row(
                 0.0,
                 theme::with_alpha(theme::text_primary(), if current { 0.1 } else { 0.05 }),
             );
-            painter.circle_filled(
-                pos2(rect.left() + 14.0, middle),
-                3.5,
-                theme::with_alpha(kind_color(change.kind), dim),
-            );
-            painter.text(
-                pos2(rect.left() + 26.0, middle),
-                Align2::LEFT_CENTER,
-                tr!(
-                    "Change {number} of {total}  ·  {title}",
-                    number = hunk + 1,
-                    total = hunks.len(),
-                    title = diff_view::title(change)
-                ),
-                FontId::proportional(12.0),
-                if accepted {
-                    theme::text_primary()
-                } else {
-                    theme::text_secondary()
-                },
-            );
-            // The toggle stays at the visible right edge however far the lines scroll.
-            let visible = ui.clip_rect();
-            let chip = Rect::from_center_size(
-                pos2((visible.right() - 76.0).max(rect.left() + 260.0), middle),
-                vec2(120.0, 16.0),
-            );
-            let toggle = ui.interact(chip, Id::unique(("ai-review-chip", *hunk)), Sense::click());
-            let (label, color) = if accepted {
-                (tr!("✓ Accepted"), kit::GREEN)
+            // Keep the control and the entire title fixed when scrolling long code.
+            let view = rect.intersect(ui.clip_rect());
+            let color = if accepted {
+                theme::text_primary()
             } else {
-                (tr!("✕ Rejected"), theme::text_secondary())
+                theme::text_secondary()
             };
-            painter.rect_filled(
-                chip,
-                8.0,
-                theme::with_alpha(color, if toggle.hovered() { 0.26 } else { 0.16 }),
+            let check = check_box(&painter, pos2(view.left() + 23.0, middle), accepted);
+            let title = tr!(
+                "Change {number} of {total}  ·  {title}",
+                number = hunk + 1,
+                total = hunks.len(),
+                title = diff_view::title(change)
             );
-            painter.text(
-                chip.center(),
-                Align2::CENTER_CENTER,
-                label,
-                FontId::proportional(11.0),
-                color,
+            let toggle = ui.interact(
+                check.expand(4.0),
+                kit::child_button_id(response.id, "include"),
+                Sense::click(),
             );
-            let toggle = toggle.on_hover_cursor(egui::CursorIcon::PointingHand);
-            if toggle.clicked() {
-                actions.push(ReviewAction::Toggle(*hunk));
-            } else if response.clicked() {
+            let toggle = crate::ui::accessibility::label(toggle, &title);
+            let include = painter.text(
+                pos2(view.right() - 14.0, middle),
+                Align2::RIGHT_CENTER,
+                if accepted {
+                    tr!("Include")
+                } else {
+                    tr!("Keep original")
+                },
+                FontId::proportional(12.0),
+                theme::text_secondary(),
+            );
+            painter
+                .with_clip_rect(Rect::from_min_max(
+                    view.min,
+                    pos2(include.left() - 8.0, view.bottom()),
+                ))
+                .text(
+                    pos2(check.right() + 10.0, middle),
+                    Align2::LEFT_CENTER,
+                    &title,
+                    FontId::proportional(12.5),
+                    color,
+                );
+            if toggle
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+                || response
+                    .on_hover_text(title)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+            {
                 actions.push(ReviewAction::Select(*hunk));
+                actions.push(ReviewAction::Toggle(*hunk));
             }
         }
         Row::Context { old, new, text } => {
@@ -732,7 +884,7 @@ fn paint_row(
                 ),
                 FontId::proportional(11.5),
                 if hovered {
-                    kit::ACCENT
+                    theme::text_primary()
                 } else {
                     theme::text_secondary()
                 },
@@ -750,7 +902,7 @@ fn paint_row(
         painter.rect_filled(
             Rect::from_min_size(rect.min, vec2(3.0, ROW_HEIGHT)),
             0.0,
-            kit::ACCENT,
+            theme::text_primary(),
         );
     }
 }

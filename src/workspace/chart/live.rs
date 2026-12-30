@@ -58,6 +58,19 @@ impl Chart {
 
 impl ChartWorkspace {
     pub(in crate::workspace) fn reload_charts(&mut self, ctx: &egui::Context) {
+        let library = if cfg!(test) {
+            None
+        } else {
+            crate::store::scripts::ScriptStore::default_location()
+        };
+        self.reload_charts_from(ctx, library);
+    }
+
+    fn reload_charts_from(
+        &mut self,
+        ctx: &egui::Context,
+        library: Option<crate::store::scripts::ScriptStore>,
+    ) {
         if !self.charts.iter().any(Chart::is_market) {
             return;
         }
@@ -65,6 +78,12 @@ impl ChartWorkspace {
         for chart in &mut self.charts {
             chart.request_reload(reload);
             chart.retry_asked();
+            if chart.takes_indicators() {
+                chart.chart.refresh_indicators();
+            }
+        }
+        if let Some(store) = library {
+            self.reload_attached_scripts(ctx, store);
         }
         self.overlay_hub.reload(reload);
         self.say(crate::i18n::tr!("Reloading charts in this tab…"), false);
@@ -75,14 +94,15 @@ impl ChartWorkspace {
     /// the live feeds. Needs no window, so it serves a tab that is drawn and one that is only
     /// watched (a script alert on a tab that is not on screen).
     pub fn update_market_data(&mut self, ctx: &egui::Context) {
+        self.poll_script_reload();
         let shared = self.shared_timeframe;
         let now_ms = crate::clock::now_ms();
-        let ibkr = if self
-            .charts
-            .iter()
-            .any(|c| c.is_market() && c.source.draws_on(DataSource::Ibkr, &c.symbol))
-            || self.overlay_hub.shows_ibkr()
-        {
+        let needs_ibkr = self.charts.iter().any(|chart| {
+            !chart.resting
+                && chart.is_market()
+                && chart.source.draws_on(DataSource::Ibkr, &chart.symbol)
+        });
+        let ibkr = if needs_ibkr || self.overlay_hub.shows_ibkr() {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
             self.focus_ibkr();
             service::ibkr::chart_link(|| ctx.into())
@@ -96,7 +116,7 @@ impl ChartWorkspace {
         }
         let [intraday, days] = [Timeframe::HOUR_1, Timeframe::DAY_1]
             .map(|timeframe| self.has_multiple_session_charts(timeframe));
-        for chart in &mut self.charts {
+        for chart in self.charts.iter_mut().filter(|chart| !chart.resting) {
             let timeframe = chart.timeframe_in(shared);
             chart
                 .chart
@@ -122,12 +142,15 @@ impl ChartWorkspace {
         self.tick_overlays(ctx);
         self.update_live_feeds(ctx);
         self.update_trade_feeds(ctx);
+        self.live_viewport = Some(ctx.viewport_id());
         self.apply_trades();
         self.follow_gateway_prices(ctx);
         let now = Instant::now();
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
-            chart.update_adjustment(timeframe, self.replay.is_active(), ctx);
+            if !chart.resting {
+                chart.update_adjustment(timeframe, self.replay.is_active(), ctx);
+            }
             chart.publish_series(timeframe, now);
         }
         self.publish_chart_prices();
@@ -136,11 +159,9 @@ impl ChartWorkspace {
     /// IBKR Desktop answers one request after the other, so the chart worked with goes first.
     fn focus_ibkr(&self) {
         let focused = self.resolved_focused_id();
-        if let Some(chart) = self
-            .charts
-            .iter()
-            .find(|chart| Some(chart.id) == focused && chart.source == DataSource::Ibkr)
-        {
+        if let Some(chart) = self.charts.iter().find(|chart| {
+            !chart.resting && Some(chart.id) == focused && chart.source == DataSource::Ibkr
+        }) {
             service::ibkr::focus(
                 InstrumentId::new(chart.source, chart.symbol.as_str())
                     .venue_symbol()
@@ -187,6 +208,11 @@ impl ChartWorkspace {
                 }
             }
 
+            if self.live_viewport != Some(ctx.viewport_id())
+                && let Some(feed) = self.live_feeds.get(&key)
+            {
+                feed.set_notify(ctx.into());
+            }
             let (updates, partial, gaps) = self
                 .live_feeds
                 .get(&key)
@@ -231,7 +257,12 @@ impl ChartWorkspace {
         let charts = self
             .charts
             .iter()
-            .filter(|chart| chart.is_market() && chart.source == source && !chart.is_unlisted())
+            .filter(|chart| {
+                chart.is_market()
+                    && !chart.resting
+                    && chart.source == source
+                    && !chart.is_unlisted()
+            })
             .filter_map(|chart| {
                 let symbol = chart.venue_symbol();
                 (symbol.listing() == listing && source.streams_symbol(symbol.as_str()))
@@ -275,7 +306,7 @@ impl ChartWorkspace {
     ) -> impl Iterator<Item = &'a mut Chart> {
         let source = listing.source;
         charts.iter_mut().filter(move |chart| {
-            if chart.source != source {
+            if chart.resting || chart.source != source {
                 return false;
             }
             let market = chart.venue_symbol();
@@ -295,6 +326,7 @@ impl ChartWorkspace {
             let timeframe = chart.timeframe_in(shared);
             let grid = chart.grid();
             if market::live::extend_live(grid, timeframe, &mut chart.candles, seen).is_some() {
+                chart.bump_candles_revision();
                 chart.note_live_arrival(timeframe, crate::clock::now_ms());
             }
         }
@@ -319,6 +351,7 @@ impl ChartWorkspace {
                 kline.clone(),
             ) {
                 chart.live = Some(LiveMark::new(open_time, now));
+                chart.bump_candles_revision();
                 chart.note_live_arrival(timeframe, crate::clock::now_ms());
             }
         }
@@ -337,7 +370,7 @@ impl ChartWorkspace {
         for chart in self
             .charts
             .iter()
-            .filter(|chart| chart.follows_trades(shared))
+            .filter(|chart| !chart.resting && chart.follows_trades(shared))
         {
             let want = if Some(chart.id) == focused {
                 Want::FocusedChart
@@ -358,6 +391,9 @@ impl ChartWorkspace {
                 self.trade_feeds.insert(source, feed);
             }
             if let Some(feed) = self.trade_feeds.get(&source) {
+                if self.live_viewport != Some(ctx.viewport_id()) {
+                    feed.set_notify(ctx.into());
+                }
                 feed.want(wants);
             }
         }
@@ -368,7 +404,11 @@ impl ChartWorkspace {
     fn follow_gateway_prices(&mut self, ctx: &egui::Context) {
         let (shared, reader, now_ms) = (self.shared_timeframe, self.id, crate::clock::now_ms());
         for chart in &mut self.charts {
-            if chart.source != DataSource::Ibkr || !chart.is_market() || chart.is_unlisted() {
+            if chart.source != DataSource::Ibkr
+                || !chart.is_market()
+                || chart.resting
+                || chart.is_unlisted()
+            {
                 continue;
             }
             let market = InstrumentId::new(chart.source, chart.symbol.as_str()).venue_symbol();
@@ -440,6 +480,7 @@ impl ChartWorkspace {
                     if market::live::extend_live(chart.grid(), timeframe, &mut chart.candles, &seen)
                         .is_some()
                     {
+                        chart.bump_candles_revision();
                         chart.note_arrival(timeframe, now_ms);
                     }
                 }
@@ -517,6 +558,7 @@ impl Chart {
             volume: 0.0,
         };
         if market::live::extend_live(self.grid(), timeframe, &mut self.candles, &seen).is_some() {
+            self.bump_candles_revision();
             self.note_live_arrival(timeframe, now_ms);
         }
     }
@@ -551,6 +593,52 @@ mod tests {
     use local_charts_market_core::market::quote::SourceQuote;
 
     #[test]
+    fn a_covered_chart_yields_its_series_to_an_alert_until_it_returns() {
+        use crate::model::panel::PanelKind;
+        use crate::service::chart_series::Reader;
+
+        let mut workspace = empty_workspace(1);
+        let ctx = egui::Context::default();
+        let tf = Timeframe::MINUTE_1;
+        workspace.shared_timeframe = tf;
+        let id = workspace.fresh_id();
+        // No socket or network job. A pending answer and an exhausted history
+        // keep both fetch paths idle when the chart comes back to the front.
+        let mut chart = Chart::blank(id, "ZZCOVERED", DataSource::Yahoo);
+        chart.candles = vec![candle(1_797_435_000_000, 42.0)].into();
+        chart.data_timeframe = Some(tf);
+        chart.older.arrived(0);
+        let (_pending, inbox) = std::sync::mpsc::channel();
+        chart.inbox = Some(inbox);
+        let mut alert = Reader::new(&chart.venue_symbol(), tf);
+        let shown = Instant::now() - std::time::Duration::from_secs(30);
+        chart.publish_series(tf, shown);
+        assert_eq!(alert.chart(shown).unwrap().snapshot.bars[0].close, 42.0);
+        workspace.charts.push(chart);
+        workspace.place_in_grid(id);
+
+        workspace.stack_panel(id, PanelKind::Performance, &ctx);
+        assert!(workspace.is_behind(id));
+        assert!(
+            alert.chart(Instant::now()).is_none(),
+            "the old lease expired"
+        );
+        // The same order as ChartWorkspace::ui, with the tab still on screen.
+        workspace.rouse_charts();
+        workspace.update_market_data(&ctx);
+        assert!(
+            alert.chart(Instant::now()).is_none(),
+            "a chart that stopped acquiring bars reclaimed the alert's series"
+        );
+
+        workspace.focus_chart(id);
+        workspace.rouse_charts();
+        workspace.update_market_data(&ctx);
+        let front = alert.chart(Instant::now()).expect("the chart resumed");
+        assert_eq!(front.snapshot.bars[0].close, 42.0);
+    }
+
+    #[test]
     fn a_gateway_price_moves_the_forming_candle_and_a_late_refresh_does_not_step_it_back() {
         use crate::service::ibkr::{LiveFeed, LivePrice};
         const ES: &str = "ES@CME.USD.CONTFUT.1";
@@ -559,7 +647,7 @@ mod tests {
         let open = 1_797_435_000_000;
         let mut chart = Chart::blank(1, ES, DataSource::Ibkr);
         let bars = vec![candle(open - 1_800_000, 7_440.0), candle(open, 7_445.0)];
-        chart.candles = bars.clone();
+        chart.candles = bars.clone().into();
         chart.data_timeframe = Some(tf);
         let feed = |price: f64, at_ms: i64| LiveFeed {
             price: Some(LivePrice { price, at_ms }),
@@ -574,21 +662,21 @@ mod tests {
         assert_eq!(chart.candles[1].volume, bars[1].volume);
 
         // A refresh a few seconds behind the price.
-        chart.candles = bars.clone();
+        chart.candles = bars.clone().into();
         chart.follow_gateway(ES, tf, feed(7_451.25, at), at + 3_000);
         assert_eq!(chart.candles[1].close, 7_451.25);
         // It dips and comes back between two refreshes: the wick stays.
         chart.follow_gateway(ES, tf, feed(7_440.0, at + 1_000), at + 1_000);
-        chart.candles = bars.clone();
+        chart.candles = bars.clone().into();
         chart.follow_gateway(ES, tf, feed(7_451.25, at + 2_000), at + 4_000);
         assert_eq!(chart.candles[1].low, 7_440.0);
         assert_eq!(chart.candles[1].close, 7_451.25);
         // The answer a continuous future's bars come from can be 30 seconds old.
-        chart.candles = bars.clone();
+        chart.candles = bars.clone().into();
         chart.follow_gateway(ES, tf, feed(7_451.25, at), at + 29_000);
         assert_eq!(chart.candles[1].close, 7_451.25);
         // One long after it holds every trade there was.
-        chart.candles = bars.clone();
+        chart.candles = bars.clone().into();
         chart.follow_gateway(ES, tf, feed(7_451.25, at), at + 60_000);
         assert_eq!(chart.candles, bars);
         // A price of the next bar neither starts it nor changes this one.
@@ -632,7 +720,7 @@ mod tests {
             } else {
                 DAY - 2 * 86_400_000
             };
-            chart.candles = vec![candle(first, 200.0)];
+            chart.candles = vec![candle(first, 200.0)].into();
             chart.data_timeframe = Some(tf);
             let at = |at_ms| LiveFeed {
                 price: Some(LivePrice {
@@ -664,7 +752,7 @@ mod tests {
             chart.data_timeframe = Some(tf);
             let mut close_after = |halves: i64| {
                 let at_ms = at(halves);
-                chart.candles = vec![candle(first * 86_400_000, 200.0)];
+                chart.candles = vec![candle(first * 86_400_000, 200.0)].into();
                 chart.gateway_range = None;
                 let price = Some(LivePrice {
                     price: 194.0,
@@ -695,6 +783,37 @@ mod tests {
             let next = if tf == Timeframe::DAY_1 { 200.0 } else { 194.0 };
             assert_eq!(close_after(43), next, "{tf}");
         }
+    }
+
+    #[test]
+    fn hourly_futures_show_the_latest_session_before_the_rest_of_history() {
+        use crate::service::chart_fixture::{CONTINUOUS, Desk};
+        use crate::service::work_queue::wait_until;
+
+        let desk = Desk::start(CONTINUOUS);
+        let tf = Timeframe::HOUR_1;
+        let ctx = egui::Context::default();
+        let mut chart = Chart::blank(1, CONTINUOUS, DataSource::Ibkr);
+        let receive = |chart: &mut Chart| {
+            wait_until("continuous chart history", || {
+                chart.receive_fetch(tf);
+                chart.inbox.is_none()
+            });
+            assert!(chart.error.is_none(), "{:?}", chart.error);
+        };
+        chart.fetch(tf, &ctx);
+        receive(&mut chart);
+        assert_eq!(chart.partial, Some(super::super::Opening::Newest));
+        assert_eq!(desk.wire_count(), 1);
+        let first = chart.candles.clone();
+        assert!(!first.is_empty());
+        assert!(chart.refresh_due());
+        chart.fetch(tf, &ctx);
+        assert_eq!(chart.candles, first);
+        receive(&mut chart);
+        assert!(chart.partial.is_none());
+        assert!(chart.candles.len() > first.len());
+        assert!(chart.candles.ends_with(&first));
     }
 
     #[test]
@@ -765,7 +884,7 @@ mod tests {
             ..Default::default()
         };
         for c in &mut charts {
-            c.candles = vec![candle(0, 45.0)];
+            c.candles = vec![candle(0, 45.0)].into();
             c.data_timeframe = Some(Timeframe::DAY_1);
             let (send, recv) = std::sync::mpsc::channel();
             c.inbox = Some(recv);
@@ -792,11 +911,48 @@ mod tests {
     }
 
     #[test]
+    fn manual_reload_adopts_a_changed_library_file_but_keeps_an_applied_draft() {
+        use crate::model::pine::script::ScriptType;
+        use crate::store::scripts::ScriptStore;
+        use degenview_fundamentals::testing::TempDir;
+
+        let tmp = TempDir::new();
+        let mut store = ScriptStore::new(tmp.path().join("Scripts"), tmp.path().join("Metadata"));
+        let source = "//@version=6\nindicator(\"Levels\")\nplot(close)\n";
+        let saved = store
+            .create("Levels", ScriptType::Indicator, Some(source), true)
+            .unwrap();
+        let mut workspace = empty_workspace(1);
+        let draft = source.replace("close", "high");
+        let edited = source.replace("close", "low");
+        for (id, text) in [(1, source), (2, draft.as_str())] {
+            let mut chart = Chart::blank(id, "XYZ", DataSource::Ibkr);
+            chart
+                .chart
+                .add_pine_instance(Some(saved.id.clone()), "Levels", text);
+            workspace.charts.push(chart);
+        }
+        let path = store.file_path(&saved.id).unwrap().unwrap();
+        std::fs::write(&path, &edited).unwrap();
+        store.read_again(&saved.id);
+        store.all_scripts().unwrap();
+        workspace.reload_charts_from(&egui::Context::default(), Some(store));
+        crate::service::work_queue::wait_until("script scan did not complete", || {
+            workspace.poll_script_reload();
+            workspace.script_reload.is_none()
+        });
+        let attached = |index: usize| &workspace.charts[index].chart.pine_instances()[0];
+        assert_eq!(attached(0).source.as_ref(), edited);
+        assert_eq!(attached(1).source.as_ref(), draft);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), edited);
+    }
+
+    #[test]
     fn reload_chord_refreshes_the_whole_tab_and_preserves_the_manual_view() {
         let mut workspace = empty_workspace(1);
         for i in 1..=8 {
             let mut chart = Chart::blank(i, "XYZ", DataSource::Ibkr);
-            chart.candles = vec![candle(0, 42.0)];
+            chart.candles = vec![candle(0, 42.0)].into();
             chart.chart.place_prices_for_test(41.0, 43.0);
             chart.error = Some(ProviderError::new(
                 chart.source,
@@ -891,11 +1047,11 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for id in 1..=2 {
             let mut chart = Chart::blank(id, "BTCUSDT", DataSource::Binance);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let mut other = Chart::blank(3, "ETHUSDT", DataSource::Binance);
-        other.candles = vec![candle(1, 1.0)];
+        other.candles = vec![candle(1, 1.0)].into();
         workspace.charts.push(other);
 
         let base = workspace.shared_timeframe;
@@ -957,7 +1113,7 @@ mod tests {
         let mut workspace = empty_workspace(1);
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
         // The chart was fetched on 5 minutes; the workspace has moved on to 1 minute.
-        chart.candles = vec![candle(1, 1.0)];
+        chart.candles = vec![candle(1, 1.0)].into();
         chart.note_arrival(Timeframe::MINUTE_5, crate::clock::now_ms());
         workspace.charts.push(chart);
         workspace.shared_timeframe = Timeframe::MINUTE_1;
@@ -984,7 +1140,7 @@ mod tests {
         let mut workspace = empty_workspace(1);
         workspace.shared_timeframe = Timeframe::MINUTE_1;
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
-        chart.candles = vec![candle(1_000_000_000_000, 1.0)];
+        chart.candles = vec![candle(1_000_000_000_000, 1.0)].into();
         workspace.charts.push(chart);
         // Older than the newest candle: dropped.
         workspace.apply_live_kline(
@@ -1031,7 +1187,7 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for (id, symbol) in [(1, "BTC"), (2, "btc")] {
             let mut chart = Chart::blank(id, symbol, DataSource::Hyperliquid);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let base = workspace.shared_timeframe;
@@ -1051,11 +1207,11 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for (id, symbol) in [(1, "xbt/usd"), (2, "BTC-USD"), (3, "BTC")] {
             let mut chart = Chart::blank(id, symbol, DataSource::Kraken);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let mut other = Chart::blank(4, "ETH/USD", DataSource::Kraken);
-        other.candles = vec![candle(1, 1.0)];
+        other.candles = vec![candle(1, 1.0)].into();
         workspace.charts.push(other);
 
         let base = workspace.shared_timeframe;
@@ -1076,11 +1232,11 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for (id, symbol) in [(1, "btc/usdt"), (2, "BTC-USDT"), (3, "BTC")] {
             let mut chart = Chart::blank(id, symbol, DataSource::Okx);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let mut other = Chart::blank(4, "ETH-USDT", DataSource::Okx);
-        other.candles = vec![candle(1, 1.0)];
+        other.candles = vec![candle(1, 1.0)].into();
         workspace.charts.push(other);
 
         let base = workspace.shared_timeframe;
@@ -1101,11 +1257,11 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for (id, symbol) in [(1, "btc/usdt"), (2, "BTCUSDT"), (3, "BTC")] {
             let mut chart = Chart::blank(id, symbol, DataSource::Bybit);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let mut other = Chart::blank(4, "ETHUSDT", DataSource::Bybit);
-        other.candles = vec![candle(1, 1.0)];
+        other.candles = vec![candle(1, 1.0)].into();
         workspace.charts.push(other);
 
         let base = workspace.shared_timeframe;
@@ -1126,11 +1282,11 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for (id, symbol) in [(1, "btc/usdt"), (2, "BTC_USDT"), (3, "BTC")] {
             let mut chart = Chart::blank(id, symbol, DataSource::Gate);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let mut other = Chart::blank(4, "ETH_USDT", DataSource::Gate);
-        other.candles = vec![candle(1, 1.0)];
+        other.candles = vec![candle(1, 1.0)].into();
         workspace.charts.push(other);
 
         let base = workspace.shared_timeframe;
@@ -1151,11 +1307,11 @@ mod tests {
         let mut workspace = empty_workspace(1);
         for (id, symbol) in [(1, "btc/usdt"), (2, "BTCUSDT"), (3, "BTC")] {
             let mut chart = Chart::blank(id, symbol, DataSource::Mexc);
-            chart.candles = vec![candle(1, 1.0)];
+            chart.candles = vec![candle(1, 1.0)].into();
             workspace.charts.push(chart);
         }
         let mut other = Chart::blank(4, "ETHUSDT", DataSource::Mexc);
-        other.candles = vec![candle(1, 1.0)];
+        other.candles = vec![candle(1, 1.0)].into();
         workspace.charts.push(other);
 
         let base = workspace.shared_timeframe;
@@ -1178,7 +1334,7 @@ mod tests {
         let mut held = candle(0, 5.0);
         held.open = 4.0;
         held.volume = 30.0;
-        chart.candles = vec![held];
+        chart.candles = vec![held].into();
         workspace.charts.push(chart);
 
         let mut seen = candle(0, 9.0);
@@ -1197,7 +1353,7 @@ mod tests {
     fn a_late_tick_of_an_older_bar_does_not_unsort_the_chart() {
         let mut workspace = empty_workspace(1);
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
-        chart.candles = vec![candle(1, 1.0), candle(2, 2.0)];
+        chart.candles = vec![candle(1, 1.0), candle(2, 2.0)].into();
         workspace.charts.push(chart);
 
         let base = workspace.shared_timeframe;
@@ -1210,7 +1366,7 @@ mod tests {
         );
 
         assert_eq!(
-            workspace.charts[0].candles,
+            workspace.charts[0].candles.as_slice(),
             [candle(1, 1.0), candle(2, 2.0)]
         );
         assert!(workspace.charts[0].live.is_none());
@@ -1273,15 +1429,18 @@ mod tests {
         let chart = &mut workspace.charts[0];
         let live = chart.live.expect("the same base as history").guard_for(now);
         let grid = chart.grid();
-        chart.candles = chart.live_fold.merge_fetched(
-            grid,
-            tf,
-            vec![bar(0, 10., 5.)],
-            vec![bar(0, 10., 2.), bar(1, 11., 3.)],
-            &chart.candles,
-            live,
-            100,
-        );
+        chart.candles = chart
+            .live_fold
+            .merge_fetched(
+                grid,
+                tf,
+                vec![bar(0, 10., 5.)],
+                vec![bar(0, 10., 2.), bar(1, 11., 3.)],
+                &chart.candles,
+                live,
+                100,
+            )
+            .into();
         let held = &chart.candles[0];
         assert_eq!(
             (held.open, held.high, held.low, held.close, held.volume),
@@ -1494,7 +1653,7 @@ mod tests {
         held.volume = 1_234.0;
         let id = workspace.charts.len() as u64 + 1;
         let mut chart = Chart::blank(id, symbol, DataSource::Alpaca);
-        chart.candles = vec![held];
+        chart.candles = vec![held].into();
         workspace.charts.push(chart);
         now
     }
@@ -1604,7 +1763,7 @@ mod tests {
         let open =
             local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
         let mut chart = Chart::blank(1, "TRDF", DataSource::Yahoo);
-        chart.candles = vec![candle(open, 100.0)];
+        chart.candles = vec![candle(open, 100.0)].into();
         workspace.charts.push(chart);
         let held = workspace.charts[0].candles.clone();
 
@@ -1644,7 +1803,7 @@ mod tests {
         let open = parse_iso8601("2026-12-14T20:30:00Z").unwrap();
         let after_close = parse_iso8601("2026-12-14T21:20:00Z").unwrap();
         let mut chart = Chart::blank(1, "TRDH", DataSource::Alpaca);
-        chart.candles = vec![candle(open, 100.0)];
+        chart.candles = vec![candle(open, 100.0)].into();
         workspace.charts.push(chart);
         let held = workspace.charts[0].candles.clone();
 
@@ -1664,7 +1823,7 @@ mod tests {
         let open =
             local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
         let mut chart = Chart::blank(1, "BTC-USD", DataSource::Coinbase);
-        chart.candles = vec![candle(open, 100.0)];
+        chart.candles = vec![candle(open, 100.0)].into();
         workspace.charts.push(chart);
         let held = workspace.charts[0].candles.clone();
 

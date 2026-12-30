@@ -1440,3 +1440,28 @@ fn the_hours_around_a_stocks_session_mark_its_own_date() {
     assert_eq!(marked(&night, 0.5, &days), 2.0);
     assert_eq!(marked(&night, 1.5, &days), 2.0);
 }
+
+#[test]
+fn zoned_markets_match_local_days_and_sunday_weeks() {
+    use local_charts_market_core::market::bucket::{MOSCOW_ZONE, RIYADH_ZONE};
+    // Moscow is UTC+3: Sunday 22:00 UTC is Monday 01:00 MSK, belonging to Monday's daily bar.
+    let moscow = Some(Grid::Zoned(&MOSCOW_ZONE));
+    let sunday_msk_open = MOSCOW_ZONE.utc_ms(date(0));
+    let monday_msk_open = MOSCOW_ZONE.utc_ms(date(1));
+    let daily = candles(
+        moscow,
+        Timeframe::DAY_1,
+        &[sunday_msk_open, monday_msk_open],
+    );
+    let hourly = candles(moscow, Timeframe::HOUR_1, &[monday_msk_open + HOUR]);
+    assert_eq!(marked(&hourly, 0.5, &daily), 1.0);
+
+    // Riyadh weeks open on Sunday (date(0) = 2026-11-01, date(7) = 2026-11-08): Sunday's daily
+    // bar belongs to the week starting that Sunday.
+    let riyadh = Some(Grid::Zoned(&RIYADH_ZONE));
+    let prev_sunday = RIYADH_ZONE.utc_ms(date(0));
+    let sunday = RIYADH_ZONE.utc_ms(date(7));
+    let weekly = candles(riyadh, Timeframe::WEEK_1, &[prev_sunday, sunday]);
+    let riyadh_daily = candles(riyadh, Timeframe::DAY_1, &[sunday]);
+    assert_eq!(marked(&riyadh_daily, 0.5, &weekly), 1.0);
+}

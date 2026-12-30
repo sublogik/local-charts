@@ -572,3 +572,202 @@ fn copying_without_an_edit_requires_the_explicit_all_settings_option() {
         assert_eq!(scripts(&w, id)[0].input_values()["length"], Int(5));
     }
 }
+
+#[test]
+fn linked_settings_follow_the_copy_across_reordering_and_keep_chart_specific_inputs() {
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    use local_charts_market_core::Timeframe;
+    let (mut w, [a, b, c]) = setup();
+    let group = Some(w.fresh_study_link());
+    for chart in &mut w.charts {
+        chart.chart.update_pine_instances(|script| {
+            script.set_rule(Rule {
+                link: group,
+                ..Default::default()
+            });
+            true
+        });
+    }
+    let extra = w
+        .insert_script(b, NewScript::new(Some("ma".into()), "SMA", SOURCE))
+        .unwrap();
+    w.edit_script(b, &ScriptCommand::MoveTo(extra, 0));
+    let initial = [a, b, c].map(|id| scripts(&w, id).to_vec());
+    let steps = w.history.steps();
+    let mut screen = Clicker::new(egui::vec2(875., 775.));
+    open(&mut w, a);
+    w.script_popover
+        .as_mut()
+        .unwrap()
+        .edit_for_test("length", Int(89));
+    let mut show = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
+    settle(&mut screen, &mut show);
+    screen.click_text("Visibility", &mut show);
+    screen.click_text("10m", &mut show);
+    screen.click_text("4h", &mut show);
+    assert_eq!(screen.chosen("10m"), Some(true));
+    assert_eq!(screen.chosen("4h"), Some(true));
+    assert_eq!(screen.chosen("15m"), Some(false));
+    screen.save("indicator-linked-pine-visibility", &mut show);
+    screen.click_text("Apply to 3 charts", &mut show);
+    assert!(w.script_popover.is_none());
+    assert_eq!(w.history.steps(), steps + 1);
+    for (i, id) in [a, b, c].into_iter().enumerate() {
+        let copy = scripts(&w, id).iter().find(|s| s.link() == group).unwrap();
+        assert_eq!(copy.input_values()["length"], Int(89));
+        assert_eq!(copy.input_values()["level"], Float(30. + i as f64));
+        assert_eq!(copy.visible, id != b);
+        assert_eq!(
+            copy.rule().unwrap().intervals,
+            Intervals::Only([Timeframe::MINUTE_10, Timeframe::HOUR_4].into())
+        );
+    }
+    assert_eq!(scripts(&w, b)[0], initial[1][0]);
+    let style = HashMap::from([("plot.0.color".into(), "#AA33AA".into())]);
+    w.edit_script(
+        c,
+        &ScriptCommand::Change(
+            scripts(&w, c)[0].id,
+            ScriptChange {
+                style: Some(style.clone()),
+                ..Default::default()
+            },
+        ),
+    );
+    for id in [a, b, c] {
+        let copy = scripts(&w, id).iter().find(|s| s.link() == group).unwrap();
+        assert_eq!(copy.style_overrides, style);
+    }
+    assert_eq!(scripts(&w, b)[0], initial[1][0]);
+    let ctx = egui::Context::default();
+    w.undo(&ctx);
+    w.undo(&ctx);
+    assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), initial);
+}
+
+#[test]
+fn visibility_can_link_an_existing_script_then_detach_and_undo_live_edits() {
+    use local_charts_market_core::Timeframe;
+    let (mut w, [a, b, c]) = setup();
+    let original = [a, b, c].map(|id| scripts(&w, id).to_vec());
+    let steps = w.history.steps();
+    open(&mut w, a);
+    let mut screen = Clicker::new(egui::vec2(820., 806.));
+    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
+    settle(&mut screen, &mut draw);
+    screen.click_text("Visibility", &mut draw);
+    screen.click("Whole layout", &mut draw);
+    screen.click_text("10m", &mut draw);
+    screen.click_text("Apply to 3 charts", &mut draw);
+    assert!(w.script_popover.is_none());
+    let group = scripts(&w, a)[0].link().unwrap();
+    let linked = [a, b, c].map(|id| scripts(&w, id).to_vec());
+    for i in 0..3 {
+        let copy = linked[i].last().unwrap();
+        assert_eq!(copy.link(), Some(group));
+        assert!(copy.shows_on(Some(Timeframe::MINUTE_10)));
+        assert!(!copy.shows_on(Some(Timeframe::MINUTE_15)));
+        assert_eq!(copy.input_values()["length"], Int(5));
+        if i != 0 {
+            assert_eq!(linked[i][..1], original[i]);
+            assert!(!copy.input_values().contains_key("level"));
+        }
+    }
+    assert_eq!(w.history.steps(), steps + 1);
+    open(&mut w, a);
+    w.script_popover.as_mut().unwrap().set_docked(true);
+    let mut dock =
+        |ui: &mut egui::Ui| w.run_script_popover(&ui.ctx().clone(), |p| p.show_docked(ui));
+    settle(&mut screen, &mut dock);
+    screen.click_text("Visibility", &mut dock);
+    screen.click_text("15m", &mut dock);
+    screen.click("Whole layout", &mut dock);
+    screen.click_text("4h", &mut dock);
+    settle(&mut screen, &mut dock);
+    w.close_script_popover();
+    assert_eq!(w.history.steps(), steps + 2);
+    for id in [a, b, c] {
+        let current = scripts(&w, id);
+        assert_eq!(current.len(), if id == a { 1 } else { 2 });
+        let copy = current.last().unwrap();
+        assert_eq!(copy.link(), (id != a).then_some(group));
+        assert!(copy.shows_on(Some(Timeframe::MINUTE_15)));
+        assert_eq!(copy.shows_on(Some(Timeframe::HOUR_4)), id == a);
+    }
+    let ctx = egui::Context::default();
+    w.undo(&ctx);
+    assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), linked);
+    w.undo(&ctx);
+    assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), original);
+}
+
+#[test]
+fn applying_a_revision_in_studio_keeps_linked_copies_on_the_same_schema() {
+    use crate::model::indicators::intervals::Rule;
+    let (mut w, [a, b, c]) = setup();
+    let link = Some(w.fresh_study_link());
+    for chart in w.charts.iter_mut().take(2) {
+        chart.chart.update_pine_instances(|s| {
+            s.set_rule(Rule {
+                link,
+                ..Default::default()
+            });
+            true
+        });
+    }
+    let old = [a, b, c].map(|id| scripts(&w, id).to_vec());
+    w.focus_chart(a);
+    w.apply_editor_script(NewScript::new(Some("ma".into()), "Revision", "plot(high)"));
+    assert_eq!(scripts(&w, a)[0].source.as_ref(), "plot(high)");
+    assert_eq!(scripts(&w, b)[0].source.as_ref(), "plot(high)");
+    assert_eq!(scripts(&w, b)[0].link(), link);
+    assert_eq!(scripts(&w, c), old[2]);
+    let ctx = egui::Context::default();
+    let joined = w
+        .add_chart_for(&InstrumentId::new(DataSource::Alpaca, "AMD"), &ctx)
+        .chart_id;
+    assert_eq!(scripts(&w, joined)[0].source.as_ref(), "plot(high)");
+    w.undo(&ctx);
+    assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), old);
+    let restored = &scripts(&w, joined)[0];
+    assert_eq!(restored.link(), link);
+    assert_eq!(restored.source.as_ref(), SOURCE);
+    assert_eq!(restored.input_values().get("length"), Some(&Int(5)));
+    assert!(!restored.input_values().contains_key("level"));
+    w.redo(&ctx);
+    assert_eq!(scripts(&w, joined)[0].source.as_ref(), "plot(high)");
+}
+
+#[test]
+fn a_script_with_no_inputs_or_style_can_still_choose_timeframes() {
+    use local_charts_market_core::Timeframe;
+    let mut w = empty_workspace(7);
+    let ctx = egui::Context::default();
+    let id = w
+        .add_chart_for(&InstrumentId::new(DataSource::Alpaca, "TEST"), &ctx)
+        .chart_id;
+    let source =
+        "//@version=6\nindicator(\"Plain\")\nalertcondition(close > open, \"Rise\", \"Up\")";
+    w.insert_script(id, NewScript::new(None, "Plain", source))
+        .unwrap();
+    let initial = scripts(&w, id).to_vec();
+    let steps = w.history.steps();
+    open(&mut w, id);
+    let mut screen = Clicker::new(egui::vec2(800., 790.));
+    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
+    settle(&mut screen, &mut draw);
+    assert!(
+        screen
+            .words()
+            .join(" ")
+            .contains("Script alerts stay active on hidden timeframes.")
+    );
+    screen.click_text("4h", &mut draw);
+    screen.click_text("Apply", &mut draw);
+    assert!(w.script_popover.is_none());
+    assert_eq!(w.history.steps(), steps + 1);
+    assert!(scripts(&w, id)[0].shows_on(Some(Timeframe::HOUR_4)));
+    assert!(!scripts(&w, id)[0].shows_on(Some(Timeframe::MINUTE_10)));
+    w.undo(&ctx);
+    assert_eq!(scripts(&w, id), initial);
+}

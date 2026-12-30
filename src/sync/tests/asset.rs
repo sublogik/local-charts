@@ -6,7 +6,7 @@ use crate::service::annotation::ingest::{self, Ingested};
 use crate::sync::record::policy::EntityKind;
 use crate::sync::transport::mock::name_of;
 
-fn picture(seed: u8) -> StoredAsset {
+pub(super) fn picture(seed: u8) -> StoredAsset {
     let image = image::RgbaImage::from_fn(36, 24, |x, y| {
         image::Rgba([seed, (x * 7) as u8, (y * 10) as u8, 255])
     });

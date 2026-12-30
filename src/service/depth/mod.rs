@@ -56,19 +56,6 @@ impl DepthFeed {
     ) -> Self {
         let venue = for_venue(market.venue);
         let stream = Stream::new(lease, repaint);
-        if let Some(trades) = venue.sessions(&market.symbol).trades {
-            let venue = for_venue(market.venue);
-            let (symbol, record) = (market.symbol.clone(), Arc::clone(&record));
-            stream.spawn(move |worker| {
-                Follower {
-                    worker,
-                    venue: venue.as_ref(),
-                    symbol: &symbol,
-                    record: &record,
-                }
-                .follow_trades(&trades);
-            });
-        }
         stream.spawn(move |worker| {
             Follower {
                 worker,
@@ -96,30 +83,42 @@ struct Follower<'a> {
 }
 
 impl Follower<'_> {
-    /// Learns the tick size, then follows the socket until the feed is shut down.
+    /// Learns the tick size, then follows the book and (when offered) trade sockets until the feed
+    /// is shut down. Starting trades only after the symbol is confirmed listed prevents leaving an
+    /// orphaned trade socket running on a terminal unlisted entry.
     fn run(&self) {
-        let Some(tick) = self.worker.retry(RETRY_AFTER, || self.learn_tick()) else {
+        let Some(Ok(tick)) = self.worker.retry(RETRY_AFTER, || self.learn_tick()) else {
             return;
         };
         lock(self.record).set_tick(tick);
         self.worker.wake();
-        let session = self.venue.sessions(self.symbol).book;
-        self.worker.run_linked(
-            &session,
-            |up| {
-                lock(self.record).link(up);
-                if up {
-                    self.start_book();
-                }
-                self.worker.wake();
-            },
-            |text| {
-                if self.take(text) {
+        let sessions = self.venue.sessions(self.symbol);
+        let run_book = || {
+            self.worker.run_linked(
+                &sessions.book,
+                |up| {
+                    lock(self.record).link(up);
+                    if up {
+                        self.start_book();
+                    }
                     self.worker.wake();
-                }
-                true
-            },
-        );
+                },
+                |text| {
+                    if self.take(text) {
+                        self.worker.wake();
+                    }
+                    true
+                },
+            );
+        };
+        if let Some(trades) = sessions.trades {
+            std::thread::scope(|scope| {
+                scope.spawn(|| self.follow_trades(&trades));
+                run_book();
+            });
+        } else {
+            run_book();
+        }
     }
 
     /// Follows a socket that carries only trades: whether it is up says nothing of the book.
@@ -132,14 +131,15 @@ impl Follower<'_> {
         });
     }
 
-    /// The market's tick size, or `None` to try again; a market the exchange does not list says
-    /// so on the record meanwhile.
-    fn learn_tick(&self) -> Option<Price> {
+    /// The market's tick size, `Some(Err(()))` when the exchange does not list it (stopping
+    /// retries), or `None` to try again after a transient error.
+    fn learn_tick(&self) -> Option<Result<Price, ()>> {
         match self.venue.tick_size(self.symbol) {
-            Ok(tick) => Some(tick),
+            Ok(tick) => Some(Ok(tick)),
             Err(DepthError::UnknownSymbol(_)) => {
                 lock(self.record).mark_unlisted();
-                None
+                self.worker.wake();
+                Some(Err(()))
             }
             Err(_) => None,
         }

@@ -11,7 +11,7 @@ use crate::ui::theme;
 use eframe::egui::{self, Id, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 /// The chevron's share of the button.
-const CHEVRON: f32 = 38.0;
+const CHEVRON: f32 = 31.0;
 const RADIUS: f32 = 8.0;
 
 /// One thing to do with the shown market.
@@ -43,7 +43,14 @@ impl Actions {
             Primary::AddChart => (tr!("Add chart"), Icon::Plus),
             Primary::AddCard => (tr!("Add card"), Icon::Plus),
             Primary::Compare => (tr!("Compare"), Icon::Compare),
-            Primary::Watch => (tr!("Add to watchlist"), Icon::Plus),
+            Primary::Watch => (
+                tr!("Add to watchlist"),
+                if offer.enabled {
+                    Icon::WatchlistAdd
+                } else {
+                    Icon::WatchlistCheck
+                },
+            ),
         };
         let others = offer
             .others()
@@ -75,7 +82,14 @@ impl Actions {
 }
 
 /// Draws the button in `rect`; returns what was asked for.
-pub fn show(ui: &mut Ui, rect: Rect, actions: &Actions) -> Option<PickKind> {
+pub fn show_for(
+    ui: &mut Ui,
+    rect: Rect,
+    actions: &Actions,
+    market: Option<String>,
+) -> Option<PickKind> {
+    // A new result occupying the same place cannot complete a press on its predecessor.
+    let target = |name: &'static str| Id::unique(name).with(&market);
     let chevron_width = if actions.others.is_empty() {
         0.0
     } else {
@@ -88,51 +102,73 @@ pub fn show(ui: &mut Ui, rect: Rect, actions: &Actions) -> Option<PickKind> {
     } else {
         Sense::hover()
     };
-    let response = ui.interact(main, Id::unique("symbol_picker_action"), sense);
+    let response = ui.interact(main, target("symbol_picker_action"), sense);
     let response = crate::ui::accessibility::label(response, actions.main.label);
     let more = (chevron_width > 0.0).then(|| {
-        let more = ui.interact(chevron, Id::unique("symbol_picker_more"), Sense::click());
+        let more = ui.interact(chevron, target("symbol_picker_more"), Sense::click());
         crate::ui::accessibility::label(more, tr!("More actions"))
     });
 
     // One neutral shape, with the half under the pointer a step stronger.
-    ui.painter().rect_filled(rect, RADIUS, kit::primary(0.16));
+    let fill = if actions.enabled {
+        theme::text_primary()
+    } else {
+        theme::ink(18)
+    };
+    ui.painter().rect_filled(rect, RADIUS, fill);
     if response.hovered() && actions.enabled {
-        ui.painter().rect_filled(main, RADIUS, theme::ink(18));
+        ui.painter().rect_filled(
+            main,
+            RADIUS,
+            theme::with_alpha_byte(theme::background(), 28),
+        );
     }
     if more.as_ref().is_some_and(egui::Response::hovered) {
-        ui.painter().rect_filled(chevron, RADIUS, theme::ink(18));
+        ui.painter().rect_filled(
+            chevron,
+            RADIUS,
+            theme::with_alpha_byte(theme::background(), 28),
+        );
     }
     ui.painter().rect_stroke(
         rect,
         RADIUS,
-        Stroke::new(1.0, kit::primary(0.14)),
+        Stroke::new(1.0, theme::ink(25)),
         StrokeKind::Inside,
     );
 
     let color = if actions.enabled {
-        theme::text_primary()
+        theme::background()
     } else {
         theme::text_tertiary()
     };
-    let label = kit::galley(
+    let size = size::BODY;
+    let normal = kit::galley(ui, actions.main.label, size, MEDIUM, color, f32::INFINITY);
+    let icon_width = if normal.size().x + 34. <= main.width() {
+        22.
+    } else {
+        0.
+    };
+    let label = kit::galley_fitted(
         ui,
         actions.main.label,
-        size::BODY + 1.0,
+        size,
         MEDIUM,
         color,
-        (main.width() - 40.0).max(40.0),
+        (main.width() - icon_width - 12.).max(1.),
     );
-    let group = 14.0 + 8.0 + label.size().x;
+    let group = icon_width + label.size().x;
     let left = main.center().x - group / 2.0;
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(left + 7.0, main.center().y), Vec2::splat(14.0)),
-        actions.main.icon,
-        color,
-    );
+    if icon_width > 0. {
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(left + 7.0, main.center().y), Vec2::splat(14.0)),
+            actions.main.icon,
+            color,
+        );
+    }
     ui.painter().galley(
-        pos2(left + 22.0, main.center().y - label.size().y / 2.0),
+        pos2(left + icon_width, main.center().y - label.size().y / 2.0),
         label,
         color,
     );
@@ -142,13 +178,13 @@ pub fn show(ui: &mut Ui, rect: Rect, actions: &Actions) -> Option<PickKind> {
         ui.painter().vline(
             chevron.left(),
             chevron.shrink2(vec2(0.0, 7.0)).y_range(),
-            Stroke::new(1.0, theme::separator()),
+            Stroke::new(1.0, theme::with_alpha_byte(color, 65)),
         );
         icons::paint(
             ui.painter(),
             Rect::from_center_size(chevron.center(), Vec2::splat(11.0)),
             Icon::ChevronDown,
-            theme::text_secondary(),
+            color,
         );
         let rows: Vec<(&str, Option<&str>)> = actions
             .others

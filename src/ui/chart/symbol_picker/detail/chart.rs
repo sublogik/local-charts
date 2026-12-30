@@ -39,6 +39,13 @@ impl PreviewChart {
         }
     }
 
+    pub(crate) fn cancel(&mut self) {
+        self.key.clear();
+        if let Ok(mut wanted) = self.wanted.lock() {
+            wanted.clear();
+        }
+    }
+
     /// The same chart for a freshly opened picker: what was read stays, what failed is asked
     /// again.
     pub fn reopened(&self) -> Self {
@@ -62,8 +69,7 @@ impl PreviewChart {
             && self.loader.get(&self.key).is_none()
     }
 
-    /// Draws `market`'s last day in `rect`, ending at the price quoted beside it and coloured as
-    /// its change is.
+    /// Draw the last reported day, coloured by the change on the selected market.
     pub fn show(
         &mut self,
         ui: &Ui,
@@ -102,13 +108,13 @@ impl PreviewChart {
 
 fn paint(ui: &Ui, rect: Rect, trend: Option<Trend>, quote: Option<&WatchlistQuote>) {
     match trend {
-        Some(Trend::Ready(mut closes)) => {
-            if let Some(last) = quote.and_then(|quote| quote.shown().last) {
-                closes.push(last as f32);
-            }
+        Some(Trend::Ready(closes)) => {
+            // This series has no timestamps. Appending an untimed quote could
+            // draw a false move back to a prior session or an older option mark.
             let rising = quote
                 .map(WatchlistQuote::shown)
                 .and_then(|shown| shown.change_percent.or(shown.change))
+                .filter(|v| v.is_finite())
                 .map_or_else(|| sparkline::rising(&closes), |moved| moved >= 0.0);
             let color = if rising { theme::up() } else { theme::down() };
             sparkline::paint_area(ui.painter(), rect, &closes, color);

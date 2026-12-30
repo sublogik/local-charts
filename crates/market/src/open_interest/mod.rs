@@ -58,19 +58,17 @@ fn kept_series(source: DataSource, symbol: &str) -> Series {
     }
 }
 
-/// Stores those of `samples` this run has not stored yet. An archive that cannot be written
-/// leaves the chart as it is, with candles that may be narrower after a relaunch.
-fn keep(venue: &impl Samples, series: &Series, samples: &[Sample]) {
-    let new = venue.cache().unkept(&series.symbol, samples);
-    if new.is_empty() {
-        return;
-    }
+/// Only a successful archive write makes a reading replaceable.
+fn keep<'a>(
+    store: &dyn CandleArchive,
+    series: &Series,
+    samples: impl Iterator<Item = &'a Sample>,
+) -> bool {
     let step = series.length.nominal_ms();
-    let candles: Vec<Kline> = new
-        .iter()
+    let candles: Vec<Kline> = samples
         .map(|sample| Kline {
             open_time: sample.time_ms,
-            close_time: sample.time_ms + step - 1,
+            close_time: sample.time_ms.saturating_add(step - 1),
             open: sample.value,
             high: sample.value,
             low: sample.value,
@@ -78,16 +76,16 @@ fn keep(venue: &impl Samples, series: &Series, samples: &[Sample]) {
             volume: 0.0,
         })
         .collect();
-    let _ = venue.archive().store(series, &candles, None);
+    candles.is_empty() || store.store(series, &candles, None).is_ok()
 }
 
 /// The samples kept from `from_ms` to `to_ms`, both included.
-fn kept(venue: &impl Samples, series: &Series, (from_ms, to_ms): (i64, i64)) -> Vec<Sample> {
-    venue
-        .archive()
-        .candles(series, from_ms, to_ms + 1, usize::MAX)
+fn kept(store: &dyn CandleArchive, series: &Series, (from_ms, to_ms): (i64, i64)) -> Vec<Sample> {
+    store
+        .candles(series, from_ms, to_ms.saturating_add(1), usize::MAX)
         .unwrap_or_default()
         .into_iter()
+        .filter(|c| c.close.is_finite() && (from_ms..=to_ms).contains(&c.open_time))
         .map(|candle| Sample {
             time_ms: candle.open_time,
             value: candle.close,
@@ -102,12 +100,16 @@ fn read(
     period: Timeframe,
     span: (i64, i64),
     now_ms: i64,
+    save: Option<&Series>,
 ) -> Result<Vec<Sample>, ProviderError> {
-    venue
-        .cache()
-        .read(perpetual, period, span, now_ms, |from, to| {
-            venue.samples(perpetual, period, from, to)
-        })
+    venue.cache().read(
+        perpetual,
+        period,
+        span,
+        now_ms,
+        save.map(|series| (venue.archive(), series)),
+        |from, to| venue.samples(perpetual, period, from, to),
+    )
 }
 
 /// How far apart the samples are that a candle of `length` is made from: fine enough that its
@@ -199,21 +201,27 @@ pub(crate) fn candles(
     }
     let period = sample_period(base);
     let series = kept_series(symbol.source(), symbol.as_str());
-    let mut samples = read(venue, perpetual, period, (from, to), now_ms)?;
-    if period == Timeframe::MINUTE_5 {
-        keep(venue, &series, &samples);
-    } else {
+    let fine = (period == Timeframe::MINUTE_5).then_some(&series);
+    let mut samples = read(venue, perpetual, period, (from, to), now_ms, fine)?;
+    if fine.is_none() {
         // The forming candle and the one before it are made from the finest samples; those
         // before have what was kept of them when they formed. A longer candle (a week of days)
         // is fine from its open.
         if to == now_ms {
             let span = step.max(timeframe.nominal_ms().min(MOST_FINE_MS));
             let since = (now_ms - now_ms.rem_euclid(step) - span).max(from);
-            let fine = read(venue, perpetual, Timeframe::MINUTE_5, (since, to), now_ms)?;
-            keep(venue, &series, &fine);
+            let fine = read(
+                venue,
+                perpetual,
+                Timeframe::MINUTE_5,
+                (since, to),
+                now_ms,
+                Some(&series),
+            )?;
             samples.extend(fine);
         }
-        samples.extend(kept(venue, &series, (from, to)));
+        samples.extend(venue.cache().pending(perpetual, (from, to)));
+        samples.extend(kept(venue.archive(), &series, (from, to)));
         samples.sort_by_key(|sample| sample.time_ms);
         samples.dedup_by_key(|sample| sample.time_ms);
     }
@@ -245,6 +253,7 @@ pub(crate) fn quotes(venue: &impl Samples, now_ms: i64, requests: &[QuoteRequest
             Timeframe::MINUTE_5,
             (from, now_ms),
             now_ms,
+            None,
         ) {
             Ok(samples) => match quote_of(&samples) {
                 Some(quote) => {

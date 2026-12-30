@@ -4,10 +4,9 @@
 use super::menus::{MENU_FRAME, menu_width, menu_width_now, submenu_width_now};
 use super::{PromptKind, WatchlistAction, WatchlistSidebarInput, WatchlistSidebarState};
 
-use crate::i18n::{tr, tr_c};
+use crate::i18n::tr;
 use crate::model::watchlist::{
-    Watchlist, WatchlistColumn, WatchlistFlag, WatchlistSort, WatchlistSortKey,
-    WatchlistSymbolDisplay,
+    Watchlist, WatchlistFlag, WatchlistSort, WatchlistSortKey, WatchlistSymbolDisplay,
 };
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
@@ -22,24 +21,80 @@ pub(super) fn header(
     list: Option<&Watchlist>,
     actions: &mut Vec<WatchlistAction>,
 ) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::hover());
-    let controls_right = rect.right() - TRAILING_INSET;
-    let options_rect = Rect::from_center_size(
-        Pos2::new(controls_right - 12.0, rect.center().y),
-        Vec2::splat(24.0),
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom(),
+        egui::Stroke::new(1.0, kit::hairline()),
     );
-    let filter_rect = options_rect.translate(Vec2::new(-32.0, 0.0));
-    let add_rect = filter_rect.translate(Vec2::new(-32.0, 0.0));
+    let slot = if rect.width() < 210.0 { 21.0 } else { 25.0 };
+    let action = |index: f32| {
+        Rect::from_center_size(
+            Pos2::new(rect.right() - 4.0 - slot * (index + 0.5), rect.center().y),
+            Vec2::splat(slot),
+        )
+    };
+    let options_rect = action(0.0);
+    let appearance = action(1.0);
+    let filter_rect = action(2.0);
+    let add_rect = action(3.0);
+    let can_fold = state.detail_item(list, input).is_some();
+    let left = if can_fold {
+        let fold = Rect::from_center_size(
+            Pos2::new(rect.left() + 12.0, rect.center().y),
+            Vec2::splat(20.0),
+        );
+        let folded = state.stock.list_folded && state.shows_detail;
+        if kit::hover_button(
+            ui,
+            fold,
+            ui.scope_id().with("fold-list"),
+            if folded {
+                Icon::ChevronRight
+            } else {
+                Icon::ChevronDown
+            },
+            if folded {
+                tr!("Expand watchlist")
+            } else {
+                tr!("Collapse watchlist")
+            },
+            true,
+            true,
+        )
+        .clicked()
+        {
+            state.stock.list_folded = !folded;
+            state.shows_detail = true;
+        }
+        rect.left() + 27.0
+    } else {
+        rect.left() + LEADING_INSET
+    };
     let selector_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + LEADING_INSET, rect.center().y - 13.0),
-        Pos2::new(
-            (add_rect.left() - 8.0).max(rect.left() + LEADING_INSET + 64.0),
-            rect.center().y + 13.0,
-        ),
+        Pos2::new(left, rect.center().y - 13.0),
+        Pos2::new(add_rect.left() - 1.0, rect.center().y + 13.0),
     );
-
     list_selector(ui, state, input, list, selector_rect, actions);
     let enabled = !input.load_failed && list.is_some();
+    let label = tr!("Sidebar appearance");
+    let button = kit::hover_button(
+        ui,
+        appearance,
+        ui.scope_id().with("appearance"),
+        Icon::SplitColumns,
+        label,
+        true,
+        enabled,
+    );
+    if let Some(list) = list
+        && enabled
+    {
+        super::editor::presets(ui, &button, state, list);
+        if button.hovered() {
+            button.on_hover_text(state.preferences.title(&state.look));
+        }
+    }
     let add = kit::hover_button(
         ui,
         add_rect,
@@ -66,8 +121,7 @@ pub(super) fn header(
         ui.painter()
             .rect_filled(filter_rect, 6.0, theme::selected_tint(filter.hovered()));
     } else if filter.hovered() {
-        ui.painter()
-            .rect_filled(filter_rect, 6.0, Color32::from_white_alpha(17));
+        ui.painter().rect_filled(filter_rect, 6.0, theme::ink(17));
     }
     icons::paint(
         ui.painter(),
@@ -107,7 +161,7 @@ pub(super) fn list_selector(
     let galley = kit::galley(
         ui,
         title,
-        14.0,
+        13.0,
         kit::SEMIBOLD,
         color,
         (rect.width() - PAD * 3.0 - CHEVRON).max(10.0),
@@ -157,6 +211,24 @@ pub(super) fn list_selector(
         Icon::ChevronDown,
         theme::text_secondary(),
     );
+    if let Some(list) = list
+        && plate.right() + 32.0 < rect.right()
+    {
+        let count = list.instruments().count().to_string();
+        let words = kit::digits(
+            ui,
+            &count,
+            kit::size::CAPTION,
+            kit::REGULAR,
+            theme::text_tertiary(),
+            rect.right() - plate.right() - 6.0,
+        );
+        ui.painter().galley(
+            Pos2::new(plate.right() + 2.0, rect.center().y - words.size().y / 2.0),
+            words,
+            theme::text_tertiary(),
+        );
+    }
     if !(open || response.clicked()) {
         return;
     }
@@ -198,6 +270,7 @@ pub(super) fn list_selector(
     rows.extend(
         [
             tr!("Create New Watchlist…"),
+            tr!("Watchlist settings"),
             tr!("Rename Watchlist…"),
             tr!("Make a Copy…"),
             tr!("Delete Watchlist…"),
@@ -223,7 +296,7 @@ pub(super) fn list_selector(
                                     icon: Some(if candidate.is_favorites {
                                         Icon::StarFill
                                     } else {
-                                        Icon::List
+                                        Icon::Watchlist
                                     }),
                                     shortcut: Some(&count),
                                     current: list.is_some_and(|list| list.id == candidate.id),
@@ -247,11 +320,12 @@ pub(super) fn list_selector(
             let Some(list) = list else {
                 return;
             };
+            super::pages::settings(ui, tr!("Watchlist settings"), list, actions);
             if kit::menu_item(ui, Icon::Pencil, tr!("Rename Watchlist…"), true, false) {
                 state.open_prompt(PromptKind::RenameList(list.id), list.name.clone());
                 ui.close();
             }
-            if kit::menu_item(ui, Icon::CopyDoc, tr!("Make a Copy…"), true, false) {
+            if kit::menu_item(ui, Icon::Duplicate, tr!("Make a Copy…"), true, false) {
                 state.open_prompt(
                     PromptKind::CopyList(list.id),
                     tr!("{name} copy", name = list.name),
@@ -323,6 +397,7 @@ fn options_menu(
         }
         kit::menu_separator(ui);
 
+        super::pages::settings(ui, tr!("View"), list, actions);
         let row = |icon, label| kit::MenuRow {
             icon: Some(icon),
             ..kit::MenuRow::new(label)
@@ -337,7 +412,8 @@ fn options_menu(
                     let chosen = kit::menu_row(
                         ui,
                         kit::MenuRow {
-                            checked: sort.key == key,
+                            checked: sort.key == key
+                                && !state.preferences.order.contains_key(&list.id),
                             ..kit::MenuRow::new(key.title())
                         },
                     );
@@ -345,20 +421,15 @@ fn options_menu(
                         let sort = if key == WatchlistSortKey::Manual {
                             WatchlistSort::MANUAL
                         } else {
-                            WatchlistSort {
-                                key,
-                                ascending: key == WatchlistSortKey::Symbol,
-                            }
+                            WatchlistSort::MANUAL.after_clicking(key)
                         };
-                        actions.push(WatchlistAction::SetSort {
-                            list: list.id,
-                            sort,
-                        });
+                        state.standard_sort(list.id, sort, actions);
                         ui.close();
                     }
                 }
                 kit::menu_separator(ui);
-                let manual = sort.key == WatchlistSortKey::Manual;
+                let manual = sort.key == WatchlistSortKey::Manual
+                    || state.preferences.order.contains_key(&list.id);
                 let descending = kit::menu_row(
                     ui,
                     kit::MenuRow {
@@ -379,59 +450,12 @@ fn options_menu(
             },
         );
 
-        kit::menu_submenu(
-            ui,
-            row(Icon::SplitColumns, tr_c!("watchlist columns", "Columns")),
-            submenu,
-            |ui| {
-                for column in WatchlistColumn::ALL {
-                    let visible = list.display.columns.contains(&column);
-                    let toggle = kit::menu_row(
-                        ui,
-                        kit::MenuRow {
-                            checked: visible,
-                            ..kit::MenuRow::new(column.accessibility_title())
-                        },
-                    );
-                    if toggle.clicked() {
-                        actions.push(WatchlistAction::SetColumn {
-                            list: list.id,
-                            column,
-                            visible: !visible,
-                        });
-                    }
-                }
-                kit::menu_separator(ui);
-                let shows = list.display.shows_description;
-                let subtitle = kit::menu_row(
-                    ui,
-                    kit::MenuRow {
-                        checked: shows,
-                        ..kit::MenuRow::new(tr!("Show Symbol Subtitle"))
-                    },
-                );
-                if subtitle.clicked() {
-                    actions.push(WatchlistAction::SetShowsDescription {
-                        list: list.id,
-                        shows: !shows,
-                    });
-                }
-                let shows = list.display.shows_chart;
-                let chart = kit::menu_row(
-                    ui,
-                    kit::MenuRow {
-                        checked: shows,
-                        ..kit::MenuRow::new(tr!("Show 1M Chart"))
-                    },
-                );
-                if chart.clicked() {
-                    actions.push(WatchlistAction::SetShowsChart {
-                        list: list.id,
-                        shows: !shows,
-                    });
-                }
-            },
-        );
+        for sheet in [super::editor::Sheet::Columns, super::editor::Sheet::Company] {
+            if kit::menu_item(ui, sheet.icon(), sheet.label(), true, false) {
+                state.editor.open(list.id, sheet);
+                ui.close();
+            }
+        }
 
         let symbol_display_rows: [(&str, Option<&str>); 2] =
             WatchlistSymbolDisplay::ALL.map(|display| (display.title(), None));
@@ -441,7 +465,7 @@ fn options_menu(
             row(Icon::TextFormat, tr!("Symbol Display")),
             symbol_display_width,
             |ui| {
-                let current = list.display.symbol_display;
+                let current = state.look.list.identity.lead;
                 for display in WatchlistSymbolDisplay::ALL {
                     let chosen = kit::menu_row(
                         ui,
@@ -451,35 +475,37 @@ fn options_menu(
                         },
                     );
                     if chosen.clicked() {
-                        actions.push(WatchlistAction::SetSymbolDisplay {
-                            list: list.id,
-                            display,
-                        });
+                        state.look.list.identity.lead = display;
                         ui.close();
                     }
                 }
             },
         );
 
-        kit::menu_submenu(ui, row(Icon::Tag, tr!("Filter by Flag")), submenu, |ui| {
-            for flag in WatchlistFlag::ALL {
-                if flag_row(ui, flag, state.filter.flag == Some(flag)).clicked() {
-                    state.filter.flag = Some(flag);
+        kit::menu_submenu(
+            ui,
+            row(Icon::Ribbon, tr!("Filter by Flag")),
+            submenu,
+            |ui| {
+                for flag in WatchlistFlag::ALL {
+                    if flag_row(ui, flag, state.filter.flag == Some(flag)).clicked() {
+                        state.filter.flag = Some(flag);
+                        ui.close();
+                    }
+                }
+                kit::menu_separator(ui);
+                if kit::menu_item(
+                    ui,
+                    Icon::Xmark,
+                    tr!("Show All"),
+                    state.filter.flag.is_some(),
+                    false,
+                ) {
+                    state.filter.flag = None;
                     ui.close();
                 }
-            }
-            kit::menu_separator(ui);
-            if kit::menu_item(
-                ui,
-                Icon::Xmark,
-                tr!("Show All"),
-                state.filter.flag.is_some(),
-                false,
-            ) {
-                state.filter.flag = None;
-                ui.close();
-            }
-        });
+            },
+        );
 
         let details = kit::menu_row(
             ui,
@@ -491,6 +517,9 @@ fn options_menu(
         );
         if details.clicked() {
             state.shows_detail = !state.shows_detail;
+            if !state.shows_detail {
+                state.stock.list_folded = false;
+            }
         }
 
         kit::menu_separator(ui);

@@ -652,12 +652,47 @@ pub(crate) fn stroke_line(painter: &Painter, points: &[Pos2], stroke: Stroke, da
     }
 }
 
+/// Append one bar of a step. Keep the first and last horizontal spans
+/// beside every turn. Their normals shape the joins and the repeated last
+/// point shapes the cap in egui. Only the straight interior can be extended.
+/// A colour change or a gap starts a fresh path at the caller.
+pub(in crate::ui) fn push_step(path: &mut Vec<Pos2>, next: Pos2, compact: bool) {
+    let n = path.len();
+    let last = path[n - 1];
+    if compact
+        && n >= 5
+        && next.y == last.y
+        && path[n - 3].y == last.y
+        && path[n - 5].y == last.y
+        && path[n - 3].x < last.x
+        && last.x < next.x
+    {
+        path[n - 2] = next;
+        path[n - 1] = next;
+    } else {
+        path.push(Pos2::new(next.x, last.y));
+        path.push(next);
+    }
+}
+
 fn line_family(frame: &SeriesFrame) {
     let settings: LineSettings = frame.style.line_settings().copied().unwrap_or_default();
     let tint = color(settings.color.unwrap_or_else(line_default));
     let stroke = Stroke::new(f32::from(settings.width), tint);
     let points = value_points(frame, settings.source);
+    // Dash placement accumulates the length of each segment in order.
+    let compact = frame.chart_type == ChartType::StepLine
+        && settings.dash == LineDash::Solid
+        && !super::snapshot_scene::is_export(frame.painter.ctx());
     for run in runs(&points) {
+        if compact && run.len() > 1 {
+            let mut path = vec![run[0]];
+            for &next in &run[1..] {
+                push_step(&mut path, next, true);
+            }
+            frame.painter.add(Shape::line(path, stroke));
+            continue;
+        }
         let path: Vec<Pos2> = if frame.chart_type == ChartType::StepLine {
             let raw: Vec<(f32, f32)> = run.iter().map(|point| (point.x, point.y)).collect();
             step_points(&raw)
@@ -1143,6 +1178,23 @@ mod tests {
         let gap_shapes = shapes(ChartType::Line, &style, &with_gap, &with_gap);
         let solid = shapes(ChartType::Line, &style, &market()[..3], &market()[..3]);
         assert!(gap_shapes >= 2 && solid >= 1);
+
+        // A flat price run has bounded geometry regardless of how long a
+        // market trades at that price. Missing bars still break the stroke.
+        let steps = styled(ChartType::StepLine);
+        let mut flat = vec![doji[0].clone(); 127];
+        flat[64] = with_gap[1].clone();
+        let paths = painted(ChartType::StepLine, &steps, &flat, &flat, (2.5, 1.0));
+        let runs: Vec<_> = paths
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Path(path) => Some(&path.points),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(runs.len(), 2);
+        assert!(runs.iter().all(|path| path.len() < 10));
+        assert!(runs[0].last().unwrap().x < runs[1][0].x);
     }
 
     /// The colours of every vertex the HLC Area's fills put on a headless frame.

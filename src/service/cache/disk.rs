@@ -45,15 +45,18 @@ pub enum Kind {
     Fundamentals,
     /// Charts' candles, where the user asks for them to be kept.
     Candles,
+    /// Downloaded desktop installers and partial downloads.
+    Updates,
 }
 
 impl Kind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Images,
         Self::Lookups,
         Self::Fx,
         Self::Fundamentals,
         Self::Candles,
+        Self::Updates,
     ];
 
     fn directory(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Kind {
             Self::Fx => "fx",
             Self::Fundamentals => "fundamentals",
             Self::Candles => "candles",
+            Self::Updates => "Updates",
         }
     }
 }
@@ -219,7 +223,9 @@ impl DiskCache {
         }
         let modified = meta.modified().ok()?;
         let mut bytes = Vec::with_capacity(meta.len() as usize);
-        file.take(limit.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+        file.take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .ok()?;
         (bytes.len() as u64 <= limit).then_some(Stored { bytes, modified })
     }
 
@@ -245,13 +251,28 @@ impl DiskCache {
         };
         let usage = |kind: Kind| {
             let mut usage = Usage::default();
-            for file in walk(&root.join(kind.directory())) {
-                usage.files += 1;
-                usage.bytes += file.len;
+            let dir = root.join(kind.directory());
+            if kind == Kind::Updates {
+                for (_, len) in owned_update_files(&dir) {
+                    usage.files += 1;
+                    usage.bytes += len;
+                }
+            } else {
+                for file in walk(&dir) {
+                    usage.files += 1;
+                    usage.bytes += file.len;
+                }
             }
             usage
         };
-        let other = [Kind::Lookups, Kind::Fx, Kind::Fundamentals, Kind::Candles].map(usage);
+        let other = [
+            Kind::Lookups,
+            Kind::Fx,
+            Kind::Fundamentals,
+            Kind::Candles,
+            Kind::Updates,
+        ]
+        .map(usage);
         CacheStats {
             images: usage(Kind::Images),
             lookups: Usage {
@@ -283,6 +304,9 @@ impl DiskCache {
         };
 
         for kind in Kind::ALL {
+            if kind == Kind::Updates {
+                continue;
+            }
             for file in walk(&root.join(kind.directory())) {
                 if is_temporary(&file.path) && age(now, file.modified) > STALE_TEMPORARY {
                     remove(&file, &mut report);
@@ -332,7 +356,12 @@ impl DiskCache {
     /// Removes every cached file and invalidates in-flight writes. Only the cache's own
     /// directories are touched. The folder of `owned` is left: its owner holds files in it open,
     /// may create them again at any moment, and so is the only one that may delete them.
+    #[cfg(test)]
     pub fn clear(&self, owned: Option<Kind>) -> ClearOutcome {
+        self.clear_except(owned.as_slice())
+    }
+
+    pub fn clear_only(&self, kind: Kind) -> ClearOutcome {
         let Some(root) = &self.root else {
             return ClearOutcome::default();
         };
@@ -340,25 +369,57 @@ impl DiskCache {
             return ClearOutcome::default();
         };
         let mut outcome = ClearOutcome::default();
-        for kind in Kind::ALL.into_iter().filter(|&kind| Some(kind) != owned) {
-            let directory = root.join(kind.directory());
-            // `symlink_metadata`: a link planted at one of our paths is removed, never followed.
-            let Ok(metadata) = fs::symlink_metadata(&directory) else {
-                continue;
-            };
-            let bytes: u64 = walk(&directory).iter().map(|file| file.len).sum();
-            let removed = if metadata.is_dir() {
-                fs::remove_dir_all(&directory)
-            } else {
-                fs::remove_file(&directory)
-            };
-            match removed {
-                Ok(()) => outcome.freed_bytes += bytes,
-                Err(_) => outcome.failures += 1,
-            }
+        Self::clear_kind(root, kind, &mut outcome);
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        outcome
+    }
+
+    pub fn clear_except(&self, skip: &[Kind]) -> ClearOutcome {
+        let Some(root) = &self.root else {
+            return ClearOutcome::default();
+        };
+        let Ok(_gate) = self.gate.write() else {
+            return ClearOutcome::default();
+        };
+        let mut outcome = ClearOutcome::default();
+        for kind in Kind::ALL.into_iter().filter(|kind| !skip.contains(kind)) {
+            Self::clear_kind(root, kind, &mut outcome);
         }
         self.generation.fetch_add(1, Ordering::AcqRel);
         outcome
+    }
+
+    fn clear_kind(root: &Path, kind: Kind, outcome: &mut ClearOutcome) {
+        let directory = root.join(kind.directory());
+        // `symlink_metadata`: a link planted at one of our paths is removed, never followed.
+        let Ok(metadata) = fs::symlink_metadata(&directory) else {
+            return;
+        };
+        if kind == Kind::Updates {
+            if !metadata.is_dir() {
+                return;
+            }
+            for (path, len) in owned_update_files(&directory) {
+                match crate::service::update::desktop::remove_if_unlocked(&path) {
+                    Ok(true) => outcome.freed_bytes += len,
+                    // Another process holds this update file (downloading or ready to install).
+                    Ok(false) => {}
+                    Err(_) => outcome.failures += 1,
+                }
+            }
+            let _ = fs::remove_dir(&directory);
+            return;
+        }
+        let bytes: u64 = walk(&directory).iter().map(|file| file.len).sum();
+        let removed = if metadata.is_dir() {
+            fs::remove_dir_all(&directory)
+        } else {
+            fs::remove_file(&directory)
+        };
+        match removed {
+            Ok(()) => outcome.freed_bytes += bytes,
+            Err(_) => outcome.failures += 1,
+        }
     }
 }
 
@@ -384,7 +445,7 @@ fn is_temporary(path: &Path) -> bool {
 
 /// A temporary file in the destination's folder, then a rename: readers see the old file or the
 /// new one, never half of it. `rename` replaces an existing file on every supported platform.
-fn write_atomic(path: &Path, bytes: &[u8]) -> bool {
+pub(in crate::service) fn write_atomic(path: &Path, bytes: &[u8]) -> bool {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
     else {
@@ -409,6 +470,25 @@ struct File {
     path: PathBuf,
     len: u64,
     modified: SystemTime,
+}
+
+fn owned_update_files(directory: &Path) -> Vec<(PathBuf, u64)> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let meta = fs::symlink_metadata(&path).ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            let name = path.file_name()?.to_str()?;
+            crate::service::update::desktop::is_owned_update_file(name)
+                .then_some((path, meta.len()))
+        })
+        .collect()
 }
 
 /// Every regular file under `directory`, recursively. Links are skipped, not followed.
@@ -685,5 +765,77 @@ mod tests {
         // With no owner the folder goes with the rest.
         assert_eq!(cache.clear(None).freed_bytes, 7);
         assert!(!owned.exists());
+    }
+
+    #[test]
+    fn lane_d2_37_clear_updates_preserves_unrelated_files_in_shared_cache_root() {
+        let temp = TempCache::new();
+        let updates = temp.path().join("Updates");
+        fs::create_dir_all(updates.join("another-app")).unwrap();
+        let unrelated = updates.join("another-app/notes.txt");
+        let installer = updates.join("Local-Charts-Setup-1.10.6-abcdef012345.exe");
+        fs::write(&unrelated, b"keep").unwrap();
+        fs::write(&installer, b"cached").unwrap();
+
+        let result = temp.cache.clear_only(Kind::Updates);
+        assert!(!installer.exists());
+        assert!(
+            unrelated.is_file(),
+            "Clear Cache erased another app's folder"
+        );
+        assert_eq!(result.freed_bytes, 6);
+    }
+
+    #[test]
+    fn stats_skip_unrelated_files_in_shared_updates_folder() {
+        let temp = TempCache::new();
+        let updates = temp.path().join("Updates");
+        fs::create_dir_all(updates.join("another-app")).unwrap();
+        fs::write(updates.join("another-app/notes.txt"), b"keep").unwrap();
+        fs::write(
+            updates.join("Local-Charts-Setup-1.10.6-abcdef012345.exe"),
+            b"cached",
+        )
+        .unwrap();
+        let stats = temp.cache.stats();
+        assert_eq!(stats.lookups.files, 1);
+        assert_eq!(stats.lookups.bytes, 6);
+    }
+
+    #[test]
+    fn updates_folder_is_counted_and_cleared_unless_skipped() {
+        let temp = TempCache::new();
+        let updates = temp.path().join("Updates");
+        fs::create_dir_all(&updates).unwrap();
+        fs::write(updates.join("Local-Charts-Setup-1.0.0.exe"), [0; 12]).unwrap();
+        let stats = temp.cache.stats();
+        assert_eq!(stats.lookups.files, 1);
+        assert_eq!(stats.lookups.bytes, 12);
+        assert_eq!(temp.cache.clear_except(&[Kind::Updates]).freed_bytes, 0);
+        assert!(updates.join("Local-Charts-Setup-1.0.0.exe").exists());
+        assert_eq!(temp.cache.clear_except(&[]).freed_bytes, 12);
+        assert!(!updates.exists());
+    }
+
+    #[test]
+    fn prune_skips_updates_folder_for_shared_cache_roots() {
+        let temp = TempCache::new();
+        let other = temp.path().join("Updates/another-app");
+        fs::create_dir_all(&other).unwrap();
+        let foreign_tmp = other.join("work.tmp");
+        fs::write(&foreign_tmp, b"keep").unwrap();
+        let old = SystemTime::now() - STALE_TEMPORARY - Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(&foreign_tmp)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let report = temp.cache.prune(SystemTime::now(), Limits::default());
+        assert!(
+            foreign_tmp.exists(),
+            "prune deleted another app's tmp file inside Updates/"
+        );
+        assert_eq!(report.removed_files, 0);
     }
 }

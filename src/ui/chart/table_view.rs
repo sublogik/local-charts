@@ -232,27 +232,15 @@ pub fn data_window(
     time: Option<i64>,
 ) -> bool {
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let close = ui
-        .allocate_ui_with_layout(
-            vec2(ui.available_width(), 42.),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.add_space(14.);
-                ui.label(kit::text(
-                    tr!("Data window"),
-                    kit::size::HEADLINE,
-                    kit::SEMIBOLD,
-                    theme::text_primary(),
-                ));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_space(10.);
-                    icons::button(ui, Icon::Xmark, 26., theme::text_secondary(), tr!("Close"))
-                        .clicked()
-                })
-                .inner
-            },
-        )
-        .inner;
+    let close = crate::ui::watchlist::frame::head(
+        ui,
+        Icon::DocText,
+        tr!("Data window"),
+        tr!("Close"),
+        "",
+        0.,
+        |_| {},
+    );
     kit::panel_divider(ui);
     let Some(feed) = feed.filter(|f| !f.is_empty()) else {
         empty(ui);

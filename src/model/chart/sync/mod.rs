@@ -436,15 +436,35 @@ impl<'a> TimeAxis<'a> {
         if let Some(timeframe) = self.timeframe.filter(|_| self.dated()) {
             let day = self.date_of(open);
             let date = day.saturating_mul(DAY_MS);
-            let from = Grid::Utc.bucket_start_ms(timeframe, date);
+            let grid = self.calendar.map(|calendar| calendar.grid);
+            let (from, until) = match grid {
+                Some(Grid::Zoned(zone)) => {
+                    let at = zone.utc_ms(date);
+                    let zoned = Grid::Zoned(zone);
+                    let start = zoned.bucket_start_ms(timeframe, at);
+                    let next = zoned.next_bucket_start_ms(timeframe, at);
+                    (
+                        zone.local_ms(start)
+                            .div_euclid(DAY_MS)
+                            .saturating_mul(DAY_MS),
+                        zone.local_ms(next)
+                            .div_euclid(DAY_MS)
+                            .saturating_mul(DAY_MS),
+                    )
+                }
+                _ => (
+                    Grid::Utc.bucket_start_ms(timeframe, date),
+                    Grid::Utc.next_bucket_start_ms(timeframe, date),
+                ),
+            };
             return Some(BarPeriod {
                 from,
-                until: Grid::Utc.next_bucket_start_ms(timeframe, date),
+                until,
                 dated: true,
-                opens: match self.calendar.map(|calendar| calendar.grid) {
+                opens: match grid {
                     Some(grid) if grid.is_us_session() => grid.day_open_ms(day),
                     Some(grid) if grid.is_forex_day() => forex::day_open_ms(day),
-                    Some(Grid::Zoned(zone)) => zone.utc_ms(day.saturating_mul(DAY_MS)),
+                    Some(Grid::Zoned(zone)) => zone.utc_ms(date),
                     _ => from,
                 },
             });
@@ -484,14 +504,27 @@ impl<'a> TimeAxis<'a> {
     /// period, except that the dates of a currency pair and of a stock begin the evening before.
     fn span_of(&self, slot: i64) -> Option<BarPeriod> {
         let period = self.period_of(slot)?;
-        let rollover: Option<fn(i64) -> i64> = match self.calendar.map(|calendar| calendar.grid) {
+        if !self.dated() {
+            return Some(period);
+        }
+        let grid = self.calendar.map(|calendar| calendar.grid);
+        if let Some(Grid::Zoned(zone)) = grid {
+            let from = zone.utc_ms(period.from);
+            return Some(BarPeriod {
+                from,
+                until: zone.utc_ms(period.until),
+                dated: false,
+                opens: from,
+            });
+        }
+        let rollover: Option<fn(i64) -> i64> = match grid {
             Some(grid) if grid.is_forex_day() => Some(forex::day_open_ms),
             // The night counts for the date it leads into, so the evening's post market, already
             // the next date in UTC, stays with its own.
             Some(grid) if grid.is_us_session() => Some(|day| Grid::Us24h.day_open_ms(day)),
             _ => None,
         };
-        Some(if let Some(rollover) = rollover.filter(|_| self.dated()) {
+        Some(if let Some(rollover) = rollover {
             let opens = |midnight: i64| rollover(midnight.div_euclid(DAY_MS));
             BarPeriod {
                 from: opens(period.from),

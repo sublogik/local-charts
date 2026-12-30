@@ -40,8 +40,8 @@ mod tests;
 use crate::i18n::tr;
 use crate::mcp::bridge::BridgeClient;
 use crate::mcp::state::{McpShared, McpStatus};
-use crate::mcp::transport::tls::TlsIdentity;
 use crate::model::mcp::BindMode;
+use crate::service::tls_identity::TlsIdentity;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -105,9 +105,9 @@ impl Listen {
                 )
                 .into(),
             ),
-            (BindMode::Interface(ip), Some(tls)) if tls.address() != *ip => Err(tr!(
+            (BindMode::Interface(ip), Some(tls)) if tls.address() != Some(*ip) => Err(tr!(
                 "The TLS certificate was made for {made_for}, not {ip}",
-                made_for = tls.address(),
+                made_for = tls.subject(),
                 ip = ip
             )),
             (BindMode::Interface(_), Some(_)) => Ok(()),

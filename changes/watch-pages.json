@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 5,
+    "text": {
+      "en": "Split a watchlist or your portfolio's positions into pages and choose how many rows to show. Sorting and search cover the whole list.",
+      "de": "Du kannst eine Watchlist oder deine Portfoliopositionen in Seiten aufteilen und die Anzahl der Zeilen pro Seite wählen. Sortierung und Suche gelten für die gesamte Liste.",
+      "es": "Divide una lista de seguimiento o las posiciones de tu cartera en páginas y elige cuántas filas mostrar. La ordenación y la búsqueda abarcan toda la lista.",
+      "hi": "वॉचलिस्ट या अपने पोर्टफ़ोलियो की पोज़िशन को पेजों में बाँटें और चुनें कि हर पेज पर कितनी पंक्तियाँ दिखानी हैं। क्रम बदलने और खोजने पर पूरी सूची शामिल होती है।",
+      "pl": "Podziel listę obserwowanych lub pozycje portfela na strony i wybierz liczbę wierszy na stronie. Sortowanie i wyszukiwanie obejmują całą listę.",
+      "ru": "Разделите список наблюдения или позиции портфеля на страницы и выберите число строк на странице. Поиск и сортировка работают по всему списку.",
+      "zh": "可以将自选列表或投资组合持仓分页，并选择每页显示的行数。排序和搜索涵盖整个列表。",
+      "zh-Hant": "可將自選清單或投資組合持倉分頁，並選擇每頁顯示的列數。排序和搜尋涵蓋整份清單。"
+    }
+  }
+]

@@ -463,7 +463,7 @@ impl PineStudio {
         let ctx = ui.ctx().clone();
         self.begin_frame(&ctx);
         self.shortcuts(&ctx);
-        if !self.under_picker() {
+        if !self.under_picker() && self.ai.review.is_none() {
             self.debug_shortcuts(&ctx);
         }
         self.debug_frame(&ctx);
@@ -480,7 +480,12 @@ impl PineStudio {
             .exact_size(crate::ui::kit::bar::HEIGHT)
             .resizable(false)
             .frame(egui::Frame::new().fill(theme::chrome()))
-            .show(ui, |ui| self.show_bar(ui));
+            .show(ui, |ui| {
+                if self.ai.review.is_some() {
+                    ui.disable();
+                }
+                self.show_bar(ui);
+            });
 
         self.sync_logs_range();
         egui::CentralPanel::default()
@@ -717,5 +722,8 @@ fn compile_into(editor: &mut EditorState) {
 
 #[cfg(all(test, windows))]
 mod benchmark;
+#[cfg(test)]
+pub(crate) mod gallery_tests;
+
 #[cfg(test)]
 mod tests;

@@ -24,6 +24,7 @@ pub fn run(
             chart_id,
             scale,
         } => {
+            super::rouse_charts(tabs, workspace_id, Some(chart_id));
             let started = tabs.with_workspace(workspace_id, |workspace| {
                 jobs.begin(workspace, chart_id, scale, ctx)
             })?;

@@ -16,7 +16,7 @@ pub(super) fn supported(id: &InstrumentId) -> bool {
 pub(crate) struct Detail {
     pub list_folded: bool,
     market: Option<InstrumentId>,
-    folded: bool,
+    pub(super) folded: bool,
     pub request: Option<InstrumentId>,
     pub data: Option<Result<Snapshot, String>>,
     pub selected: Option<u16>,
@@ -72,34 +72,6 @@ fn fold(ui: &Ui, r: Rect, key: &str, name: &str, open: bool) -> bool {
     response.clicked()
 }
 
-pub(super) fn sections(ui: &mut Ui, state: &mut Detail, details: &mut bool) {
-    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-    let inner = row.shrink2(vec2(5.0, 1.0));
-    if fold(
-        ui,
-        inner.with_max_x(row.center().x - 2.0),
-        "watch-fold",
-        tr!("Watchlist"),
-        !state.list_folded,
-    ) {
-        state.list_folded = !state.list_folded;
-        if state.list_folded {
-            *details = true;
-        }
-    }
-    if fold(
-        ui,
-        inner.with_min_x(row.center().x + 2.0),
-        "detail-fold",
-        tr!("Details"),
-        *details,
-    ) {
-        *details = !*details;
-        if !*details {
-            state.list_folded = false;
-        }
-    }
-}
 impl Detail {
     pub(super) fn select(&mut self, id: &InstrumentId) {
         if self.market.as_ref() != Some(id) {

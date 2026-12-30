@@ -99,7 +99,7 @@ impl Row {
     const fn icon(self) -> Icon {
         match self {
             Self::Take(action) => icon(action),
-            Self::CopyLayout => Icon::SplitColumns,
+            Self::CopyLayout => Icon::ChartGrid,
             Self::CopyWindow => Icon::MacWindow,
             Self::CopySidebar => Icon::SidebarRight,
             Self::SelectPortion => Icon::SelectArea,

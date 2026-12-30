@@ -1,5 +1,5 @@
-//! The symbol picker on a workspace: opening it on the focused chart, keeping the highlighted
-//! market priced while it is open, and what a pick does to the charts.
+//! The symbol picker on a workspace: opening it on the focused chart, sharing prices for
+//! the rows it can see, and what a pick does to the charts.
 
 use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::model::portfolio::card::PortfolioCard;
@@ -69,16 +69,18 @@ impl ChartWorkspace {
     ) -> Vec<WorkspaceAction> {
         let owner = symbol_picker::quote_owner(self.id);
         if !self.symbol_picker.is_open() {
+            symbol_picker::watchlists::warm(ctx, &self.watchlist);
             // A watchlist the picker was opened for is only the target while it is open.
             self.watchlist_pane.clear_picker_target();
             self.studies.pick_desk = false;
             return Vec::new();
         }
-        if self.symbol_picker.wants_watchlists()
-            && let Ok(store) = self.watchlist.lock()
-        {
-            self.symbol_picker
-                .set_watchlists(symbol_picker::watchlists::groups(store.lists()));
+        if self.symbol_picker.wants_watchlists() {
+            self.symbol_picker.update_watchlists(ctx, &self.watchlist);
+        }
+        if self.symbol_picker.wants_home() {
+            let account = self.ibkr.as_ref().map(|host| host.view());
+            self.symbol_picker.set_account(account.as_ref());
         }
         if self.symbol_picker.wants_portfolios()
             && let Some(env) = &self.card_env
@@ -89,9 +91,12 @@ impl ChartWorkspace {
             self.symbol_picker
                 .set_own_series(symbol_picker::search::own_series());
         }
-        let quote = self.symbol_picker.highlighted_quote(
-            ctx,
-            &QuoteAccess {
+        self.symbol_picker.set_chart_slot(
+            self.focused_market_chart()
+                .map(|chart| chart.chart.body_rect()),
+        );
+        self.symbol_picker.attach_quotes(
+            QuoteAccess {
                 book: self.quote_book.clone(),
                 coordinator: self.quote_coordinator.clone(),
             },
@@ -119,11 +124,18 @@ impl ChartWorkspace {
             .focused_market_chart()
             .is_some_and(|chart| self.can_compare(chart.id));
         let in_list = self.picker_list_instruments();
+        let focused = self.focused_market_chart().map(|chart| chart.id);
+        let overlays = self
+            .charts
+            .iter()
+            .find(|c| Some(c.id) == focused)
+            .map_or(&[][..], |chart| chart.overlays.as_slice());
+        self.symbol_picker.set_overlay_styles(overlays);
         let output = self.symbol_picker.show(
             ctx,
             &Env {
                 on_tab: &on_tab,
-                quote: quote.as_ref(),
+                quote: None,
                 replacing: replacing.as_deref(),
                 overlaid: &overlaid,
                 can_overlay,
@@ -136,6 +148,7 @@ impl ChartWorkspace {
             Some(Output::Replace(result)) => self.finish_market_pick(&result, true, ctx),
             Some(Output::Add(result)) => self.finish_market_pick(&result, false, ctx),
             Some(Output::Overlay(result)) => self.overlay_from_search(&result),
+            Some(Output::RemoveOverlay(market)) => self.remove_from_search(&market),
             Some(Output::AddCard(card)) => {
                 self.add_card(card);
             }
@@ -217,6 +230,18 @@ impl ChartWorkspace {
         self.add_to_picker_watchlist(item);
     }
 
+    fn remove_from_search(&mut self, market: &InstrumentId) {
+        let Some(chart) = self.focused_market_chart() else {
+            return;
+        };
+        if let Some(overlay) = chart.overlays.iter().find(|o| o.instrument == *market) {
+            self.apply_overlay_command(
+                chart.id,
+                crate::model::overlay::OverlayCommand::Remove(overlay.id),
+            );
+        }
+    }
+
     /// Draws `result` over the focused chart.
     pub(in crate::workspace) fn overlay_from_search(&mut self, result: &SearchResult) {
         let Some(chart_id) = self.focused_market_chart().map(|chart| chart.id) else {
@@ -272,6 +297,33 @@ mod tests {
     use eframe::egui;
     use local_charts_market::venue::search::SearchResult;
     use local_charts_market_core::DataSource;
+
+    #[test]
+    fn removing_a_comparison_from_search_targets_one_listing_and_is_undoable() {
+        use local_charts_market_core::InstrumentId;
+        let mut workspace = empty_workspace(1);
+        let id = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        workspace.focus_chart(id);
+        let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let first = InstrumentId::new(DataSource::Ibkr, "ABC@TSE.CAD.12");
+        let second = InstrumentId::new(DataSource::Ibkr, "ABC@NYSE.USD.34");
+        for m in [&first, &second] {
+            workspace.add_overlay(id, m.clone(), None).expect("added");
+        }
+        let snapshot = workspace.charts[0].overlays.clone();
+        workspace.remove_from_search(&main);
+        assert_eq!(workspace.charts[0].overlays, snapshot);
+        workspace.remove_from_search(&first);
+        assert_eq!(
+            workspace.charts[0]
+                .overlays
+                .instruments()
+                .collect::<Vec<_>>(),
+            [&second]
+        );
+        workspace.undo(&egui::Context::default());
+        assert_eq!(workspace.charts[0].overlays, snapshot);
+    }
 
     fn pair(source: DataSource, symbol: &str, base: &str, quote: &str) -> SearchResult {
         SearchResult::new(source, symbol, symbol).pair(base, quote)

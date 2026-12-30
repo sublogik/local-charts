@@ -56,13 +56,14 @@ impl Rig {
     pub(in crate::workspace) fn new(symbols: &[&str]) -> Self {
         let mut workspace = empty_workspace(1);
         let ctx = egui::Context::default();
+        ctx.enable_accesskit();
         let mut ids = Vec::new();
         for symbol in symbols {
             let id = workspace
                 .add_chart_for(&InstrumentId::new(DataSource::Binance, *symbol), &ctx)
                 .chart_id;
             let index = workspace.chart_index(id).expect("the chart");
-            workspace.charts[index].candles = series(300);
+            workspace.charts[index].candles = series(300).into();
             workspace.charts[index].loading = false;
             ids.push(id);
         }
@@ -196,10 +197,21 @@ impl Rig {
         self.frame(Vec::new());
     }
 
+    /// The complete user gesture for fixtures that need a confirmed capture.
     pub(in crate::workspace) fn drag(&mut self, from: Pos2, to: Pos2) {
         self.press(from);
         self.drag_to(from, to);
         self.release(to);
+        if self.selecting() {
+            self.confirm();
+        }
+    }
+
+    fn confirm(&mut self) {
+        self.settle();
+        let at = self.label_at("Open in Studio");
+        self.press(at);
+        self.release(at);
     }
 
     pub(in crate::workspace) fn escape(&mut self) {
@@ -226,7 +238,6 @@ impl Rig {
     /// Opens the workspace's frames to the Studio: drawn over the grid, the keyboard its own.
     pub(in crate::workspace) fn with_studio(mut self) -> Self {
         self.studio = true;
-        self.ctx.enable_accesskit();
         self
     }
 
@@ -343,7 +354,7 @@ fn a_press_in_a_body_starts_a_rectangle_that_ends_at_the_release() {
     };
     assert_eq!(
         selecting.step(&release, &[body], area),
-        Step::Done(Rect::from_min_max(pos2(100.0, 100.0), pos2(250.0, 220.0)))
+        Step::Review(Rect::from_min_max(pos2(100.0, 100.0), pos2(250.0, 220.0)))
     );
 }
 
@@ -368,7 +379,7 @@ fn every_drag_direction_gives_the_same_rectangle() {
         };
         assert_eq!(
             selecting.step(&release, &[body], body),
-            Step::Done(Rect::from_two_pos(from, to)),
+            Step::Review(Rect::from_two_pos(from, to)),
             "from {start:?} to {end:?}"
         );
     }
@@ -469,7 +480,7 @@ fn a_release_that_was_never_reported_ends_the_drag_as_a_release_does() {
     };
     assert_eq!(
         selecting.step(&gone, &[body], body),
-        Step::Done(Rect::from_min_max(pos2(100.0, 100.0), pos2(300.0, 250.0)))
+        Step::Review(Rect::from_min_max(pos2(100.0, 100.0), pos2(300.0, 250.0)))
     );
 }
 
@@ -839,6 +850,8 @@ fn the_charts_stand_back_while_it_runs() {
     }]);
     assert_eq!(rig.view_of(0), view, "the wheel does not zoom");
     rig.release(rig.at(0, (0.8, 0.8)));
+    assert!(rig.captured().is_none());
+    rig.confirm();
     assert_eq!(rig.view_of(0), view);
     assert_eq!(rig.drawings_of(0), drawings);
     assert!(rig.captured().is_some());
@@ -920,47 +933,60 @@ fn gallery_of_the_portion_selection() {
     }
     let _theme = theme::RestoreDefaultTheme;
     for (look, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-        let mut rig = Rig::new(&["BTCUSDT", "ETHUSDT"]);
-        let mut screen = Screen::new(SIZE);
-        theme::apply(&screen.ctx, app_theme);
-        let shoot = |rig: &mut Rig, screen: &mut Screen, name: &str, events: Vec<Event>| {
-            let mut last = None;
-            for step in 0..3 {
-                let events = if step == 0 {
-                    events.clone()
-                } else {
-                    Vec::new()
-                };
-                last = Some(screen.run(events, |ui| rig.paint(ui)));
+        for scale in [1., 1.5] {
+            let mut rig = Rig::new(&["BTCUSDT", "ETHUSDT"]);
+            let mut screen = Screen::new(SIZE);
+            screen.run(vec![], |_| {});
+            screen.ctx.set_pixels_per_point(scale);
+            theme::apply(&screen.ctx, app_theme);
+            let shoot = |rig: &mut Rig, screen: &mut Screen, name: &str, events: Vec<Event>| {
+                let mut last = None;
+                for step in 0..3 {
+                    let events = if step == 0 {
+                        events.clone()
+                    } else {
+                        Vec::new()
+                    };
+                    last = Some(screen.run(events, |ui| rig.paint(ui)));
+                }
+                screen.save(
+                    &format!("selection-{look}-{scale}-{name}"),
+                    last.expect("a frame"),
+                );
+            };
+            let move_to = |at: Pos2| Event::PointerMoved(at);
+            let button = |at: Pos2, pressed: bool| Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            for _ in 0..3 {
+                screen.run(Vec::new(), |ui| rig.paint(ui));
             }
-            screen.save(&format!("selection-{look}-{name}"), last.expect("a frame"));
-        };
-        let move_to = |at: Pos2| Event::PointerMoved(at);
-        let button = |at: Pos2, pressed: bool| Event::PointerButton {
-            pos: at,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
-        for _ in 0..3 {
+            rig.workspace.begin_portion_selection();
+            shoot(&mut rig, &mut screen, "1-before", Vec::new());
+
+            let (from, to) = (rig.at(0, (0.2, 0.25)), rig.at(0, (0.65, 0.7)));
+            screen.run(vec![move_to(from)], |ui| rig.paint(ui));
+            screen.run(vec![button(from, true)], |ui| rig.paint(ui));
+            shoot(&mut rig, &mut screen, "2-over-one-chart", vec![move_to(to)]);
+            shoot(&mut rig, &mut screen, "2-review", vec![button(to, false)]);
+            screen.run(
+                vec![crate::ui::kit::focus::testing::key(
+                    Key::Escape,
+                    Modifiers::NONE,
+                )],
+                |ui| rig.paint(ui),
+            );
+            rig.workspace.begin_portion_selection();
             screen.run(Vec::new(), |ui| rig.paint(ui));
+            let (from, to) = (rig.at(0, (0.45, 0.35)), rig.at(1, (0.6, 0.75)));
+            screen.run(vec![move_to(from)], |ui| rig.paint(ui));
+            screen.run(vec![button(from, true)], |ui| rig.paint(ui));
+            shoot(&mut rig, &mut screen, "3-across-two", vec![move_to(to)]);
+            shoot(&mut rig, &mut screen, "3-review", vec![button(to, false)]);
         }
-        rig.workspace.begin_portion_selection();
-        shoot(&mut rig, &mut screen, "1-before", Vec::new());
-
-        let (from, to) = (rig.at(0, (0.2, 0.25)), rig.at(0, (0.65, 0.7)));
-        screen.run(vec![move_to(from)], |ui| rig.paint(ui));
-        screen.run(vec![button(from, true)], |ui| rig.paint(ui));
-        shoot(&mut rig, &mut screen, "2-over-one-chart", vec![move_to(to)]);
-        screen.run(vec![button(to, false)], |ui| rig.paint(ui));
-
-        rig.workspace.begin_portion_selection();
-        screen.run(Vec::new(), |ui| rig.paint(ui));
-        let (from, to) = (rig.at(0, (0.45, 0.35)), rig.at(1, (0.6, 0.75)));
-        screen.run(vec![move_to(from)], |ui| rig.paint(ui));
-        screen.run(vec![button(from, true)], |ui| rig.paint(ui));
-        shoot(&mut rig, &mut screen, "3-across-two", vec![move_to(to)]);
-        screen.run(vec![button(to, false)], |ui| rig.paint(ui));
     }
 }
 
@@ -1117,4 +1143,72 @@ fn gallery_of_copied_charts() {
         let name = format!("copied-{}.png", symbols.len());
         std::fs::write(std::path::Path::new(&dir).join(name), png).expect("written");
     }
+}
+
+#[test]
+fn a_released_portion_can_be_cancelled_before_opening_studio() {
+    let mut rig = Rig::new(&["BTCUSDT"]);
+    rig.begin();
+    let (from, to) = (rig.at(0, (0.2, 0.2)), rig.at(0, (0.7, 0.6)));
+    rig.press(from);
+    rig.drag_to(from, to);
+    rig.release(to);
+    assert!(rig.selecting());
+    assert!(rig.captured().is_none());
+    rig.escape();
+    assert!(!rig.selecting());
+    assert!(rig.captured().is_none());
+}
+
+#[test]
+fn a_released_portion_can_be_resized_moved_and_confirmed_with_the_button() {
+    let mut rig = Rig::new(&["BTCUSDT"]).with_studio();
+    rig.begin();
+    let (from, to) = (rig.at(0, (0.2, 0.2)), rig.at(0, (0.65, 0.65)));
+    rig.press(from);
+    rig.drag_to(from, to);
+    rig.release(to);
+    let end = rig.at(0, (0.72, 0.76));
+    rig.press(to);
+    rig.drag_to(to, end);
+    rig.release(end);
+    let centre = Rect::from_two_pos(from, end).center();
+    let movement = vec2(14., 18.);
+    rig.press(centre);
+    rig.drag_to(centre, centre + movement);
+    rig.release(centre + movement);
+    let rect = rig
+        .workspace
+        .snapshot
+        .selecting
+        .as_ref()
+        .unwrap()
+        .review
+        .unwrap();
+    assert_eq!(rect, Rect::from_two_pos(from, end).translate(movement));
+    assert!(rig.captured().is_none());
+    rig.settle();
+    let button = rig.label_at("Open in Studio");
+    rig.press(button);
+    rig.release(button);
+    assert!(!rig.selecting());
+    assert!(matches!(rig.captured(), Some(Capture::Single(_))));
+}
+
+#[test]
+fn cancelling_the_bar_discards_only_the_reviewed_crop() {
+    let mut rig = Rig::new(&["BTCUSDT", "ETHUSDT"]).with_studio();
+    let before = (rig.view_of(0), rig.view_of(1));
+    rig.begin();
+    let (from, to) = (rig.at(0, (0.3, 0.4)), rig.at(1, (0.4, 0.75)));
+    rig.press(from);
+    rig.drag_to(from, to);
+    rig.release(to);
+    rig.settle();
+    let cancel = rig.label_at("Cancel (Esc)");
+    rig.press(cancel);
+    rig.release(cancel);
+    assert!(!rig.selecting());
+    assert!(rig.captured().is_none());
+    assert_eq!((rig.view_of(0), rig.view_of(1)), before);
 }

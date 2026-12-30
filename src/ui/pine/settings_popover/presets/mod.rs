@@ -120,10 +120,18 @@ impl PineSettingsPopover {
         let inputs = &self.opened != saved && &self.inputs != saved;
         let style =
             self.opened_style != current.style_overrides && self.style != current.style_overrides;
-        if !inputs && !style {
+        let now = current
+            .rule()
+            .map(|r| r.intervals.clone())
+            .unwrap_or_default();
+        let intervals = self.opened_intervals != now && self.intervals != now;
+        if !inputs && !style && !intervals {
             return;
         }
         for start in std::iter::once(&mut editor.source).chain(editor.sent.values_mut()) {
+            if intervals {
+                start.study_rule.clone_from(&current.study_rule);
+            }
             if inputs {
                 let mut values = start.input_values();
                 follow_external(&mut values, &self.opened, &self.inputs, saved);
@@ -204,6 +212,9 @@ impl PineSettingsPopover {
 
     /// Whether anything edited since the settings opened can go to another chart.
     fn has_reusable_changes(&self) -> bool {
+        if self.intervals != self.opened_intervals {
+            return true;
+        }
         let Some(editor) = &self.presets else {
             return false;
         };
@@ -225,7 +236,7 @@ impl PineSettingsPopover {
         let Some(strip) = self.strip() else {
             return (tr!("Apply").to_owned(), true);
         };
-        let edited = self.edits() != (None, None);
+        let edited = self.has_edits();
         let enabled =
             strip.can_apply(edited, self.reusable_if_asked()) || self.pending_presets().is_some();
         (strip.apply_label(), enabled)
@@ -703,12 +714,12 @@ pub(crate) fn item(ui: &mut Ui, name: &str, preferred: bool) -> Option<Action> {
             button(Icon::Pencil, tr!("Rename preset"), Action::Rename);
             if preferred {
                 button(
-                    Icon::StarFill,
+                    Icon::CheckCircle,
                     tr!("Stop using for new indicators"),
                     Action::Prefer,
                 );
             } else {
-                button(Icon::Star, tr!("Use for new indicators"), Action::Prefer);
+                button(Icon::Circle, tr!("Use for new indicators"), Action::Prefer);
             }
             let text = kit::text(name, kit::size::BODY, kit::MEDIUM, theme::text_primary());
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

@@ -12,10 +12,10 @@ fn market(symbol: &str) -> Box<WatchlistInstrument> {
 
 fn member(tab: TabId, color: Option<LinkColor>, symbol: &str, timeframe: Timeframe) -> Member {
     Member {
-        tab,
-        color,
+        id: tab.into(),
+        group: color.map(GroupKey::Color),
         market: Some(market(symbol)),
-        timeframe,
+        timeframe: Some(timeframe),
     }
 }
 
@@ -49,7 +49,10 @@ fn view(right: f64) -> HorizontalChange {
 }
 
 fn targets(deliveries: &[Delivery]) -> Vec<TabId> {
-    deliveries.iter().map(|delivery| delivery.target).collect()
+    deliveries
+        .iter()
+        .map(|delivery| delivery.target.tab())
+        .collect()
 }
 
 fn symbol_of(delivery: &Delivery) -> &str {
@@ -204,7 +207,12 @@ fn a_symbol_reaches_every_other_member_of_the_group_and_nobody_else() {
         member(5, None, "BTCUSDT", Timeframe::HOUR_1),
     ];
     hub.reconcile(&members, &table);
-    let out = hub.ingest(2, LinkSignal::Market(market("ETHUSDT")), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(2),
+        LinkSignal::Market(market("ETHUSDT")),
+        &members,
+        &table,
+    );
     assert_eq!(
         targets(&out),
         [1, 3],
@@ -222,11 +230,21 @@ fn symbol_sync_is_bidirectional_and_each_tab_keeps_its_own_interval() {
         member(2, on(LinkColor::Orange), "BTCUSDT", Timeframe::DAY_1),
     ];
     hub.reconcile(&members, &table);
-    let out = hub.ingest(1, LinkSignal::Market(market("ETHUSDT")), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Market(market("ETHUSDT")),
+        &members,
+        &table,
+    );
     assert_eq!(targets(&out), [2]);
     members[1].market = Some(market("ETHUSDT"));
     members[0].market = Some(market("ETHUSDT"));
-    let out = hub.ingest(2, LinkSignal::Market(market("SOLUSDT")), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(2),
+        LinkSignal::Market(market("SOLUSDT")),
+        &members,
+        &table,
+    );
     assert_eq!(targets(&out), [1]);
     assert_eq!(symbol_of(&out[0]), "SOLUSDT");
     assert!(
@@ -248,22 +266,32 @@ fn a_market_is_identified_by_provider_and_symbol_not_by_spelling() {
     let members = [
         member(1, on(LinkColor::Red), "BTCUSDT", Timeframe::HOUR_1),
         Member {
-            tab: 2,
-            color: on(LinkColor::Red),
+            id: MemberId::Tab(2),
+            group: Some(LinkColor::Red.into()),
             market: Some(on_coinbase),
-            timeframe: Timeframe::HOUR_1,
+            timeframe: Some(Timeframe::HOUR_1),
         },
     ];
     hub.reconcile(&members, &table);
     // Same ticker, different provider: tab 2 is not "already showing it".
-    let out = hub.ingest(1, LinkSignal::Market(market("BTCUSDT")), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Market(market("BTCUSDT")),
+        &members,
+        &table,
+    );
     assert_eq!(targets(&out), [2]);
     // The same market spelled another way is already shown: nothing to send.
     let members = [
         member(1, on(LinkColor::Red), "BTCUSDT", Timeframe::HOUR_1),
         member(2, on(LinkColor::Red), "btc/usdt", Timeframe::HOUR_1),
     ];
-    let out = hub.ingest(1, LinkSignal::Market(market("BTCUSDT")), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Market(market("BTCUSDT")),
+        &members,
+        &table,
+    );
     assert!(out.is_empty());
 }
 
@@ -284,16 +312,31 @@ fn a_switched_off_kind_never_propagates_and_is_not_recorded() {
     ];
     hub.reconcile(&members, &table);
     assert!(
-        hub.ingest(1, LinkSignal::Market(market("ETHUSDT")), &members, &table)
-            .is_empty()
+        hub.ingest(
+            MemberId::Tab(1),
+            LinkSignal::Market(market("ETHUSDT")),
+            &members,
+            &table
+        )
+        .is_empty()
     );
     assert_eq!(hub.group_market(LinkColor::Green), None);
     assert!(
-        hub.ingest(1, LinkSignal::View(view(5.0)), &members, &table)
-            .is_empty(),
+        hub.ingest(
+            MemberId::Tab(1),
+            LinkSignal::View(view(5.0)),
+            &members,
+            &table
+        )
+        .is_empty(),
         "no Time or Date range, no view"
     );
-    let out = hub.ingest(1, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Timeframe(Timeframe::DAY_1),
+        &members,
+        &table,
+    );
     assert_eq!(targets(&out), [2]);
 }
 
@@ -311,7 +354,10 @@ fn with_all_four_off_the_colour_is_only_a_tag() {
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         LinkSignal::View(view(1.0)),
     ] {
-        assert!(hub.ingest(1, signal, &members, &table).is_empty());
+        assert!(
+            hub.ingest(MemberId::Tab(1), signal, &members, &table)
+                .is_empty()
+        );
     }
 }
 
@@ -326,15 +372,25 @@ fn an_unlinked_tab_neither_broadcasts_nor_receives() {
     ];
     hub.reconcile(&members, &table);
     assert!(
-        hub.ingest(1, LinkSignal::Market(market("ETHUSDT")), &members, &table)
-            .is_empty()
+        hub.ingest(
+            MemberId::Tab(1),
+            LinkSignal::Market(market("ETHUSDT")),
+            &members,
+            &table
+        )
+        .is_empty()
     );
-    let out = hub.ingest(2, LinkSignal::Market(market("ETHUSDT")), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(2),
+        LinkSignal::Market(market("ETHUSDT")),
+        &members,
+        &table,
+    );
     assert!(!targets(&out).contains(&1));
     // A tab the hub has never heard of is not a member either.
     assert!(
         hub.ingest(
-            99,
+            MemberId::Tab(99),
             LinkSignal::Timeframe(Timeframe::DAY_1),
             &members,
             &table
@@ -357,13 +413,18 @@ fn independent_colours_do_not_hear_each_other() {
     ];
     hub.reconcile(&members, &table);
     let out = hub.ingest(
-        1,
+        MemberId::Tab(1),
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         &members,
         &table,
     );
     assert_eq!(targets(&out), [2]);
-    let out = hub.ingest(4, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(4),
+        LinkSignal::Timeframe(Timeframe::DAY_1),
+        &members,
+        &table,
+    );
     assert_eq!(targets(&out), [3]);
     assert_eq!(
         hub.group_timeframe(LinkColor::Orange),
@@ -392,12 +453,22 @@ fn switches_belong_to_the_group_not_the_tab() {
     ];
     hub.reconcile(&members, &table);
     assert_eq!(
-        targets(&hub.ingest(1, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table)),
+        targets(&hub.ingest(
+            MemberId::Tab(1),
+            LinkSignal::Timeframe(Timeframe::DAY_1),
+            &members,
+            &table
+        )),
         [2]
     );
     assert!(
-        hub.ingest(3, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table)
-            .is_empty(),
+        hub.ingest(
+            MemberId::Tab(3),
+            LinkSignal::Timeframe(Timeframe::DAY_1),
+            &members,
+            &table
+        )
+        .is_empty(),
         "Blue has Interval off"
     );
 }
@@ -414,7 +485,12 @@ fn an_interval_only_goes_to_tabs_that_do_not_already_have_it() {
         member(3, on(LinkColor::Cyan), "SOLUSDT", Timeframe::DAY_1),
     ];
     hub.reconcile(&members, &table);
-    let out = hub.ingest(1, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table);
+    let out = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Timeframe(Timeframe::DAY_1),
+        &members,
+        &table,
+    );
     assert_eq!(targets(&out), [2], "tab 3 already shows 1D");
     assert!(matches!(
         out[0].signal,
@@ -440,7 +516,12 @@ fn a_view_goes_to_everyone_else_even_when_it_repeats() {
     ];
     hub.reconcile(&members, &table);
     for _ in 0..3 {
-        let out = hub.ingest(1, LinkSignal::View(view(7.0)), &members, &table);
+        let out = hub.ingest(
+            MemberId::Tab(1),
+            LinkSignal::View(view(7.0)),
+            &members,
+            &table,
+        );
         assert_eq!(targets(&out), [2]);
     }
 }
@@ -457,14 +538,24 @@ fn sequences_grow_and_a_tick_merges_to_the_newest_per_target_and_kind() {
         member(3, on(LinkColor::Orange), "BTCUSDT", Timeframe::HOUR_1),
     ];
     hub.reconcile(&members, &table);
-    let first = hub.ingest(1, LinkSignal::Market(market("ETHUSDT")), &members, &table);
-    let second = hub.ingest(1, LinkSignal::Market(market("SOLUSDT")), &members, &table);
+    let first = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Market(market("ETHUSDT")),
+        &members,
+        &table,
+    );
+    let second = hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Market(market("SOLUSDT")),
+        &members,
+        &table,
+    );
     assert!(second[0].sequence > first[0].sequence);
 
     // The same burst through a tick: BTC -> ETH -> SOL -> AVAX converges on AVAX.
     let mut hub = LinkHub::default();
     let signals = vec![(
-        1,
+        MemberId::Tab(1),
         vec![LinkSignal::Market(market("AVAXUSDT"))], // the outbox already kept only the newest
     )];
     let out = hub.tick(&members, &table, signals);
@@ -486,11 +577,17 @@ fn two_tabs_speaking_in_one_tick_leave_the_later_one_standing_for_a_third() {
         &members,
         &table,
         vec![
-            (1, vec![LinkSignal::Market(market("ETHUSDT"))]),
-            (2, vec![LinkSignal::Market(market("SOLUSDT"))]),
+            (
+                MemberId::Tab(1),
+                vec![LinkSignal::Market(market("ETHUSDT"))],
+            ),
+            (
+                MemberId::Tab(2),
+                vec![LinkSignal::Market(market("SOLUSDT"))],
+            ),
         ],
     );
-    let third: Vec<_> = out.iter().filter(|d| d.target == 3).collect();
+    let third: Vec<_> = out.iter().filter(|d| d.target.tab() == 3).collect();
     assert_eq!(third.len(), 1, "one delivery per target and kind");
     assert_eq!(symbol_of(third[0]), "SOLUSDT");
     assert_eq!(
@@ -505,12 +602,12 @@ fn two_tabs_speaking_in_one_tick_leave_the_later_one_standing_for_a_third() {
 #[test]
 fn merging_never_lets_an_older_sequence_replace_a_newer_one() {
     let newer = Delivery {
-        target: 1,
+        target: MemberId::Tab(1),
         sequence: 9,
         signal: LinkSignal::Timeframe(Timeframe::DAY_1),
     };
     let older = Delivery {
-        target: 1,
+        target: MemberId::Tab(1),
         sequence: 4,
         signal: LinkSignal::Timeframe(Timeframe::HOUR_1),
     };
@@ -537,9 +634,14 @@ fn a_joiner_adopts_the_enabled_values_and_existing_members_are_untouched() {
         member(2, on(LinkColor::Orange), "BTCUSDT", Timeframe::HOUR_1),
     ];
     hub.reconcile(&members, &table);
-    hub.ingest(1, LinkSignal::Market(market("ETHUSDT")), &members, &table);
     hub.ingest(
-        1,
+        MemberId::Tab(1),
+        LinkSignal::Market(market("ETHUSDT")),
+        &members,
+        &table,
+    );
+    hub.ingest(
+        MemberId::Tab(1),
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         &members,
         &table,
@@ -572,12 +674,17 @@ fn a_joiner_adopts_interval_and_view_when_those_are_on() {
     ];
     hub.reconcile(&members, &table);
     hub.ingest(
-        1,
+        MemberId::Tab(1),
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         &members,
         &table,
     );
-    hub.ingest(1, LinkSignal::View(view(3.0)), &members, &table);
+    hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::View(view(3.0)),
+        &members,
+        &table,
+    );
     members.push(member(
         3,
         on(LinkColor::Orange),
@@ -586,7 +693,7 @@ fn a_joiner_adopts_interval_and_view_when_those_are_on() {
     ));
     let out = hub.reconcile(&members, &table);
     let kinds: Vec<_> = out.iter().map(|d| d.signal.kind()).collect();
-    assert!(out.iter().all(|d| d.target == 3));
+    assert!(out.iter().all(|d| d.target.tab() == 3));
     assert_eq!(
         kinds,
         [LinkKind::Interval, LinkKind::View],
@@ -670,10 +777,10 @@ fn a_recoloured_tab_leaves_its_old_group_at_once() {
         member(3, on(LinkColor::Blue), "BTCUSDT", Timeframe::HOUR_1),
     ];
     hub.reconcile(&members, &table);
-    members[1].color = on(LinkColor::Blue);
+    members[1].group = Some(LinkColor::Blue.into());
     hub.reconcile(&members, &table);
     let out = hub.ingest(
-        1,
+        MemberId::Tab(1),
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         &members,
         &table,
@@ -683,7 +790,7 @@ fn a_recoloured_tab_leaves_its_old_group_at_once() {
         "tab 2 is Blue now; tab 1 is alone in Orange"
     );
     let out = hub.ingest(
-        3,
+        MemberId::Tab(3),
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         &members,
         &table,
@@ -701,20 +808,30 @@ fn unlinking_stops_both_directions_and_a_group_with_no_tabs_keeps_nothing() {
     ];
     hub.reconcile(&members, &table);
     hub.ingest(
-        1,
+        MemberId::Tab(1),
         LinkSignal::Timeframe(Timeframe::WEEK_1),
         &members,
         &table,
     );
-    members[1].color = None;
+    members[1].group = None;
     hub.reconcile(&members, &table);
     assert!(
-        hub.ingest(2, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table)
-            .is_empty()
+        hub.ingest(
+            MemberId::Tab(2),
+            LinkSignal::Timeframe(Timeframe::DAY_1),
+            &members,
+            &table
+        )
+        .is_empty()
     );
     assert!(
-        hub.ingest(1, LinkSignal::Timeframe(Timeframe::DAY_1), &members, &table)
-            .is_empty(),
+        hub.ingest(
+            MemberId::Tab(1),
+            LinkSignal::Timeframe(Timeframe::DAY_1),
+            &members,
+            &table
+        )
+        .is_empty(),
         "tab 1 is alone"
     );
     members.clear();
@@ -737,7 +854,10 @@ fn a_closed_tab_is_never_delivered_to() {
     let out = hub.tick(
         &members,
         &table,
-        vec![(1, vec![LinkSignal::Timeframe(Timeframe::WEEK_1)])],
+        vec![(
+            MemberId::Tab(1),
+            vec![LinkSignal::Timeframe(Timeframe::WEEK_1)],
+        )],
     );
     assert_eq!(targets(&out), [3]);
 }
@@ -755,7 +875,10 @@ fn a_signal_from_a_closed_tab_is_dropped() {
     let out = hub.tick(
         &members,
         &table,
-        vec![(1, vec![LinkSignal::Timeframe(Timeframe::WEEK_1)])],
+        vec![(
+            MemberId::Tab(1),
+            vec![LinkSignal::Timeframe(Timeframe::WEEK_1)],
+        )],
     );
     assert!(out.is_empty());
 }
@@ -773,13 +896,19 @@ fn a_thousand_linked_tabs_get_one_delivery_each_without_allocating_per_event_sta
     let out = hub.tick(
         &members,
         &table,
-        vec![(1, vec![LinkSignal::Timeframe(Timeframe::DAY_1)])],
+        vec![(
+            MemberId::Tab(1),
+            vec![LinkSignal::Timeframe(Timeframe::DAY_1)],
+        )],
     );
     assert_eq!(out.len(), 999);
     let again = hub.tick(
         &members,
         &table,
-        vec![(1, vec![LinkSignal::Timeframe(Timeframe::DAY_1)])],
+        vec![(
+            MemberId::Tab(1),
+            vec![LinkSignal::Timeframe(Timeframe::DAY_1)],
+        )],
     );
     assert_eq!(again.len(), 999, "the snapshot says they still show 1H");
 }
@@ -797,7 +926,10 @@ fn a_delivered_signal_is_not_a_new_signal() {
     hub.tick(
         &members,
         &table,
-        vec![(1, vec![LinkSignal::Timeframe(Timeframe::DAY_1)])],
+        vec![(
+            MemberId::Tab(1),
+            vec![LinkSignal::Timeframe(Timeframe::DAY_1)],
+        )],
     );
     for _ in 0..100 {
         assert!(hub.tick(&members, &table, Vec::new()).is_empty());
@@ -846,7 +978,7 @@ fn three() -> [Member; 3] {
 
 fn kind_for(out: &[Delivery], target: TabId, kind: LinkKind) -> Option<&Delivery> {
     out.iter()
-        .find(|d| d.target == target && d.signal.kind() == kind)
+        .find(|d| d.target.tab() == target && d.signal.kind() == kind)
 }
 
 #[test]
@@ -860,8 +992,14 @@ fn a_tab_that_spoke_last_in_a_tick_is_not_overwritten_by_an_older_signal() {
         &members,
         &table,
         vec![
-            (1, vec![LinkSignal::Market(market("ETHUSDT"))]),
-            (2, vec![LinkSignal::Market(market("SOLUSDT"))]),
+            (
+                MemberId::Tab(1),
+                vec![LinkSignal::Market(market("ETHUSDT"))],
+            ),
+            (
+                MemberId::Tab(2),
+                vec![LinkSignal::Market(market("SOLUSDT"))],
+            ),
         ],
     );
     assert!(
@@ -888,8 +1026,14 @@ fn the_reverse_order_leaves_the_other_tab_standing() {
         &members,
         &table,
         vec![
-            (2, vec![LinkSignal::Market(market("SOLUSDT"))]),
-            (1, vec![LinkSignal::Market(market("ETHUSDT"))]),
+            (
+                MemberId::Tab(2),
+                vec![LinkSignal::Market(market("SOLUSDT"))],
+            ),
+            (
+                MemberId::Tab(1),
+                vec![LinkSignal::Market(market("ETHUSDT"))],
+            ),
         ],
     );
     assert!(kind_for(&out, 1, LinkKind::Symbol).is_none());
@@ -911,8 +1055,14 @@ fn an_interval_chosen_later_in_a_tick_wins_the_same_way() {
         &members,
         &table,
         vec![
-            (1, vec![LinkSignal::Timeframe(Timeframe::DAY_1)]),
-            (2, vec![LinkSignal::Timeframe(Timeframe::WEEK_1)]),
+            (
+                MemberId::Tab(1),
+                vec![LinkSignal::Timeframe(Timeframe::DAY_1)],
+            ),
+            (
+                MemberId::Tab(2),
+                vec![LinkSignal::Timeframe(Timeframe::WEEK_1)],
+            ),
         ],
     );
     assert!(kind_for(&out, 2, LinkKind::Interval).is_none());
@@ -937,8 +1087,14 @@ fn one_kind_by_one_tab_does_not_suppress_another_kind_for_it() {
         &members,
         &table,
         vec![
-            (1, vec![LinkSignal::Timeframe(Timeframe::DAY_1)]),
-            (2, vec![LinkSignal::Market(market("SOLUSDT"))]),
+            (
+                MemberId::Tab(1),
+                vec![LinkSignal::Timeframe(Timeframe::DAY_1)],
+            ),
+            (
+                MemberId::Tab(2),
+                vec![LinkSignal::Market(market("SOLUSDT"))],
+            ),
         ],
     );
     assert!(kind_for(&out, 2, LinkKind::Interval).is_some());
@@ -963,8 +1119,14 @@ fn a_switched_off_kind_spoken_by_a_tab_suppresses_nothing() {
         &members,
         &table,
         vec![
-            (1, vec![LinkSignal::Market(market("ETHUSDT"))]),
-            (2, vec![LinkSignal::Timeframe(Timeframe::WEEK_1)]),
+            (
+                MemberId::Tab(1),
+                vec![LinkSignal::Market(market("ETHUSDT"))],
+            ),
+            (
+                MemberId::Tab(2),
+                vec![LinkSignal::Timeframe(Timeframe::WEEK_1)],
+            ),
         ],
     );
     assert!(kind_for(&out, 2, LinkKind::Symbol).is_some());
@@ -979,7 +1141,12 @@ fn a_joiners_adoption_older_than_its_own_signal_is_dropped() {
         member(2, on(LinkColor::Orange), "ETHUSDT", Timeframe::HOUR_1),
     ];
     hub.reconcile(&members, &table);
-    hub.ingest(1, LinkSignal::Market(market("ETHUSDT")), &members, &table);
+    hub.ingest(
+        MemberId::Tab(1),
+        LinkSignal::Market(market("ETHUSDT")),
+        &members,
+        &table,
+    );
     // Tab 3 is tagged Orange and, in the same tick, picks SOL itself.
     members.push(member(
         3,
@@ -990,7 +1157,10 @@ fn a_joiners_adoption_older_than_its_own_signal_is_dropped() {
     let out = hub.tick(
         &members,
         &table,
-        vec![(3, vec![LinkSignal::Market(market("SOLUSDT"))])],
+        vec![(
+            MemberId::Tab(3),
+            vec![LinkSignal::Market(market("SOLUSDT"))],
+        )],
     );
     assert!(
         kind_for(&out, 3, LinkKind::Symbol).is_none(),
@@ -1002,4 +1172,62 @@ fn a_joiners_adoption_older_than_its_own_signal_is_dropped() {
             "SOLUSDT"
         );
     }
+}
+
+// MARK: Slots and their groups
+
+fn slot(tab: TabId, slot: u64, number: u32, symbol: &str) -> Member {
+    Member {
+        id: MemberId::Slot { tab, slot },
+        group: Some(GroupKey::Layout { tab, number }),
+        ..member(tab, None, symbol, Timeframe::HOUR_1)
+    }
+}
+
+#[test]
+fn a_layouts_groups_are_its_own_and_have_no_limit() {
+    let mut hub = LinkHub::default();
+    let mut members: Vec<Member> = (0..40)
+        .map(|index| slot(1, index, index as u32 / 2 + 1, "BTCUSDT"))
+        .collect();
+    // Another layout with the same numbers, a tab, and a slot of the first popped out.
+    members.push(slot(2, 0, 20, "BTCUSDT"));
+    members.push(member(3, on(LinkColor::Red), "BTCUSDT", Timeframe::HOUR_1));
+    members.push(Member {
+        id: MemberId::Window(9),
+        ..slot(1, 0, 20, "BTCUSDT")
+    });
+    let table = LinkTable::default();
+    hub.reconcile(&members, &table);
+    let said = LinkSignal::Market(market("ETHUSDT"));
+    let out = hub.ingest(MemberId::Slot { tab: 1, slot: 38 }, said, &members, &table);
+    let told: Vec<_> = out.iter().map(|delivery| delivery.target).collect();
+    assert_eq!(
+        told,
+        [MemberId::Slot { tab: 1, slot: 39 }, MemberId::Window(9)]
+    );
+    assert_eq!(LinkColor::of_group(1), Some(LinkColor::Red));
+    assert_eq!(LinkColor::of_group(9), Some(LinkColor::Violet));
+    assert_eq!(
+        (LinkColor::of_group(0), LinkColor::of_group(10)),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_numbered_group_has_its_layouts_switches_and_tells_a_panel_no_interval() {
+    let mut hub = LinkHub::default();
+    let mut table = LinkTable::default();
+    table.note_layout_group(1, 4, ALL);
+    let panel = Member {
+        timeframe: None,
+        ..slot(1, 12, 4, "BTCUSDT")
+    };
+    let members = [slot(1, 10, 4, "BTCUSDT"), slot(1, 11, 4, "BTCUSDT"), panel];
+    hub.reconcile(&members, &table);
+    let origin = MemberId::Slot { tab: 1, slot: 10 };
+    let said = LinkSignal::Timeframe(Timeframe::DAY_1);
+    let out = hub.ingest(origin, said, &members, &table);
+    let told: Vec<_> = out.iter().map(|delivery| delivery.target).collect();
+    assert_eq!(told, [MemberId::Slot { tab: 1, slot: 11 }]);
 }

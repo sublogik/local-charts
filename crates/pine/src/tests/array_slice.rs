@@ -1201,7 +1201,7 @@ fn a_request_takes_nested_slices_apart_as_the_chart_does() {
     let plots = session.output().plots;
     assert_eq!(plots[0].values, plots[1].values);
     // Linked on the bar that took `b`, which grows `a` once.
-    assert_eq!(plots[0].values.last(), Some(&Some(4.0)));
+    assert_eq!(plots[0].values.iter().next_back(), Some(Some(4.0)));
 }
 
 /// A request claims on the bars of its own series, and leaves the chart's claims as they were.
@@ -1221,7 +1221,7 @@ fn a_request_takes_sibling_slices_apart_as_the_chart_does() {
     let session = run_script(source, &data, true, |_| {});
     let plots = session.output().plots;
     assert_eq!(plots[0].values, plots[1].values);
-    assert_eq!(plots[0].values.last(), Some(&Some(91.0)));
+    assert_eq!(plots[0].values.iter().next_back(), Some(Some(91.0)));
 }
 
 /// What a request replays includes the `var` that claimed an array, though the expression never

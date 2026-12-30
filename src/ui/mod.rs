@@ -1,5 +1,8 @@
 pub mod accessibility;
+pub mod account;
 pub mod alert;
+#[allow(dead_code, reason = "The panel host is integrated separately")]
+pub mod book;
 pub mod broker;
 pub mod calendar;
 pub mod chart;
@@ -7,11 +10,14 @@ pub mod doji;
 pub mod drawing;
 pub mod editor_appearance;
 pub mod fundamentals;
+pub mod futures;
 pub mod icons;
 pub mod indicator_picker;
 pub mod kit;
 pub mod market_flow;
 pub mod mcp;
+pub mod news;
+pub mod panel;
 pub mod paper;
 pub mod pine;
 pub mod portfolio;

@@ -10,9 +10,16 @@
 //! and a snapshot (which paints in a context of its own) finds the pictures it was handed instead.
 
 use super::ingest;
-use crate::service::work_queue;
+use crate::service::{
+    cache::{self, display},
+    work_queue,
+};
 use crate::store::SharedStore;
 use eframe::egui::{self, ColorImage};
+use local_charts_market_core::{
+    cache::{Budget, Class, Resident},
+    lock::lock,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -32,102 +39,127 @@ pub enum AssetImage {
     Ready(Arc<ColorImage>),
 }
 
-struct Slot {
-    image: AssetImage,
-    since: Instant,
+enum Slot {
+    Loading(Arc<display::Delivery>),
+    Missing(Instant),
+    Corrupt,
+    Ready(Resident<ColorImage>),
+}
+
+impl Slot {
+    fn read(&self) -> Option<AssetImage> {
+        match self {
+            Self::Loading(job) => {
+                job.join();
+                Some(AssetImage::Loading)
+            }
+            Self::Missing(since) if since.elapsed() < RETRY_AFTER => Some(AssetImage::Missing),
+            Self::Missing(_) => None,
+            Self::Corrupt => Some(AssetImage::Corrupt),
+            Self::Ready(value) => value.get().map(AssetImage::Ready),
+        }
+    }
 }
 
 pub struct AssetHost {
     store: SharedStore,
     slots: Mutex<HashMap<String, Slot>>,
+    pool: Budget,
 }
 
 impl AssetHost {
     pub fn new(store: SharedStore) -> Arc<Self> {
         Arc::new(Self {
             store,
-            slots: Mutex::new(HashMap::new()),
+            slots: Mutex::default(),
+            pool: cache::memory().clone(),
         })
     }
 
-    /// The picture named `id`, started loading if nothing has asked for it. Never blocks.
+    /// The picture named by id. A cold or evicted picture starts one
+    /// background read, even if many windows are asking at once.
     pub fn image(self: &Arc<Self>, id: &str, ctx: &egui::Context) -> AssetImage {
-        let Ok(mut slots) = self.slots.lock() else {
-            return AssetImage::Missing;
-        };
-        let start = match slots.get(id) {
-            None => true,
-            Some(slot) => {
-                matches!(slot.image, AssetImage::Missing) && slot.since.elapsed() >= RETRY_AFTER
+        let mut slots = lock(&self.slots);
+        let image = if let Some(image) = slots.get(id).and_then(Slot::read) {
+            image
+        } else {
+            if slots.len() >= 128 && slots.len().is_multiple_of(64) {
+                slots.retain(|_, slot| match slot {
+                    Slot::Ready(pixels) => pixels.is_resident(),
+                    Slot::Missing(at) => at.elapsed() < RETRY_AFTER,
+                    _ => true,
+                });
             }
+            let token = Arc::new(display::requested());
+            slots.insert(id.to_owned(), Slot::Loading(token.clone()));
+            let (host, ctx, id) = (self.clone(), ctx.clone(), id.to_owned());
+            let viewport = ctx.viewport_id();
+            work_queue::ASSETS.submit(move || {
+                host.load(&id, &token);
+                if !token.wake() {
+                    ctx.request_repaint_of(viewport);
+                }
+            });
+            AssetImage::Loading
         };
-        if start {
-            slots.insert(
-                id.to_owned(),
-                Slot {
-                    image: AssetImage::Loading,
-                    since: Instant::now(),
-                },
-            );
-            let (host, ctx, id) = (Arc::clone(self), ctx.clone(), id.to_owned());
-            work_queue::ASSETS.submit(move || host.load(&id, &ctx));
+        drop(slots);
+        if let AssetImage::Ready(pixels) = &image {
+            display::show(pixels);
         }
-        let image = slots
-            .get(id)
-            .map_or(AssetImage::Missing, |slot| slot.image.clone());
         if matches!(image, AssetImage::Loading | AssetImage::Missing) {
-            // Look again: it is on its way, or it may arrive from another Mac.
             ctx.request_repaint_after(RETRY_AFTER);
         }
         image
     }
 
-    /// The pixels of a picture that is already loaded, without asking for it to be.
     pub fn ready(&self, id: &str) -> Option<Arc<ColorImage>> {
-        match &self.slots.lock().ok()?.get(id)?.image {
-            AssetImage::Ready(image) => Some(Arc::clone(image)),
+        match lock(&self.slots).get(id)? {
+            Slot::Ready(image) => image.get(),
             _ => None,
         }
     }
 
-    /// Records the pixels of a picture just added, so showing it needs no read and no decode.
+    /// The caller has stored the picture. Keep the pixels through the
+    /// next paint, then only as long as a view or the budget keeps them.
     pub fn insert_ready(&self, id: &str, image: ColorImage) {
-        if let Ok(mut slots) = self.slots.lock() {
-            slots.insert(
-                id.to_owned(),
-                Slot {
-                    image: AssetImage::Ready(Arc::new(image)),
-                    since: Instant::now(),
-                },
-            );
-        }
+        let image = Arc::new(image);
+        display::show(&image);
+        lock(&self.slots).insert(id.to_owned(), self.charge(id, image));
     }
 
-    fn load(&self, id: &str, ctx: &egui::Context) {
+    fn charge(&self, id: &str, image: Arc<ColorImage>) -> Slot {
+        let bytes = image.pixels.capacity() * size_of::<egui::Color32>()
+            + id.len()
+            + size_of::<ColorImage>();
+        Slot::Ready(self.pool.keep(Class::Pictures, bytes, image))
+    }
+
+    fn load(&self, id: &str, token: &Arc<display::Delivery>) {
         let found = self
             .store
             .lock()
             .ok()
             .and_then(|store| store.asset(id).ok())
             .flatten();
-        let image = match found {
-            None => AssetImage::Missing,
+        let decoded = match found {
+            None => Err(Slot::Missing(Instant::now())),
             Some(asset) => ingest::verified_bytes(&asset)
                 .and_then(|bytes| ingest::pixels(&bytes))
-                .map_or(AssetImage::Corrupt, |pixels| {
-                    AssetImage::Ready(Arc::new(pixels))
-                }),
+                .ok_or(Slot::Corrupt),
         };
-        if let Ok(mut slots) = self.slots.lock() {
-            slots.insert(
-                id.to_owned(),
-                Slot {
-                    image,
-                    since: Instant::now(),
-                },
-            );
+        let mut slots = lock(&self.slots);
+        if let Some(slot) = slots.get_mut(id)
+            && matches!(slot, Slot::Loading(active) if Arc::ptr_eq(active, token))
+        {
+            *slot = match decoded {
+                Ok(pixels) => {
+                    let image = Arc::new(pixels);
+                    token.hold(&image);
+                    self.charge(id, image)
+                }
+                Err(state) => state,
+            };
         }
-        ctx.request_repaint();
     }
 }
 
@@ -278,5 +310,65 @@ mod tests {
         );
         assert!(matches!(lookup(&ctx, "a"), AssetImage::Ready(_)));
         assert!(matches!(lookup(&ctx, "b"), AssetImage::Missing));
+    }
+
+    #[test]
+    fn an_older_read_cannot_hide_a_newly_inserted_picture() {
+        let host = AssetHost::new(shared());
+        let first = Arc::new(display::requested());
+        lock(&host.slots).insert("x".to_owned(), Slot::Loading(first.clone()));
+        let (wake, count) = crate::service::notify::counting::counter();
+        let mut window = display::Window::default();
+        window.begin(wake);
+        assert!(matches!(
+            host.image("x", &egui::Context::default()),
+            AssetImage::Loading
+        ));
+        window.end();
+        first.wake();
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
+        host.insert_ready("x", ColorImage::example());
+        let held = host.ready("x").unwrap();
+        host.load("x", &first);
+        assert!(Arc::ptr_eq(&held, &host.ready("x").unwrap()));
+    }
+
+    #[test]
+    fn a_frozen_picture_survives_pressure_then_the_host_reads_the_original_again() {
+        let store = shared();
+        let asset = stored(9);
+        store.lock().unwrap().put_asset(&asset).unwrap();
+        let mut host = AssetHost::new(store);
+        Arc::get_mut(&mut host).unwrap().pool = Budget::new(0);
+        let ctx = egui::Context::default();
+        cache::control::track_windows(&ctx);
+        ctx.run_ui(Default::default(), |_| {
+            assert!(matches!(host.image(&asset.id, &ctx), AssetImage::Loading));
+        })
+        .textures_delta
+        .clear();
+        wait_until("picture delivery", || host.ready(&asset.id).is_some());
+        host.pool.trim();
+        let frozen = FrozenAssets(Arc::new(HashMap::from([(
+            asset.id.clone(),
+            host.ready(&asset.id).unwrap(),
+        )])));
+        ctx.run_ui(Default::default(), |_| {})
+            .textures_delta
+            .clear();
+        host.pool.trim();
+        assert!(Arc::ptr_eq(
+            &frozen.0[&asset.id],
+            &host.ready(&asset.id).unwrap()
+        ));
+        drop(frozen);
+        host.pool.trim();
+        assert!(host.ready(&asset.id).is_none());
+        ctx.run_ui(Default::default(), |_| {
+            assert!(matches!(host.image(&asset.id, &ctx), AssetImage::Loading));
+        })
+        .textures_delta
+        .clear();
+        wait_until("reread stored picture", || host.ready(&asset.id).is_some());
     }
 }

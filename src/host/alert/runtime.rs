@@ -6,8 +6,7 @@ use crate::host::alert::AlertHost;
 use crate::host::alert::activity::AlertActivity;
 use crate::host::alert::rates::AlertRates;
 use crate::model::alert::{
-    AlertCurrency, AlertRuntimeCommandPayload, AlertRuntimeHealth, AlertRuntimeOwner,
-    AlertServiceState, AlertTriggerEvent,
+    AlertCurrency, AlertRuntimeHealth, AlertRuntimeOwner, AlertServiceState, AlertTriggerEvent,
 };
 use crate::service::alert::macos_notifications::{Notifier, default_notifier};
 use crate::service::custom::{self, away};
@@ -69,9 +68,9 @@ pub enum GuiRuntimeDecision {
 
 pub fn agent_heartbeat_is_fresh(health: &AlertRuntimeHealth, now_ms: i64) -> bool {
     health.owner == AlertRuntimeOwner::Agent
-        && health
-            .heartbeat_ms
-            .is_some_and(|heartbeat| now_ms.saturating_sub(heartbeat) <= HEARTBEAT_FRESH_MS)
+        && health.heartbeat_ms.is_some_and(|heartbeat| {
+            (0..=HEARTBEAT_FRESH_MS).contains(&now_ms.saturating_sub(heartbeat))
+        })
 }
 
 /// The login item is running, and from another build than this app: it is what an update (or a
@@ -98,7 +97,8 @@ pub fn gui_runtime_decision(
     if service_state == AlertServiceState::Enabled && agent_heartbeat_is_fresh(health, now_ms) {
         GuiRuntimeDecision::Agent
     } else if service_state == AlertServiceState::Enabled
-        && now_ms.saturating_sub(registration_attempted_at_ms) < AGENT_STARTUP_GRACE_MS
+        && (0..AGENT_STARTUP_GRACE_MS)
+            .contains(&now_ms.saturating_sub(registration_attempted_at_ms))
     {
         GuiRuntimeDecision::StartupGrace
     } else {
@@ -106,30 +106,66 @@ pub fn gui_runtime_decision(
     }
 }
 
+type Announce =
+    Box<dyn Fn(&[AlertTriggerEvent], &crate::model::alert::AlertNotificationSettings, i64) + Send>;
+
 pub struct AlertRuntimeRunner {
+    announce: Option<Announce>,
     owner: AlertRuntimeOwner,
-    last_quote_revision: u64,
-    last_tick_ms: i64,
-    /// Markets left out at the last look, until their price is confirmed.
+    refresh_quotes: bool,
     unconfirmed: HashSet<String>,
+    demand: Option<u64>,
+    updates: Option<std::sync::mpsc::Receiver<crate::service::alert::inbox::Update>>,
+    last_tick_ms: i64,
+    history: super::history::History,
+    lines: crate::service::alert::gateway::Lines,
+    live_trades: HashMap<String, i64>,
 }
 
 impl AlertRuntimeRunner {
     pub fn new(owner: AlertRuntimeOwner) -> Self {
         Self {
             owner,
-            last_quote_revision: u64::MAX,
-            last_tick_ms: i64::MIN / 2,
+            announce: None,
+            refresh_quotes: true,
             unconfirmed: HashSet::new(),
+            demand: None,
+            updates: None,
+            last_tick_ms: i64::MIN / 2,
+            history: Default::default(),
+            lines: Default::default(),
+            live_trades: HashMap::new(),
         }
     }
 
-    pub fn suspend_quotes(&self, quote_coordinator: &WatchlistQuoteCoordinator) {
-        quote_coordinator.set_demand(ALERT_QUOTE_CONSUMER, Vec::new(), false);
+    pub fn suspend_quotes(
+        &mut self,
+        book: &WatchlistQuoteBook,
+        quote_coordinator: &WatchlistQuoteCoordinator,
+    ) {
+        if self.updates.take().is_some() {
+            book.alerts().stop();
+            self.lines.replace(book, &mut Vec::new());
+            quote_coordinator.release(ALERT_QUOTE_CONSUMER);
+        }
+    }
+
+    pub(crate) fn on_committed(&mut self, announce: Announce) {
+        self.announce = Some(announce);
+    }
+
+    pub fn resume(&mut self) {
+        self.history = Default::default();
+        self.live_trades.clear();
+        self.unconfirmed.clear();
+        self.demand = None;
+        self.updates = None;
+        self.last_tick_ms = i64::MIN / 2;
+        self.invalidate_quotes();
     }
 
     pub fn invalidate_quotes(&mut self) {
-        self.last_quote_revision = u64::MAX;
+        self.refresh_quotes = true;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -145,58 +181,129 @@ impl AlertRuntimeRunner {
         service_state: AlertServiceState,
         now_ms: i64,
     ) -> Vec<AlertTriggerEvent> {
-        if now_ms.saturating_sub(self.last_tick_ms) < 1_000 {
+        let maintenance = !(0..1_000).contains(&now_ms.saturating_sub(self.last_tick_ms));
+        if host.load_error.is_some() {
+            host.reload_from_store(&lock(store_handle), now_ms);
+            if host.load_error.is_some() {
+                return Vec::new();
+            }
+        }
+        // A committed, interrupted dispatch precedes any later edit or clear.
+        // A failed commit keeps its inputs until it succeeds.
+        if !host.pending_dispatch.is_empty() || host.save_error.is_some() {
+            return self.publish(host, store_handle, notifier, sounder, now_ms);
+        }
+        if maintenance {
+            self.last_tick_ms = now_ms;
+
+            let requests_authorization = host.drain_commands(&lock(store_handle), now_ms);
+            if host.load_error.is_some() {
+                self.last_tick_ms = i64::MIN / 2;
+                return Vec::new();
+            }
+            if requests_authorization {
+                let _ = notifier.request_authorization();
+            }
+            if self.demand != Some(host.engine.demand_revision) {
+                let mut instruments = host.active_instruments();
+                let keys: std::collections::HashSet<_> =
+                    instruments.iter().map(InstrumentId::key).collect();
+                self.live_trades.retain(|key, _| keys.contains(key));
+                if self.updates.is_none() {
+                    let thread = std::thread::current();
+                    self.updates = Some(quote_book.alerts().listen(
+                        keys,
+                        crate::service::notify::Notify::new(move || thread.unpark()),
+                    ));
+                } else {
+                    quote_book.alerts().update(keys);
+                }
+                self.lines.replace(quote_book, &mut instruments);
+                quote_coordinator.set_demand(ALERT_QUOTE_CONSUMER, instruments, true);
+                self.history.sync(host);
+                self.demand = Some(host.engine.demand_revision);
+                self.refresh_quotes = true;
+            }
+            // An unrequested market's last price can still be in the book.
+            // Reconsider that standing price only once its supplier has answered.
+            let unconfirmed = quote_coordinator.unconfirmed();
+            self.refresh_quotes |= !self.unconfirmed.is_subset(&unconfirmed);
+            self.unconfirmed = unconfirmed;
+            self.lines.poll(ALERT_QUOTE_CONSUMER);
+            self.history.poll(host, now_ms);
+            host.update_health(AlertRuntimeHealth {
+                owner: self.owner,
+                service_state,
+                heartbeat_ms: Some(now_ms),
+                notification_permission: notifier.permission(),
+                providers: quote_coordinator.provider_health(),
+                unreconciled_gaps: self.history.gaps(),
+                live_trades: self.live_trades.clone(),
+                build: crate::build_info::BUILD_ID.to_owned(),
+            });
+        }
+
+        let mut events = Vec::new();
+        if let Some(updates) = &self.updates {
+            // Bound a turn, not the inbox. A busy market must not indefinitely
+            // delay the checkpoint and delivery of an earlier trigger.
+            let mut count = 0;
+            for (key, quote, streamed) in updates.try_iter().take(512) {
+                let time = host.evaluate_quote(&key, &quote, rates, now_ms, &mut events, false);
+                if streamed && let Some(time) = time {
+                    self.live_trades
+                        .entry(key)
+                        .and_modify(|t| *t = (*t).max(time))
+                        .or_insert(time);
+                }
+                count += 1;
+            }
+            if count == 512 {
+                // Do not look at the book's newest price ahead of queued trades.
+                std::thread::current().unpark();
+                host.pending_dispatch.extend(events);
+                return self.publish(host, store_handle, notifier, sounder, now_ms);
+            }
+        }
+        if self.refresh_quotes {
+            self.refresh_quotes = false;
+            events.extend(host.evaluate_confirmed(quote_book, &self.unconfirmed, rates, now_ms));
+        }
+        host.pending_dispatch.extend(events);
+        if maintenance || host.engine.unsaved().is_urgent() || !host.pending_dispatch.is_empty() {
+            return self.publish(host, store_handle, notifier, sounder, now_ms);
+        }
+        // A stream can wake us between maintenance ticks. Checkpoint its order without
+        // scanning pending notifications or rewriting the full alert on every trade.
+        if !host.engine.positions.is_empty() {
+            host.save_due(&lock(store_handle), now_ms);
+        }
+        Vec::new()
+    }
+
+    fn publish(
+        &self,
+        host: &mut AlertHost,
+        store_handle: &SharedStore,
+        notifier: &dyn Notifier,
+        sounder: &dyn Sounder,
+        now_ms: i64,
+    ) -> Vec<AlertTriggerEvent> {
+        if !host.save_due(&lock(store_handle), now_ms) {
             return Vec::new();
         }
-        self.last_tick_ms = now_ms;
-
-        let requests_authorization = {
-            let store = lock(store_handle);
-            let requests_authorization = store.pending_alert_commands().iter().any(|command| {
-                matches!(
-                    &command.payload,
-                    AlertRuntimeCommandPayload::RequestNotificationAuthorization
-                )
-            });
-            host.drain_commands(&store, now_ms);
-            requests_authorization
-        };
-        if requests_authorization {
-            let _ = notifier.request_authorization();
-        }
-        quote_coordinator.set_demand(ALERT_QUOTE_CONSUMER, host.active_instruments(), true);
-
-        let revision = quote_book.revision();
-        // A price confirmed unchanged does not move the revision.
-        let unconfirmed = quote_coordinator.unconfirmed();
-        let confirmed = !self.unconfirmed.is_subset(&unconfirmed);
-        self.unconfirmed = unconfirmed;
-        let look_again = host.takes_another_look() || confirmed;
-        let events = if look_again || revision != self.last_quote_revision {
-            self.last_quote_revision = revision;
-            host.evaluate_confirmed(quote_book, &self.unconfirmed, rates, now_ms)
-        } else {
-            Vec::new()
-        };
-        if !events.is_empty() {
-            let store = lock(store_handle);
-            host.dispatch_webhooks(&events, &store, store_handle, now_ms);
-            host.receive_events(&events, &store, now_ms);
-        }
-        // Sound belongs to whoever owns the runtime, so an alert is heard with the app closed too.
+        let events = host.take_dispatches();
         super::play_alert_sounds(&events, sounder, now_ms);
+        if !events.is_empty() {
+            if let Some(announce) = &self.announce {
+                announce(&events, host.settings(), now_ms);
+            }
+            let store = lock(store_handle);
+            host.receive_events(&events, &store, now_ms);
+            host.dispatch_webhooks(&events, &store, store_handle, now_ms);
+        }
         host.dispatch_notifications(notifier, now_ms);
-        host.update_health(AlertRuntimeHealth {
-            owner: self.owner,
-            service_state,
-            heartbeat_ms: Some(now_ms),
-            notification_permission: notifier.permission(),
-            providers: quote_coordinator.provider_health(),
-            unreconciled_gaps: Vec::new(),
-            build: crate::build_info::BUILD_ID.to_owned(),
-        });
-        let store = lock(store_handle);
-        host.save_due(&store, now_ms);
+        host.save_due(&lock(store_handle), now_ms);
         events
     }
 }
@@ -222,7 +329,7 @@ impl OwnData {
     ) {
         if self
             .looked_at
-            .is_some_and(|at| now_ms.saturating_sub(at) < DATA_LOOK_MS)
+            .is_some_and(|at| (0..DATA_LOOK_MS).contains(&now_ms.saturating_sub(at)))
         {
             return;
         }
@@ -262,13 +369,40 @@ impl OwnData {
 pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
     let directory =
         crate::paths::data_dir().ok_or("cannot locate the application data directory")?;
+    // On Windows one lightweight waiter lives for the lifetime of the
+    // desktop process. Opening the app ends the active process, including
+    // all of its provider sockets. A fresh waiter has no open database,
+    // workers or Gateway connection until it wins the runtime lease.
+    #[cfg(windows)]
+    let Some(waiter) = AlertRuntimeLease::try_acquire_named(&directory, "alert_wait.lock")? else {
+        return Ok(());
+    };
     let _lease = loop {
+        #[cfg(windows)]
+        {
+            if !crate::service::alert::startup::native::permitted() {
+                return Ok(());
+            }
+            if away::app_is_open(&directory) {
+                std::thread::park_timeout(Duration::from_millis(150));
+                continue;
+            }
+        }
         if let Some(lease) = AlertRuntimeLease::try_acquire(&directory)? {
             break lease;
         }
-        std::thread::sleep(Duration::from_millis(250));
+        std::thread::park_timeout(Duration::from_millis(100));
     };
+    #[cfg(windows)]
+    drop(waiter);
     let store = store::open_default()?;
+    #[cfg(windows)]
+    {
+        if !crate::service::alert::startup::native::permitted() || away::app_is_open(&directory) {
+            return Ok(());
+        }
+        crate::service::ibkr::load_for_alerts(&lock(&store));
+    }
     // This process is separate from the app: it reads the proxy setting when it starts and
     // follows what the app saves after (`net::follow`, in the loop).
     crate::service::net::init(&lock(&store));
@@ -296,16 +430,31 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
     // holds an activity for as long as it has a price alert to judge (`PineWorker` holds its own).
     let mut activity = AlertActivity::default();
 
+    let mut checked = None;
+    let mut last_follow = i64::MIN / 2;
     loop {
-        crate::service::net::follow(&lock(&store));
-        language.follow(&lock(&store));
         let now = now_ms();
-        data.follow(&directory, &store, &host.active_instruments(), now);
+        if checked.is_none_or(|t: std::time::Instant| t.elapsed() >= Duration::from_millis(100)) {
+            checked = Some(std::time::Instant::now());
+            #[cfg(windows)]
+            if !crate::service::alert::startup::native::permitted() || away::app_is_open(&directory)
+            {
+                // Preserve even a non-triggering baseline for the next owner.
+                finish_agent_handoff(&mut host, &store, wait_for_callbacks)?;
+                return Ok(());
+            }
+        }
+        if !(0..DATA_LOOK_MS).contains(&now.saturating_sub(last_follow)) {
+            last_follow = now;
+            crate::service::net::follow(&lock(&store));
+            language.follow(&lock(&store));
+            data.follow(&directory, &store, &host.active_instruments(), now);
+            if host.needs_rates() {
+                rates.refresh_if_stale();
+            }
+        }
         if rates.poll() {
             runner.invalidate_quotes();
-        }
-        if host.needs_rates() {
-            rates.refresh_if_stale();
         }
         runner.tick(
             &mut host,
@@ -318,9 +467,40 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
             AlertServiceState::Enabled,
             now,
         );
-        activity.sync(host.active_instruments().len());
+        activity.sync(usize::from(host.watching()));
         wait_for_callbacks();
     }
+}
+
+#[cfg(any(windows, test))]
+fn finish_agent_handoff(
+    host: &mut AlertHost,
+    store: &SharedStore,
+    mut wait: impl FnMut(),
+) -> io::Result<()> {
+    // The next owner loads from disk as soon as we leave. An incomplete
+    // read must never overwrite that state. Retrying save on such a host
+    // cannot recover it, because the normal tick loop has already stopped.
+    if host.load_error.is_some() {
+        return Err(io::Error::other("Cannot hand off unreadable alert state"));
+    }
+    let started = std::time::Instant::now();
+    let grace = Duration::from_millis(AGENT_STARTUP_GRACE_MS as u64);
+    for attempt in 0.. {
+        if host.save_if_dirty(&lock(store)) {
+            return Ok(());
+        }
+        // Each Windows callback wait is 200 ms. Bound both early wakeups
+        // and slow SQLite writes. A failed transaction leaves its commands
+        // on disk for the desktop, which must still be able to take the lock.
+        if attempt >= AGENT_STARTUP_GRACE_MS / 200 || started.elapsed() >= grace {
+            return Err(io::Error::other(
+                "Cannot save alerts before desktop handoff",
+            ));
+        }
+        wait();
+    }
+    unreachable!()
 }
 
 #[cfg(target_os = "macos")]
@@ -331,11 +511,11 @@ fn wait_for_callbacks() {
 
 #[cfg(not(target_os = "macos"))]
 fn wait_for_callbacks() {
-    std::thread::sleep(Duration::from_millis(200));
+    std::thread::park_timeout(Duration::from_millis(200));
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::alert::{
         AlertAsset, AlertCondition, AlertNotificationPermission, AlertNotificationSettings,
@@ -352,7 +532,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    struct NoNetwork;
+    pub(crate) struct NoNetwork;
 
     impl QuoteProvider for NoNetwork {
         fn supply(&self, _: local_charts_market_core::Listing) -> Supply {
@@ -539,6 +719,200 @@ mod tests {
     }
 
     #[test]
+    fn app_heartbeats_reach_the_view_without_invalidating_other_connections() {
+        let t = 1_700_000_000_000;
+        let path = std::env::temp_dir().join(format!("alerts-{}.sqlite", new_id()));
+        let ui = Store::open(&path).unwrap();
+        let store = ui.alert_connection().unwrap();
+        let view = Mutex::new(AlertHost::load(&ui, t));
+        let mut host = AlertHost::load(&lock(&store), t);
+        host.watch_view();
+        let (_, book, coordinator) = agent_setup(AlertNotificationSettings::default());
+        let mut runner = AlertRuntimeRunner::new(AlertRuntimeOwner::App);
+        let stamp = ui.change_stamp().unwrap();
+        for second in 0..=65 {
+            let now = t + second * 1_000;
+            runner.tick(
+                &mut host,
+                &store,
+                &book,
+                &coordinator,
+                &RecordingNotifier::default(),
+                &RecordingSounder::default(),
+                &HashMap::new(),
+                AlertServiceState::Disabled,
+                now,
+            );
+            host.publish_view(&view, &lock(&store), now);
+            assert_eq!(lock(&view).health().heartbeat_ms, Some(now));
+            assert_eq!(ui.change_stamp(), Some(stamp), "idle second {second}");
+        }
+        drop(store);
+        drop(ui);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn agent_handoff_releases_an_unreadable_snapshot_without_acknowledging_commands() {
+        let t = 1_700_000_000_000;
+        let (store, _, _) = agent_setup(AlertNotificationSettings::default());
+        let mut host = AlertHost::load(&lock(&store), t);
+        host.report_error("unreadable alert history".into());
+        let before = lock(&store).pending_alert_commands().len();
+        assert!(before > 0);
+        let result = finish_agent_handoff(&mut host, &store, || panic!("retrying a blocked save"));
+        assert!(result.is_err());
+        assert_eq!(lock(&store).pending_alert_commands().len(), before);
+        assert!(lock(&store).load_alert_snapshot().unwrap().is_none());
+    }
+
+    #[test]
+    fn agent_handoff_retries_writes_but_yields_if_the_store_still_refuses_them() {
+        let t = 1_700_000_000_000;
+        let path = std::env::temp_dir().join(format!("alerts-{}.sqlite", new_id()));
+        let store = Arc::new(Mutex::new(Store::open(&path).unwrap()));
+        let command = AlertRuntimeCommand::new(AlertRuntimeCommandPayload::ClearHistory, t);
+        lock(&store).enqueue_alert_command(&command).unwrap();
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute_batch(
+                "CREATE TRIGGER reject_alert_revision BEFORE INSERT ON setting
+            WHEN NEW.key = 'alert.revision' BEGIN SELECT RAISE(ABORT, 'save failed'); END;",
+            )
+            .unwrap();
+        let mut host = AlertHost::load(&lock(&store), t);
+        host.drain_commands(&lock(&store), t);
+        let mut waits = 0;
+        let result = finish_agent_handoff(&mut host, &store, || {
+            waits += 1;
+            assert!(waits <= 20, "the agent never lets go of the lease");
+        });
+        assert!(result.is_err());
+        assert_eq!(lock(&store).pending_alert_commands().len(), 1);
+        assert!(lock(&store).load_alert_snapshot().unwrap().is_none());
+        // The next owner can still replay the command exactly once.
+        let mut next = AlertHost::load(&lock(&store), t + 1);
+        next.drain_commands(&lock(&store), t + 1);
+        finish_agent_handoff(&mut next, &store, || {
+            writer
+                .execute_batch("DROP TRIGGER reject_alert_revision")
+                .unwrap();
+        })
+        .unwrap();
+        assert!(lock(&store).pending_alert_commands().is_empty());
+        assert!(lock(&store).load_alert_snapshot().unwrap().is_some());
+        drop(writer);
+        drop(store);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn refused_commit_produces_no_effect_until_the_same_event_is_durable() {
+        let t = 1_700_000_000_000;
+        let (initial, book, coordinator) = agent_setup(AlertNotificationSettings::default());
+        let path = std::env::temp_dir().join(format!("alerts-{}.sqlite", new_id()));
+        let store = Arc::new(Mutex::new(Store::open(&path).unwrap()));
+        for command in lock(&initial).pending_alert_commands() {
+            lock(&store).enqueue_alert_command(&command).unwrap();
+        }
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute_batch(
+                "CREATE TRIGGER fail BEFORE INSERT ON alert_event
+            BEGIN SELECT RAISE(ABORT, 'cannot write'); END;",
+            )
+            .unwrap();
+        let mut host = AlertHost::load(&lock(&store), t - 1);
+        let stale = AlertHost::load(&lock(&store), t - 1);
+        let notifier = RecordingNotifier::default();
+        let sounder = RecordingSounder::default();
+        let mut runner = AlertRuntimeRunner::new(AlertRuntimeOwner::App);
+        let mut tick = |host: &mut AlertHost, at| {
+            runner.tick(
+                host,
+                &store,
+                &book,
+                &coordinator,
+                &notifier,
+                &sounder,
+                &HashMap::new(),
+                AlertServiceState::Disabled,
+                at,
+            )
+        };
+        assert!(tick(&mut host, t).is_empty());
+        assert!(host.load_error().is_some());
+        assert!(sounder.played().is_empty());
+        assert_eq!(notifier.0.load(Ordering::SeqCst), 0);
+        assert!(lock(&store).load_alert_snapshot().unwrap().is_none());
+        assert_eq!(lock(&store).pending_alert_commands().len(), 2);
+        writer.execute_batch("DROP TRIGGER fail").unwrap();
+        let event = tick(&mut host, t + 1).pop().unwrap();
+        assert_eq!(event.timestamp_ms, t);
+        assert!(host.load_error().is_none());
+        assert!(tick(&mut host, t + 2_000).is_empty());
+        assert_eq!(sounder.played().len(), 1);
+        assert_eq!(notifier.0.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            AlertHost::load(&lock(&store), t + 3_000).unseen().count(),
+            1
+        );
+        // The second host loaded before the first one won the lease.
+        let mut stale = stale;
+        stale.update_health(AlertRuntimeHealth {
+            owner: AlertRuntimeOwner::Agent,
+            ..Default::default()
+        });
+        assert!(!stale.save_if_dirty(&lock(&store)));
+        let stored = lock(&store).load_alert_snapshot().unwrap().unwrap();
+        assert_eq!(stored.history.len(), 1);
+        assert_eq!(stored.history[0].id, event.id);
+        assert!(!stored.history[0].delivery.pending_dispatch);
+        assert_eq!(
+            stored.history[0].delivery.state,
+            crate::model::alert::AlertDeliveryState::Delivered
+        );
+        drop(writer);
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_restart_after_commit_delivers_even_with_no_new_quote() {
+        let t = 1_700_000_000_000;
+        let (store, book, coordinator) = agent_setup(AlertNotificationSettings::default());
+        let mut host = AlertHost::load(&lock(&store), t - 1);
+        host.drain_commands(&lock(&store), t);
+        assert!(host.save_if_dirty(&lock(&store)));
+        let events = host.evaluate_from_book_with_rates(&book, &HashMap::new(), t);
+        assert!(host.save_if_dirty(&lock(&store)));
+        drop(host);
+        let notifier = RecordingNotifier::default();
+        let sounder = RecordingSounder::default();
+        for attempt in 0..2 {
+            let mut next = AlertHost::load(&lock(&store), t + 60_000);
+            let fired = AlertRuntimeRunner::new(AlertRuntimeOwner::Agent).tick(
+                &mut next,
+                &store,
+                &WatchlistQuoteBook::default(),
+                &coordinator,
+                &notifier,
+                &sounder,
+                &HashMap::new(),
+                AlertServiceState::Enabled,
+                t + 60_000,
+            );
+            if attempt == 0 {
+                assert_eq!(fired, events);
+            } else {
+                assert!(fired.is_empty());
+            }
+        }
+        assert_eq!(sounder.played().len(), 1);
+        assert_eq!(notifier.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn agent_only_crossing_persists_and_delivers_once() {
         const T0: i64 = 1_700_000_000_000;
         let (store, book, coordinator) = agent_setup(AlertNotificationSettings::default());
@@ -584,6 +958,7 @@ mod tests {
             .unwrap();
         assert_eq!(stored.history.len(), 1);
         assert_eq!(stored.health.owner, AlertRuntimeOwner::Agent);
+        assert_eq!(stored.health.heartbeat_ms, Some(T0 + 1_000));
         assert!(store.lock().unwrap().pending_alert_commands().is_empty());
     }
 

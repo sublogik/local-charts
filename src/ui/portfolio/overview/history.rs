@@ -1,119 +1,169 @@
-//! The value history card and its range control.
-
-use super::{OverviewInput, OverviewState};
+//! The value curve and its period change use the same range and reporting currency.
+use super::{OverviewInput, OverviewState, hero::text};
 use crate::i18n::tr;
-use crate::model::portfolio::statistics::PortfolioHistoryRange;
-use crate::ui::icons::Icon;
-use crate::ui::kit::{MEDIUM, REGULAR};
-use crate::ui::portfolio::blocks::{panel, text_at};
-use crate::ui::portfolio::charts::{self, HistoryInput};
-use crate::ui::portfolio::history_notice;
-use crate::ui::theme;
-use eframe::egui::{self, Align, Align2, CursorIcon, Pos2, Rect, Sense, Stroke, Vec2, pos2};
+use crate::model::portfolio::statistics::{PortfolioHistoryRange, PortfolioPeriodChange};
+use crate::ui::portfolio::{
+    blocks::tone_or,
+    charts::{self, HistoryInput},
+    history_notice,
+};
+use crate::ui::{accessibility, kit, theme};
+use eframe::egui::{self, Align, Align2, Rect, Sense, Ui, pos2, vec2};
 
-/// The space between the badge and the range control.
-const BADGE_GAP: f32 = 10.0;
-
-pub(super) fn history_card(
-    ui: &mut egui::Ui,
-    state: &mut OverviewState,
-    input: &OverviewInput,
-    height: f32,
-) {
-    panel(
+pub(super) fn show(ui: &mut Ui, state: &mut OverviewState, input: &OverviewInput) {
+    let f = input.balance.formatter;
+    let total = input.balance.stats.total_value;
+    let area = ui.max_rect();
+    let inset = if area.width() < 500. { 12. } else { 22. };
+    let width = area.width() - 2. * inset;
+    let stacked = width < 515.;
+    let height = if stacked { 76. } else { 50. };
+    let header = area
+        .with_max_y(area.top() + height)
+        .shrink2(vec2(inset, 0.));
+    let top = if stacked {
+        header.with_max_y(header.top() + 38.)
+    } else {
+        header
+    };
+    let bottom = if stacked {
+        header.with_min_y(top.bottom())
+    } else {
+        header
+    };
+    let ranges = Rect::from_center_size(
+        pos2(bottom.right() - 94., bottom.center().y),
+        vec2(188., 25.),
+    );
+    let title = kit::galley(
         ui,
-        height,
-        Icon::ChartUptrend,
         tr!("Portfolio Value"),
-        |header, ui| {
-            let range = history_range_control(header, &mut state.range);
-            let room = header.max_rect();
-            history_notice::badge(
-                header,
-                Rect::from_min_max(
-                    pos2(room.left(), range.top()),
-                    pos2(range.left() - BADGE_GAP, range.bottom()),
-                ),
-                Align::Max,
-                input.unpriced,
-            );
-            let loading =
-                input.is_loading_initial || (input.is_loading_history && input.history.is_empty());
-            charts::show_history(
+        kit::size::BODY + 1.,
+        kit::SEMIBOLD,
+        theme::text_primary(),
+        top.width() * 0.46,
+    );
+    let x = top.left() + title.size().x;
+    ui.painter().galley(
+        pos2(top.left(), top.center().y - title.size().y / 2.),
+        title,
+        theme::text_primary(),
+    );
+    range_control(ui, ranges, &mut state.range);
+    let gap = if stacked {
+        top.with_min_x(x + 10.)
+    } else {
+        top.with_min_x(x + 20.).with_max_x(ranges.left() - 8.)
+    };
+    let badge = if stacked {
+        bottom.with_max_x(ranges.left() - 4.)
+    } else {
+        gap
+    };
+    history_notice::badge(ui, badge, Align::Max, input.unpriced);
+    let room = if stacked || input.unpriced.is_empty() {
+        gap
+    } else {
+        gap.with_max_x(gap.right() - 100.)
+    };
+    let loading = input.balance.loading || (input.is_loading_history && input.history.is_empty());
+    // A partial quote set can't be compared with a full closing balance.
+    let complete = input.balance.status.complete();
+    if !f.privacy && !loading && complete && room.width() > 40. {
+        let ranged = state.range.filter(input.history, input.now_ms);
+        if let Some(change) = PortfolioPeriodChange::new(&ranged, total, input.net_contributions) {
+            let caption = tr!("P&L · {period}", period = state.range.period_name());
+            let amount = f.signed_money(change.profit);
+            let detail = change.percentage.map(|v| f.signed_percent(v, 2));
+            let value = detail
+                .as_ref()
+                .map_or_else(|| amount.clone(), |pct| format!("{amount}  {pct}"));
+            let color = tone_or(f.tone(Some(change.profit)), theme::text_secondary());
+            let shown = if room.width() < 135. {
+                detail.as_ref().unwrap_or(&amount)
+            } else {
+                &value
+            };
+            text(
                 ui,
-                &HistoryInput {
-                    snapshots: input.history,
-                    current_value: input.total_value,
-                    currency: input.formatter.currency,
-                    range: state.range,
-                    privacy: input.formatter.privacy,
-                    is_loading: loading,
-                    loading_message: if input.is_loading_initial {
-                        tr!("Loading market data…")
-                    } else {
-                        tr!("Building history…")
-                    },
-                    now_ms: input.now_ms,
-                    utc_offset_secs: input.utc_offset_secs,
-                    unpriced: input.unpriced,
-                },
-                height,
+                room,
+                Align2::LEFT_CENTER,
+                shown,
+                kit::size::CALLOUT,
+                kit::MEDIUM,
+                color,
             );
+            ui.interact(room, ui.scope_id().with("period-change"), Sense::hover())
+                .on_hover_text(format!("{caption}\n{value}"));
+        }
+    }
+    let chart = area.with_min_y(header.bottom()).shrink2(vec2(6., 0.));
+    let mut body = ui.new_child(egui::UiBuilder::new().max_rect(chart));
+    body.set_clip_rect(chart.intersect(ui.clip_rect()));
+    charts::show_history(
+        &mut body,
+        &HistoryInput {
+            snapshots: input.history,
+            current_value: total,
+            complete,
+            currency: f.currency,
+            range: state.range,
+            privacy: f.privacy,
+            is_loading: loading,
+            loading_message: if input.balance.loading {
+                tr!("Loading market data…")
+            } else {
+                tr!("Building history…")
+            },
+            now_ms: input.now_ms,
+            utc_offset_secs: input.utc_offset_secs,
+            unpriced: input.unpriced,
         },
+        chart.height(),
     );
 }
 
-/// The range segments; returns where they are.
-fn history_range_control(ui: &mut egui::Ui, selected: &mut PortfolioHistoryRange) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(195.0, 27.0), Sense::hover());
-    let painter = ui.painter().clone();
-    painter.rect_filled(rect, 7.0, theme::quaternary(0.6));
-    painter.rect_stroke(
-        rect,
-        7.0,
-        Stroke::new(1.0, theme::separator().gamma_multiply(0.5)),
-        egui::StrokeKind::Inside,
-    );
+fn range_control(ui: &mut Ui, bar: Rect, selected: &mut PortfolioHistoryRange) {
+    let width = bar.width() / PortfolioHistoryRange::ALL.len() as f32;
     for (index, range) in PortfolioHistoryRange::ALL.into_iter().enumerate() {
         let segment = Rect::from_min_size(
-            Pos2::new(rect.left() + 2.0 + index as f32 * 38.2, rect.top() + 2.0),
-            Vec2::new(38.2, 23.0),
+            pos2(bar.left() + index as f32 * width, bar.top()),
+            vec2(width, bar.height()),
         );
-        let response = ui
-            .interact(
+        let active = *selected == range;
+        let response = accessibility::selected_as(
+            ui.interact(
                 segment,
-                egui::Id::unique(("portfolio-history-range", range.title())),
+                ui.scope_id().with(("portfolio-range", index)),
                 Sense::click(),
-            )
-            .on_hover_cursor(CursorIcon::PointingHand);
+            ),
+            egui::Role::RadioButton,
+            range.title(),
+            active,
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
         if response.clicked() {
             *selected = range;
         }
-        let is_selected = *selected == range;
-        if is_selected {
-            painter.rect_filled(segment, 5.0, theme::chrome());
-            painter.rect_stroke(
-                segment,
-                5.0,
-                Stroke::new(1.0, theme::separator().gamma_multiply(0.6)),
-                egui::StrokeKind::Inside,
+        if active || response.hovered() || response.has_focus() {
+            ui.painter().rect_filled(
+                segment.shrink2(vec2(1., 0.)),
+                5.,
+                theme::ink(if active { 32 } else { 14 }),
             );
-        } else if response.hovered() {
-            painter.rect_filled(segment, 5.0, theme::ink(12));
         }
-        text_at(
+        text(
             ui,
-            segment.center(),
+            segment,
             Align2::CENTER_CENTER,
             range.title(),
-            11.5,
-            if is_selected { MEDIUM } else { REGULAR },
-            if is_selected {
+            kit::size::SUBHEADLINE,
+            kit::MEDIUM,
+            if active {
                 theme::text_primary()
             } else {
                 theme::text_secondary()
             },
         );
     }
-    rect
 }

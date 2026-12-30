@@ -15,6 +15,8 @@ pub mod alert;
 pub mod alert_look;
 pub mod app_theme;
 pub mod asset_store;
+#[allow(dead_code, reason = "The panel host is integrated separately")]
+pub mod book;
 mod calendar;
 pub mod candle_archive;
 mod changed_rows;
@@ -38,8 +40,10 @@ pub mod metatrader;
 pub mod moment_format;
 pub mod name_mark;
 pub mod new_tab;
+pub mod news;
 #[cfg(test)]
 pub(crate) mod other_writer;
+pub mod panel;
 pub mod paper;
 pub mod pine;
 pub mod portfolio;
@@ -52,6 +56,7 @@ pub mod sync;
 pub mod synced_drawing;
 pub mod timeframe_picker;
 pub mod timezone;
+pub mod trade;
 pub mod watchlist;
 pub mod webhook;
 
@@ -147,12 +152,23 @@ pub(in crate::store) enum Writer {
     Elsewhere,
 }
 
+#[derive(PartialEq)]
+struct Kept {
+    timeframes: Option<Records>,
+    studies: chart::kept_studies::Lookup,
+}
+
 /// Puts back on rows what an older build dropped from them. Only on what the app reads: iCloud
 /// Sync works on the stored rows, whose hashes it keeps.
-fn restore_kept(kept: &Records, rows: &mut [serde_json::Value]) {
+fn restore_kept(kept: &Kept, rows: &mut [serde_json::Value]) {
     for row in rows {
         let id = row.get("id").map(ToString::to_string).unwrap_or_default();
-        if let Some(record) = kept.get(&id) {
+        kept.studies.restore(&id, row);
+        if let Some(record) = kept
+            .timeframes
+            .as_ref()
+            .and_then(|records| records.get(&id))
+        {
             chart::kept_timeframes::restore(row, record);
         }
     }
@@ -295,6 +311,8 @@ impl Store {
             );",
         )?;
         self.create_synced_revision()?;
+        self.create_panel_schema()?;
+        self.create_trade_schema()?;
         self.create_document_revisions()?;
 
         // Portfolio ledger. Transaction order is significant to validation, so `position`
@@ -356,6 +374,7 @@ impl Store {
             CREATE INDEX IF NOT EXISTS alert_command_on_created_at ON alert_command (created_at);",
         )?;
 
+        self.create_alert_quote_schema()?;
         self.create_pine_alert_schema()?;
 
         // Webhook delivery attempts. A row is claimed (`pending`) before the request goes out,
@@ -393,7 +412,7 @@ impl Store {
     // MARK: Documents
 
     pub fn documents<T: DeserializeOwned>(&self, table: &str) -> Vec<T> {
-        if let Some(kept) = self.kept_of(table) {
+        if let Some(kept) = self.kept_for_read(table) {
             // Lossy, as below: a row that cannot be read costs only itself.
             let mut rows: Vec<serde_json::Value> =
                 self.payloads(&format!("SELECT payload FROM {table} ORDER BY position"));
@@ -425,7 +444,7 @@ impl Store {
 
     /// Reads a collection that will be edited and written back. A bad row must stop the edit.
     pub fn documents_strict<T: DeserializeOwned>(&self, table: &str) -> rusqlite::Result<Vec<T>> {
-        if let Some(kept) = self.kept_of(table) {
+        if let Some(kept) = self.kept_of(table)? {
             let mut rows: Vec<serde_json::Value> =
                 self.payloads_strict(&format!("SELECT payload FROM {table} ORDER BY position"))?;
             restore_kept(&kept, &mut rows);
@@ -437,9 +456,34 @@ impl Store {
         self.payloads_strict(&format!("SELECT payload FROM {table} ORDER BY position"))
     }
 
-    /// The records of `table` (`chart::kept_timeframes`), when it has any: without one its rows
-    /// are read as every other table's.
-    pub(in crate::store) fn kept_of(&self, table: &str) -> Option<Records> {
+    /// A damaged recovery record must not hide readable layouts or prevent
+    /// the older recovery key from restoring their chart timeframes. Strict
+    /// reads and writes still stop before they could overwrite the damage.
+    fn kept_for_read(&self, table: &str) -> Option<Kept> {
+        self.kept_of(table).unwrap_or_else(|_| {
+            self.kept_timeframes(table).map(|timeframes| Kept {
+                timeframes: Some(timeframes),
+                studies: Default::default(),
+            })
+        })
+    }
+
+    /// Without recovery records these rows are read as every other table's.
+    fn kept_of(&self, table: &str) -> rusqlite::Result<Option<Kept>> {
+        if !chart::kept_timeframes::keeps(table) {
+            return Ok(None);
+        }
+        let timeframes = self.kept_timeframes(table);
+        let studies = chart::kept_studies::read(self, table)?;
+        Ok(
+            (timeframes.is_some() || !studies.is_empty()).then_some(Kept {
+                timeframes,
+                studies,
+            }),
+        )
+    }
+
+    fn kept_timeframes(&self, table: &str) -> Option<Records> {
         if !chart::kept_timeframes::keeps(table) {
             return None;
         }
@@ -488,6 +532,27 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// For an app-thread operation that can be deferred on contention. Keep the
+    /// timeout local to this call, even if it fails or unwinds. The caller owns
+    /// this connection exclusively for the duration of the operation.
+    pub(crate) fn without_busy_wait<T, E: From<rusqlite::Error>>(
+        &self,
+        operation: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        struct Restore<'a>(&'a Connection, Duration);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.busy_timeout(self.1);
+            }
+        }
+        let millis = self
+            .connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get::<_, u32>(0))?;
+        self.connection.busy_timeout(Duration::ZERO)?;
+        let _restore = Restore(&self.connection, Duration::from_millis(u64::from(millis)));
+        operation()
     }
 
     /// Runs `f` as one transaction: a mid-write failure rolls everything back, so a multi-table

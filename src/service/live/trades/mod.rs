@@ -184,7 +184,7 @@ struct Reader {
     gaps: Mutex<HashSet<String>>,
     /// When the reader last said what it wants, even if it was the same as before.
     renewed: Mutex<Instant>,
-    notify: Notify,
+    notify: Mutex<Notify>,
 }
 
 /// What the hub keeps per source.
@@ -494,7 +494,7 @@ impl TradeHub {
             inbox: Mutex::default(),
             gaps: Mutex::default(),
             renewed: Mutex::new(self.clock.now()),
-            notify,
+            notify: Mutex::new(notify),
         });
         lock(&self.sources)
             .entry(source)
@@ -691,7 +691,7 @@ impl TradeHub {
                     inbox.remove(0);
                 }
                 if was_empty {
-                    wake.push(reader.notify.clone());
+                    wake.push(lock(&reader.notify).clone());
                 }
             }
         }
@@ -751,7 +751,7 @@ impl TradeHub {
                     lock(&reader.keys).intersection(&carried).cloned().collect();
                 if !broken.is_empty() {
                     lock(&reader.gaps).extend(broken);
-                    wake.push(reader.notify.clone());
+                    wake.push(lock(&reader.notify).clone());
                 }
             }
         }
@@ -815,6 +815,11 @@ impl TradeFeed {
         // Keys first: a trade that arrives as the connection changes is not lost to a stale set.
         *lock(&self.reader.keys) = keys;
         *lock(&self.reader.wants) = wants;
+    }
+
+    /// Refreshes where trade updates ask for a repaint (e.g. after moving a tab to another window).
+    pub(crate) fn set_notify(&self, notify: Notify) {
+        *lock(&self.reader.notify) = notify;
     }
 
     /// What this reader wants now.

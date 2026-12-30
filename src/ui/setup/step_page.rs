@@ -13,7 +13,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, Tone, size};
 use crate::ui::settings::forms::{FormAction, KeyForms};
 use crate::ui::settings::window::{card, section};
-use crate::ui::settings::{api_keys, art, sec_edgar, sync};
+use crate::ui::settings::{api_keys, art, link, sec_edgar, sync};
 use crate::ui::theme;
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
 use local_charts_market_core::DataSource;
@@ -167,6 +167,7 @@ fn form(
     }
     match step {
         StepKey::Schwab => forms.schwab.show(ui, DataSource::Schwab),
+        StepKey::Finnhub => forms.finnhub.show(ui),
         StepKey::Massive => forms.massive.show(ui, DataSource::Massive),
         StepKey::DxFeed => {
             if let Some((settings, token)) =
@@ -191,12 +192,23 @@ fn form(
                 actions.push(SetupAction::Form(FormAction::SetMetaTrader(enabled)));
             }
         }
+        StepKey::IbkrFlex => {
+            let flex = &view.inputs.account.flex;
+            if let Some(ask) = crate::ui::account::flex_form::body(ui, &mut forms.flex, flex) {
+                actions.push(SetupAction::Form(FormAction::Account(ask)));
+            }
+        }
         StepKey::SecEdgar => {
             if let Some(contact) =
                 sec_edgar::contact_section(ui, &mut forms.sec_edgar, &view.inputs.sec_contact)
             {
                 actions.push(SetupAction::Form(FormAction::SetSecContact(contact)));
             }
+        }
+        StepKey::PhoneLink => {
+            let mut asked = Vec::new();
+            link::setup(ui, &mut forms.link, view.link, view.now_ms, &mut asked);
+            actions.extend(asked.into_iter().map(SetupAction::Link));
         }
         StepKey::Sync => {
             sync::setup(ui, view.sync, view.sync_view, view.now_ms);

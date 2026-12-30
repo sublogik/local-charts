@@ -185,7 +185,7 @@ impl DrawingProperties {
             }
             ui.close();
         }
-        if kit::menu_item(ui, Icon::Undo, text.reset, true, false) {
+        if kit::menu_item(ui, Icon::ResetView, text.reset, true, false) {
             let style = style_for(tool, templates.defaults());
             self.set_style(style);
             self.say(tr!("Back to the default style"), false);

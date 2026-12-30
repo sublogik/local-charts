@@ -8,6 +8,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use local_charts_market_core::{Kline, Timeframe, same_bars};
 
+use super::bars::BarSnapshot;
 use super::session::resume::same_bar;
 use super::session::{RunError, Session};
 use super::state::AlertEvent;
@@ -61,7 +62,7 @@ struct Step {
 
 pub struct ExecutionController {
     session: Session,
-    bars: Vec<Kline>,
+    bars: Arc<BarSnapshot>,
     visible_range: Option<(i64, i64)>,
     live_open_time: Option<i64>,
     /// A replay was interrupted between bars: its state is partial, and only another replay
@@ -123,7 +124,7 @@ impl ExecutionController {
         }
         Ok(Self {
             session,
-            bars: Vec::new(),
+            bars: Arc::default(),
             visible_range,
             live_open_time: None,
             partial: false,
@@ -216,6 +217,24 @@ impl ExecutionController {
         self.session.security_retry_after = std::time::Duration::ZERO;
     }
 
+    /// Retained input and plot buffers for the headless desk benchmark.
+    #[cfg(all(feature = "test-support", feature = "alloc-count"))]
+    pub fn desk_buffers(&self) -> (usize, usize) {
+        let plots = self
+            .session
+            .working
+            .plots
+            .values()
+            .map(|plot| plot.values.private_bytes() + plot.colors.private_bytes())
+            .sum();
+        let private = if Arc::strong_count(&self.bars) == 1 {
+            self.bars.buffer_bytes()
+        } else {
+            0
+        };
+        (private, plots)
+    }
+
     /// The session, for a test to set up before the first update.
     #[cfg(test)]
     pub(crate) fn session_mut(&mut self) -> &mut Session {
@@ -262,7 +281,7 @@ impl ExecutionController {
     pub fn set_replayed(&mut self, replayed: bool) {
         if self.session.replayed != Some(replayed) {
             self.session.replayed = Some(replayed);
-            self.bars.clear();
+            self.bars = Arc::default();
         }
     }
 
@@ -274,6 +293,16 @@ impl ExecutionController {
     pub fn update(
         &mut self,
         bars: &[Kline],
+        visible_range: Option<(i64, i64)>,
+        now_ms: i64,
+    ) -> ExecutionUpdate {
+        self.update_shared(&self.bars.updated(bars), visible_range, now_ms)
+    }
+
+    /// Run against the immutable version supplied to all of this chart's scripts.
+    pub fn update_shared(
+        &mut self,
+        bars: &Arc<BarSnapshot>,
         visible_range: Option<(i64, i64)>,
         now_ms: i64,
     ) -> ExecutionUpdate {
@@ -291,13 +320,23 @@ impl ExecutionController {
         as_of_ms: Option<i64>,
         replay: bool,
     ) -> Vec<AlertEvent> {
+        self.update_alerts_shared(&self.bars.updated(bars), now_ms, as_of_ms, replay)
+    }
+
+    pub fn update_alerts_shared(
+        &mut self,
+        bars: &Arc<BarSnapshot>,
+        now_ms: i64,
+        as_of_ms: Option<i64>,
+        replay: bool,
+    ) -> Vec<AlertEvent> {
         let (alerts, _, rebuilt) = self.advance(bars, None, now_ms, as_of_ms, replay);
         if rebuilt { Vec::new() } else { alerts }
     }
 
     fn advance(
         &mut self,
-        bars: &[Kline],
+        bars: &Arc<BarSnapshot>,
         visible_range: Option<(i64, i64)>,
         now_ms: i64,
         as_of_ms: Option<i64>,
@@ -322,14 +361,14 @@ impl ExecutionController {
                 .last()
                 .is_some_and(|bar| self.has_settled(bar, clock.settle_ms));
         if !replay
-            && same_bars(&self.bars, bars)
+            && (Arc::ptr_eq(&self.bars, bars) || same_snapshot(&self.bars, bars))
             && self.visible_range == visible_range
             && !live_bar_has_closed
         {
             return (Vec::new(), self.last_error.clone(), false);
         }
         if bars.is_empty() {
-            self.bars.clear();
+            self.bars = Arc::default();
             self.live_open_time = None;
             self.partial = false;
             self.visible_range = visible_range;
@@ -356,7 +395,7 @@ impl ExecutionController {
         };
         let seen = self.bars.len() - step.trimmed;
         if let Some(last) = self.bars.last() {
-            self.session.note_update(last, &bars[seen - 1..]);
+            self.session.note_update(last, bars.from_index(seen - 1));
         }
         let (alerts, error) = self.catch_up(bars, step, clock, live_bar_has_closed);
         if step.trimmed > 0 || !self.session.is_halted() && self.session.history_came() {
@@ -381,7 +420,7 @@ impl ExecutionController {
     /// still forming, as a tick.
     fn catch_up(
         &mut self,
-        bars: &[Kline],
+        bars: &Arc<BarSnapshot>,
         step: Step,
         clock: Clock,
         live_bar_has_closed: bool,
@@ -410,7 +449,7 @@ impl ExecutionController {
                     (BarPhase::RealtimeTick { is_new: false }, true)
                 };
                 ran |= self.execute_event(
-                    &bars[..seen - 1],
+                    &bars.before_last()[..seen - 1],
                     new_last.clone(),
                     phase,
                     deliver,
@@ -420,10 +459,10 @@ impl ExecutionController {
             }
         } else {
             if self.live_open_time == Some(old_last.open_time) {
-                let closed = bars[seen - 1].clone();
+                let closed = bars.before_last()[seen - 1].clone();
                 let deliver = self.delivers_close(&closed, clock);
                 ran |= self.execute_event(
-                    &bars[..seen - 1],
+                    &bars.before_last()[..seen - 1],
                     closed,
                     BarPhase::RealtimeClose { is_new: false },
                     deliver,
@@ -431,7 +470,8 @@ impl ExecutionController {
                     &mut error,
                 );
             }
-            for (index, bar) in bars.iter().enumerate().skip(seen) {
+            for (offset, bar) in bars.from_index(seen).enumerate() {
+                let index = seen + offset;
                 if error.is_some() {
                     break;
                 }
@@ -444,7 +484,7 @@ impl ExecutionController {
                     (BarPhase::Historical, false)
                 };
                 ran |= self.execute_bar(
-                    &bars[..index],
+                    &bars.before_last()[..index],
                     bar.clone(),
                     phase,
                     newest,
@@ -466,10 +506,10 @@ impl ExecutionController {
     /// Keeps `bars` as the snapshot seen. Which bar is forming is a fact about the snapshot,
     /// whether or not the script ran it: a stopped script must not look like new history on the
     /// next tick, which would replay it.
-    fn note_snapshot(&mut self, bars: &[Kline], settle_ms: i64) {
+    fn note_snapshot(&mut self, bars: &Arc<BarSnapshot>, settle_ms: i64) {
         let newest = bars.last().expect("non-empty snapshot");
         self.live_open_time = (!self.has_settled(newest, settle_ms)).then_some(newest.open_time);
-        self.bars = bars.to_vec();
+        self.bars = Arc::clone(bars);
     }
 
     /// Runs `bars` from the start: history, then the forming bar's tick. Nothing it emits is
@@ -478,7 +518,7 @@ impl ExecutionController {
     /// from the last run's, so the ones that do not may be left as they ran.
     fn rebuild(
         &mut self,
-        bars: &[Kline],
+        bars: &Arc<BarSnapshot>,
         settle_ms: i64,
         same_view: bool,
     ) -> (Vec<AlertEvent>, Option<Diagnostic>, bool) {
@@ -488,13 +528,12 @@ impl ExecutionController {
         let last_is_live = bars
             .last()
             .is_some_and(|bar| !self.has_settled(bar, settle_ms));
-        let history_len = bars.len().saturating_sub(usize::from(last_is_live));
         let live = bars.last().filter(|_| last_is_live);
-        let history = &bars[..history_len];
+        let history = bars.history(last_is_live);
         let seed = bars.last().map(bar_length);
         let resumed = same_view
-            && self.kept_bars_are_in(history)
-            && self.session.resume_history(history, live, seed);
+            && self.kept_bars_are_in(&history)
+            && self.session.resume_history(&history, live, seed);
         let replayed = if resumed {
             #[cfg(test)]
             {
@@ -502,7 +541,7 @@ impl ExecutionController {
             }
             Ok(())
         } else {
-            self.session.load_history(history, live, seed).map(|_| ())
+            self.session.load_history(&history, live, seed).map(|_| ())
         };
         // A replay interrupted between bars leaves a partial state that only another replay can
         // continue from; one that finished, or stopped the script, takes ticks.
@@ -512,7 +551,7 @@ impl ExecutionController {
             Ok(()) => {
                 if let Some(live) = live {
                     self.execute_event(
-                        history,
+                        &history,
                         live.clone(),
                         BarPhase::RealtimeTick { is_new: true },
                         true,
@@ -529,7 +568,7 @@ impl ExecutionController {
         }
         self.partial |= !takes_ticks;
         self.live_open_time = live.map(|bar| bar.open_time).filter(|_| takes_ticks);
-        self.bars = bars.to_vec();
+        self.bars = Arc::clone(bars);
         self.last_error = error.clone();
         (alerts, error, true)
     }
@@ -543,8 +582,10 @@ impl ExecutionController {
             ran_as_seen
                 && kept < history.len()
                 && kept <= self.bars.len()
-                && self.bars[..kept]
-                    .iter()
+                && self
+                    .bars
+                    .from_index(0)
+                    .take(kept)
                     .zip(history)
                     .all(|(seen, now)| same_bar(seen, now))
         })
@@ -584,24 +625,25 @@ impl ExecutionController {
     /// may have dropped out of the front of the window), holds every later one up to the newest
     /// seen, and agrees with them ([`Self::agrees_with`]); the newest seen may differ only while
     /// it was forming. Anything else is another history, replayed from the start.
-    fn continuation(&self, next: &[Kline], settle_ms: i64) -> Option<Step> {
+    fn continuation(&self, next: &BarSnapshot, settle_ms: i64) -> Option<Step> {
         if self.partial {
             return None;
         }
-        let first = next.first()?.open_time;
-        let trimmed = self.bars.partition_point(|bar| bar.open_time < first);
-        let seen = &self.bars[trimmed..];
-        let (old_last, before) = seen.split_last()?;
-        if seen[0].open_time != first {
+        let first = next.get(0)?.open_time;
+        let old_last = self.bars.last()?;
+        let prefix = self.bars.before_last();
+        let trimmed = prefix.partition_point(|bar| bar.open_time < first);
+        let before = &prefix[trimmed..];
+        if before.first().unwrap_or(old_last).open_time != first {
             return None;
         }
         let now_last = next.get(before.len())?;
         if now_last.open_time != old_last.open_time
-            || !self.agrees_with(before, &next[..before.len()], settle_ms)
+            || !self.agrees_with(before, &next.before_last()[..before.len()], settle_ms)
         {
             return None;
         }
-        let added = next.len() - seen.len();
+        let added = next.len() - before.len() - 1;
         let was_forming = self.live_open_time == Some(old_last.open_time);
         (was_forming || (added > 0 && now_last.is_same_bar(old_last)))
             .then_some(Step { trimmed, added })
@@ -708,13 +750,25 @@ fn script_error(error: RunError) -> Option<Diagnostic> {
     }
 }
 
+/// Compare the replacement candle and the shared history without flattening either snapshot.
+fn same_snapshot(seen: &BarSnapshot, next: &BarSnapshot) -> bool {
+    match (seen.last(), next.last()) {
+        (Some(a), Some(b)) => a.is_same_bar(b) && same_bars(seen.before_last(), next.before_last()),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Whether `next` is the history `seen` was, at most with its two newest bars changed or bars added
 /// after them.
-fn has_same_history(seen: &[Kline], next: &[Kline]) -> bool {
+fn has_same_history(seen: &BarSnapshot, next: &BarSnapshot) -> bool {
     let settled = seen.len().saturating_sub(2);
     next.len() >= seen.len()
-        && seen.first().map(|bar| bar.open_time) == next.first().map(|bar| bar.open_time)
-        && same_bars(&seen[..settled], &next[..settled])
+        && seen.get(0).map(|bar| bar.open_time) == next.get(0).map(|bar| bar.open_time)
+        && same_bars(
+            &seen.before_last()[..settled],
+            &next.before_last()[..settled],
+        )
 }
 
 #[cfg(test)]
@@ -750,16 +804,52 @@ mod tests {
     }
 
     #[test]
+    fn a_worker_can_miss_an_append_and_receive_its_updated_tail() {
+        let mut run = controller(
+            "//@version=6\nindicator(\"T\")\nplot(close)\nalert(\"tick\", alert.freq_all)",
+        );
+        let mut data = vec![bar(0, 10.0)];
+        data[0].volume = f64::NAN;
+        let initial = Arc::new(BarSnapshot::new(Arc::new(data.clone())));
+        run.update_shared(&initial, None, 30_000);
+        assert!(Arc::ptr_eq(&run.bars, &initial));
+        data.push(bar(60_000, 11.0));
+        data[1].volume = f64::NAN;
+        let skipped = initial.updated(&data);
+        data[1].close = 12.0;
+        let latest = skipped.updated(&data);
+        let result = run.update_shared(&latest, None, 70_000);
+        assert!(!result.rebuilt);
+        assert!(Arc::ptr_eq(&run.bars, &latest));
+        assert_eq!(result.output.plots[0].values.at(1), Some(12.0));
+        assert_eq!(skipped.last().unwrap().close, 11.0);
+        // An independently published copy of that tick is quiet even with unknown volume.
+        let copy = Arc::new(BarSnapshot::new(Arc::new(data)));
+        let quiet = run.update_shared(&copy, None, 71_000);
+        assert!(!quiet.rebuilt);
+        assert!(quiet.alerts.is_empty());
+        let closed = run.update_shared(&latest, Some((0, 60_000)), 121_000);
+        assert!(closed.rebuilt);
+        assert_eq!(closed.output.plots[0].values.at(1), Some(12.0));
+    }
+
+    #[test]
     fn forming_bar_updates_recompute_output_without_growing_history() {
         let mut controller = controller("//@version=6\nindicator(\"T\")\nplot(close)");
         let first = controller.update(&[bar(0, 10.0)], None, 30_000);
         assert!(first.rebuilt);
-        assert_eq!(first.output.plots[0].values.last(), Some(&Some(10.0)));
+        assert_eq!(
+            first.output.plots[0].values.iter().next_back(),
+            Some(Some(10.0))
+        );
 
         let second = controller.update(&[bar(0, 20.0)], None, 40_000);
         assert!(!second.rebuilt);
         assert_eq!(second.output.bar_count, 1);
-        assert_eq!(second.output.plots[0].values.last(), Some(&Some(20.0)));
+        assert_eq!(
+            second.output.plots[0].values.iter().next_back(),
+            Some(Some(20.0))
+        );
     }
 
     #[test]
@@ -793,7 +883,10 @@ mod tests {
         let tick = controller.update(&[bar(0, 10.0)], None, 10_000);
         assert!(tick.output.plots.is_empty());
         let close = controller.update(&[bar(0, 12.0)], None, 60_000);
-        assert_eq!(close.output.plots[0].values.last(), Some(&Some(12.0)));
+        assert_eq!(
+            close.output.plots[0].values.iter().next_back(),
+            Some(Some(12.0))
+        );
     }
 
     /// 60-second bars, `count` of them, all long closed by the time `AFTER` comes.
@@ -821,7 +914,7 @@ mod tests {
             None,
         )
         .expect("valid controller");
-        let confirmed = |update: &ExecutionUpdate| update.output.plots[0].values.last().copied();
+        let confirmed = |update: &ExecutionUpdate| update.output.plots[0].values.iter().next_back();
 
         let loaded = controller.update(&[bar(0, 10.0)], None, 660_000);
         assert_eq!(confirmed(&loaded), Some(Some(0.0)), "still forming");
@@ -995,7 +1088,7 @@ mod tests {
         );
         // The bar it failed on is not shown; the one before it is.
         assert_eq!(failed.output.bar_count, 1);
-        assert_eq!(failed.output.plots[0].values, [Some(10.0)]);
+        assert_eq!(failed.output.plots[0].values.to_vec(), [Some(10.0)]);
         // Another closed bar arrives: the script does not run again, and it still says why.
         let next = controller.update(&history(3), None, AFTER);
         assert_eq!(
@@ -1003,7 +1096,7 @@ mod tests {
             Some("boom")
         );
         assert_eq!(next.output.bar_count, 1);
-        assert_eq!(next.output.plots[0].values, [Some(10.0)]);
+        assert_eq!(next.output.plots[0].values.to_vec(), [Some(10.0)]);
         assert!(!next.rebuilt);
     }
 
@@ -1275,7 +1368,7 @@ mod tests {
             })
             .collect();
         let update = controller.update(&bars, None, 4 * hour + 40 * 60_000);
-        let at = |plot: usize, bar: usize| update.output.plots[plot].values[bar];
+        let at = |plot: usize, bar: usize| update.output.plots[plot].values.at(bar);
         for plot in 0..3 {
             assert_eq!(at(plot, 3), Some(-1.0), "the last history bar, plot {plot}");
         }
@@ -1316,7 +1409,7 @@ mod tests {
             })
             .collect();
         let update = controller.update(&bars, None, 4 * hour + 40 * 60_000);
-        let at = |plot: usize, bar: usize| update.output.plots[plot].values[bar];
+        let at = |plot: usize, bar: usize| update.output.plots[plot].values.at(bar);
         assert_eq!(
             at(0, 3),
             Some(-1.0),
@@ -1360,7 +1453,7 @@ mod tests {
             .collect();
         let update = controller.update(&bars, None, 4 * hour + 40 * 60_000);
         assert!(update.error.is_none(), "{:?}", update.error);
-        let at = |plot: usize, bar: usize| update.output.plots[plot].values[bar];
+        let at = |plot: usize, bar: usize| update.output.plots[plot].values.at(bar);
         let quarter = 900_000.0;
         assert_eq!(
             at(0, 3),
@@ -1464,8 +1557,8 @@ mod tests {
             .collect();
         let update = controller.update(&bars, None, 4 * hour + 40 * 60_000);
         assert_eq!(
-            update.output.plots[0].values.last(),
-            Some(&Some(3.0)),
+            update.output.plots[0].values.iter().next_back(),
+            Some(Some(3.0)),
             "4:00, 4:15 and 4:30 at the load"
         );
         // 4:50: the 4:45 candle has opened, the bar's price has moved, and the series is old enough.
@@ -1473,8 +1566,8 @@ mod tests {
         bars[4].close = 2.0;
         let update = controller.update(&bars, None, 4 * hour + 50 * 60_000);
         assert_eq!(
-            update.output.plots[0].values.last(),
-            Some(&Some(4.0)),
+            update.output.plots[0].values.iter().next_back(),
+            Some(Some(4.0)),
             "the candle that opened since is counted"
         );
     }
@@ -1518,7 +1611,7 @@ mod tests {
             let update = controller.update(&bars, None, 5 * hour + 40 * 60_000);
             assert!(update.error.is_none(), "{symbol}: {:?}", update.error);
             let plotted =
-                |plot: usize| -> Vec<Option<f64>> { update.output.plots[plot].values.clone() };
+                |plot: usize| -> Vec<Option<f64>> { update.output.plots[plot].values.to_vec() };
             let two = 2.0 * hour as f64;
             assert_eq!(
                 plotted(0),
@@ -1585,7 +1678,13 @@ mod tests {
             assert!(!update.rebuilt);
         }
         assert!(update.error.is_none(), "{:?}", update.error);
-        let last = |plot: usize| update.output.plots[plot].values[10..].to_vec();
+        let last = |plot: usize| {
+            update.output.plots[plot]
+                .values
+                .iter()
+                .skip(10)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(last(0), [Some(10.0), Some(11.0), Some(12.0), Some(13.0)]);
         assert_eq!(last(1), [Some(1.0); 4]);
         assert_eq!(last(2), [Some(1.0); 4], "an added history bar is confirmed");
@@ -1656,7 +1755,13 @@ mod tests {
             failing: None,
         });
         let update = stepped_to(&mut controller, 25);
-        let last = |plot: usize| update.output.plots[plot].values[21..].to_vec();
+        let last = |plot: usize| {
+            update.output.plots[plot]
+                .values
+                .iter()
+                .skip(21)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
             last(0),
             [None, None, Some(100.0), Some(100.0), Some(100.0)],
@@ -1689,12 +1794,12 @@ mod tests {
         });
         // Hour 23 closes the first day, and the ask for it fails.
         let update = stepped_to(&mut controller, 24);
-        assert_eq!(update.output.plots[1].values[24], Some(100.0), "kept");
+        assert_eq!(update.output.plots[1].values.at(24), Some(100.0), "kept");
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
         controller.session.security_retry_after = std::time::Duration::ZERO;
         let update = controller.update(&hours(26), None, AFTER);
         assert_eq!(
-            update.output.plots[1].values[25],
+            update.output.plots[1].values.at(25),
             Some(101.0),
             "asked again"
         );
@@ -1736,7 +1841,11 @@ mod tests {
             assert!(!update.rebuilt);
         }
         assert!(update.error.is_none(), "{:?}", update.error);
-        let values = update.output.plots[0].values[10..].to_vec();
+        let values = update.output.plots[0]
+            .values
+            .iter()
+            .skip(10)
+            .collect::<Vec<_>>();
         (controller, values)
     }
 
@@ -1798,7 +1907,11 @@ mod tests {
         assert_eq!(values, [Some(9.0); 5]);
         controller.session.security_retry_after = std::time::Duration::ZERO;
         let update = controller.update(&hours(16), None, AFTER);
-        assert_eq!(update.output.plots[0].values[15], Some(14.0), "once it is");
+        assert_eq!(
+            update.output.plots[0].values.at(15),
+            Some(14.0),
+            "once it is"
+        );
     }
 
     /// Only the newest three hourly candles the chart reaches.

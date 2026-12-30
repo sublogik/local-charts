@@ -48,6 +48,9 @@ pub struct Outcome {
     /// The refusals are the venue's own word about those symbols (a list of everything it has, or
     /// a symbol asked for by name), so they hold even when no neighbour of them was asked for.
     pub complete: bool,
+    /// Symbols the venue could not ask yet because its slots were all in use. No failure: they
+    /// are asked again in the next round, without a backoff for the ones that were priced.
+    pub waiting: HashSet<String>,
 }
 
 /// One request round's answer: what the engine merges, and the work the venue wants run once the
@@ -106,6 +109,7 @@ impl Outcome {
         self.rejected.extend(part.rejected);
         self.failed.extend(part.failed);
         self.complete |= part.complete;
+        self.waiting.extend(part.waiting);
     }
 
     /// The failure that decides the venue's backoff: a rate limit outranks a plain failure, which

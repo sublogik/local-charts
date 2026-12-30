@@ -14,11 +14,13 @@ use ibapi::market_data::historical::{
     BarSize, BarTimestamp, HistoricalDataFrame, ToDuration, WhatToShow,
 };
 use ibapi::subscriptions::SubscriptionItem;
-use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error, Stamp};
-use local_charts_market_core::Timeframe;
+use local_charts_market::ports::gateway::{
+    Bar, BarFeed, BarFeeds, BarsRequest, Error, Stamp, ticker,
+};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::option;
 use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{Timeframe, VenueSymbol};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -143,12 +145,45 @@ pub(in crate::service::wiring) fn is_trading_now(ticker: &str, feed: BarFeed, no
 
 pub(super) type LiveKey = (String, Timeframe, BarFeed);
 
+impl TwsGateway {
+    /// Last update on a feed the chart actually reads. A different session can
+    /// be trading even when this one is silent.
+    pub(crate) fn bars_updated(&self, market: &VenueSymbol, length: Timeframe) -> Option<i64> {
+        let id = market.as_str();
+        let feeds = BarFeeds::for_chart(
+            local_charts_market_core::market::ibkr_listing::parse(id),
+            market.session(),
+        );
+        let ticker = ticker(id);
+        lock(&self.live)
+            .iter()
+            .filter(|((held, of, feed), _)| {
+                *held == ticker
+                    && *of == length
+                    && (*feed == feeds.primary || Some(*feed) == feeds.night)
+            })
+            .filter_map(|(_, live)| {
+                let word = lock(&live.word);
+                word.from_update.then_some(word.current_ms)
+            })
+            .max()
+    }
+
+    /// How many more markets can be followed before one that is followed now is given up.
+    pub(crate) fn room(&self) -> usize {
+        let cap = kept_limit(super::config::current().reserved_lines());
+        cap.saturating_sub(lock(&self.live).len().max(self.lines.open()))
+    }
+}
+
 /// What a stream last had from the program, and how it was asked since.
 #[derive(Clone, Copy)]
 struct Word {
     /// When its bars were current: as the last update came, or as the request went out that they
     /// answer, which can be on the other side of a close.
     current_ms: i64,
+    /// Phone freshness counts only live updates, never the initial snapshot.
+    from_update: bool,
     /// When the program last sent a bar.
     heard: Instant,
     /// The same, or when it last could not be asked again.
@@ -235,6 +270,7 @@ impl Live {
         let now = Instant::now();
         *lock(&self.word) = Word {
             current_ms: (self.now_ms)(),
+            from_update: true,
             heard: now,
             tried: now,
             failed: 0,
@@ -820,6 +856,7 @@ fn ask(
         touched: std::sync::Mutex::new(Instant::now()),
         word: std::sync::Mutex::new(Word {
             current_ms: sent_ms.get().unwrap_or_else(now_ms),
+            from_update: false,
             heard: answered,
             tried: answered,
             failed: 0,

@@ -4,15 +4,11 @@
 use crate::i18n::tr;
 use crate::model::portfolio::format::PortfolioValueFormatter;
 use crate::model::portfolio::statistics::PortfolioStatistics;
-use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
-use crate::ui::portfolio::blocks::{
-    HERO_HEIGHT, HERO_PADDING, caption_color, change_block, glow, lift, text_at, tone_or,
-};
-use crate::ui::portfolio::table::{tone_color, tone_option};
+use crate::ui::portfolio::blocks::{caption_color, tone_or};
+use crate::ui::portfolio::overview::hero::text;
 use crate::ui::theme;
-use eframe::egui::{Align2, Color32, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
-
+use eframe::egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 /// How the profit divides between what is banked and what is still open, as shares of the two
 /// magnitudes. `None` when there is neither.
 pub fn composition_shares(unrealized: f64, realized: f64) -> Option<[f32; 2]> {
@@ -36,197 +32,190 @@ pub fn win_shares(winners: usize, losers: usize, priced: usize) -> [f32; 3] {
     [share(winners), share(losers), share(level)]
 }
 
-/// Total P&L large, how it splits between realized and unrealized in the middle, and the last
-/// day's move at the edge.
-pub(super) fn statistics_hero(
-    ui: &mut Ui,
-    f: PortfolioValueFormatter,
-    stats: &PortfolioStatistics,
-) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), HERO_HEIGHT), Sense::hover());
-    let total = stats.total_pnl();
-    let tone = f.tone(Some(total));
-    let tint = tone.map_or(theme::SYSTEM_ACCENT, tone_color);
-    lift(ui, rect, 16.0);
-    if stats.asset_count > 0 {
-        glow(ui, rect, tint);
-    }
-    let inner = rect.shrink(HERO_PADDING);
-    let secondary = caption_color();
-
-    let chip = Rect::from_center_size(
-        pos2(inner.left() + 11.0, inner.top() + 11.0),
-        Vec2::splat(22.0),
+/// All four numbers are the same statistics shown in the other sections.
+/// On compact windows give the breakdown its own row, so neither of its
+/// amounts disappears when a translation needs more space.
+pub(super) fn statistics_hero(ui: &mut Ui, input: &super::StatisticsInput) {
+    let f = input.formatter;
+    let stats = input.stats;
+    let available = input.status.has_prices();
+    let width = ui.available_width();
+    let narrow = width < 685.;
+    let (area, _) = ui.allocate_exact_size(
+        vec2(width, if narrow { 186. } else { 111. }),
+        Sense::hover(),
     );
-    ui.painter()
-        .rect_filled(chip, 7.0, theme::SYSTEM_ACCENT.gamma_multiply(0.14));
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(chip.center(), Vec2::splat(13.0)),
-        Icon::ChartUptrend,
-        theme::SYSTEM_ACCENT,
+    ui.painter().rect_filled(area, 0., theme::floating());
+    ui.painter().hline(
+        area.x_range(),
+        area.bottom() - 0.5,
+        Stroke::new(1., theme::separator()),
     );
-    let name = text_at(
-        ui,
-        pos2(chip.right() + 9.0, chip.center().y),
-        Align2::LEFT_CENTER,
-        tr!("Total P&L"),
-        15.0,
-        SEMIBOLD,
-        theme::text_primary(),
-    );
-    let all_time = text_at(
-        ui,
-        pos2(name.right() + 6.0, chip.center().y),
-        Align2::LEFT_CENTER,
-        tr!("· All time"),
-        15.0,
-        REGULAR,
-        secondary,
-    );
-    let balance = text_at(
-        ui,
-        pos2(inner.left(), inner.top() + 32.0),
-        Align2::LEFT_TOP,
-        &f.signed_money(total),
-        40.0,
-        SEMIBOLD,
-        tone_or(tone, theme::text_primary()),
-    );
-
-    // The return on what was put in, in the figure's own colour.
-    let caption_middle = inner.bottom() - 6.0;
-    let mut left_end = all_time.right().max(balance.right());
-    if stats.cost_basis > 0.0 {
-        let percent = total / stats.cost_basis;
-        let figure = text_at(
-            ui,
-            pos2(inner.left(), caption_middle),
-            Align2::LEFT_CENTER,
-            &f.signed_percent(percent, 2),
-            kit::size::CAPTION,
-            MEDIUM,
-            tone_or(f.tone(Some(percent)), secondary),
-        );
-        let rest = text_at(
-            ui,
-            pos2(figure.right() + 5.0, caption_middle),
-            Align2::LEFT_CENTER,
-            tr!("on cost basis"),
-            kit::size::CAPTION,
-            REGULAR,
-            secondary,
-        );
-        left_end = left_end.max(rest.right());
+    let inset = if narrow { 12. } else { 22. };
+    let inner = area.shrink2(vec2(inset, 13.));
+    let first = inner.with_max_y(inner.top() + 80.);
+    let left = first.with_max_x(first.left() + first.width() * if narrow { 0.54 } else { 0.335 });
+    let right = first.with_min_x(first.right() - first.width() * if narrow { 0.42 } else { 0.25 });
+    let room = if narrow {
+        inner.with_min_y(first.bottom() + 6.)
     } else {
-        let none = text_at(
-            ui,
-            pos2(inner.left(), caption_middle),
-            Align2::LEFT_CENTER,
-            tr!("No cost basis yet"),
-            kit::size::CAPTION,
-            REGULAR,
-            secondary,
-        );
-        left_end = left_end.max(none.right());
-    }
-
-    let middle = rect.center().y;
-    let edge = change_block(
+        first
+            .with_min_x(left.right() + 14.)
+            .with_max_x(right.left() - 14.)
+    };
+    let muted = caption_color();
+    let ink = theme::text_primary();
+    let total = stats.total_pnl();
+    let tint = tone_or(f.tone(available.then_some(total)), ink);
+    let title = format!("{} {}", tr!("Total P&L"), tr!("· All time"));
+    text(
         ui,
-        f,
+        left,
+        Align2::LEFT_TOP,
+        &title,
+        kit::size::SUBHEADLINE,
+        MEDIUM,
+        muted,
+    );
+    text(
+        ui,
+        left,
+        Align2::LEFT_CENTER,
+        &if available {
+            f.signed_money(total)
+        } else {
+            "—".to_owned()
+        },
+        if narrow { 22. } else { 29. },
+        SEMIBOLD,
+        tint,
+    );
+    let basis = if !input.status.complete() {
+        input.caption.to_owned()
+    } else if stats.cost_basis > 0. {
+        format!(
+            "{}  {}",
+            f.signed_percent(total / stats.cost_basis, 2),
+            tr!("on cost basis")
+        )
+    } else {
+        tr!("No cost basis yet").to_owned()
+    };
+    text(
+        ui,
+        left,
+        Align2::LEFT_BOTTOM,
+        &basis,
+        kit::size::SUBHEADLINE,
+        REGULAR,
+        muted,
+    );
+    let day = stats.day_change;
+    let tint = tone_or(f.tone(day.map(|v| v.amount)), ink);
+    let amount = day.map_or("—".to_owned(), |v| f.signed_money(v.amount));
+    let percent = day
+        .and_then(|v| v.percentage)
+        .map_or("—".to_owned(), |p| f.signed_percent(p, 2));
+    text(
+        ui,
+        right,
+        Align2::RIGHT_TOP,
         tr!("24h"),
-        stats.day_change.map(|d| d.amount),
-        stats.day_change.and_then(|d| d.percentage),
-        pos2(inner.right(), middle),
+        kit::size::SUBHEADLINE,
+        MEDIUM,
+        muted,
     );
-    ui.painter().vline(
-        edge - 18.0,
-        middle - 26.0..=middle + 26.0,
-        Stroke::new(1.0, theme::separator().gamma_multiply(0.7)),
+    text(
+        ui,
+        right,
+        Align2::RIGHT_CENTER,
+        &amount,
+        20.,
+        SEMIBOLD,
+        tint,
     );
-    let room = Rect::from_min_max(
-        pos2(left_end + 36.0, inner.top() + 4.0),
-        pos2(edge - 36.0, inner.bottom() - 4.0),
+    text(
+        ui,
+        right,
+        Align2::RIGHT_BOTTOM,
+        &percent,
+        kit::size::SUBHEADLINE,
+        MEDIUM,
+        tint,
     );
-    if room.width() >= 220.0 {
-        composition(ui, f, room, stats);
-    }
+    composition(ui, f, room, stats, available);
 }
 
-/// A bar of realized against unrealized profit, with a line each beneath it.
-fn composition(ui: &Ui, f: PortfolioValueFormatter, room: Rect, stats: &PortfolioStatistics) {
-    let secondary = caption_color();
-    let room = Rect::from_min_size(room.min, vec2(room.width().min(420.0), room.height()));
-    let top = room.center().y - 37.0;
-    text_at(
+fn composition(
+    ui: &Ui,
+    f: PortfolioValueFormatter,
+    room: Rect,
+    stats: &PortfolioStatistics,
+    available: bool,
+) {
+    let muted = caption_color();
+    text(
         ui,
-        pos2(room.left(), top),
+        room,
         Align2::LEFT_TOP,
         tr!("Breakdown"),
-        kit::size::CAPTION,
-        REGULAR,
-        secondary,
+        kit::size::SUBHEADLINE,
+        MEDIUM,
+        muted,
     );
-    let open = (stats.unrealized_pnl, 1.0);
-    let banked = (stats.realized_pnl, 0.55);
-    let colour = |(amount, strength): (f64, f32)| {
-        tone_option(f.tone(Some(amount))).map_or(theme::ink(80), |c| c.gamma_multiply(strength))
+    let open = stats.unrealized_pnl;
+    let banked = stats.realized_pnl;
+    let bar = Rect::from_min_size(pos2(room.left(), room.top() + 23.), vec2(room.width(), 7.));
+    let tint = |amount: f64, alpha: f32| {
+        tone_or(f.tone(Some(amount)), theme::ink(78)).gamma_multiply(alpha)
     };
-
-    let bar = Rect::from_min_size(pos2(room.left(), top + 22.0), vec2(room.width(), 10.0));
-    ui.painter().rect_filled(bar, 5.0, theme::ink(10));
-    if let Some([open_share, banked_share]) =
-        composition_shares(stats.unrealized_pnl, stats.realized_pnl)
-    {
-        let gap = if open_share > 0.0 && banked_share > 0.0 {
-            3.0
+    if available && let Some([open_share, banked_share]) = composition_shares(open, banked) {
+        let gap = if open_share > 0. && banked_share > 0. {
+            2.
         } else {
-            0.0
+            0.
         };
-        let usable = bar.width() - gap;
-        let open_width = usable * open_share;
-        let paint = |left: f32, width: f32, colour: Color32| {
-            if width > 0.0 {
-                ui.painter().rect_filled(
-                    Rect::from_min_size(pos2(left, bar.top()), vec2(width, bar.height())),
-                    5.0,
-                    colour,
-                );
-            }
-        };
-        paint(bar.left(), open_width, colour(open));
-        paint(
-            bar.left() + open_width + gap,
-            usable * banked_share,
-            colour(banked),
-        );
+        let x = bar.left() + (bar.width() - gap) * open_share;
+        ui.painter()
+            .rect_filled(bar.with_max_x(x), 1., tint(open, 1.));
+        ui.painter()
+            .rect_filled(bar.with_min_x(x + gap), 1., tint(banked, 0.6));
+    } else {
+        ui.painter().rect_filled(bar, 1., theme::ink(20));
     }
-
-    for (index, (label, figure)) in [(tr!("Unrealized"), open), (tr!("Realized"), banked)]
+    for (i, (label, amount)) in [(tr!("Unrealized"), open), (tr!("Realized"), banked)]
         .into_iter()
         .enumerate()
     {
-        let y = top + 46.0 + index as f32 * 20.0;
-        ui.painter()
-            .circle_filled(pos2(room.left() + 4.0, y), 3.5, colour(figure));
-        text_at(
+        let y = room.top() + 45. + i as f32 * 22.;
+        let row = Rect::from_center_size(pos2(room.center().x, y), vec2(room.width(), 20.));
+        ui.painter().rect_filled(
+            Rect::from_center_size(pos2(row.left() + 4., y), vec2(8., 8.)),
+            1.,
+            tint(amount, if i == 0 { 1. } else { 0.6 }),
+        );
+        text(
             ui,
-            pos2(room.left() + 14.0, y),
+            row.with_min_x(row.left() + 14.)
+                .with_max_x(row.center().x - 4.),
             Align2::LEFT_CENTER,
             label,
-            kit::size::CAPTION,
+            kit::size::SUBHEADLINE,
             REGULAR,
-            secondary,
+            muted,
         );
-        text_at(
+        text(
             ui,
-            pos2(room.right(), y),
+            row.with_min_x(row.center().x + 4.),
             Align2::RIGHT_CENTER,
-            &f.signed_money(figure.0),
-            kit::size::CAPTION,
+            &if !available && i == 0 {
+                "—".into()
+            } else {
+                f.signed_money(amount)
+            },
+            kit::size::SUBHEADLINE,
             MEDIUM,
-            tone_or(f.tone(Some(figure.0)), theme::text_primary()),
+            tone_or(f.tone(Some(amount)), theme::text_primary()),
         );
     }
 }

@@ -17,6 +17,8 @@ pub(crate) mod configured_timeframe;
 #[cfg(feature = "corpus")]
 pub(crate) mod corpus;
 #[cfg(test)]
+mod determinism;
+#[cfg(test)]
 mod exits;
 #[cfg(test)]
 mod fills;

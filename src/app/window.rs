@@ -18,6 +18,7 @@ use crate::host::tab::window::TabWindowHost;
 use crate::host::update::{Phase, UpdateHost, UpdateView};
 use crate::i18n::tr;
 use crate::model::alert::{AlertRuntimeCommand, AlertRuntimeCommandPayload};
+use crate::model::pages::{ListPages, PagedList};
 use crate::model::tab::saved_window::WindowState;
 use crate::model::tab::windows::WindowId;
 use crate::model::watchlist::WatchlistInstrument;
@@ -28,6 +29,7 @@ use crate::ui::alert::banner::{BannerAction, SharedAlertBanner};
 use crate::ui::chart::symbol_picker;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
+use crate::ui::settings::app_themes::preview::Preview;
 use crate::ui::settings::mcp::McpSettingsInput;
 use crate::ui::settings::window;
 use crate::ui::shortcut;
@@ -46,6 +48,28 @@ pub(super) fn doji_viewport_id() -> egui::ViewportId {
 
 pub(super) fn settings_viewport_id() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("degenview-settings")
+}
+
+/// Take a bounded copy while the chart is unlocked by the other viewports.
+/// The chart has already applied adjustments and the replay cut. A current quote
+/// must never leak into a replay, even if it is already in the quote book.
+fn settings_preview(tabs: &SharedTabs, quotes: &WatchlistQuoteBook) -> Option<Preview> {
+    let content = tabs.content(tabs.focused_tab())?;
+    let (mut preview, instrument) = {
+        let tab = lock(&content);
+        let TabContent::Chart(chart) = &*tab else {
+            return None;
+        };
+        let data = chart.chart_data(chart.focused_market_chart_id()?)?;
+        let title = chart.tab_chart()?;
+        let quoted = data.replay_ms.is_none() && title.wants_quote();
+        (
+            Preview::new(title, data.timeframe, data.candles),
+            quoted.then_some(data.instrument),
+        )
+    };
+    preview.quote = instrument.and_then(|market| quotes.get(&market));
+    Some(preview)
 }
 
 /// Brings an already-open Settings or Alerts window in front of the tab windows. Asking to open
@@ -77,6 +101,7 @@ pub(super) struct WindowEnv {
     pub(super) paper_host: Arc<Mutex<PaperHost>>,
     pub(super) trading_hub: Arc<crate::host::trading::TradingHub>,
     pub(super) alert_host: Arc<Mutex<AlertHost>>,
+    pub(super) alert_scripts: Arc<Mutex<crate::host::pine::subscription::PineSubscriptionHost>>,
     pub(super) alert_fx: SharedFxRates,
     pub(super) app_actions: Arc<Mutex<Vec<AppAction>>>,
     pub(super) session_save_error: SessionSaveError,
@@ -86,6 +111,9 @@ pub(super) struct WindowEnv {
     pub(super) liquidations: crate::host::liquidation::LiquidationHost,
     pub(super) fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
     pub(super) calendar: crate::host::calendar::CalendarHost,
+    pub(super) account: crate::host::account::AccountHost,
+    pub(super) news: crate::host::news::NewsHost,
+    pub(super) quote_access: crate::service::watchlist_quotes::QuoteAccess,
     pub(super) taker_flow: crate::host::taker_flow::TakerFlowHost,
     pub(super) depth: crate::host::depth::DepthHost,
     pub(super) mcp_questions: McpQuestions,
@@ -107,11 +135,14 @@ fn show_window(
 ) {
     let ctx = ui.ctx().clone();
     crate::graphics::observe_frame(&ctx);
-    let exits = crate::build_info::WINDOW_CLOSE_EXITS && !env.tabs.is_screener_window(window_id);
+    let exits = crate::build_info::WINDOW_CLOSE_EXITS && !env.tabs.is_page_window(window_id);
     if ui.input(|input| input.viewport().close_requested()) {
         // Let the coordinator flush the whole desktop and ask about edited scripts
         // while every tab is still alive. Never let the OS destroy a strip first.
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        env.updates
+            .desktop
+            .note_viewport_focus(ctx.viewport_id(), false);
         env.updates.close_review_in(ctx.viewport_id());
         env.tabs.windows().request_close_window(window_id, exits);
         ctx.request_repaint_of(egui::ViewportId::ROOT);
@@ -123,7 +154,12 @@ fn show_window(
     crate::ui::window::chrome::paint_rounded_corners(&ctx);
     native_bridge::center_traffic_lights(tab_bar::HEIGHT);
     native_bridge::round_window_corners();
-    let focused = ui.input(|input| input.viewport().focused == Some(true));
+    let focused = ui.input(|input| {
+        input.viewport().focused == Some(true) && input.viewport().minimized != Some(true)
+    });
+    env.updates
+        .desktop
+        .note_viewport_focus(ctx.viewport_id(), focused);
     if focused {
         env.tabs.windows().note_focused(window_id);
     }
@@ -291,6 +327,9 @@ fn show_window(
                 WatchlistInstrument::new(asset.instrument, asset.name, asset.symbol),
             ),
             BannerAction::EditAlert(id) => AppAction::EditPriceAlert(id),
+            BannerAction::FromCard { event_id, snooze } => {
+                AppAction::AlertFromCard { event_id, snooze }
+            }
         });
         ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
@@ -579,6 +618,7 @@ impl LocalChartsApp {
             paper_host: Arc::clone(&self.paper),
             trading_hub: Arc::clone(&self.trading_hub),
             alert_host: Arc::clone(self.alerts.host()),
+            alert_scripts: self.pine_host.clone(),
             alert_fx: self.alerts.fx_shared().clone(),
             app_actions: Arc::clone(&self.actions),
             session_save_error: self.session.error().clone(),
@@ -588,6 +628,12 @@ impl LocalChartsApp {
             liquidations: self.liquidations.clone(),
             fundamentals: self.fundamentals.clone(),
             calendar: self.calendar.clone(),
+            account: self.account.clone(),
+            news: self.news.clone(),
+            quote_access: crate::service::watchlist_quotes::QuoteAccess {
+                book: self.quote_book.clone(),
+                coordinator: self.quote_coordinator.clone(),
+            },
             taker_flow: self.taker_flow.clone(),
             depth: self.depth.clone(),
             mcp_questions: self.mcp.questions().clone(),
@@ -596,7 +642,32 @@ impl LocalChartsApp {
             alert_banner: self.alerts.banner().clone(),
             quote_book: self.quote_book.clone(),
         };
-        for (window, placement) in self.tabs.windows().snapshot() {
+        let windows = self.tabs.windows().snapshot();
+        let mut live_viewports: std::collections::HashSet<egui::ViewportId> = windows
+            .iter()
+            .map(|(window, _)| TabWindowHost::viewport_id(window.id))
+            .chain([egui::ViewportId::ROOT])
+            .collect();
+        if self.mcp.doji().wants_window() {
+            live_viewports.insert(doji_viewport_id());
+        }
+        if self.settings_host.lock().is_ok_and(|host| host.is_open()) {
+            live_viewports.insert(settings_viewport_id());
+        }
+        if self.alerts.window_is_open() {
+            live_viewports.insert(crate::app::alert::alerts_viewport_id());
+        }
+        if self.alerts.script_editor_is_open() {
+            live_viewports.insert(crate::app::alert::script_editor_viewport_id());
+        }
+        if self.financials.is_open() {
+            live_viewports.insert(crate::app::financials::viewport_id());
+        }
+        self.updates
+            .desktop
+            .retain_focused_viewports(|id| live_viewports.contains(&id));
+        crate::host::publish_live_viewports(ctx, live_viewports);
+        for (window, placement) in windows {
             let (title, tab_min) = env
                 .tabs
                 .content(window.active)
@@ -605,6 +676,7 @@ impl LocalChartsApp {
                     let min = match &*content {
                         TabContent::Pine(_) => Some([620.0, symbol_picker::MIN_HOST_SIZE[1]]),
                         TabContent::Screener(_) => Some([480.0, 480.0]),
+                        TabContent::News(_) => Some([360.0, 360.0]),
                         _ => None,
                     };
                     Some((content.title(), min))
@@ -633,12 +705,8 @@ impl LocalChartsApp {
                 },
             );
         }
-        // With a Pine Studio open, ⌘Q is answered by the app (see `request_quit`).
-        native_bridge::intercept_quit(self.tabs.slots().iter().any(|tab| {
-            tab.content
-                .lock()
-                .is_ok_and(|content| matches!(&*content, TabContent::Pine(_)))
-        }));
+        // AppKit must let the app save layouts and ask about unsaved scripts before ⌘Q.
+        native_bridge::intercept_quit(self.tabs.intercept_quit());
     }
 
     /// The assistant's own window, while it is open and set to sit in one. Closing it with its
@@ -646,9 +714,13 @@ impl LocalChartsApp {
     pub(super) fn sync_doji_viewport(&self, ctx: &egui::Context) {
         let doji = self.mcp.doji().clone();
         if !doji.wants_window() {
+            self.updates
+                .desktop
+                .note_viewport_focus(doji_viewport_id(), false);
             return;
         }
         let app_actions = Arc::clone(&self.actions);
+        let updates = self.updates.clone();
         let builder = crate::ui::window::chrome::branded(
             egui::ViewportBuilder::default()
                 .with_title(tr!("Doji"))
@@ -657,10 +729,19 @@ impl LocalChartsApp {
         );
         ctx.show_viewport_deferred(doji_viewport_id(), builder, move |ui, _class| {
             if ui.input(|input| input.viewport().close_requested()) {
+                updates
+                    .desktop
+                    .note_viewport_focus(doji_viewport_id(), false);
                 doji.close();
                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                 return;
             }
+            let focused = ui.input(|input| {
+                input.viewport().focused == Some(true) && input.viewport().minimized != Some(true)
+            });
+            updates
+                .desktop
+                .note_viewport_focus(doji_viewport_id(), focused);
             let shown = doji.show_window(ui);
             if shown.open_settings
                 && let Ok(mut pending) = app_actions.lock()
@@ -678,6 +759,9 @@ impl LocalChartsApp {
             .map(|host| host.is_open())
             .unwrap_or(false)
         {
+            self.updates
+                .desktop
+                .note_viewport_focus(settings_viewport_id(), false);
             return;
         }
         let host = Arc::clone(&self.settings_host);
@@ -689,27 +773,41 @@ impl LocalChartsApp {
         let app_actions = Arc::clone(&self.actions);
         let updates = self.updates.clone();
         let sync = self.sync.clone();
+        let link = self.link.clone();
         let mcp_questions = self.mcp.questions().clone();
         let doji = self.mcp.doji().clone();
         let trading_hub = Arc::clone(&self.trading_hub);
+        let watchlist = Arc::clone(&self.watchlist);
+        let portfolio = Arc::clone(&self.portfolio);
         let builder = crate::ui::window::chrome::branded(
             egui::ViewportBuilder::default()
                 .with_title(tr!("Settings"))
                 .with_inner_size(window::WINDOW_SIZE)
                 .with_min_inner_size(window::MIN_SIZE),
         );
+        let tabs = self.tabs.shared().clone();
+        let quotes = self.quote_book.clone();
         ctx.show_viewport_deferred(settings_viewport_id(), builder, move |ui, _class| {
-            if ui.input(|input| input.viewport().close_requested()) {
-                if let Ok(mut host) = host.lock() {
-                    host.set_open(false);
-                }
-                // The viewport id is reused when Settings opens again.
-                updates.close_review_in(settings_viewport_id());
-                return;
-            }
+            // Never hold the Settings host or store while acquiring a chart.
+            let preview = if host.lock().is_ok_and(|host| host.wants_chart_preview()) {
+                settings_preview(&tabs, &quotes)
+            } else {
+                None
+            };
+            let closing = ui.input(|input| input.viewport().close_requested());
             // Read before the store is locked, and told of a switch after it is let go: the
             // assistant keeps its source in the store.
             let engine = doji.engine();
+            // The same goes for the lists, whose owners keep their view in the store.
+            let list_pages = ListPages {
+                watchlists: lock(&watchlist)
+                    .lists()
+                    .iter()
+                    .map(|list| (list.id, list.name.clone(), list.display.pages))
+                    .collect(),
+                positions: lock(&portfolio).position_pages(),
+            };
+            let mut paged = Vec::new();
             if let Ok(mut host) = host.lock() {
                 let store = lock(&store);
                 let (notifications, health, alerts) = {
@@ -774,7 +872,13 @@ impl LocalChartsApp {
                 let actions = host.show(
                     &ctx,
                     |state, forms, input, form_inputs| {
-                        window::show(ui, state, forms, input, form_inputs)
+                        let mut page = || window::show(ui, state, forms, input, form_inputs);
+                        if closing {
+                            // Keeps what was typed and not saved yet.
+                            crate::ui::kit::last_look(&ctx, page)
+                        } else {
+                            page()
+                        }
                     },
                     &store,
                     &notifications,
@@ -783,16 +887,28 @@ impl LocalChartsApp {
                     engine,
                     &updates,
                     &sync,
+                    &link,
                     &trading_hub,
+                    &list_pages,
+                    preview.as_ref(),
                     now,
                     &reference_count,
                 );
                 // A question from an MCP client is answered where the user is looking.
-                if ui.input(|input| input.viewport().focused == Some(true)) {
+                let focused = !closing
+                    && ui.input(|input| {
+                        input.viewport().focused == Some(true)
+                            && input.viewport().minimized != Some(true)
+                    });
+                updates
+                    .desktop
+                    .note_viewport_focus(settings_viewport_id(), focused);
+                if focused {
                     mcp_questions.show(ui.ctx(), false);
                 }
                 for action in actions {
                     match action {
+                        SettingsHostAction::SetPages(list, pages) => paged.push((list, pages)),
                         SettingsHostAction::Mcp(action) => {
                             if let Ok(mut mcp) = mcp_host.lock() {
                                 mcp.queue(action);
@@ -882,6 +998,27 @@ impl LocalChartsApp {
                         }
                     }
                 }
+                if closing {
+                    host.set_open(false);
+                }
+            }
+            if closing {
+                // The viewport id is reused when Settings opens again.
+                updates
+                    .desktop
+                    .note_viewport_focus(settings_viewport_id(), false);
+                updates.close_review_in(settings_viewport_id());
+            }
+            for (list, pages) in paged {
+                match list {
+                    PagedList::Watchlist(id) => {
+                        // A list deleted meanwhile has nothing to change; a failed save is kept
+                        // by the store, and the sidebar says it.
+                        let _ = lock(&watchlist).set_pages(id, pages);
+                    }
+                    PagedList::Positions => lock(&portfolio).set_position_pages(pages),
+                }
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
         });
     }

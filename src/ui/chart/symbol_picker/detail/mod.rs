@@ -78,7 +78,11 @@ pub fn show(ui: &mut Ui, area: Rect, detail: &Detail, chart: &mut PreviewChart) 
     let above = match &detail.actions {
         Some(actions) => {
             let button = layout::button(area);
-            out.action = action::show(ui, button, actions);
+            let market = detail
+                .item
+                .market()
+                .map(|hit| super::cells::market(hit).key());
+            out.action = action::show_for(ui, button, actions, market);
             Rect::from_min_max(area.min, pos2(area.right(), button.top()))
         }
         None => area,
@@ -110,6 +114,7 @@ pub fn show(ui: &mut Ui, area: Rect, detail: &Detail, chart: &mut PreviewChart) 
         Item::Event(head) => {
             prediction(&mut body, above, &head.lead, Some(head), detail, chart);
         }
+        Item::List(_) => {}
         Item::Tile(tile) => tile_panel(&mut body, above, tile),
     }
     out
@@ -163,13 +168,7 @@ fn contract(
 ) {
     let figures = contract_rows(row, strike);
     let fit = layout::contract(area, detail.actions.is_some());
-    let shown = Detail {
-        item: detail.item,
-        names: detail.names.clone(),
-        quote: detail.quote,
-        related: None,
-        actions: None,
-    };
+    let shown = contract_price(row, detail.quote);
     let icon = Rect::from_center_size(
         pos2(fit.header.left() + MARKET_ICON / 2.0, fit.header.center().y),
         Vec2::splat(MARKET_ICON),
@@ -186,10 +185,10 @@ fn contract(
         fit.price.min,
         fit.price.width(),
         &row.result,
-        shown.quote,
+        Some(&shown),
     );
-    listing_line(ui, fit.status, &row.result, shown.quote);
-    chart.show(ui, fit.chart, &instrument(&row.result), shown.quote);
+    listing_line(ui, fit.status, &row.result, Some(&shown));
+    chart.show(ui, fit.chart, &instrument(&row.result), Some(&shown));
     let Some(room) = fit.related else {
         return;
     };
@@ -203,6 +202,23 @@ fn contract(
         }
         stat_row(ui, pos2(room.left(), y), room.width(), label, &value);
         y += STAT_LINE;
+    }
+}
+
+/// A separate quote is optional. A missing feed must never hide the chain's
+/// last trade or attach a generic index or account error to an option leg.
+fn contract_price(row: &ContractRow, live: Option<&WatchlistQuote>) -> WatchlistQuote {
+    if let Some(value) = live.filter(|q| {
+        q.shown().last.is_some_and(|p| p.is_finite() && p >= 0.)
+            && !matches!(q.freshness, Freshness::Unavailable | Freshness::Unsupported)
+    }) {
+        return value.clone();
+    }
+    let last = row.quote.last.filter(|p| p.is_finite() && *p >= 0.);
+    WatchlistQuote {
+        last,
+        freshness: super::contracts::chain_status(Some(&row.result), last),
+        ..Default::default()
     }
 }
 
@@ -533,14 +549,15 @@ fn price_line(
     let quote = quote.filter(|_| !continuous);
     // What the watchlist shows: the regular session's figures while it is shut.
     let shown = quote.map(WatchlistQuote::shown).unwrap_or_default();
-    let Some(last) = shown.last else {
+    let Some(last) = shown.last.filter(|v| v.is_finite()) else {
         let text = match quote {
             _ if continuous => tr!("Periodic updates"),
             Some(quote) if quote.note.is_some() => quote.note.as_deref().unwrap_or_default(),
             Some(quote) if quote.freshness == Freshness::Unsupported => {
                 tr!("No quotes for this market")
             }
-            _ => tr!("Loading price…"),
+            Some(_) => Freshness::Unavailable.label(),
+            None => tr!("Loading price…"),
         };
         let galley = kit::galley(ui, text, 15.0, MEDIUM, theme::text_secondary(), width);
         let height = galley.size().y;
@@ -571,13 +588,20 @@ fn price_line(
         price_width = badge.right() - at.x;
     }
     // A formula that crossed zero has a move and no percentage.
-    let direction = shown.change_percent.or(shown.change);
+    let direction = shown
+        .change_percent
+        .filter(|v| v.is_finite())
+        .or(shown.change.filter(|v| v.is_finite()));
     let color = change_color(direction.unwrap_or_default());
     let room = (width - price_width - 12.0).max(40.0);
     let moved = shown
         .change
+        .filter(|v| v.is_finite())
         .map(|change| market_change_text(source, &instrument(result).symbol, change));
-    let percent = shown.change_percent.map(signed_percent);
+    let percent = shown
+        .change_percent
+        .filter(|v| v.is_finite())
+        .map(signed_percent);
     let text = change_text(moved, percent, |text| {
         kit::digits(ui, text, 15.0, MEDIUM, color, f32::INFINITY)
             .size()
@@ -612,6 +636,15 @@ fn broker_status(source: DataSource, symbol: &str, now_ms: i64) -> Option<(&'sta
 fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'static str, bool)> {
     let (source, symbol) = result.source.hours_market(&result.full_symbol);
     let symbol = &*symbol;
+    if !source.is_continuous_future(symbol)
+        && let Some(q) = quote
+        && q.shown().last.is_some()
+    {
+        let state = super::quotes::status(&instrument(result), Some(q), crate::clock::now_ms());
+        if state != Freshness::Live {
+            return Some((state.label(), false));
+        }
+    }
     if matches!(
         source,
         DataSource::Ibkr | DataSource::Schwab | DataSource::Massive

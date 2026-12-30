@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Downloaded Windows installers and stale partial downloads are now counted in cache storage, cleaned up on launch, and removed by Clear Cache when no update is active.",
+      "de": "Heruntergeladene Windows-Installationsprogramme und veraltete unvollständige Downloads werden jetzt im Cache-Speicher gezählt, beim Start aufgeräumt und über „Cache leeren“ entfernt, wenn kein Update aktiv ist.",
+      "es": "Los instaladores de Windows descargados y las descargas parciales antiguas ahora se contabilizan en la caché, se limpian al iniciar y se eliminan con Borrar caché cuando no hay una actualización activa.",
+      "hi": "डाउनलोड किए गए Windows इंस्टॉलर और पुराने अधूरे डाउनलोड अब कैश स्टोरेज में गिने जाते हैं, शुरू होने पर साफ़ किए जाते हैं, और कोई अपडेट सक्रिय न होने पर कैश साफ़ करें से हटा दिए जाते हैं।",
+      "pl": "Pobrane instalatory Windows i nieaktualne częściowe pliki pobierania są teraz wliczane do pamięci podręcznej, czyszczone przy uruchomieniu i usuwane przez Wyczyść pamięć podręczną, gdy nie trwa aktualizacja.",
+      "ru": "Загруженные установщики Windows и устаревшие неполные загрузки теперь учитываются в объёме кэша, очищаются при запуске и удаляются кнопкой «Очистить кэш», если обновление не активно.",
+      "zh": "已下载的 Windows 安装包和过期的未完成下载现在会计入缓存空间、在启动时清理，并在没有活跃更新时随“清除缓存”一并删除。",
+      "zh-Hant": "已下載的 Windows 安裝程式與過期的未完成下載現在會計入快取空間、於啟動時清理，並在沒有進行中的更新時隨「清除快取」一併刪除。"
+    }
+  }
+]

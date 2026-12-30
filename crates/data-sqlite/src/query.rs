@@ -1,7 +1,9 @@
 //! A query of the user's own against a SQLite file of theirs, which is only ever read: the file is
 //! opened read-only, and the statement may do nothing but read.
 
+use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, params_from_iter};
 use serde_json::{Number, Value};
@@ -34,6 +36,11 @@ impl std::error::Error for QueryError {}
 
 /// How many steps of the database pass between two looks at whether to go on.
 const STEPS: i32 = 10_000;
+/// Matches `local_charts_data::decode::MAX_LINE_BYTES`: no row longer than this can be ingested.
+const MAX_VALUE_BYTES: usize = 1 << 20;
+/// Allows reading rows containing larger BLOBs (returned as `"(binary)"`) while bounding SQLite's
+/// own allocations to the same 64 MiB ceiling as `service::custom::database::MAX_BYTES`.
+const MAX_SQLITE_LENGTH: i32 = 64 << 20;
 
 fn only_reading(context: AuthContext<'_>) -> Authorization {
     match context.action {
@@ -45,17 +52,22 @@ fn only_reading(context: AuthContext<'_>) -> Authorization {
     }
 }
 
-fn value(value: ValueRef<'_>) -> Value {
-    match value {
+fn value(value: ValueRef<'_>) -> Result<Value, QueryError> {
+    Ok(match value {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(number) => number.into(),
         // JSON has no infinity: the text says what it was, and is refused as a number.
         ValueRef::Real(number) => {
             Number::from_f64(number).map_or_else(|| number.to_string().into(), Value::Number)
         }
-        ValueRef::Text(text) => String::from_utf8_lossy(text).into_owned().into(),
+        ValueRef::Text(text) => {
+            if text.len() > MAX_VALUE_BYTES {
+                return Err(QueryError::Query("a value is too large".to_owned()));
+            }
+            String::from_utf8_lossy(text).into_owned().into()
+        }
         ValueRef::Blob(_) => "(binary)".into(),
-    }
+    })
 }
 
 fn bound(value: &Value) -> rusqlite::types::Value {
@@ -94,6 +106,12 @@ pub fn query(
     };
     let mut connection = Connection::open_with_flags(path, flags).map_err(open)?;
     connection
+        .set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_SQLITE_LENGTH)
+        .map_err(open)?;
+    connection
+        .set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)
+        .map_err(open)?;
+    connection
         .busy_timeout(Duration::from_secs(5))
         .map_err(open)?;
     connection
@@ -113,10 +131,11 @@ pub fn query(
         .query(params_from_iter(values.iter().map(bound)))
         .map_err(said)?;
     while let Some(found) = rows.next().map_err(said)? {
-        let values = (0..columns.len())
-            .map(|index| found.get_ref(index).map(value))
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(said)?;
+        let mut values = Vec::with_capacity(columns.len());
+        for index in 0..columns.len() {
+            let raw = found.get_ref(index).map_err(said)?;
+            values.push(value(raw)?);
+        }
         if !row(&columns, values) {
             break;
         }
@@ -232,5 +251,39 @@ mod tests {
             rows(&file.0, "SELECT nothing FROM t", &[]),
             Err(QueryError::Query(_))
         ));
+    }
+
+    #[test]
+    fn oversized_values_from_scalar_functions_are_refused() {
+        let file = database("limit");
+        for sql in [
+            "SELECT printf('%5000000c', 'a')",
+            "SELECT hex(zeroblob(5000000))",
+            "SELECT printf('%70000000c', 'a')",
+        ] {
+            let result = rows(&file.0, sql, &[]);
+            assert!(
+                matches!(result, Err(QueryError::Query(_))),
+                "{sql}: {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rows_with_large_blobs_still_return_binary_placeholder() {
+        let file = database("blob");
+        let connection = Connection::open(&file.0).unwrap();
+        connection
+            .execute_batch("CREATE TABLE blobs (t INTEGER, p REAL, raw BLOB)")
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO blobs VALUES (1, 2.5, ?1)",
+                [vec![0xABu8; 2 << 20]],
+            )
+            .unwrap();
+        let result = rows(&file.0, "SELECT t, p, raw FROM blobs", &[]).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0][2], Value::String("(binary)".to_owned()));
     }
 }

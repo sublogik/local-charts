@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "Escape now acts only on the top dialog. While you’re typing, the first press leaves the field and keeps your changes.",
+      "de": "Esc wirkt jetzt nur auf den obersten Dialog. Beim Tippen verlässt du mit dem ersten Tastendruck das Feld und behältst deine Eingaben.",
+      "es": "Esc ahora solo actúa en el diálogo que está al frente. Si estás escribiendo, al pulsarla por primera vez sales del campo sin perder los cambios.",
+      "hi": "अब Esc सिर्फ़ सबसे ऊपर खुले डायलॉग पर काम करता है। टाइप करते समय पहली बार Esc दबाने पर आप फ़ील्ड से बाहर आते हैं और लिखी गई जानकारी बनी रहती है।",
+      "pl": "Esc działa teraz tylko na wierzchnie okno dialogowe. Podczas pisania pierwsze naciśnięcie przenosi poza pole bez utraty zmian.",
+      "ru": "Esc теперь действует только на верхнее диалоговое окно. При вводе первое нажатие выводит курсор из поля, сохраняя изменения.",
+      "zh": "Esc 现在只对最上层的对话框生效。输入时第一次按 Esc 会退出输入框，并保留已输入的内容。",
+      "zh-Hant": "Esc 現在只對最上層的對話框生效。輸入時第一次按 Esc 會離開輸入欄位，並保留已輸入的內容。"
+    }
+  }
+]

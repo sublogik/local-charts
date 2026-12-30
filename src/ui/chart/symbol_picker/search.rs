@@ -111,7 +111,7 @@ pub fn opens_as_market(source: DataSource) -> bool {
 }
 
 /// What the market tabs narrow the list to.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Scope {
     /// Crypto, stocks and forex together.
     All,
@@ -851,9 +851,14 @@ impl SymbolSearch {
     }
 
     #[cfg(test)]
-    pub(super) fn delay_answer(&mut self, source: DataSource, query: &str) -> std::sync::mpsc::Sender<Answer> {
+    pub(super) fn delay_answer(
+        &mut self,
+        source: DataSource,
+        query: &str,
+    ) -> std::sync::mpsc::Sender<Answer> {
         let (tx, rx) = std::sync::mpsc::channel();
-        self.pending.insert((query.to_owned(), source), Pending::from_receiver(rx));
+        self.pending
+            .insert((query.to_owned(), source), Pending::from_receiver(rx));
         tx
     }
 
@@ -866,8 +871,10 @@ impl SymbolSearch {
     /// prediction result in flight must not block a completed pair lookup.
     pub(super) fn pending_for(&self, lookup: &Lookup, scope: Scope, source: DataSource) -> bool {
         let slot = (lookup.search_key(source, scope), source);
-        !self.answers.contains_key(&slot) && (self.pending.contains_key(&slot)
-            || (self.edited.is_some() && offered(source)) || (source == DataSource::Ibkr && self.broker_due))
+        !self.answers.contains_key(&slot)
+            && (self.pending.contains_key(&slot)
+                || (self.edited.is_some() && offered(source))
+                || (source == DataSource::Ibkr && self.broker_due))
     }
 
     pub(super) fn answered(&self, lookup: &Lookup, scope: Scope, source: DataSource) -> bool {
@@ -891,7 +898,18 @@ impl SymbolSearch {
     }
 
     /// Reads what arrived, starts the searches that are due and returns what to list.
+    #[cfg(test)]
     pub fn listing(&mut self, ctx: &egui::Context, lookup: &Lookup, scope: Scope) -> Listing {
+        self.listing_with_local(ctx, lookup, scope, None)
+    }
+
+    pub(super) fn listing_with_local(
+        &mut self,
+        ctx: &egui::Context,
+        lookup: &Lookup,
+        scope: Scope,
+        hints: Option<super::local::Hints<'_>>,
+    ) -> Listing {
         let broker = DataSource::Ibkr;
         let (generation, delay) = (self.backend.ibkr_state)();
         let key = lookup.search_key(broker, scope);
@@ -979,6 +997,7 @@ impl SymbolSearch {
         }
         let mut groups = Vec::new();
         let mut errors = Vec::new();
+        let needle = local_charts_market_core::market::search_text::normalize(&lookup.query);
         let mut searching = self.edited.is_some();
         for source in &sources {
             let slot = (key_of(*source), *source);
@@ -1005,6 +1024,11 @@ impl SymbolSearch {
                                 .cloned()
                                 .collect(),
                         );
+                    } else if let Some(hints) = &hints {
+                        let hits = hints.find(*source, scope, &needle);
+                        if !hits.is_empty() {
+                            groups.push(hits);
+                        }
                     }
                 }
             }

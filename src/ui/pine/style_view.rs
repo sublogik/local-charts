@@ -236,7 +236,9 @@ fn row_view(
             revert_slot,
             Layout::centered_and_justified(egui::Direction::LeftToRight),
             &mut |ui| {
-                if icons::button(ui, Icon::Undo, 24.0, theme::text_secondary(), &label).clicked() {
+                if icons::button(ui, Icon::ResetView, 24.0, theme::text_secondary(), &label)
+                    .clicked()
+                {
                     next = Some(StyleOverrides::cleared(overrides.clone(), row));
                 }
             },

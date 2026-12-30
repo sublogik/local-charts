@@ -819,10 +819,6 @@ msgstr "Eine Vorlage mit diesem Namen gibt es bereits."
 msgid "A theme with that name already exists."
 msgstr "Ein Theme mit diesem Namen existiert bereits."
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "A token for one MCP client. It is shown once; only a hash is kept."
-msgstr "Ein Token für einen MCP-Client. Es wird nur einmal angezeigt; gespeichert wird nur ein Hash."
-
 #: src/service/snapshot/providers/self_hosted.rs
 msgid "A token has no spaces and only plain letters, digits and symbols."
 msgstr "Ein Token enthält keine Leerzeichen und nur einfache Buchstaben, Ziffern und Symbole."
@@ -1079,7 +1075,7 @@ msgstr "Einen Header hinzufügen"
 msgid "Add a new saved script to your library."
 msgstr "Ein neues gespeichertes Skript zur Bibliothek hinzufügen."
 
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs
 #: src/ui/portfolio/transaction_editor.rs
 msgid "Add a note (optional)"
 msgstr "Notiz hinzufügen (optional)"
@@ -1095,10 +1091,6 @@ msgstr "Push-Quelle hinzufügen…"
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a source"
 msgstr "Quelle hinzufügen"
-
-#: src/ui/watchlist/sidebar/content.rs
-msgid "Add a stock, crypto, or prediction-market item to follow it here."
-msgstr "Füge eine Aktie, eine Kryptowährung oder einen Prognosemarkt hinzu, um sie hier zu verfolgen."
 
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a stream…"
@@ -1416,7 +1408,7 @@ msgstr "Airdrop"
 msgid "Alert"
 msgstr "Alarm"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Alert me when the price"
 msgstr "Benachrichtige mich, wenn der Preis"
 
@@ -1436,10 +1428,6 @@ msgstr "Alarme sind für diesen Chart nicht verfügbar."
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "Alarme werden nur geprüft, solange Local Charts geöffnet ist."
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Alerts color"
-msgstr "Farbe der Alarme"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -1784,7 +1772,7 @@ msgstr "Eine Schätzung: Für {assets} ließ sich kein Preis ermitteln; nicht ei
 msgid "An https:// address that takes the image and answers with a link."
 msgstr "Eine https://-Adresse, die das Bild annimmt und mit einem Link antwortet."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "An identical alert already exists"
 msgstr "Ein identischer Alarm existiert bereits"
 
@@ -1873,12 +1861,6 @@ msgstr "Erscheint als CUSTOM:{code}. Lässt sich später nicht ändern."
 msgid "Applied all changes. Undo brings the old script back."
 msgstr "Alle Änderungen angewendet. Mit „Rückgängig“ holst du das alte Skript zurück."
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied automatically · {count} change (+{added} −{removed}). Undo brings the old script back."
-msgid_plural "Applied automatically · {count} changes (+{added} −{removed}). Undo brings the old script back."
-msgstr[0] "Automatisch angewendet · {count} Änderung (+{added} −{removed}). Mit „Rückgängig“ holst du das alte Skript zurück."
-msgstr[1] "Automatisch angewendet · {count} Änderungen (+{added} −{removed}). Mit „Rückgängig“ holst du das alte Skript zurück."
-
 #: src/model/chart/template/mod.rs
 msgid "Applied the appearance to {count} chart."
 msgid_plural "Applied the appearance to {count} charts."
@@ -1919,14 +1901,6 @@ msgstr "„{name}“ angewendet (nur Farben und Leinwand)."
 msgid "Applied “{name}”."
 msgstr "„{name}“ angewendet."
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied. Undo brings the old script back."
-msgstr "Angewendet. Mit „Rückgängig“ holst du das alte Skript zurück."
-
-#: src/pine_studio/ai/panel.rs
-msgid "Applies every change as one undo step"
-msgstr "Alle Änderungen als einen Rückgängig-Schritt anwenden"
-
 #: src/model/pine/bundled/mod.rs
 msgid "Applies the Stochastic to the RSI instead of price. It reaches the ends of its range far more often than RSI itself, so it times turns earlier and gives more false ones."
 msgstr "Wendet die Stochastik auf den RSI statt auf den Preis an. Sie erreicht die Enden ihres Bereichs viel häufiger als der RSI selbst, zeigt Wendepunkte also früher an und liefert mehr Fehlsignale."
@@ -1947,22 +1921,6 @@ msgstr "Skript auf einen Chart anwenden"
 #: src/pine_studio/drawer/intro.rs
 msgid "Apply a strategy to the preview chart."
 msgstr "Wende eine Strategie auf den Vorschau-Chart an."
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply all"
-msgstr "Alle anwenden"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total}"
-msgstr "Alle {total} anwenden"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total} anyway"
-msgstr "Alle {total} trotzdem anwenden"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply anyway"
-msgstr "Trotzdem anwenden"
 
 #: src/model/chart/template/mod.rs
 msgid "Apply appearance and canvas"
@@ -2197,10 +2155,6 @@ msgstr "Auto · {interval}"
 #: src/ui/portfolio/cmc_import.rs
 msgid "Auto-matched"
 msgstr "Auto-zugeordnet"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Auto: a change that compiles is applied when Doji finishes, as one undo step. Click to review each change yourself."
-msgstr "Auto: Eine Änderung, die kompiliert, wird als ein Rückgängig-Schritt angewendet, sobald Doji fertig ist. Klicke, um jede Änderung selbst zu prüfen."
 
 #: src/service/update/install/app_bundle.rs
 msgid "Automatic updates are not available on this platform."
@@ -2930,7 +2884,7 @@ msgid "Vietnamese Dong"
 msgstr "Vietnamesischer Dong"
 
 #: src/pine_studio/profiler/ui.rs src/pine_studio/sheets.rs
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/templates/mod.rs
 #: src/ui/drawing/content/sheet.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/templates.rs src/ui/drawing/properties/tests.rs
@@ -3150,10 +3104,6 @@ msgstr "Skript auf einem Chart ändern"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "Watchlist ändern"
-
-#: src/model/chart/context/mod.rs
-msgid "Change alerts color…"
-msgstr "Farbe der Alarme ändern …"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -3550,7 +3500,7 @@ msgstr "Markt zum Testen wählen"
 msgid "Choose the model"
 msgstr "Modell wählen"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Choose watchlist symbols"
 msgstr "Watchlist-Symbole auswählen"
 
@@ -3860,6 +3810,15 @@ msgstr "Geschlossen"
 #: src/ui/drawing/layer/forecast_shapes.rs
 msgid "Closed P&L: {amount}"
 msgstr "Geschlossene G&V: {amount}"
+
+#: src/ui/account/positions.rs
+msgctxt "position"
+msgid "Closed"
+msgstr "Geschlossen"
+
+#: src/ui/account/positions.rs
+msgid "Closed today at {time}"
+msgstr "Heute um {time} geschlossen"
 
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Closed trades"
@@ -4356,10 +4315,6 @@ msgstr "Details kopieren"
 msgid "Copy image"
 msgstr "Bild kopieren"
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "Copy it now. It is not stored and cannot be shown again."
-msgstr "Kopiere sie jetzt. Sie werden nicht gespeichert und können nicht erneut angezeigt werden."
-
 #: src/model/chart/snapshot/mod.rs src/ui/drawing/layer/menu.rs
 #: src/ui/drawing/properties/content.rs
 msgid "Copy link"
@@ -4396,10 +4351,6 @@ msgstr "Antwort kopieren"
 #: src/ui/settings/broker_words.rs
 msgid "Copy the key name and the private key (shown once) into the fields below."
 msgstr "Kopiere den Schlüsselnamen und den privaten Schlüssel (wird nur einmal angezeigt) in die Felder unten."
-
-#: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
-msgstr "Kopiere das Token jetzt. Local Charts speichert es nicht und kann es nicht erneut anzeigen."
 
 #: src/ui/settings/about.rs
 msgid "Copy the version and build date for a bug report"
@@ -4685,7 +4636,7 @@ msgstr "Aktualisierung fehlgeschlagen · letztes Ergebnis wird angezeigt ({error
 msgid "Couldn't update to Local Charts {version}"
 msgstr "Local Charts konnte nicht auf Version {version} aktualisiert werden"
 
-#: src/model/watchlist/mod.rs src/workspace/watchlist.rs
+#: src/model/watchlist/mod.rs src/workspace/watchlist/mod.rs
 msgid "Couldn’t Save"
 msgstr "Speichern nicht möglich"
 
@@ -4741,7 +4692,7 @@ msgstr "Erstellen"
 msgid "Create Account"
 msgstr "Konto erstellen"
 
-#: src/pine_studio/library/script_actions.rs src/ui/alert/editor.rs
+#: src/pine_studio/library/script_actions.rs src/ui/alert/editor/mod.rs
 #: src/ui/alert/pine_editor.rs
 msgid "Create Alert"
 msgstr "Alarm erstellen"
@@ -4762,7 +4713,7 @@ msgstr "Portfolio erstellen"
 msgid "Create Portfolio…"
 msgstr "Portfolio erstellen …"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Create Price Alert"
 msgstr "Preisalarm erstellen"
 
@@ -4942,11 +4893,11 @@ msgstr "Kryptobörsen"
 msgid "Crypto sentiment"
 msgstr "Krypto-Stimmung"
 
-#: src/ui/alert/editor.rs src/ui/paper/account_sheet.rs
+#: src/ui/alert/editor/mod.rs src/ui/paper/account_sheet.rs
 msgid "Currency"
 msgstr "Währung"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Currency the alert is checked in"
 msgstr "Währung, in der der Alarm geprüft wird"
 
@@ -4970,7 +4921,7 @@ msgstr "Aktuelle Zeile"
 msgid "Current line number"
 msgstr "Aktuelle Zeilennummer"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Current price"
 msgstr "Aktueller Preis"
 
@@ -5978,7 +5929,7 @@ msgstr "Aktuelles Theme bearbeiten"
 msgid "Edit Expression"
 msgstr "Ausdruck bearbeiten"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Edit Price Alert"
 msgstr "Preisalarm bearbeiten"
 
@@ -5997,10 +5948,6 @@ msgstr "Webhook bearbeiten"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "Bearbeite eine Zeile, um einen Preis oder eine Gebühr zu korrigieren."
-
-#: src/ui/alert/lines.rs
-msgid "Edit alert, {caption}"
-msgstr "Alarm bearbeiten, {caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -6418,7 +6365,7 @@ msgstr "Alle Positionen, Orders, Ausführungen, Verlaufs- und Journaleinträge i
 msgid "Every selected webhook is turned off in Settings, so nothing will be sent."
 msgstr "Alle ausgewählten Webhooks sind in den Einstellungen deaktiviert, daher wird nichts gesendet."
 
-#: src/pine_studio/debug/mod.rs src/ui/alert/editor.rs
+#: src/pine_studio/debug/mod.rs src/ui/alert/editor/mod.rs
 msgid "Every time"
 msgstr "Jedes Mal"
 
@@ -6547,7 +6494,7 @@ msgstr "Theme exportieren"
 msgid "Export to File…"
 msgstr "In Datei exportieren …"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Export watchlist"
 msgstr "Watchlist exportieren"
 
@@ -6764,7 +6711,7 @@ msgstr "Kennzahlen"
 msgid "File"
 msgstr "Datei"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "File Error"
 msgstr "Dateifehler"
 
@@ -6932,15 +6879,15 @@ msgstr "Ausgelöst {time}"
 msgid "Fired. Re-enable it to watch again."
 msgstr "Ausgelöst. Aktiviere ihn wieder, um erneut zu beobachten."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires at {price}"
 msgstr "Löst bei {price} aus"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires on each crossing, re-arming in between."
 msgstr "Löst bei jedem Kreuzen aus und wird dazwischen wieder aktiviert."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires once, then waits until you turn it back on."
 msgstr "Löst einmal aus und wartet dann, bis du ihn wieder einschaltest."
 
@@ -7393,10 +7340,6 @@ msgid "What data do the developers receive?"
 msgstr "Welche Daten erhalten die Entwickler?"
 
 #: src/ui/workspace/help/topics.rs
-msgid "None. We run no backend for Local Charts. We receive no keys, charts, market data, watchlists, usage reports or crash logs.\nYour providers receive the requests and credentials they need. Optional services you use, such as AI or webhooks, receive the content you send them.\nOn Windows, check Credential Manager → Windows Credentials for LocalCharts entries. Use TCPView to inspect network connections independently."
-msgstr "Keine. Wir betreiben keinen Server für Local Charts und erhalten weder Schlüssel, Charts, Marktdaten oder Watchlists noch Nutzungs- oder Absturzberichte.\nDeine Anbieter erhalten die nötigen Anfragen und Zugangsdaten. Optionale Dienste wie KI und Webhooks erhalten die Inhalte, die du ihnen sendest.\nSuche in der Anmeldeinformationsverwaltung unter Windows-Anmeldeinformationen nach LocalCharts. Mit TCPView kannst du die Netzwerkverbindungen selbst prüfen."
-
-#: src/ui/workspace/help/topics.rs
 msgid "Connection attempts"
 msgstr "Verbindungsversuche"
 
@@ -7647,12 +7590,6 @@ msgstr "Vom Hoch"
 #: src/ui/watchlist/sidebar/stock.rs
 msgid "A dash means there is not enough history for that average."
 msgstr "Ein Strich bedeutet, dass zu wenig Kursdaten für diesen Durchschnitt vorliegen."
-
-#: src/ui/chart/settings/canvas.rs
-msgid ""
-"A dashed line across the chart at each alert's price. Off, only its triangle "
-"on the price axis shows."
-msgstr "Eine gestrichelte Linie über den Chart beim Preis jedes Alarms. Ausgeschaltet ist nur sein Dreieck an der Preisachse zu sehen."
 
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
@@ -7966,10 +7903,6 @@ msgstr "Unter MA-Abstand alle 12 Durchschnitte vergleichen. SMAs für den nächs
 msgid "CSV opens local files without a broker request. Use Screener export for any columns with a Symbol heading, or Daily history for grouped price bars."
 msgstr "CSV öffnet lokale Dateien ohne Brokeranfrage. Für Spalten mit Symbol den Screener-Export verwenden, für gruppierte Kursdaten die Tageskurse."
 
-#: src/ui/workspace/help/mod.rs
-msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
-msgstr "Einstellungen → Info bietet optionale GitHub-Updates und lokale Sicherungen. Updates behalten das Profil. Automatische Prüfung ist anfangs aus."
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "This period is already in use. Choose a different period or interval."
 msgstr "Dieser Zeitraum wird bereits verwendet. Wähle einen anderen Zeitraum oder ein anderes Intervall."
@@ -8074,10 +8007,6 @@ msgstr "Für andere Werte, etwa % oder BTC."
 #: src/model/drawings/tool.rs
 msgid "Forecasting and measurement"
 msgstr "Prognose und Messung"
-
-#: src/ui/alert/center.rs
-msgid "Foreground evaluation only"
-msgstr "Prüfung nur im Vordergrund"
 
 #: src/ui/settings/window.rs
 msgid "Foreground only"
@@ -8529,10 +8458,6 @@ msgstr "{app} ausblenden"
 msgid "Hide {output}"
 msgstr "{output} ausblenden"
 
-#: src/ui/chart/indicator_strip.rs src/ui/kit/field.rs
-msgid "Hide {title}"
-msgstr "{title} ausblenden"
-
 #: src/ui/chart/settings/canvas.rs
 msgid "Hiding a button group hides only the buttons: the wheel, the trackpad and the keyboard still work."
 msgstr "Beim Ausblenden einer Button-Gruppe verschwinden nur die Buttons: Mausrad, Trackpad und Tastatur funktionieren weiterhin."
@@ -8755,7 +8680,7 @@ msgstr "Wie viel von der Zeitachse das Bild zeigt. Ziehe das Lineal nach links z
 msgid "How much the ranges and the path wander, in percent."
 msgstr "Wie stark die Spannen und der Pfad schwanken, in Prozent."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "How often"
 msgstr "Wie oft"
 
@@ -9862,14 +9787,6 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "Zeile {line}: Gib den historischen Kurs {currency} → USD an oder überspringe diese Transaktion."
 
 #: src/model/portfolio/csv.rs
-msgid "Line {line}: the fee must be in {currency}, the currency of the price."
-msgstr "Zeile {line}: Die Gebühr muss in {currency} angegeben sein, der Währung des Preises."
-
-#: src/model/portfolio/csv.rs
-msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
-msgstr "Zeile {line}: Die quote_currency ist keine Währung, die ein Portfolio kennt."
-
-#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Zeile {line}: Die Gebühr ist keine Zahl ab null."
 
@@ -9969,7 +9886,7 @@ msgstr "Liquidität"
 msgid "Listening"
 msgstr "Empfangsbereit"
 
-#: src/model/watchlist/quote.rs src/ui/alert/editor.rs
+#: src/model/watchlist/quote.rs src/ui/alert/editor/mod.rs
 #: src/ui/chart/card/crosshair.rs src/ui/replay/bar.rs
 msgid "Live"
 msgstr "Live"
@@ -10335,10 +10252,6 @@ msgstr "Vorlagen verwalten …"
 #: src/ui/portfolio/transactions.rs src/ui/settings/network/mod.rs
 msgid "Manual"
 msgstr "Manuell"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Manual: you review and apply each change. Click to apply changes that compile automatically."
-msgstr "Manuell: Du prüfst und übernimmst jede Änderung selbst. Klicke, um kompilierende Änderungen automatisch anzuwenden."
 
 #: src/ui/trade/order_sheet/form.rs
 msgid "Margin"
@@ -10798,14 +10711,6 @@ msgstr "Preise multiplizieren mit"
 msgid "Must be a multiple of {step}."
 msgstr "Muss ein Vielfaches von {step} sein."
 
-#: src/model/paper/engine.rs
-msgid "The take profit must be above {price} and the stop loss below it."
-msgstr "Der Take-Profit muss über {price} liegen und der Stop-Loss darunter."
-
-#: src/model/paper/engine.rs
-msgid "The take profit must be below {price} and the stop loss above it."
-msgstr "Der Take-Profit muss unter {price} liegen und der Stop-Loss darüber."
-
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr "Muss über {price} liegen."
@@ -11187,10 +11092,6 @@ msgstr "Keine Skript-Alarme"
 msgid "No Section"
 msgstr "Kein Abschnitt"
 
-#: src/ui/watchlist/sidebar/content.rs
-msgid "No Symbols"
-msgstr "Keine Symbole"
-
 #: src/ui/portfolio/asset_detail.rs src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
 msgid "No Transactions"
@@ -11465,7 +11366,7 @@ msgstr "Ohne Preis"
 msgid "No price at this point"
 msgstr "Kein Preis an dieser Stelle"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "No price yet"
 msgstr "Noch kein Preis"
 
@@ -11690,10 +11591,6 @@ msgstr "Nicht erlaubt"
 #: src/model/watchlist/text.rs
 msgid "Not an index Local Charts charts"
 msgstr "Kein Index, den Local Charts darstellt"
-
-#: src/pine_studio/ai/host.rs
-msgid "Not applied automatically: {reason}"
-msgstr "Nicht automatisch angewendet: {reason}"
 
 #: src/model/chart/context/mod.rs
 msgid "Not available during replay"
@@ -12121,7 +12018,7 @@ msgstr "On-Balance Volume: eine laufende Summe des Volumens mit Vorzeichen."
 msgid "On-chain"
 msgstr "On-Chain"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Once"
 msgstr "Einmal"
 
@@ -14919,7 +14816,7 @@ msgstr "Speichern"
 msgid "Save All"
 msgstr "Alle speichern"
 
-#: src/ui/alert/editor.rs src/ui/portfolio/transaction_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/portfolio/transaction_editor.rs
 #: src/ui/webhook/editor.rs
 msgid "Save Changes"
 msgstr "Änderungen speichern"
@@ -15062,7 +14959,7 @@ msgstr "„{name}“ gespeichert"
 msgid "Saves this chart's type, colors and canvas, so any chart can wear them. Nothing about its market, indicators or drawings is saved."
 msgstr "Speichert Typ, Farben und Leinwand dieses Charts, damit jeder Chart sie übernehmen kann. Markt, Indikatoren und Zeichnungen werden nicht gespeichert."
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Saving adds a second one that fires at the same time."
 msgstr "Beim Speichern kommt ein zweiter hinzu, der gleichzeitig auslöst."
 
@@ -15535,10 +15432,6 @@ msgid "Sent to {provider}  ·  Ask never edits  ·  {context}"
 msgstr "Geht an {provider}  ·  „Fragen“ ändert nichts  ·  {context}"
 
 #: src/pine_studio/ai/panel.rs
-msgid "Sent to {provider}  ·  Auto-applies clean changes  ·  {context}"
-msgstr "Geht an {provider}  ·  Saubere Änderungen werden automatisch angewendet  ·  {context}"
-
-#: src/pine_studio/ai/panel.rs
 msgid "Sent to {provider}  ·  Plan never edits  ·  {context}"
 msgstr "Geht an {provider}  ·  „Planen“ ändert nichts  ·  {context}"
 
@@ -15582,7 +15475,7 @@ msgstr "Sitzungsstatistiken benötigen Stunden- oder Tagesbalken."
 msgid "Set Flag"
 msgstr "Markierung setzen"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Set a level to create the alert."
 msgstr "Lege eine Marke fest, um den Alarm zu erstellen."
 
@@ -15860,10 +15753,6 @@ msgstr "Offene Orders in Charts anzeigen"
 #: src/ui/pine/style_view.rs
 msgid "Show {output}"
 msgstr "{output} anzeigen"
-
-#: src/ui/chart/indicator_strip.rs src/ui/kit/field.rs
-msgid "Show {title}"
-msgstr "{title} anzeigen"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Showing messages written on these bars"
@@ -16616,10 +16505,6 @@ msgstr "Starker Magnet"
 msgid "Structure"
 msgstr "Struktur"
 
-#: src/ui/snapshot_studio/window/mod.rs src/ui/snapshot_studio/window/tests.rs
-msgid "Studio"
-msgstr "Studio"
-
 #: src/ui/chart/settings/style.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/style.rs src/ui/pine/settings_popover.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
@@ -16883,7 +16768,7 @@ msgstr "Hohes Hochformat"
 msgid "Target"
 msgstr "Ziel"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Target price"
 msgstr "Zielpreis"
 
@@ -17382,10 +17267,6 @@ msgstr "Zeilen stehen in"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "Oberste Ebene"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts, on every chart."
-msgstr "Die Dreiecke und Linien aller Alarme, in jedem Chart."
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -19829,7 +19710,7 @@ msgstr "Beobachtet"
 msgid "Watching the market."
 msgstr "Der Markt wird beobachtet."
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Watchlist"
 msgstr "Watchlist"
 
@@ -20924,10 +20805,6 @@ msgstr "Vor {ago} bis {next} Minuten: netto {net} (gekauft {bought}, verkauft {s
 #: src/ui/market_flow/flow.rs
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "Vor {ago} bis {next} Minuten: nicht beobachtet, die Sockets waren nicht verbunden"
-
-#: src/ui/alert/lines.rs
-msgid "{alert} · paused"
-msgstr "{alert} · pausiert"
 
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
@@ -22513,26 +22390,6 @@ msgstr "Tab-Titel „{style}“"
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · Replay"
 
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing down {price}"
-msgstr "{symbol} kreuzt {price} nach unten"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing up {price}"
-msgstr "{symbol} kreuzt {price} nach oben"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing {price}"
-msgstr "{symbol} kreuzt {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Falling to {price}"
-msgstr "{symbol} fällt auf {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Rising to {price}"
-msgstr "{symbol} steigt auf {price}"
-
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
 msgstr "{symbol}-Alarm {price}"
@@ -22859,10 +22716,6 @@ msgstr[1] "„{name}“: {count} Abschnitte"
 msgid "↑↓  navigate      ↵  open      esc  close"
 msgstr "↑↓  navigieren      ↵  öffnen      esc  schließen"
 
-#: src/pine_studio/ai/review_view.rs
-msgid "↑↓ move · space toggles"
-msgstr "↑↓ bewegen · Leertaste schaltet um"
-
 #: src/ui/drawing/layer/menu.rs
 msgid "− Column"
 msgstr "− Spalte"
@@ -22880,14 +22733,6 @@ msgid "⋯  {count} unchanged line  ·  click to show"
 msgid_plural "⋯  {count} unchanged lines  ·  click to show"
 msgstr[0] "⋯  {count} unveränderte Zeile  ·  zum Anzeigen klicken"
 msgstr[1] "⋯  {count} unveränderte Zeilen  ·  zum Anzeigen klicken"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✓ Accepted"
-msgstr "✓ Übernommen"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✕ Rejected"
-msgstr "✕ Abgelehnt"
 
 #: src/model/mcp/activity.rs
 msgctxt "MCP call"
@@ -23287,6 +23132,36 @@ msgctxt "order type"
 msgid "Stop-limit"
 msgstr "Stop-Limit"
 
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market if touched"
+msgstr "Market bei Berührung"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit if touched"
+msgstr "Limit bei Berührung"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market on close"
+msgstr "Market zum Schluss"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit on close"
+msgstr "Limit zum Schluss"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Relative"
+msgstr "Relativ"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order duration"
+msgid "At the open"
+msgstr "Zur Eröffnung"
+
 #: src/model/paper/note.rs
 msgctxt "order type in a sentence"
 msgid "Limit"
@@ -23528,11 +23403,6 @@ msgstr "Hinweis"
 msgctxt "watchlist column, extended hours"
 msgid "Ext"
 msgstr "Erw."
-
-#: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
-msgctxt "watchlist columns"
-msgid "Columns"
-msgstr "Spalten"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgctxt "what a link syncs, in a list"
@@ -24916,10 +24786,6 @@ msgstr "Ausschüttungsquote (TTM)"
 msgid "Avg. volume (30D)"
 msgstr "Ø Volumen (30 T.)"
 
-#: src/ui/watchlist/sidebar/detail.rs
-msgid "Last update at {time}"
-msgstr "Zuletzt aktualisiert: {time}"
-
 #: src/ui/fundamentals/summary/mod.rs
 msgid "Company filings come from the SEC, which asks for your email address first."
 msgstr "Unternehmensberichte kommen von der SEC, die zuerst deine E-Mail-Adresse verlangt."
@@ -25920,11 +25786,11 @@ msgid_plural "in {count} days"
 msgstr[0] "in {count} Tag"
 msgstr[1] "in {count} Tagen"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Sound alert"
 msgstr "Tonalarm"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Play a sound when this alert triggers."
 msgstr "Ein Tonsignal abspielen, wenn dieser Alarm auslöst."
 
@@ -25946,11 +25812,11 @@ msgid_plural "{count} times"
 msgstr[0] "{count}-mal"
 msgstr[1] "{count}-mal"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "{sound} · {repeat}"
 msgstr "{sound} · {repeat}"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Repeat"
 msgstr "Wiederholungen"
 
@@ -26044,10 +25910,6 @@ msgstr "Experimentell"
 #: src/ui/alert/center.rs
 msgid "Alert action failed"
 msgstr "Alarmaktion fehlgeschlagen"
-
-#: src/model/chart/canvas/axis.rs
-msgid "Alert lines"
-msgstr "Alarmlinien"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Alert name"
@@ -26188,10 +26050,6 @@ msgstr "Skripteingaben"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "Standardbalken"
-
-#: src/ui/alert/lines.rs
-msgid "Standard color"
-msgstr "Standardfarbe"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -28227,10 +28085,6 @@ msgstr "Broker"
 msgid "CFD"
 msgstr "CFD"
 
-#: src/workspace/chart/symbol_picker.rs
-msgid "Add it to see its price"
-msgstr "Füge es hinzu, um den Kurs zu sehen"
-
 #: src/ui/settings/metatrader.rs
 msgid "MetaTrader 5 is busy downloading history"
 msgstr "MetaTrader 5 lädt gerade Verlaufsdaten herunter"
@@ -28305,10 +28159,6 @@ msgid "In its settings, open API ▸ Settings and turn on Enable ActiveX and Soc
 msgstr "Öffnen Sie in den Einstellungen API ▸ Settings und schalten Sie Enable ActiveX and Socket Clients ein."
 
 #: src/ui/settings/ibkr.rs
-msgid "Leave Read-Only API on: Local Charts only reads prices and never places orders."
-msgstr "Lassen Sie Read-Only API eingeschaltet: Local Charts liest nur Kurse und erteilt nie Orders."
-
-#: src/ui/settings/ibkr.rs
 msgid "The first time Local Charts connects, the program may ask you to accept it."
 msgstr "Beim ersten Verbinden fragt das Programm möglicherweise, ob Sie Local Charts zulassen."
 
@@ -28329,16 +28179,8 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "Leer lassen, um auf 7496, 7497, 4001 und 4002 zu suchen, den Ports der beiden Programme."
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
-msgstr "Charts und Kurse stammen aus den Marktdaten des Programms: in Echtzeit, wo dein Interactive-Brokers-Konto das Abonnement hat, sonst verzögert. US-Aktien und -Fonds, reguläre Handelszeit. Diese beiden Programme brauchen in Local Charts weder Schlüssel noch Passwort."
-
-#: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr "Mit Trader Workstation oder IB Gateway verbunden."
-
-#: src/ui/settings/ibkr.rs
-msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
-msgstr "Charte US-Aktien und -Fonds aus Trader Workstation, IB Gateway oder IBKR Desktop, mit den Kursen, die dein Interactive-Brokers-Konto hat."
 
 #: src/ui/chart/card/error_state.rs
 msgid "{provider} isn't set up"
@@ -28438,9 +28280,6 @@ msgstr "Steht auf der API-Verwaltungsseite deines Kontos"
 
 msgid "Windows Notifications"
 msgstr "Windows-Benachrichtigungen"
-
-msgid "Send alerts as Windows notifications while Local Charts is open."
-msgstr "Alarme als Windows-Benachrichtigungen senden, solange Local Charts geöffnet ist."
 
 msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for Local Charts in Windows Settings."
 msgstr "Alarme werden weiterhin ausgelöst und hier protokolliert, aber Windows zeigt sie nicht an. Aktivieren Sie die Benachrichtigungen für Local Charts in den Windows-Einstellungen."
@@ -28673,8 +28512,8 @@ msgid "Go to last bar"
 msgstr "Zum letzten Balken"
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
-msgid "Select an action and press its new shortcut. Press Esc to cancel."
-msgstr "Wählen Sie eine Aktion und drücken Sie das neue Tastenkürzel. Esc bricht ab."
+msgid "Select a command and press new keys. Esc cancels. Delete clears the shortcut."
+msgstr "Wähle einen Befehl und drücke die neuen Tasten. Esc bricht ab. Entf löscht den Kurzbefehl."
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
 msgid "Search shortcuts"
@@ -29234,11 +29073,11 @@ msgstr "Beide Seiten"
 msgid "Toggle MA alert (0.25%)"
 msgstr "GD-Alarm umschalten (0,25 %)"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert added."
 msgstr "GD-Alarm hinzugefügt."
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert removed."
 msgstr "GD-Alarm entfernt."
 
@@ -29311,10 +29150,6 @@ msgstr "Benötigte Tageskerzen"
 #: src/ui/chart/symbol_picker/futures.rs
 msgid "Dated contracts"
 msgstr "Mit Verfall"
-
-#: src/ui/chart/symbol_picker/futures.rs
-msgid "Expiry unavailable"
-msgstr "Verfallsdatum fehlt"
 
 #: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/portfolio/asset_picker.rs
@@ -29482,10 +29317,6 @@ msgid ""
 "Uses live regular-session quotes and today’s averages while Local Charts is "
 "open. No extra data requests."
 msgstr "Solange Local Charts geöffnet ist, werden Echtzeitkurse aus dem regulären Handel und die heutigen Durchschnitte verwendet. Keine zusätzlichen Datenabfragen."
-
-#: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from Interactive Brokers."
-msgstr "Warten auf die Kontraktliste von Interactive Brokers."
 
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Watchlists have no market caps."
@@ -29669,22 +29500,6 @@ msgstr "Verschiebemodus übernehmen"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Mit „Anwenden“ speicherst du deine Änderungen an den Voreinstellungen. Mit „Abbrechen“ verwirfst du sie."
-
-#: src/workspace/chart/context/mod.rs
-msgid "Apply alert lines"
-msgstr "Alarmlinien übernehmen"
-
-#: src/model/chart/context/mod.rs
-msgid "Apply alert lines to charts…"
-msgstr "Alarmlinien auf Charts anwenden…"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Show the alert lines on the selected charts."
-msgstr "Alarmlinien in den ausgewählten Charts anzeigen."
-
-#: src/workspace/chart/context/mod.rs
-msgid "Hide the alert lines on the selected charts."
-msgstr "Alarmlinien in den ausgewählten Charts ausblenden."
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
@@ -31334,21 +31149,307 @@ msgstr "Dieses Fenster"
 msgid "Window {number}"
 msgstr "Fenster {number}"
 
-#: src/ui/chart/session_menu.rs
-msgid "History starts in 2007."
-msgstr "Die Historie beginnt 2007."
+#: src/ui/settings/sync/device.rs
+msgid "A backup is saved on this device before the selected data is combined."
+msgstr "Vor dem Zusammenführen der ausgewählten Daten wird auf diesem Gerät eine Sicherung erstellt."
 
-#: src/model/chart/context/mod.rs
-msgid "Not available with dividend adjustment, which covers regular hours only."
-msgstr "Nicht verfügbar mit Dividendenbereinigung, die nur die regulären Handelszeiten umfasst."
+#: src/ui/settings/sync/device.rs
+msgid ""
+"A sync file could not be read. Check both app versions and let the folder "
+"finish syncing."
+msgstr "Eine Synchronisierungsdatei ist nicht lesbar. Prüfe beide App-Versionen und warte, bis der Ordner synchronisiert ist."
 
-#: src/workspace/chart/context/sessions.rs
-msgid "Only daily and longer charts whose feed has these hours are listed."
-msgstr "Aufgeführt sind nur Tages- und längere Charts, deren Feed diese Handelszeiten hat."
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Anyone with the code and storage access can read your workspace. Keep a "
+"private copy."
+msgstr "Wer den Code und Zugriff auf den Speicher hat, kann deinen Arbeitsbereich lesen. Bewahre eine private Kopie auf."
 
-#: src/ui/chart/session_menu.rs
-msgid "Overnight trades count from {date}."
-msgstr "Nachthandel zählt ab {date}."
+#: src/ui/settings/sync/device.rs
+msgid "Both versions were kept. Review the copies before removing either one."
+msgstr "Beide Versionen wurden behalten. Prüfe die Kopien, bevor du eine löschst."
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Broker connections, API keys, trading accounts and the script library stay on "
+"each device."
+msgstr "Broker-Verbindungen, API-Schlüssel, Handelskonten und die Skriptbibliothek bleiben auf dem jeweiligen Gerät."
+
+#: src/ui/settings/sync/device.rs
+msgid "Cannot open sync storage. Check that it is available on this device."
+msgstr "Der Speicher für die Synchronisierung lässt sich nicht öffnen. Prüfe, ob er auf diesem Gerät verfügbar ist."
+
+#: src/ui/settings/sync/device.rs
+msgid "Check folder access or the server token."
+msgstr "Prüfe den Ordnerzugriff oder das Server-Token."
+
+#: src/ui/settings/sync/device.rs
+msgid "Check pairing"
+msgstr "Kopplung prüfen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check the pairing code. Copy the full code from the other device."
+msgstr "Prüfe den Kopplungscode. Kopiere den vollständigen Code vom anderen Gerät."
+
+#: src/ui/settings/sync/device.rs
+msgid "Check workspace"
+msgstr "Arbeitsbereich prüfen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Checking storage…"
+msgstr "Speicher wird geprüft…"
+
+#: src/ui/settings/sync/device.rs
+msgid "Choose folder"
+msgstr "Ordner auswählen"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Choose the same mirrored folder on each device. Keep its files available "
+"offline."
+msgstr "Wähle auf jedem Gerät denselben gespiegelten Ordner. Halte die Dateien offline verfügbar."
+
+#: src/ui/settings/sync/device.rs
+msgid "Confirm removals"
+msgstr "Löschungen bestätigen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Conflicting changes"
+msgstr "Konflikte"
+
+#: src/ui/settings/sync/device.rs
+msgid "Copy pairing code"
+msgstr "Kopplungscode kopieren"
+
+#: src/ui/settings/sync/device.rs
+msgid "Create workspace"
+msgstr "Arbeitsbereich erstellen"
+
+#: src/ui/settings/window.rs
+msgid "Device sync"
+msgstr "Gerätesynchronisierung"
+
+#: src/ui/settings/sync/device.rs
+msgid "Enter the HTTPS server address without a path or sign-in details."
+msgstr "Gib die HTTPS-Adresse des Servers ohne Pfad oder Anmeldedaten ein."
+
+#: src/ui/settings/sync/device.rs
+msgid "Join existing"
+msgstr "Beitreten"
+
+#: src/ui/settings/window.rs
+msgid "Keep a local copy on each device. Your main PC can be off."
+msgstr "Auf jedem Gerät bleibt eine lokale Kopie. Dein Haupt-PC kann ausgeschaltet sein."
+
+#: src/ui/settings/sync/device.rs
+msgid "Keep shared copies"
+msgstr "Geteilte Kopien behalten"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Keep your code before disconnecting. This device will forget the key. Local "
+"data and shared files will stay in place."
+msgstr "Sichere deinen Code vor dem Trennen. Der Schlüssel wird auf diesem Gerät gelöscht. Lokale Daten und geteilte Dateien bleiben erhalten."
+
+#: src/ui/settings/sync/device.rs
+msgid "Last synced {when}"
+msgstr "Zuletzt synchronisiert {when}"
+
+#: src/ui/settings/sync/device.rs
+msgid "Merge and sync"
+msgstr "Zusammenführen und synchronisieren"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"No complete workspace here yet. Check the location and wait for the files to "
+"sync."
+msgstr "Hier gibt es noch keinen vollständigen Arbeitsbereich. Prüfe den Speicherort und warte auf die Synchronisierung."
+
+#: src/ui/settings/sync/device.rs
+msgid "On the first device, open Device sync and copy the pairing code."
+msgstr "Öffne auf dem ersten Gerät die Gerätesynchronisierung und kopiere den Kopplungscode."
+
+#: src/ui/setup/words.rs
+msgid "Open watchlists on Android"
+msgstr "Watchlists auf Android öffnen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Own server"
+msgstr "Eigener Server"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair another device"
+msgstr "Weiteres Gerät koppeln"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair devices"
+msgstr "Geräte koppeln"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pairing code"
+msgstr "Kopplungscode"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pause sync"
+msgstr "Synchronisierung pausieren"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pausing keeps all local data and shared files."
+msgstr "Beim Pausieren bleiben lokale Daten und geteilte Dateien erhalten."
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove pairing"
+msgstr "Kopplung aufheben"
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove this pairing?"
+msgstr "Diese Kopplung aufheben?"
+
+#: src/ui/settings/sync/device.rs
+msgid "Resume sync"
+msgstr "Synchronisierung fortsetzen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review before syncing"
+msgstr "Vor der Synchronisierung prüfen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review these removals before they reach your other devices."
+msgstr "Prüfe diese Löschungen, bevor sie deine anderen Geräte erreichen."
+
+#: src/ui/settings/sync/device.rs
+msgid "Server address"
+msgstr "Serveradresse"
+
+#: src/ui/settings/sync/device.rs
+msgid "Server token"
+msgstr "Server-Token"
+
+#: src/ui/settings/sync/device.rs
+msgid "Set up here"
+msgstr "Hier einrichten"
+
+#: src/ui/setup/words.rs
+msgid "Share watchlists and saved chart layouts across computers"
+msgstr "Watchlists und gespeicherte Chartlayouts zwischen Computern teilen"
+
+#: src/ui/settings/sync/device.rs
+msgid "Shared workspace"
+msgstr "Geteilter Arbeitsbereich"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start syncing"
+msgstr "Synchronisierung starten"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start with the selected data from this device."
+msgstr "Mit den ausgewählten Daten dieses Geräts beginnen."
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync interrupted"
+msgstr "Synchronisierung unterbrochen"
+
+#: src/ui/setup/words.rs
+msgid ""
+"Sync is free in Local Charts. Your storage or hosting provider may charge for "
+"usage."
+msgstr "Die Synchronisierung ist in Local Charts kostenlos. Dein Speicher- oder Hostinganbieter kann Gebühren erheben."
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync now"
+msgstr "Jetzt synchronisieren"
+
+#: src/ui/settings/sync/device.rs
+msgid "This storage holds a different workspace. Choose Join existing and use its pairing code, or choose other storage."
+msgstr "Dieser Speicher enthält einen anderen Arbeitsbereich. Wähle „Beitreten“ und verwende dessen Kopplungscode oder wähle einen anderen Speicher."
+
+#: src/ui/settings/sync/device.rs
+msgid "Waiting for storage"
+msgstr "Wartet auf den Speicher"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is {percent}% full. Start a new workspace before it fills up."
+msgstr "Der Speicher ist zu {percent} % voll. Richte einen neuen Arbeitsbereich ein, bevor kein Platz mehr ist."
+
+#: src/ui/settings/sync/device.rs
+msgid "Could not copy the pairing code. Try again."
+msgstr "Der Kopplungscode konnte nicht kopiert werden. Versuche es noch einmal."
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is full. Local changes are still saved here."
+msgstr "Der Speicher ist voll. Deine lokalen Änderungen bleiben hier gespeichert."
+
+#: src/ui/settings/sync/device.rs
+msgid "Synced folder"
+msgstr "Synchronisierter Ordner"
+
+#: src/ui/settings/sync/device.rs
+msgid "The server is unavailable. Check the connection and try again."
+msgstr "Der Server ist nicht verfügbar. Prüfe die Verbindung und versuche es erneut."
+
+#: src/ui/settings/sync/device.rs
+msgid "The workspace changed. Pause sync and check the pairing."
+msgstr "Der Arbeitsbereich hat sich geändert. Pausiere die Synchronisierung und prüfe die Kopplung."
+
+#: src/ui/settings/sync/device.rs
+msgid "This database is linked to another sync service."
+msgstr "Diese Datenbank ist mit einem anderen Synchronisierungsdienst verknüpft."
+
+#: src/ui/settings/sync/device.rs
+msgid "This device"
+msgstr "Dieses Gerät"
+
+#: src/ui/settings/sync/device.rs
+msgid "Unlock your system credential store and try again."
+msgstr "Entsperre den Anmeldedatenspeicher und versuche es erneut."
+
+#: src/ui/settings/sync/device.rs
+msgid "Use a private Local Charts sync server you control. Hosting is separate."
+msgstr "Verwende einen privaten Local Charts-Synchronisierungsserver unter deiner Kontrolle. Hosting ist separat."
+
+#: src/ui/setup/words.rs
+msgid "Use your charts on another device"
+msgstr "Charts auf einem anderen Gerät nutzen"
+
+#: src/ui/setup/words.rs
+msgid "Use your own storage"
+msgstr "Eigenen Speicher nutzen"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Watchlists, saved layouts, drawings and templates are encrypted before upload."
+" Layouts may include indicator code and images."
+msgstr "Watchlists, gespeicherte Layouts, Zeichnungen und Vorlagen werden vor dem Hochladen verschlüsselt. Layouts können Indikatorcode und Bilder enthalten."
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I sync my laptop or Android phone?"
+msgstr "Wie synchronisiere ich meinen Laptop oder mein Android-Smartphone?"
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"New Windows profiles check GitHub every 30 minutes, download updates and "
+"install on exit. Change these options or back up local settings in Settings "
+"→ About."
+msgstr "Neue Windows-Profile prüfen GitHub alle 30 Minuten, laden Updates herunter und installieren sie beim Beenden. Unter Einstellungen → Info können Sie diese Optionen ändern oder Ihre lokalen Einstellungen sichern."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"On one device, choose Set up here. Use a mirrored folder or your own server. "
+"Select what to share and finish the first sync.\n"
+"On your other device, choose Join existing. Use the same storage and pairing "
+"code. Check the counts before merging. Keep the code private.\n"
+"Android syncs Favorites both ways and previews desktop layouts. Each device "
+"connects to its own feeds."
+msgstr "Wählen Sie auf einem Gerät „Hier einrichten“. Verwenden Sie einen gespiegelten Ordner oder Ihren eigenen Server. Wählen Sie die zu teilenden Daten und schließen Sie die erste Synchronisierung ab.\nWählen Sie auf dem anderen Gerät „Beitreten“. Verwenden Sie denselben Speicher und Kopplungscode. Prüfen Sie vor dem Zusammenführen die Anzahl der Einträge. Halten Sie den Code geheim.\nAndroid synchronisiert Favoriten in beide Richtungen und zeigt eine Vorschau der Desktop-Layouts. Jedes Gerät verbindet sich mit seinen eigenen Datenquellen."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"We receive no keys, charts, watchlists, usage reports or crash logs. If you "
+"enable Live updates, Cloudflare sees your IP address when the app connects for"
+" public version notices.\n"
+"Device sync sends encrypted changes to storage you choose. Your providers "
+"receive data needed for the features you use."
+msgstr "Wir erhalten keine Schlüssel, Charts, Watchlists, Nutzungsberichte oder Absturzprotokolle. Wenn Sie Live-Updates aktivieren, sieht Cloudflare Ihre IP-Adresse, sobald die App öffentliche Versionshinweise abruft.\nDie Gerätesynchronisierung sendet verschlüsselte Änderungen an den von Ihnen gewählten Speicher. Ihre Anbieter erhalten die Daten, die sie für die von Ihnen genutzten Funktionen benötigen."
 
 #: src/model/labels.rs
 msgctxt "trading session"
@@ -31362,6 +31463,4235 @@ msgstr "Live-Daten anderswo genutzt"
 #: src/ui/chart/card/header.rs
 msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr "Interactive Brokers gibt seine Live-Daten an eine andere App, die mit deinem Login angemeldet ist, etwa TWS, IBKR Desktop oder die Handy-App. Kurse und die inzwischen verpassten Kerzen kommen von selbst zurück."
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "Nachthandel zählt ab {date}."
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "Die Historie beginnt 2007."
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "Nicht verfügbar mit Dividendenbereinigung, die nur die regulären Handelszeiten umfasst."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "Aufgeführt sind nur Tages- und längere Charts, deren Feed diese Handelszeiten hat."
+
+#: src/link/listen.rs
+msgid "No free port was found."
+msgstr "Es wurde kein freier Port gefunden."
+
+#: src/link/roster.rs src/ui/settings/link/phones.rs
+msgid "Remove a phone before you add another."
+msgstr "Entferne ein Handy, bevor du ein weiteres hinzufügst."
+
+#: src/host/link/mod.rs
+msgid "Local Charts has no data folder."
+msgstr "Local Charts hat keinen Datenordner."
+
+#: src/ui/settings/link/mod.rs
+msgid "Phone link"
+msgstr "Handy-Verbindung"
+
+#: src/ui/settings/link/mod.rs
+msgid "Let my phone read charts here"
+msgstr "Mein Handy darf hier Charts lesen"
+
+#: src/ui/settings/link/mod.rs
+msgid "Prices, history and symbol search only. Your phone gets no access to orders, accounts, files or settings."
+msgstr "Nur Kurse, Verlauf und Symbolsuche. Dein Handy erhält keinen Zugriff auf Orders, Konten, Dateien oder Einstellungen."
+
+#: src/ui/settings/link/mod.rs
+msgid "Works while Local Charts is open and this computer is awake."
+msgstr "Funktioniert, solange Local Charts geöffnet und dieser Computer wach ist."
+
+#: src/ui/settings/link/mod.rs
+msgid "Windows may ask about network access when you turn this on. Allow private networks only."
+msgstr "Beim Einschalten fragt Windows möglicherweise nach dem Netzwerkzugriff. Erlaube nur private Netzwerke."
+
+#: src/ui/settings/link/mod.rs
+msgid "The list of paired phones cannot be read, so nothing is served. Make a new identity to start over."
+msgstr "Die Liste der gekoppelten Handys kann nicht gelesen werden, daher wird nichts bereitgestellt. Erstelle eine neue Identität, um neu zu beginnen."
+
+#: src/ui/settings/link/mod.rs
+msgid "Not used yet"
+msgstr "Noch nicht verwendet"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway is closed"
+msgstr "Gateway ist geschlossen"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway needs a sign-in"
+msgstr "Gateway erfordert Anmeldung"
+
+#: src/ui/settings/link/mod.rs
+msgid "Port in use"
+msgstr "Port belegt"
+
+#: src/ui/settings/link/mod.rs
+msgid "None of the networks you picked is connected right now."
+msgstr "Keines der ausgewählten Netzwerke ist gerade verbunden."
+
+#: src/ui/settings/link/mod.rs
+msgid "Another program is using this port. Local Charts keeps trying. With another port, your phones have to scan a new code."
+msgstr "Ein anderes Programm verwendet diesen Port. Local Charts versucht es weiter. Bei einem anderen Port müssen deine Handys einen neuen Code scannen."
+
+#: src/ui/settings/link/mod.rs
+msgid "Use another port"
+msgstr "Anderen Port verwenden"
+
+#: src/ui/settings/link/mod.rs
+msgid "If your phone cannot connect"
+msgstr "Wenn dein Handy keine Verbindung herstellen kann"
+
+#: src/ui/settings/link/mod.rs
+msgid "Check that the phone is on the same network or signed in to your Tailscale. If Windows Firewall blocks Local Charts, allow it on private networks."
+msgstr "Prüfe, ob das Handy im selben Netzwerk oder bei deinem Tailscale angemeldet ist. Wenn die Windows-Firewall Local Charts blockiert, lasse es in privaten Netzwerken zu."
+
+#: src/ui/settings/link/mod.rs
+msgid "This command allows only this app, this port and your own networks. Run it in PowerShell as administrator."
+msgstr "Dieser Befehl erlaubt nur diese App, diesen Port und deine eigenen Netzwerke. Führe ihn in PowerShell als Administrator aus."
+
+#: src/ui/settings/link/mod.rs
+msgid "Copy command"
+msgstr "Befehl kopieren"
+
+#: src/ui/settings/link/mod.rs
+msgid "Identity"
+msgstr "Identität"
+
+#: src/ui/settings/link/mod.rs
+msgid "Your phones recognize this computer by a certificate. Make a new one if this computer's data was copied or damaged. Every phone then has to be added again."
+msgstr "Deine Handys erkennen diesen Computer an einem Zertifikat. Erstelle ein neues, wenn die Daten dieses Computers kopiert oder beschädigt wurden. Danach muss jedes Handy erneut hinzugefügt werden."
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity…"
+msgstr "Neue Identität erstellen …"
+
+#: src/ui/settings/link/mod.rs
+msgid "It is disconnected at once. To use it again, add it with a new code."
+msgstr "Es wird sofort getrennt. Um es wieder zu verwenden, füge es mit einem neuen Code hinzu."
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity?"
+msgstr "Neue Identität erstellen?"
+
+#: src/ui/settings/link/mod.rs
+msgid "Every phone is removed and has to be added again."
+msgstr "Alle Handys werden entfernt und müssen erneut hinzugefügt werden."
+
+#: src/ui/settings/link/mod.rs
+msgid "Make new"
+msgstr "Neu erstellen"
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows marks this network as public. If it is your own, change it to private in Windows Settings."
+msgstr "Windows stuft dieses Netzwerk als öffentlich ein. Wenn es dein eigenes ist, stelle es in den Windows-Einstellungen auf privat um."
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows does not say whether this network is private."
+msgstr "Windows gibt nicht an, ob dieses Netzwerk privat ist."
+
+#: src/ui/settings/link/networks.rs
+msgid "Not connected now"
+msgstr "Derzeit nicht verbunden"
+
+#: src/ui/settings/link/networks.rs
+msgid "For phones on the same network"
+msgstr "Für Handys im selben Netzwerk"
+
+#: src/ui/settings/link/networks.rs
+msgid "For your phone when you are away"
+msgstr "Für dein Handy, wenn du unterwegs bist"
+
+#: src/ui/settings/link/networks.rs
+msgid "Networks"
+msgstr "Netzwerke"
+
+#: src/ui/settings/link/networks.rs
+msgid "Phones can connect only through the networks you pick."
+msgstr "Handys können sich nur über die ausgewählten Netzwerke verbinden."
+
+#: src/ui/settings/link/networks.rs
+msgid "Looking for networks…"
+msgstr "Netzwerke werden gesucht …"
+
+#: src/ui/settings/link/networks.rs
+msgid "No network found. Connect to your home network or Tailscale."
+msgstr "Kein Netzwerk gefunden. Verbinde dich mit deinem Heimnetzwerk oder Tailscale."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Add a phone"
+msgstr "Handy hinzufügen"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} is added."
+msgstr "{name} wurde hinzugefügt."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "This code has expired."
+msgstr "Dieser Code ist abgelaufen."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "New code"
+msgstr "Neuer Code"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Open Local Charts on your phone and scan this code. It works for one phone."
+msgstr "Öffne Local Charts auf deinem Handy und scanne diesen Code. Er gilt für ein Handy."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Expires in {time}"
+msgstr "Läuft ab in {time}"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone could not be saved: {error}"
+msgstr "Das Handy konnte nicht gespeichert werden: {error}"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The code could not be copied. Try again."
+msgstr "Der Code konnte nicht kopiert werden. Versuche es erneut."
+
+#: src/ui/settings/link/phones.rs
+msgid "Last connected {when}"
+msgstr "Zuletzt verbunden {when}"
+
+#: src/ui/settings/link/phones.rs
+msgid "Never connected"
+msgstr "Noch nie verbunden"
+
+#: src/ui/settings/link/phones.rs
+msgid "Phones"
+msgstr "Handys"
+
+#: src/ui/settings/link/phones.rs
+msgid "Add phone"
+msgstr "Handy hinzufügen"
+
+#: src/ui/settings/link/phones.rs
+msgid "Turn the link on to add a phone."
+msgstr "Schalte die Verbindung ein, um ein Handy hinzuzufügen."
+
+#: src/ui/settings/window.rs
+msgid "Phone"
+msgstr "Handy"
+
+#: src/ui/settings/window.rs
+msgid "See your Interactive Brokers charts on your own phone, read from this computer."
+msgstr "Sieh deine Interactive-Brokers-Charts auf deinem eigenen Handy, gelesen von diesem Computer."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} wants to read charts here."
+msgstr "{name} möchte hier Charts lesen."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Allow it only if your phone shows the same number."
+msgstr "Erlaube es nur, wenn dein Handy dieselbe Nummer anzeigt."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Do not allow"
+msgstr "Nicht erlauben"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone was not added, and its code no longer works."
+msgstr "Das Handy wurde nicht hinzugefügt, und sein Code gilt nicht mehr."
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Two phones used this code, so neither was added. Somebody else may have seen it."
+msgstr "Zwei Handys haben diesen Code verwendet, daher wurde keines hinzugefügt. Vielleicht hat ihn jemand anderes gesehen."
+
+#: src/ui/settings/link/mod.rs
+msgid "Local Charts is open twice, and the phone link belongs to the other window. Change it there, or close that one first."
+msgstr "Local Charts ist zweimal geöffnet, und die Handy-Verbindung gehört zum anderen Fenster. Ändere sie dort, oder schließe das andere zuerst."
+
+#: src/host/link/mod.rs
+msgid "The phone is refused, but this could not be saved: {error}. Keep Local Charts open while it tries again."
+msgstr "Das Handy wird abgewiesen, aber das konnte nicht gespeichert werden: {error}. Lass Local Charts geöffnet, während es erneut versucht wird."
+
+#: src/host/link/mod.rs
+msgid "The certificate could not be made."
+msgstr "Das Zertifikat konnte nicht erstellt werden."
+
+#: src/link/listen.rs
+msgid "Windows does not say which networks this computer is on."
+msgstr "Windows teilt nicht mit, in welchen Netzwerken dieser Computer ist."
+
+#: src/ui/setup/words.rs
+msgid "Your Interactive Brokers charts on Android"
+msgstr "Deine Interactive-Brokers-Charts auf Android"
+
+#: src/ui/setup/words.rs
+msgid "Your phone reads these charts from this computer and never signs in to Interactive Brokers. Keep Local Charts and IB Gateway open here while you use it."
+msgstr "Dein Handy liest diese Charts von diesem Computer und meldet sich nie bei Interactive Brokers an. Lass Local Charts und IB Gateway hier geöffnet, während du es benutzt."
+
+#: src/ui/setup/words.rs
+msgid "Live charts, their history and symbol search in Local Charts for Android"
+msgstr "Live-Charts, ihr Verlauf und die Symbolsuche in Local Charts für Android"
+
+#: src/ui/setup/words.rs
+msgid "At home on your own network, and away through your own Tailscale"
+msgstr "Zu Hause im eigenen Netzwerk und unterwegs über dein eigenes Tailscale"
+
+#: src/ui/setup/words.rs
+msgid "Prices only: no orders, accounts, files or settings"
+msgstr "Nur Kurse: keine Orders, Konten, Dateien oder Einstellungen"
+
+#: src/ui/alert/editor/options.rs
+msgid "Add condition"
+msgstr "Bedingung hinzufügen"
+
+#: src/ui/alert/center.rs
+msgid "Alerts run while the app is open"
+msgstr "Alarme laufen, solange die App geöffnet ist"
+
+#: src/ui/alert/editor/options.rs
+msgid "All conditions must match at the same time."
+msgstr "Alle Bedingungen müssen gleichzeitig erfüllt sein."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "Change the expiry to watch again."
+msgstr "Ändere die Ablaufzeit, um die Überwachung fortzusetzen."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Channel"
+msgstr "Kanal"
+
+#: src/ui/alert/monitor.rs
+msgid "Completed bars"
+msgstr "Abgeschlossene Kerzen"
+
+#: src/ui/alert/monitor.rs
+msgid "This market is checked on completed bars. Individual trades are not verified."
+msgstr "Dieser Markt wird anhand abgeschlossener Kerzen geprüft. Einzelne Abschlüsse sind nicht bestätigt."
+
+#: src/ui/alert/monitor.rs
+msgid "Checking price updates or completed bars in turn."
+msgstr "Kursaktualisierungen oder abgeschlossene Balken werden der Reihe nach geprüft."
+
+#: src/ui/alert/editor/options.rs
+msgid "Conditions and timing"
+msgstr "Bedingungen und Zeitplan"
+
+#: src/model/alert/notification.rs
+msgid "Crossed between {start} and {end} UTC · Noticed {noticed} UTC"
+msgstr "Zwischen {start} und {end} UTC gekreuzt · Um {noticed} UTC erkannt"
+
+#: src/model/alert/notification.rs
+msgid "Crossed {time} UTC · Noticed {noticed} UTC"
+msgstr "Um {time} UTC gekreuzt · Um {noticed} UTC erkannt"
+
+#: src/ui/alert/monitor.rs
+msgid "Data gap"
+msgstr "Datenlücke"
+
+#: src/ui/alert/editor/mod.rs
+msgid "Direction"
+msgstr "Richtung"
+
+#: src/model/alert/draft/mod.rs
+msgid "Each market is watched independently."
+msgstr "Jeder Markt wird einzeln überwacht."
+
+#: src/ui/alert/editor/mod.rs
+msgid "Each market starts from its first eligible price."
+msgstr "Für jeden Markt zählt der erste Kurs, der die Vorgaben erfüllt, als Ausgangswert."
+
+#: src/model/alert/draft/mod.rs
+msgid "Enter a valid level for every condition."
+msgstr "Gib für jede Bedingung ein gültiges Niveau ein."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Fibonacci level"
+msgstr "Fibonacci-Niveau"
+
+#: src/ui/alert/monitor.rs
+msgid "In turn"
+msgstr "Reihum"
+
+#: src/ui/alert/monitor.rs
+msgid "Keep alerts running when the app is closed"
+msgstr "Alarme auch bei geschlossener App ausführen"
+
+#: src/ui/alert/monitor.rs
+msgid ""
+"Live {live} · In turn {rotating} · Waiting {waiting} · Not watched {off}"
+msgstr "Live {live} · Reihum {rotating} · Wartend {waiting} · Nicht überwacht {off}"
+
+#: src/ui/alert/editor/options.rs
+#: src/ui/alert/editor/mod.rs
+msgid "Minimum volume"
+msgstr "Mindestvolumen"
+
+#: src/ui/alert/monitor.rs
+msgid "Not possible"
+msgstr "Nicht möglich"
+
+#: src/ui/alert/monitor.rs
+msgid "Not watching"
+msgstr "Nicht überwacht"
+
+#: src/ui/alert/delivery.rs
+msgid "Only prices during these hours can trigger this alert."
+msgstr "Nur Kurse innerhalb dieser Zeiten können den Alarm auslösen."
+
+#: src/ui/alert/monitor.rs
+msgid "Outside hours"
+msgstr "Außerhalb der Zeiten"
+
+#: src/ui/alert/editor/options.rs
+msgid "Pause after a match (seconds)"
+msgstr "Pause nach dem Auslösen (Sekunden)"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price above"
+msgstr "Kurs über"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price below"
+msgstr "Kurs unter"
+
+#: src/ui/alert/monitor.rs
+msgid "Receiving individual trades."
+msgstr "Einzelne Abschlüsse werden empfangen."
+
+#: src/platform.rs
+msgid "Send alerts as Windows notifications."
+msgstr "Alarme als Windows-Benachrichtigungen senden."
+
+#: src/ui/alert/banner.rs
+msgid "Snooze 15 min"
+msgstr "15 Min. aussetzen"
+
+#: src/ui/alert/monitor.rs
+msgid "Snoozed"
+msgstr "Ausgesetzt"
+
+#: src/model/alert/notification.rs
+#: src/ui/alert/banner.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/monitor.rs
+msgid "Test alert"
+msgstr "Testalarm"
+
+#: src/ui/alert/monitor.rs
+msgid "The alert service has not checked in."
+msgstr "Der Alarmdienst hat sich nicht gemeldet."
+
+#: src/ui/alert/banner.rs
+msgid "The alert was saved and delivered."
+msgstr "Der Alarm wurde gespeichert und zugestellt."
+
+#: src/model/alert/draft/mod.rs
+msgid "The first matching market stops the whole alert."
+msgstr "Sobald ein Markt die Bedingungen erfüllt, endet der Alarm für die ganze Liste."
+
+#: src/ui/alert/monitor.rs
+msgid "The watchlist is missing or has no markets."
+msgstr "Die Watchlist fehlt oder enthält keine Märkte."
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "This market or currency has no usable bars for this interval."
+msgstr "Für diesen Markt oder diese Währung gibt es in diesem Intervall keine nutzbaren Balken."
+
+#: src/ui/alert/banner.rs
+msgid "Turn off"
+msgstr "Ausschalten"
+
+#: src/ui/alert/editor/options.rs
+msgid "Uses the drawing as it was when you created the alert."
+msgstr "Verwendet die Zeichnung vom Zeitpunkt der Alarmerstellung."
+
+#: src/ui/alert/editor/options.rs
+msgid "Volume is checked at bar close."
+msgstr "Das Volumen wird bei Balkenschluss geprüft."
+
+#: src/model/alert/notification.rs
+msgid "Volume reached {volume}"
+msgstr "Volumen hat {volume} erreicht"
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the next scheduled session."
+msgstr "Warten auf die nächste geplante Sitzung."
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the provider to fill missing bars."
+msgstr "Warten, bis der Anbieter die fehlenden Balken nachliefert."
+
+#: src/ui/alert/editor/options.rs
+msgid "Watch"
+msgstr "Überwachen"
+
+#: src/ui/alert/monitor.rs
+msgid "Watching resumes after the snooze."
+msgstr "Nach der Pause wird die Überwachung fortgesetzt."
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist unavailable"
+msgstr "Watchlist nicht verfügbar"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist · {name}"
+msgstr "Watchlist · {name}"
+
+#: src/app/alert/window.rs
+msgid "Windows could not change the background alert setting."
+msgstr "Windows konnte die Einstellung für Hintergrundalarme nicht ändern."
+
+#: src/model/alert/notification.rs
+msgid "{symbol} volume alert"
+msgstr "Volumenalarm für {symbol}"
+
+#: src/model/alert/draft/mod.rs
+msgid "{ticker} volume reaches {volume}"
+msgstr "Volumen von {ticker} erreicht {volume}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Apply the selection in one undo step"
+msgstr "Auswahl so anwenden, dass sie sich in einem Schritt rückgängig machen lässt"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Auto opens the review when a change compiles. You choose what to apply."
+msgstr "Im Modus „Auto“ öffnet sich die Prüfung, wenn die Änderung kompiliert. Du entscheidest, was du anwendest."
+
+#: src/pine_studio/ai/host.rs
+msgid "Automatic review paused · {reason}"
+msgstr "Automatische Prüfung pausiert · {reason}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Back to editor"
+msgstr "Zurück zum Editor"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Manual lets you open the review when you are ready."
+msgstr "Im manuellen Modus öffnest du die Prüfung, wenn du bereit bist."
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Selection compiles"
+msgstr "Auswahl kompiliert"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Sent to {provider}  ·  Opens review automatically  ·  {context}"
+msgstr "Geht an {provider}  ·  Öffnet die Prüfung automatisch  ·  {context}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "↑↓ move · Space toggles · Apply creates one undo step"
+msgstr "↑↓ wechseln · Leertaste umschalten · Alles in einem Schritt rückgängig"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Doji proposes {count} change"
+msgid_plural "Doji proposes {count} changes"
+msgstr[0] "Doji schlägt {count} Änderung vor"
+msgstr[1] "Doji schlägt {count} Änderungen vor"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Keep original"
+msgstr "Original behalten"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Whole layout"
+msgstr "Gesamtes Layout"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Layout & timeframes"
+msgstr "Layout & Zeiteinheiten"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose where the next indicator appears."
+msgstr "Wähle, wo der nächste Indikator erscheint."
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Link settings, style and timeframes across compatible charts in this layout."
+msgstr "Verknüpfe Einstellungen, Stil und Zeiteinheiten für alle kompatiblen Charts in diesem Layout."
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Link across layout"
+msgstr "Im Layout verknüpfen"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to layout"
+msgstr "Zum Layout hinzufügen"
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Show this indicator only on the timeframes you select."
+msgstr "Zeige diesen Indikator nur in den gewählten Zeiteinheiten an."
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Script alerts stay active on hidden timeframes."
+msgstr "Skriptalarme bleiben auch in ausgeblendeten Zeiteinheiten aktiv."
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe. Script alerts stay active."
+msgstr "In dieser Zeiteinheit ausgeblendet. Skriptalarme bleiben aktiv."
+
+#: src/ui/chart/scope/strip.rs
+msgid "Whole layout · {count} linked chart"
+msgid_plural "Whole layout · {count} linked charts"
+msgstr[0] "Gesamtes Layout · {count} verknüpfter Chart"
+msgstr[1] "Gesamtes Layout · {count} verknüpfte Charts"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Turn off to unlink just this chart and keep its settings."
+msgstr "Ausschalten, um nur diesen Chart zu trennen und seine Einstellungen zu behalten."
+
+#: src/ui/chart/scope/strip.rs
+msgid "Add a linked copy to each other compatible chart. Existing copies stay separate."
+msgstr "Allen anderen kompatiblen Charts eine verknüpfte Kopie hinzufügen. Bestehende Kopien bleiben eigenständig."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add block"
+msgstr "Block hinzufügen"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add the same block more than once to use different options."
+msgstr "Füge denselben Block mehrmals hinzu, um verschiedene Einstellungen zu verwenden."
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Advances and declines"
+msgstr "Steigende und fallende Aktien"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "All windows"
+msgstr "Alle Fenster"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Appears during Bar Replay."
+msgstr "Erscheint bei der Chartwiedergabe."
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Bar countdown"
+msgstr "Bis zum Kerzenschluss"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Bar height"
+msgstr "Leistenhöhe"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Block gallery"
+msgstr "Blockgalerie"
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Each MCP client gets its own token. Only a hash is kept."
+msgstr "Jeder MCP-Client erhält ein eigenes Token. Nur der Hashwert wird gespeichert."
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Copy the token before closing. It cannot be recovered."
+msgstr "Kopiere das Token vor dem Schließen. Es lässt sich nicht wiederherstellen."
+
+msgid "At {spot} · {pnl} {currency} before fees"
+msgstr "Bei {spot} · {pnl} {currency} vor Gebühren"
+
+msgid "Based on the midpoint of the bid and ask"
+msgstr "Mittelwert aus Bid und Ask"
+
+msgid "Both"
+msgstr "Beide"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Chart events"
+msgstr "Ereignisse im Chart"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Choose a block to see its options."
+msgstr "Wähle einen Block, um seine Optionen zu sehen."
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Choose quotes"
+msgstr "Kurse auswählen"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "City, time zone or UTC offset"
+msgstr "Stadt, Zeitzone oder UTC-Versatz"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Clock"
+msgstr "Uhr"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Clock seconds"
+msgstr "Sekunden anzeigen"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Closes in {time}"
+msgstr "Schließt in {time}"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Company events"
+msgstr "Unternehmensereignisse"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Company mark"
+msgstr "Firmenlogo"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Connection warnings always stay visible. Other items move into More."
+msgstr "Verbindungswarnungen bleiben immer sichtbar. Andere Einträge findest du unter „Mehr“."
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Could not load events."
+msgstr "Ereignisse konnten nicht geladen werden."
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not mark alerts as read. Try again."
+msgstr "Alarme konnten nicht als gelesen markiert werden. Versuche es erneut."
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not save your status bar. Check the latest settings and try again."
+msgstr "Die Statusleiste konnte nicht gespeichert werden. Prüfe die aktuellen Einstellungen und versuche es erneut."
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Coverage"
+msgstr "Abdeckung"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Create a watchlist first."
+msgstr "Erstelle zuerst eine Watchlist."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Use All tools to show or hide the bar. F6 focuses it."
+msgstr "Unter „Alle Werkzeuge“ kannst du die Leiste ein- und ausblenden. F6 setzt den Fokus darauf."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "{shortcut} shows or hides the bar. F6 focuses it."
+msgstr "{shortcut} blendet die Leiste ein oder aus. F6 setzt den Fokus darauf."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Customize status bar"
+msgstr "Statusleiste anpassen"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Customize status bar…"
+msgstr "Statusleiste anpassen…"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Data sources"
+msgstr "Datenquellen"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Date ranges"
+msgstr "Zeiträume"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Day P&L"
+msgstr "Tages-Gewinn/Verlust"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day change"
+msgstr "Tagesänderung"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day profit needs a connected trading account that reports it."
+msgstr "Für den Tagesgewinn muss ein verbundenes Handelskonto diesen Wert bereitstellen."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day trading"
+msgstr "Daytrading"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Display"
+msgstr "Anzeige"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Drag or use Alt + ↑ / ↓ to move. Space shows or hides the selected item."
+msgstr "Ziehe einen Eintrag oder verschiebe ihn mit Alt + ↑ / ↓. Mit der Leertaste blendest du ihn ein oder aus."
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Event settings"
+msgstr "Ereigniseinstellungen"
+
+#: src/ui/workspace/bottom_bar/picks.rs
+msgid "Find a symbol or company"
+msgstr "Symbol oder Unternehmen suchen"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Fired"
+msgstr "Ausgelöst"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "First visible close"
+msgstr "Erster sichtbarer Schlusskurs"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Gainers"
+msgstr "Gewinner"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Go to bar"
+msgstr "Zur Kerze"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Group date ranges"
+msgstr "Zeiträume gruppieren"
+
+#: src/ui/workspace/bottom_bar/news.rs
+msgid "Headlines need a news feed for this market or portfolio."
+msgstr "Schlagzeilen brauchen eine Nachrichtenquelle für diesen Markt oder das Portfolio."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Hide figures"
+msgstr "Beträge ausblenden"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Hide status bar"
+msgstr "Statusleiste ausblenden"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Index movers need a dated membership list licensed for this use and a local "
+"screener snapshot."
+msgstr "Für Indexgewinner und -verlierer brauchst du eine dafür lizenzierte Liste der Indexwerte mit Stichtag und einen lokalen Screener-Stand."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Installed"
+msgstr "Installiert"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Intraday sparkline"
+msgstr "Intraday-Minichart"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items"
+msgstr "Einträge"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items and order"
+msgstr "Einträge und Reihenfolge"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items on the bar"
+msgstr "Einträge in der Leiste"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Keep when narrow"
+msgstr "Bei Platzmangel behalten"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Layout status"
+msgstr "Layoutstatus"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Live preview"
+msgstr "Live-Vorschau"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Log"
+msgstr "Log"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Long term"
+msgstr "Langfristig"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Losers"
+msgstr "Verlierer"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage alerts"
+msgstr "Alarme verwalten"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage layouts"
+msgstr "Layouts verwalten"
+
+msgid "Calendar spread"
+msgstr "Kalender-Spread"
+
+msgid "Center on spot (C)"
+msgstr "Auf Kassakurs zentrieren (C)"
+
+#: src/ui/account/positions.rs
+msgid "52-week high"
+msgstr "52-Wochen-Hoch"
+
+#: src/ui/account/positions.rs
+msgid "52-week low"
+msgstr "52-Wochen-Tief"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align left"
+msgstr "Linksbündig"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align right"
+msgstr "Rechtsbündig"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "All {count} symbol"
+msgid_plural "All {count} symbols"
+msgstr[0] "{count} Symbol insgesamt"
+msgstr[1] "Alle {count} Symbole"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Ascending"
+msgstr "Aufsteigend"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Automatic width"
+msgstr "Automatische Breite"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Change over period"
+msgstr "Änderung im Zeitraum"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Collapse"
+msgstr "Einklappen"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Collapse watchlist"
+msgstr "Watchlist einklappen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Column options"
+msgstr "Spaltenoptionen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Columns and rows"
+msgstr "Spalten und Zeilen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Columns in order"
+msgstr "Spaltenreihenfolge"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Comfortable"
+msgstr "Komfortabel"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company"
+msgstr "Unternehmen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Company blocks"
+msgstr "Unternehmensdaten"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy columns to all lists"
+msgstr "Spalten für alle Listen übernehmen"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Detailed"
+msgstr "Ausführlich"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Display as"
+msgstr "Anzeigen als"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Drag or use Alt+↑ and Alt+↓. Changes apply immediately."
+msgstr "Ziehen oder Alt+↑ und Alt+↓ drücken. Änderungen gelten sofort."
+
+#: src/ui/watchlist/appearance.rs
+msgid "EV/EBITDA"
+msgstr "EV/EBITDA"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Earnings history"
+msgstr "Ergebnishistorie"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Expand"
+msgstr "Ausklappen"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Expand watchlist"
+msgstr "Watchlist ausklappen"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Financial statements"
+msgstr "Finanzberichte"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Fit width"
+msgstr "Breite anpassen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Follow the focused chart"
+msgstr "Aktivem Chart folgen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Hide column"
+msgstr "Spalte ausblenden"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Keep the quote visible"
+msgstr "Kurs sichtbar halten"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lead with"
+msgstr "Zuerst anzeigen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lower numbers stay visible longer when space is tight."
+msgstr "Bei wenig Platz bleiben Spalten mit kleineren Zahlen länger sichtbar."
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Money"
+msgstr "Betrag"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move left"
+msgstr "Nach links"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move right"
+msgstr "Nach rechts"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a compatible chart."
+msgstr "Benötigt einen passenden Chart."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a declared dividend for a holding."
+msgstr "Für eine gehaltene Aktie muss eine Dividende angekündigt sein."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a portfolio with current prices."
+msgstr "Benötigt ein Portfolio mit aktuellen Kursen."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs an economic calendar."
+msgstr "Benötigt einen Wirtschaftskalender."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs upcoming company events for the chart."
+msgstr "Benötigt anstehende Unternehmensereignisse zum Chart."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "New alert"
+msgstr "Neuer Alarm"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Next bar"
+msgstr "Nächste Kerze"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My alerts"
+msgstr "Meine Alarme"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My position"
+msgstr "Meine Position"
+
+#: src/ui/watchlist/appearance.rs
+msgid "News"
+msgstr "Nachrichten"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Needs an API key"
+msgstr "{source} · Benötigt einen API-Schlüssel"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Not available in this version"
+msgstr "{source} · In dieser Version nicht verfügbar"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Next earnings (expected)"
+msgstr "Nächste Ergebnisse (erwartet)"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "No matching columns"
+msgstr "Keine passenden Spalten"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Open in this workspace"
+msgstr "In diesem Arbeitsbereich geöffnet"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Opening price"
+msgstr "Eröffnungskurs"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Period (days)"
+msgstr "Zeitraum (Tage)"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price reaction"
+msgstr "Kursreaktion"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price to cash flow"
+msgstr "Kurs-Cashflow-Verhältnis"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Priority"
+msgstr "Priorität"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Ranges and volume"
+msgstr "Spannen und Volumen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Reorder"
+msgstr "Umsortieren"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace columns in every list?"
+msgstr "Spalten in allen Listen ersetzen?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row height"
+msgstr "Zeilenhöhe"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row style"
+msgstr "Zeilenstil"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Save as preset"
+msgstr "Als Vorgabe sichern"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "Scroll"
+msgstr "Scrollen"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid ""
+"Search for a market, import symbols or add a chart you already have open."
+msgstr "Suche einen Markt, importiere Symbole oder füge einen offenen Chart hinzu."
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Show symbol subtitle"
+msgstr "Symbol-Untertitel anzeigen"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Sidebar appearance"
+msgstr "Ansicht der Seitenleiste"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Slim"
+msgstr "Schmal"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Sort by"
+msgstr "Sortieren nach"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Start a watchlist"
+msgstr "Watchlist anlegen"
+
+#: src/workspace/watchlist/mod.rs
+msgid ""
+"The sidebar settings changed or could not be read. Your saved choices were "
+"kept."
+msgstr "Die Einstellungen der Seitenleiste wurden geändert oder konnten nicht gelesen werden. Die gespeicherten Werte bleiben erhalten."
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid ""
+"The whole list is sorted before it is divided into pages. Other pages keep "
+"their last quote and time. Alerts stay active on every page."
+msgstr "Die gesamte Liste wird vor dem Aufteilen in Seiten sortiert. Auf anderen Seiten bleiben der letzte Kurs und seine Uhrzeit stehen. Alarme bleiben auf allen Seiten aktiv."
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "This name is already in use."
+msgstr "Dieser Name ist bereits vergeben."
+
+#: src/ui/watchlist/appearance.rs
+msgid "Upcoming events"
+msgstr "Anstehende Termine"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Use colour"
+msgstr "Farbe verwenden"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Visible blocks"
+msgstr "Sichtbare Bereiche"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} row"
+msgid_plural "{count} rows"
+msgstr[0] "{count} Zeile"
+msgstr[1] "{count} Zeilen"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} symbol"
+msgid_plural "{count} symbols"
+msgstr[0] "{count} Symbol"
+msgstr[1] "{count} Symbole"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "{count} visible"
+msgstr "{count} sichtbar"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{start}–{end} of {total}"
+msgstr "{start}–{end} von {total}"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1D"
+msgstr "1T"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1M"
+msgstr "1M"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "5 days"
+msgstr "5 Tage"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "52 weeks"
+msgstr "52 Wochen"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "All earnings"
+msgstr "Alle Ergebnisse"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Average cost"
+msgstr "Durchschnittskurs"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Company only"
+msgstr "Nur Unternehmen"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses above {price}"
+msgstr "Kreuzt {price} nach oben"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses below {price}"
+msgstr "Kreuzt {price} nach unten"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses {price}"
+msgstr "Kreuzt {price}"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Day"
+msgstr "Tag"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Day range"
+msgstr "Tagesspanne"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Edit alert"
+msgstr "Alarm bearbeiten"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Expected earnings"
+msgstr "Erwarteter Berichtstermin"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Financial overview"
+msgstr "Finanzübersicht"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Financials"
+msgstr "Finanzdaten"
+
+#: src/ui/account/flex_form.rs
+msgid "A query number has digits only."
+msgstr "Eine Abfragenummer besteht nur aus Ziffern."
+
+#: src/ui/account/settings.rs
+msgid "Account pages"
+msgstr "Kontoseiten"
+
+#: src/ui/account/bar.rs
+msgid "Account settings"
+msgstr "Kontoeinstellungen"
+
+#: src/ui/account/balances.rs
+msgid "Accrued dividends"
+msgstr "Aufgelaufene Dividenden"
+
+#: src/ui/account/flex_form.rs
+msgid "Add your Flex token first."
+msgstr "Füge zuerst dein Flex-Token hinzu."
+
+#: src/ui/account/balances.rs
+msgid "After expiry"
+msgstr "Nach Verfall"
+
+#: src/ui/account/bar.rs
+msgid "All accounts"
+msgstr "Alle Konten"
+
+#: src/ui/account/trades.rs
+msgid "All time"
+msgstr "Gesamter Zeitraum"
+
+#: src/ui/account/trades.rs
+msgid "All types"
+msgstr "Alle Arten"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/gallery_tests.rs
+msgid "All, in {currency}"
+msgstr "Alle, in {currency}"
+
+#: src/ui/account/orders.rs
+msgid "Also works outside regular hours"
+msgstr "Gilt auch außerhalb der regulären Handelszeiten"
+
+#: src/ui/account/bands.rs
+msgid "Another copy of Local Charts already reads this account."
+msgstr "Eine andere Instanz von Local Charts liest dieses Konto bereits."
+
+#: src/ui/account/trades.rs
+msgid "Assigned"
+msgstr "Zugeteilt"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "24/7 trading awaits weekend verification."
+msgstr "Für den Handel rund um die Uhr fehlt noch der Wochenendtest."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A fresh live bid and ask are required."
+msgstr "Aktuelle Geld- und Briefkurse in Echtzeit sind erforderlich."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"A stop limit may trigger without filling. Early hours accept limit orders "
+"only."
+msgstr "Ein Stop-Limit kann auslösen, ohne ausgeführt zu werden. In der frühen Sitzung sind nur Limitorders möglich."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A verified stop for the full quantity is required."
+msgstr "Ein geprüfter Stop für die gesamte Menge ist erforderlich."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Add a target or stop."
+msgstr "Füge ein Kursziel oder einen Stop hinzu."
+
+#: src/ui/trade/ticket/chart/mod.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Add exits"
+msgstr "Ausstiege hinzufügen"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Adjust exits"
+msgstr "Ausstiege anpassen"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "After"
+msgstr "Danach"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "After entry ends"
+msgstr "Nach Ende der Einstiegsorder"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "After the fill"
+msgstr "Nach Ausführung"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "All orders…"
+msgstr "Alle Orders…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An exit rounds to zero. Increase its size."
+msgstr "Ein Ausstieg wird auf null abgerundet. Erhöhe die Menge."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An option exercise is unresolved."
+msgstr "Die Ausübung einer Option ist noch ungeklärt."
+
+#: src/ui/trade/ticket/figures.rs
+msgid "App estimate at {price} {currency}. The fill price may differ."
+msgstr "App-Schätzung bei {price} {currency}. Der Ausführungskurs kann abweichen."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Available funds"
+msgstr "Verfügbare Mittel"
+
+#: src/ui/account/positions.rs
+msgid "Avg price"
+msgstr "Ø Preis"
+
+#: src/ui/account/positions.rs
+msgid "Avg volume"
+msgstr "Ø Volumen"
+
+#: src/ui/account/trades.rs
+msgid "Bought"
+msgstr "Gekauft"
+
+#: src/ui/account/trades.rs
+msgid "Bought and sold"
+msgstr "Gekauft und verkauft"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Available funds are calculated from IBKR equity with loan minus initial "
+"margin."
+msgstr "Verfügbare Mittel ergeben sich aus dem Beleihungswert von IBKR abzüglich der Anfangsmargin."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds are unavailable for this account type."
+msgstr "Für diesen Kontotyp werden keine verfügbaren Mittel ausgewiesen."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds fall to 5% of equity or less."
+msgstr "Die verfügbaren Mittel sinken auf höchstens 5 % des Eigenkapitals."
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid ""
+"Bid and ask buttons can send limit orders immediately for {account}. Market "
+"orders, USD amounts, short sales and changes to exits still require review. "
+"Reconnecting or switching accounts turns this off."
+msgstr "Über Geld- und Briefkurs kannst du Limitorders für {account} sofort senden. Marktorders, Beträge in USD, Leerverkäufe und Änderungen an Ausstiegen erfordern weiterhin eine Prüfung. Bei erneuter Verbindung oder Kontowechsel wird die Funktion ausgeschaltet."
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Borrow fee"
+msgstr "Leihgebühr"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Bracket"
+msgstr "Bracket"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy ask {price}"
+msgstr "Kauf zum Ask {price}"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy market"
+msgstr "Kauf zum Marktpreis"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Buying power"
+msgstr "Kaufkraft"
+
+#: src/ui/account/balances.rs
+msgid "By currency"
+msgstr "Nach Währung"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Cancel pending · unprotected"
+msgstr "Storno ausstehend · ungeschützt"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Change pending"
+msgstr "Änderung ausstehend"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Chart orders are unavailable on synthetic prices."
+msgstr "Bei synthetischen Preisen sind keine Orders im Chart möglich."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Check the target and stop prices against the entry or market."
+msgstr "Prüfe Kursziele und Stops anhand des Einstiegs- oder Marktpreises."
+
+#: src/ui/trade/ticket/labels.rs
+msgid ""
+"Check the trail. A trailing limit needs either a limit price or an offset."
+msgstr "Prüfe den Nachlauf. Ein Trailing-Stop-Limit braucht entweder einen Limitpreis oder einen Abstand."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose a supported trigger."
+msgstr "Wähle einen unterstützten Auslöser."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose how to place the exits."
+msgstr "Wähle, wie die Ausstiege platziert werden."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Close this position before opening one in the opposite direction."
+msgstr "Schließe diese Position, bevor du eine in Gegenrichtung eröffnest."
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Configure…"
+msgstr "Konfigurieren…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Confirm the IBKR account and whether it is live or paper."
+msgstr "Bestätige das IBKR-Konto und ob es sich um ein Live- oder Paper-Konto handelt."
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Contracts"
+msgstr "Kontrakte"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+msgid "Current FX rate · IBKR"
+msgstr "Aktueller Wechselkurs · IBKR"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Current position"
+msgstr "Aktuelle Position"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "DRAFT"
+msgstr "ENTWURF"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Double bid / ask"
+msgstr "Doppelter Bid / Ask"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Drag on chart"
+msgstr "Im Chart ziehen"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "Drag to modify · Esc to cancel"
+msgstr "Ziehen zum Ändern · Esc zum Abbrechen"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Each trailing stop starts separately."
+msgstr "Jeder Trailing-Stop startet separat."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Early + day"
+msgstr "Früh + Tag"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Enable instant sending?"
+msgstr "Sofortversand aktivieren?"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a positive whole quantity."
+msgstr "Gib eine positive ganze Zahl ein."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a valid price."
+msgstr "Gib einen gültigen Preis ein."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter whole units or a percentage with up to two decimal places."
+msgstr "Gib ganze Einheiten oder einen Prozentsatz mit höchstens zwei Nachkommastellen ein."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Entry orders"
+msgstr "Einstiegsorders"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Equity with loan"
+msgstr "Beleihungswert"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Excess liquidity"
+msgstr "Überschussliquidität"
+
+#: src/ui/account/balances.rs
+msgid "Excess liquidity as a share of net liquidation. At zero IBKR may close positions."
+msgstr "Überschussliquidität als Anteil am Nettoliquidationswert. Bei null kann IBKR Positionen schließen."
+
+#: src/ui/account/balances.rs
+msgid "Exchange rate"
+msgstr "Wechselkurs"
+
+#: src/ui/account/trades.rs
+msgid "Exercised"
+msgstr "Ausgeübt"
+
+#: src/ui/account/trades.rs
+msgid "Expiries and dividends"
+msgstr "Verfall und Dividenden"
+
+#: src/ui/account/balances.rs
+msgid "FX cash"
+msgstr "FX-Bargeld"
+
+#: src/ui/account/bands.rs
+msgid "Fetch Flex Report"
+msgstr "Flex-Bericht abrufen"
+
+#: src/ui/account/flex_form.rs
+msgid "Fetch Now"
+msgstr "Jetzt abrufen"
+
+#: src/ui/account/bar.rs
+msgid "Fetch a Flex report of past trades"
+msgstr "Flex-Bericht vergangener Trades abrufen"
+
+#: src/ui/account/trades.rs
+msgid "Fetching your Flex report…"
+msgstr "Dein Flex-Bericht wird abgerufen …"
+
+#: src/ui/account/orders.rs
+msgid "Fill price"
+msgstr "Ausführungspreis"
+
+#: src/ui/account/orders.rs
+msgid "Filled / Quantity"
+msgstr "Ausgeführt / Menge"
+
+#: src/ui/account/flex_form.rs
+msgid "Flex Web Service is switched off for this account. Turn it on in Client Portal."
+msgstr "Der Flex Web Service ist für dieses Konto ausgeschaltet. Schalte ihn im Client Portal ein."
+
+#: src/ui/account/bands.rs
+#: src/ui/account/mod.rs
+msgid "Follow It"
+msgstr "Folgen"
+
+#: src/ui/account/flex_form.rs
+msgid "Forget Token"
+msgstr "Token vergessen"
+
+#: src/ui/setup/words.rs
+msgid "Free with your IBKR account"
+msgstr "Kostenlos mit deinem IBKR-Konto"
+
+#: src/ui/account/balances.rs
+msgid "Futures options"
+msgstr "Futures-Optionen"
+
+#: src/ui/account/balances.rs
+msgid "Gross position value"
+msgstr "Bruttopositionswert"
+
+#: src/ui/account/balances.rs
+msgid "Heard from IBKR at {time}. It sends account values about every three minutes."
+msgstr "Von IBKR gehört um {time}. Kontowerte kommen etwa alle drei Minuten."
+
+#: src/ui/account/bar.rs
+msgid "Hide amounts and account numbers"
+msgstr "Beträge und Kontonummern ausblenden"
+
+#: src/ui/account/bands.rs
+msgid "IBKR Is Right"
+msgstr "IBKR hat recht"
+
+#: src/ui/workspace/quick_access.rs
+#: src/ui/workspace/toolbar.rs
+msgid "IBKR account"
+msgstr "IBKR-Konto"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this Flex token."
+msgstr "IBKR kennt dieses Flex-Token nicht."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this query number."
+msgstr "IBKR kennt diese Abfragenummer nicht."
+
+#: src/ui/account/positions.rs
+msgid "IBKR does not say which currency this amount is in, and it cannot be told from the figures yet."
+msgstr "IBKR sagt nicht, in welcher Währung dieser Betrag ist, und aus den Zahlen lässt es sich noch nicht ablesen."
+
+#: src/ui/account/trades.rs
+msgid "IBKR has not sent it yet. For some trades it comes with the next Flex report."
+msgstr "IBKR hat es noch nicht gesendet. Bei manchen Trades kommt es mit dem nächsten Flex-Bericht."
+
+#: src/ui/account/balances.rs
+msgid "IBKR has not sent the currencies yet."
+msgstr "IBKR hat die Währungen noch nicht gesendet."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR is still making the report. It is asked for again later."
+msgstr "IBKR erstellt den Bericht noch. Er wird später erneut angefragt."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR refused the report (code {code})."
+msgstr "IBKR hat den Bericht abgelehnt (Code {code})."
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR takes no more requests for now."
+msgstr "IBKR nimmt vorerst keine weiteren Anfragen an."
+
+#: src/ui/setup/words.rs
+msgid "IBKR trade history"
+msgstr "IBKR-Handelsverlauf"
+
+#: src/ui/account/positions.rs
+msgid "IBKR's average cost, commissions included. After a transfer or a corporate action it can be wrong; statements hold the official cost."
+msgstr "Durchschnittliche Einstandskosten laut IBKR, Provisionen eingeschlossen. Nach einem Übertrag oder einer Kapitalmaßnahme können sie falsch sein; maßgeblich sind die Kontoauszüge."
+
+#: src/ui/account/orders.rs
+msgid "IBKR's lists no longer have this order and do not say what became of it. Check it in IBKR's app."
+msgstr "In den Listen von IBKR steht diese Order nicht mehr, und sie sagen nicht, was aus ihr wurde. Prüfe sie in der App von IBKR."
+
+#: src/ui/account/balances.rs
+msgid "IBKR's server is resetting. These figures may be wrong for the moment."
+msgstr "Der Server von IBKR wird gerade zurückgesetzt. Diese Zahlen können vorübergehend falsch sein."
+
+#: src/ui/account/flex_form.rs
+msgid "In Client Portal, open Performance & Reports ▸ Flex Queries and make an Activity Flex Query."
+msgstr "Öffne im Client Portal Performance & Reports ▸ Flex Queries und erstelle eine Activity Flex Query."
+
+#: src/ui/account/bar.rs
+msgid "In the account's currency"
+msgstr "In der Kontowährung"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Exchange hours only"
+msgstr "Nur Börsenzeiten"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exit duration"
+msgstr "Ausstieg gültig"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exits"
+msgstr "Ausstiege"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Exits exceed the available quantity."
+msgstr "Die Ausstiege übersteigen die verfügbare Menge."
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Exits {exits} exceed position {held}"
+msgstr "Ausstiege {exits} übersteigen Position {held}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Exits · app estimates"
+msgstr "Ausstiege · Schätzung der App"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Expires {date}"
+msgstr "Verfällt am {date}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Follow"
+msgstr "Folgen"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Futures margin not provided by IBKR"
+msgstr "IBKR gibt keine Futures-Margin an"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Held {held} · Reserved {reserved} · Available {free}"
+msgstr "Bestand {held} · Reserviert {reserved} · Frei {free}"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Hide quick buttons on all charts"
+msgstr "Schnelltasten in allen Charts ausblenden"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept that up to {gap} of {total} ({percent}%) may have no stop between "
+"replies. An interruption can prolong this gap."
+msgstr "Ich akzeptiere, dass zwischen Antworten bis zu {gap} von {total} ({percent}%) ohne Stop sein können. Bei einer Unterbrechung kann das länger dauern."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept the closest stop for all {qty} units at {price} until the other stops"
+" are in place."
+msgstr "Ich akzeptiere den nächstgelegenen Stop bei {price} für alle {qty} Einheiten, bis die übrigen Stops aktiv sind."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "I understand that {qty} units have no stop until protected separately."
+msgstr "Mir ist klar, dass {qty} Einheiten ohne Stop bleiben, bis ich sie gesondert absichere."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR Canada blocks API orders on Canadian exchanges. Use an IBKR app."
+msgstr "IBKR Canada sperrt API-Orders an kanadischen Börsen. Nutze eine IBKR-App."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR allows 15 working orders per side, including existing orders."
+msgstr "IBKR erlaubt je Seite 15 aktive Orders, einschließlich bestehender Orders."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "IBKR does not preview buying power or excess liquidity after the order."
+msgstr "IBKR zeigt die Kaufkraft und die Überschussliquidität nach der Order nicht in der Vorschau an."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR ignored extended hours"
+msgstr "IBKR hat die erweiterten Handelszeiten ignoriert"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR refused the order."
+msgstr "IBKR hat die Order abgelehnt."
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "IBKR will cancel the linked order too. The position may lose its stop."
+msgstr "IBKR storniert auch die verknüpfte Order. Die Position kann ihren Stop verlieren."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Inactive"
+msgstr "Inaktiv"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes overnight trading, excluding the early session."
+msgstr "Mit Nachthandel, ohne die frühe Sitzung."
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes the early session. Limit orders only."
+msgstr "Mit früher Sitzung. Nur Limitorders."
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes weekends. Limit orders only."
+msgstr "Mit Wochenenden. Nur Limitorders."
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Initial margin"
+msgstr "Anfangsmargin"
+
+#: src/ui/account/flex_form.rs
+msgid "Interactive Brokers could not be reached."
+msgstr "Interactive Brokers war nicht erreichbar."
+
+#: src/ui/account/trades.rs
+msgid "Is this account live or paper?"
+msgstr "Ist dieses Konto ein Live- oder ein Paper-Konto?"
+
+#: src/ui/account/bands.rs
+msgid "Is this account live or paper? Show the amounts to see its number and answer."
+msgstr "Ist dieses Konto ein Live- oder ein Paper-Konto? Blende die Beträge ein, um die Nummer zu sehen und zu antworten."
+
+#: src/ui/account/bands.rs
+msgid "Is {account} your live account or a paper account? IBKR does not say, so check the program you signed in to. Local Charts keeps the two apart."
+msgstr "Ist {account} dein Live-Konto oder ein Paper-Konto? IBKR sagt es nicht, also sieh in dem Programm nach, bei dem du dich angemeldet hast. Local Charts hält beide getrennt."
+
+#: src/ui/account/trades.rs
+msgid "It comes with the next Flex report"
+msgstr "Kommt mit dem nächsten Flex-Bericht"
+
+#: src/ui/account/flex_form.rs
+msgid "It has accounts you have not called live or paper yet. Answer that on an account page and fetch it again."
+msgstr "Er enthält Konten, die du noch nicht als Live oder Paper benannt hast. Beantworte das auf einer Kontoseite und rufe ihn erneut ab."
+
+#: src/ui/setup/words.rs
+msgid "Kept on this computer and fetched once each morning"
+msgstr "Bleibt auf diesem Computer und wird jeden Morgen einmal abgerufen"
+
+#: src/ui/account/bands.rs
+msgid "Last confirmed {time}."
+msgstr "Zuletzt bestätigt {time}."
+
+#: src/ui/account/flex_form.rs
+msgid "Last report {time}"
+msgstr "Letzter Bericht {time}"
+
+#: src/ui/settings/ibkr.rs
+msgid "Leave Read-Only API on: Local Charts reads prices and your account and never places orders."
+msgstr "Lass Read-Only API eingeschaltet: Local Charts liest Kurse und dein Konto und platziert nie Orders."
+
+#: src/ui/account/balances.rs
+msgid "Liquidity and buying power"
+msgstr "Liquidität und Kaufkraft"
+
+#: src/ui/account/balances.rs
+msgid "Little is left above what IBKR requires. It may close positions without asking."
+msgstr "Über dem, was IBKR verlangt, bleibt wenig übrig. IBKR kann Positionen ohne Rückfrage schließen."
+
+#: src/ui/account/bands.rs
+#: src/ui/account/gallery_tests.rs
+msgid "Live Account"
+msgstr "Live-Konto"
+
+#: src/ui/account/trades.rs
+msgid "Local Charts was not connected for a while. Trades from then may be missing until a Flex report covers it."
+msgstr "Local Charts war eine Weile nicht verbunden. Trades aus dieser Zeit können fehlen, bis ein Flex-Bericht sie abdeckt."
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead"
+msgstr "Vorausschau"
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead takes effect {time}"
+msgstr "Vorausschau gilt ab {time}"
+
+#: src/ui/book/sales.rs
+msgid "Average price"
+msgstr "Durchschnittspreis"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Best bid must be below best ask"
+msgstr "Der beste Geldkurs muss unter dem besten Briefkurs liegen"
+
+#: src/ui/book/input.rs
+msgid "BookTrader"
+msgstr "BookTrader"
+
+#: src/ui/book/sales.rs
+msgid "Bunched trade"
+msgstr "Sammelgeschäft"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Buy Market"
+msgstr "Marktkauf"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy limit {qty} @ {price}"
+msgstr "Kauf-Limit {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy stop {qty} @ {price}"
+msgstr "Kauf-Stop {qty} @ {price}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel all"
+msgstr "Alle stornieren"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel {symbol} orders"
+msgstr "Orders für {symbol} stornieren"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Check quote"
+msgstr "Kurs prüfen"
+
+#: src/ui/book/sales.rs
+msgid "Cond."
+msgstr "Bed."
+
+#: src/ui/book/mod.rs
+msgid "Connection lost · {reason} · {time}"
+msgstr "Verbindung verloren · {reason} · {time}"
+
+msgid "Contract no longer listed"
+msgstr "Kontrakt nicht mehr gelistet"
+
+msgid "Decrease ratio"
+msgstr "Verhältnis verringern"
+
+msgid "Delayed · Frozen"
+msgstr "Verzögert · Eingefroren"
+
+msgid "Double-click to open the contract"
+msgstr "Doppelklick öffnet den Kontrakt"
+
+msgid "Estimated IV at the nearest strike"
+msgstr "Geschätzte IV am nächsten Basispreis"
+
+msgid "European estimate · 4% rate · no dividends"
+msgstr "Europäisches Modell · 4 % Zins · keine Dividenden"
+
+msgid "Expiry P&L"
+msgstr "GuV bei Verfall"
+
+msgid "First expiry · estimated"
+msgstr "Erster Verfall · geschätzt"
+
+msgid "Gamma"
+msgstr "Gamma"
+
+msgid "Guaranteed combo"
+msgstr "Garantierte Kombination"
+
+#: src/ui/book/depth.rs
+msgid "Cumulative depth"
+msgstr "Kumulierte Tiefe"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Custom quantity"
+msgstr "Eigene Menge"
+
+#: src/ui/book/sales.rs
+msgid "Day volume"
+msgstr "Tagesvolumen"
+
+#: src/ui/book/depth.rs
+msgid "Depth {used}/{max}"
+msgstr "Tiefe {used}/{max}"
+
+#: src/ui/book/sales.rs
+msgid "Derivatively priced"
+msgstr "Abgeleiteter Preis"
+
+#: src/ui/book/sales.rs
+msgid "Earlier trades"
+msgstr "Frühere Trades"
+
+#: src/ui/book/ladder/controls.rs
+#: src/ui/book/sales.rs
+msgid "Enter a positive whole number"
+msgstr "Gib eine positive ganze Zahl ein"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Enter a quantity"
+msgstr "Menge eingeben"
+
+#: src/ui/book/sales.rs
+msgid "Enter a whole number"
+msgstr "Ganze Zahl eingeben"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Follow price"
+msgstr "Kurs folgen"
+
+#: src/ui/futures/details.rs
+msgid "1-contract margin (for your account)"
+msgstr "Margin für 1 Kontrakt (dein Konto)"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "All roots"
+msgstr "Alle Kürzel"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "America Index"
+msgstr "US-Indizes"
+
+#: src/ui/futures/words.rs
+msgid "Another computer is sending orders."
+msgstr "Ein anderer Computer sendet Orders."
+
+#: src/ui/futures/words.rs
+msgid "Another session has market data. Last confirmed {time}."
+msgstr "Eine andere Sitzung nutzt die Marktdaten. Zuletzt bestätigt um {time}."
+
+#: src/ui/futures/columns.rs
+msgid "Bid / Ask"
+msgstr "Bid / Ask"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Calendar spreads"
+msgstr "Kalenderspreads"
+
+#: src/ui/futures/words.rs
+msgid "Cancel pending"
+msgstr "Stornierung ausstehend"
+
+#: src/ui/futures/columns.rs
+msgid "Change from settlement. An asterisk means the previous close was used."
+msgstr "Änderung zum Abrechnungskurs. Ein Sternchen kennzeichnet den vorherigen Schlusskurs als Vergleichswert."
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Charts only"
+msgstr "Nur Charts"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Check protection"
+msgstr "Absicherung prüfen"
+
+#: src/ui/futures/details.rs
+msgid "Check the next contract month."
+msgstr "Prüfe den nächsten Kontraktmonat."
+
+#: src/ui/futures/details.rs
+msgid "Check the next month before first notice or the last trade."
+msgstr "Prüfe vor dem ersten Andienungstag oder dem letzten Handel den Folgemonat."
+
+#: src/ui/futures/controls.rs
+msgid "Check the root on line {line}."
+msgstr "Prüfe das Kürzel in Zeile {line}."
+
+#: src/ui/futures/columns.rs
+msgid "Chg %"
+msgstr "Änd. %"
+
+#: src/host/account/flex.rs
+msgid "Choose a Flex report"
+msgstr "Flex-Bericht auswählen"
+
+#: src/ui/account/bar.rs
+msgid "Choose a page"
+msgstr "Seite auswählen"
+
+#: src/ui/account/bar.rs
+msgid "Choose an account"
+msgstr "Konto auswählen"
+
+#: src/ui/account/flex_form.rs
+msgid "Choose how long it lasts, up to a year. A new token ends the old one."
+msgstr "Wähle, wie lange es gilt, höchstens ein Jahr. Ein neues Token beendet das alte."
+
+#: src/ui/account/bar.rs
+msgid "Choose what is shown"
+msgstr "Angezeigtes auswählen"
+
+#: src/ui/account/orders.rs
+#: src/ui/account/trades.rs
+msgid "Combo ({legs} legs)"
+msgstr "Combo ({legs} Legs)"
+
+#: src/ui/account/trades.rs
+msgid "Commissions"
+msgstr "Provisionen"
+
+#: src/ui/setup/words.rs
+msgid "Commissions and results that IBKR only settles overnight"
+msgstr "Provisionen und Ergebnisse, die IBKR erst über Nacht abrechnet"
+
+#: src/ui/account/orders.rs
+msgid "Completed"
+msgstr "Abgeschlossen"
+
+#: src/ui/account/mod.rs
+msgid "Confirmed {time}"
+msgstr "Bestätigt {time}"
+
+#: src/ui/account/mod.rs
+msgid "Connecting to Trader Workstation or IB Gateway…"
+msgstr "Verbindung zu Trader Workstation oder IB Gateway wird hergestellt …"
+
+#: src/ui/account/bands.rs
+msgid "Connection lost. {reason}"
+msgstr "Verbindung verloren. {reason}"
+
+#: src/ui/account/list.rs
+msgid "Copy row"
+msgstr "Zeile kopieren"
+
+#: src/ui/account/trades.rs
+msgid "Corrected"
+msgstr "Korrigiert"
+
+#: src/ui/account/positions.rs
+msgid "Cost basis"
+msgstr "Einstandswert"
+
+#: src/ui/futures/words.rs
+msgid "Confirm the live or paper account first."
+msgstr "Bestätige zuerst das Live- oder Paper-Konto."
+
+#: src/ui/futures/words.rs
+msgid "Connection lost. Last confirmed {time}."
+msgstr "Verbindung verloren. Zuletzt bestätigt um {time}."
+
+#: src/ui/futures/details.rs
+msgid "Continuous (charts only — orders use {front})"
+msgstr "Fortlaufend (nur Charts — Orders für {front})"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Contract"
+msgstr "Kontrakt"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/details.rs
+msgid "Contract details"
+msgstr "Kontraktdetails"
+
+#: src/ui/futures/details.rs
+msgid "Contract value"
+msgstr "Kontraktwert"
+
+#: src/ui/futures/words.rs
+msgid "Currencies"
+msgstr "Währungen"
+
+#: src/ui/account/balances.rs
+msgid "Current"
+msgstr "Aktuell"
+
+#: src/ui/account/trades.rs
+msgid "Custom dates"
+msgstr "Eigener Zeitraum"
+
+#: src/ui/account/positions.rs
+msgid "Daily % of account"
+msgstr "Tag in % des Kontos"
+
+#: src/ui/account/positions.rs
+#: src/ui/account/summary.rs
+msgid "Daily P&L"
+msgstr "G&V heute"
+
+#: src/ui/account/positions.rs
+msgid "Delayed price"
+msgstr "Verzögerter Kurs"
+
+#: src/ui/account/trades.rs
+msgid "Each trade"
+msgstr "Einzelne Trades"
+
+#: src/ui/account/flex_form.rs
+msgid "Enter the query's number and the token here."
+msgstr "Gib hier die Nummer der Abfrage und das Token ein."
+
+#: src/ui/account/balances.rs
+msgid "Equity and cash"
+msgstr "Eigenkapital und Bargeld"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Daily break"
+msgstr "Tägliche Pause"
+
+#: src/ui/futures/words.rs
+msgid "Delayed and frozen"
+msgstr "Verzögert und eingefroren"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Delete group"
+msgstr "Gruppe löschen"
+
+#: src/ui/futures/details.rs
+msgid "Double-click for contract details."
+msgstr "Doppelklicken, um die Kontraktdetails zu sehen."
+
+#: src/ui/futures/controls.rs
+msgid "Duplicate root on line {line}."
+msgstr "Doppeltes Kürzel in Zeile {line}."
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Edit group"
+msgstr "Gruppe bearbeiten"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "Energy"
+msgstr "Energie"
+
+#: src/ui/futures/words.rs
+msgid "Exits exceed position"
+msgstr "Ausstiege übersteigen die Position"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Expired (2 years)"
+msgstr "Abgelaufen (2 Jahre)"
+
+#: src/ui/futures/details.rs
+msgid "Expires in {days}d"
+msgstr "Verfall in {days} T."
+
+#: src/ui/futures/words.rs
+msgid "Feed unconfirmed"
+msgstr "Feed unbestätigt"
+
+#: src/ui/futures/controls.rs
+msgid "Find a futures root"
+msgstr "Futures-Kürzel suchen"
+
+#: src/ui/futures/details.rs
+msgid "First notice day"
+msgstr "Erster Andienungstag"
+
+#: src/ui/futures/cells.rs
+msgid "Front"
+msgstr "Frontmonat"
+
+#: src/ui/futures/words.rs
+msgid "Frozen"
+msgstr "Eingefroren"
+
+#: src/ui/book/depth.rs
+msgid "Group by price"
+msgstr "Nach Preis gruppieren"
+
+#: src/ui/book/sales.rs
+msgid "Highlight sweeps"
+msgstr "Sweeps markieren"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "IBKR blocks orders on Canadian exchanges"
+msgstr "IBKR sperrt Orders an kanadischen Börsen"
+
+#: src/ui/book/sales.rs
+msgid "IBKR has no live option ticks. Recent trades refresh every 15 seconds."
+msgstr "IBKR liefert keine Live-Ticks für Optionen. Die letzten Trades werden alle 15 Sekunden aktualisiert."
+
+#: src/ui/book/sales.rs
+msgid "IBKR tick limit · RTVolume has no venue or conditions"
+msgstr "IBKR-Ticklimit · RTVolume enthält weder Handelsplatz noch Bedingungen"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant OFF"
+msgstr "Sofort AUS"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant ON"
+msgstr "Sofort EIN"
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant sending is on for bid and ask."
+msgstr "Sofortversand für Bid und Ask ist aktiv."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Insufficient margin"
+msgstr "Margin reicht nicht"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Largest temporary gap · {gap} units ({percent}%)"
+msgstr "Größte Schutzlücke · {gap} Einheiten ({percent}%)"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Last confirmed · {time}"
+msgstr "Zuletzt bestätigt · {time}"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Linked exits need paper verification. Use one stop and price alerts."
+msgstr "Verknüpfte Ausstiege erfordern einen Paper-Test. Nutze einen Stop und Kursalarme."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Live trading needs successful paper tests and approval."
+msgstr "Live-Handel erfordert erfolgreiche Paper-Tests und eine Freigabe."
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Maintenance margin"
+msgstr "Erhaltungsmargin"
+
+#: src/ui/account/balances.rs
+msgid "Margin and buying power are shown for each account and never added up."
+msgstr "Margin und Kaufkraft werden für jedes Konto gezeigt und nie addiert."
+
+#: src/ui/account/balances.rs
+msgid "Margin cushion"
+msgstr "Margin-Puffer"
+
+#: src/ui/account/balances.rs
+msgid "Margin requirements"
+msgstr "Margin-Anforderungen"
+
+#: src/ui/account/positions.rs
+msgid "Market value"
+msgstr "Marktwert"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Next payment"
+msgstr "Nächste Zahlung"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Not enough history"
+msgstr "Zu wenig Kursverlauf"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Pin company"
+msgstr "Unternehmen anheften"
+
+#: src/ui/account/trades.rs
+msgid "Mean price, by quantity"
+msgstr "Mittlerer Preis, nach Menge"
+
+#: src/ui/account/balances.rs
+msgid "Month's interest"
+msgstr "Zinsen des Monats"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Net liquidation"
+msgstr "Nettoliquidationswert"
+
+#: src/ui/account/balances.rs
+msgid "Net liquidation uncertainty"
+msgstr "Unsicherheit des Nettoliquidationswerts"
+
+#: src/ui/account/positions.rs
+msgid "Next"
+msgstr "Weiter"
+
+#: src/ui/account/mod.rs
+msgid "No Trader Workstation or IB Gateway found"
+msgstr "Keine Trader Workstation und kein IB Gateway gefunden"
+
+#: src/ui/account/gallery_tests.rs
+#: src/ui/account/orders.rs
+msgid "No orders today"
+msgstr "Keine Orders heute"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Margin impact"
+msgstr "Marginänderung"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Market orders and buys at the ask"
+msgstr "Marktorders und Käufe zum Briefkurs"
+
+#: src/ui/trade/ticket/editor/mod.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Master stop"
+msgstr "Hauptstop"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send OFF"
+msgstr "Sofortversand AUS"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send ON"
+msgstr "Sofortversand EIN"
+
+#: src/ui/book/sales.rs
+msgid "Intermarket sweep"
+msgstr "Marktübergreifender Sweep"
+
+#: src/ui/book/sales.rs
+msgid "Jump to latest"
+msgstr "Zum neuesten Trade"
+
+#: src/ui/book/sales.rs
+msgid "Large trade size"
+msgstr "Große Trades ab"
+
+#: src/ui/book/mod.rs
+msgid "Level 2"
+msgstr "Level 2"
+
+#: src/ui/book/depth.rs
+msgid "Level 2 subscription required"
+msgstr "Level-2-Abo erforderlich"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "Listing not verified"
+msgstr "Börsenplatz ungeprüft"
+
+#: src/ui/book/sales.rs
+msgid "Live ticks"
+msgstr "Live-Ticks"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Lock ladder"
+msgstr "Leiter fixieren"
+
+#: src/ui/book/input.rs
+msgid "Market depth"
+msgstr "Markttiefe"
+
+#: src/ui/book/depth.rs
+msgid "Mid"
+msgstr "Mitte"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "New review after fill"
+msgstr "Neue Prüfung nach Ausführung"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "No attached stop"
+msgstr "Ohne angehängten Stop"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "No data"
+msgstr "Keine Daten"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "No open orders"
+msgstr "Keine offenen Orders"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "No stop for {qty} units"
+msgstr "Kein Stop für {qty} Einheiten"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/labels.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Not provided by IBKR"
+msgstr "Von IBKR nicht angegeben"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Offline"
+msgstr "Offline"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Offset"
+msgstr "Abstand"
+
+#: src/ui/trade/ticket/editor/exits.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "One stop + alerts"
+msgstr "Ein Stop + Alarme"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Order details changed. Request a new preview."
+msgstr "Die Orderdetails haben sich geändert. Fordere eine neue Vorschau an."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Outside session · unprotected"
+msgstr "Außerhalb der Sitzung · ungeschützt"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "PAPER"
+msgstr "PAPER"
+
+#: src/ui/account/bands.rs
+msgid "Paper Account"
+msgstr "Paper-Konto"
+
+#: src/ui/account/trades.rs
+msgid "Partial: {count} trade waits for its cost"
+msgid_plural "Partial: {count} trades wait for their cost"
+msgstr[0] "Teilweise: {count} Trade wartet auf seine Kosten"
+msgstr[1] "Teilweise: {count} Trades warten auf ihre Kosten"
+
+#: src/ui/account/orders.rs
+msgid "Partly filled"
+msgstr "Teilausgeführt"
+
+#: src/ui/account/flex_form.rs
+msgid "Past trades with Flex reports"
+msgstr "Vergangene Trades mit Flex-Berichten"
+
+#: src/ui/account/balances.rs
+msgid "Pending card charges"
+msgstr "Ausstehende Kartenzahlungen"
+
+#: src/ui/account/orders.rs
+msgid "Placed by another program, connection number {number}"
+msgstr "Von einem anderen Programm platziert, Verbindungsnummer {number}"
+
+#: src/ui/account/orders.rs
+msgid "Placed by {name}"
+msgstr "Platziert von {name}"
+
+#: src/ui/account/orders.rs
+msgid "Placed in one of IBKR's own apps"
+msgstr "In einer der Apps von IBKR platziert"
+
+#: src/ui/account/positions.rs
+msgid "Positions are not known during the outage"
+msgstr "Während des Ausfalls sind die Positionen nicht bekannt"
+
+#: src/ui/account/settings.rs
+msgid "Positions, orders, trades and balances from your IBKR account. They only read. Off: nothing is connected, and trades already kept stay."
+msgstr "Positionen, Orders, Trades und Guthaben aus deinem IBKR-Konto. Die Seiten lesen nur. Aus: Nichts ist verbunden, und bereits gespeicherte Trades bleiben."
+
+#: src/ui/account/positions.rs
+msgid "Previous"
+msgstr "Zurück"
+
+#: src/ui/account/flex_form.rs
+msgid "Query number"
+msgstr "Abfragenummer"
+
+#: src/ui/account/bar.rs
+msgid "Read everything again"
+msgstr "Alles neu einlesen"
+
+#: src/ui/account/mod.rs
+msgid "Read-Only API is on in the program's settings."
+msgstr "In den Einstellungen des Programms ist Read-Only API eingeschaltet."
+
+#: src/ui/account/trades.rs
+msgid "Reading your trades…"
+msgstr "Deine Trades werden gelesen …"
+
+#: src/ui/account/trades.rs
+msgid "Reinvested dividend"
+msgstr "Wiederangelegte Dividende"
+
+#: src/ui/account/flex_form.rs
+msgid "Section Trades with Executions and all fields, format XML, date format yyyyMMdd, and every account you want."
+msgstr "Abschnitt Trades mit Executions und allen Feldern, Format XML, Datumsformat yyyyMMdd und jedes gewünschte Konto."
+
+#: src/ui/account/trades.rs
+msgid "Security type"
+msgstr "Wertpapierart"
+
+#: src/ui/account/orders.rs
+msgid "Sending"
+msgstr "Wird gesendet"
+
+#: src/ui/account/trades.rs
+msgid "Set Up Flex Reports…"
+msgstr "Flex-Berichte einrichten …"
+
+#: src/ui/account/balances.rs
+msgid "Settled cash"
+msgstr "Abgerechnetes Bargeld"
+
+#: src/ui/account/trades.rs
+msgid "Several"
+msgstr "Mehrere"
+
+#: src/ui/account/bands.rs
+msgid "Show Amounts"
+msgstr "Beträge einblenden"
+
+#: src/ui/account/bar.rs
+msgid "Show amounts and account numbers"
+msgstr "Beträge und Kontonummern einblenden"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Past trades"
+msgstr "Frühere Trades"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Pinned"
+msgstr "Fixiert"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Profit"
+msgstr "Gewinn"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "SEC EDGAR"
+msgstr "SEC EDGAR"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Show watchlist"
+msgstr "Watchlist einblenden"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Unpin company"
+msgstr "Unternehmen lösen"
+
+#: src/ui/watchlist/frame.rs
+msgid "Dock in sidebar"
+msgstr "In der Seitenleiste andocken"
+
+#: src/ui/watchlist/frame.rs
+msgid "Open in a window"
+msgstr "In einem Fenster öffnen"
+
+#: src/ui/watchlist/frame.rs
+msgid "Show over chart"
+msgstr "Über dem Chart anzeigen"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Plain stops only work in regular hours. Use a stop limit outside them."
+msgstr "Einfache Stops gelten nur zu regulären Handelszeiten. Nutze sonst ein Stop-Limit."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes a full fill before any attached exits."
+msgstr "Die Position geht von einer vollständigen Ausführung vor allen angehängten Ausstiegsorders aus."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes each covered unit exits once."
+msgstr "Die Position geht davon aus, dass jede abgedeckte Einheit einmal geschlossen wird."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Position exits"
+msgstr "Positionsausstiege"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Preview valid for {seconds} s"
+msgstr "Vorschau noch {seconds} s gültig"
+
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Previous quantity · {qty}"
+msgstr "Letzte Menge · {qty}"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Protected"
+msgstr "Geschützt"
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Protected {covered} / {held}"
+msgstr "Geschützt {covered} / {held}"
+
+#: src/ui/book/sales.rs
+msgid "Min size"
+msgstr "Mindestgröße"
+
+#: src/ui/book/depth.rs
+msgid "More venues available: {list}"
+msgstr "Weitere Handelsplätze verfügbar: {list}"
+
+#: src/ui/book/depth.rs
+msgid "Move depth slot here"
+msgstr "Tiefenplatz hierher verschieben"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My buy"
+msgstr "Mein Kauf"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My sell"
+msgstr "Mein Verkauf"
+
+#: src/ui/book/sales.rs
+msgid "No matching trades"
+msgstr "Keine passenden Trades"
+
+#: src/ui/book/mod.rs
+msgid "No quote · IBKR {code}"
+msgstr "Kein Kurs · IBKR {code}"
+
+#: src/ui/book/depth.rs
+msgid "Odd"
+msgstr "Unger."
+
+#: src/ui/book/sales.rs
+msgid "Odd lot"
+msgstr "Ungerades Los"
+
+#: src/ui/book/depth.rs
+#: src/ui/book/sales.rs
+msgid "Odd lots"
+msgstr "Ungerade Lose"
+
+#: src/ui/book/sales.rs
+msgid "Option trades · 15 s"
+msgstr "Optionstrades · 15 s"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Paper"
+msgstr "Demo"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Pin to keep an item when space is short. Use the eye to show or hide it."
+msgstr "Hefte Einträge an, die bei Platzmangel bleiben sollen. Das Auge blendet sie ein oder aus."
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Pinned quotes"
+msgstr "Angeheftete Kurse"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio movers"
+msgstr "Kursbewegungen im Portfolio"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio value"
+msgstr "Portfoliowert"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Positions and orders"
+msgstr "Positionen und Orders"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Previous bar"
+msgstr "Vorherige Kerze"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Previous month"
+msgstr "Vorheriger Monat"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Price scale"
+msgstr "Preisskala"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Quote"
+msgstr "Kurs"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Ready-made sets"
+msgstr "Vorgefertigte Sets"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Remind me"
+msgstr "Erinnere mich"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove block"
+msgstr "Block entfernen"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove set"
+msgstr "Set entfernen"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Replay is unavailable."
+msgstr "Die Chartwiedergabe ist nicht verfügbar."
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Return to live"
+msgstr "Zurück zum Live-Chart"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Rotate every five seconds"
+msgstr "Alle fünf Sekunden wechseln"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Run the screener to see movers for a large list."
+msgstr "Starte den Screener, um Kursbewegungen einer großen Liste zu sehen."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Save as new set"
+msgstr "Als neues Set speichern"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Save failed"
+msgstr "Speichern fehlgeschlagen"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Save now"
+msgstr "Jetzt speichern"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Saved sets"
+msgstr "Gespeicherte Sets"
+
+#: src/ui/workspace/bottom_bar/mod.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Screener snapshot"
+msgstr "Screener-Stand"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Sector funds"
+msgstr "Sektorfonds"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Select markets from your charts, watchlists or ready picks. Quotes stay in the"
+" order you choose."
+msgstr "Wähle Märkte aus deinen Charts, Watchlists oder unseren Vorschlägen. Die Kurse bleiben in der gewählten Reihenfolge."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Set name"
+msgstr "Name des Sets"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Shorten labels first"
+msgstr "Zuerst Beschriftungen kürzen"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Show bar"
+msgstr "Leiste anzeigen"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Show figures"
+msgstr "Beträge anzeigen"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Show seconds"
+msgstr "Sekunden anzeigen"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Sign in for trading to see account figures."
+msgstr "Melde dich zum Handeln an, um Kontodaten zu sehen."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Simple"
+msgstr "Einfach"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Start date"
+msgstr "Startdatum"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Status bar"
+msgstr "Statusleiste"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Strongest and weakest of the 11 US sector funds."
+msgstr "Stärkster und schwächster der 11 US-Sektorfonds."
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "This layout"
+msgstr "Dieses Layout"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Trading panel"
+msgstr "Handelspanel"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Unsaved"
+msgstr "Ungespeichert"
+
+#: src/pine_studio/ai/review_view.rs
+msgctxt "review line numbers"
+msgid "New"
+msgstr "Neu"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Version & updates"
+msgstr "Version und Updates"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Watchlist movers"
+msgstr "Kursbewegungen der Watchlist"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Working orders"
+msgstr "Offene Orders"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "World clocks"
+msgstr "Weltuhren"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "YTD"
+msgstr "Seit Jahresbeginn"
+
+#: src/ui/book/sales.rs
+msgid "Past limit"
+msgstr "Außerhalb des Limits"
+
+#: src/ui/book/sales.rs
+msgid "Paused · +{count} new"
+msgstr "Pausiert · +{count} neu"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Pos {qty}"
+msgstr "Pos. {qty}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty"
+msgstr "Menge"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Quick"
+msgstr "Schnell"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Quick buttons"
+msgstr "Schnelltasten"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Quote or quantity changed. Nothing was sent."
+msgstr "Kurs oder Menge geändert. Es wurde nichts gesendet."
+
+#: src/ui/trade/ticket/confirmation/reading.rs
+msgid "Read the full review to continue."
+msgstr "Lies die gesamte Prüfung, um fortzufahren."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Reduce exits first, wait for IBKR, then close and restore exits for the "
+"remaining position."
+msgstr "Zuerst Ausstiege verkleinern, auf IBKR warten, dann schließen und Ausstiege für den Rest wiederherstellen."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Refresh preview"
+msgstr "Vorschau erneuern"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Retained stop · {role} · #{pair}"
+msgstr "Verbleibender Stop · {role} · Nr. {pair}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review"
+msgstr "Prüfen"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review live order"
+msgstr "Live-Order prüfen"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review paper order"
+msgstr "Paper-Order prüfen"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review {side} {qty} {symbol}"
+msgstr "{side} {qty} {symbol} prüfen"
+
+#: src/ui/trade/ticket/editor/form.rs
+msgid "Route"
+msgstr "Route"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a tradable contract with a real expiry."
+msgstr "Wähle einen handelbaren Kontrakt mit echtem Verfallstermin."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a valid route."
+msgstr "Wähle eine gültige Route."
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell bid {price}"
+msgstr "Verkauf zum Bid {price}"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell market"
+msgstr "Verkauf zum Marktpreis"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sells at the bid"
+msgstr "Verkäufe zum Geldkurs"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Shares"
+msgstr "Aktien"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Shares available to short"
+msgstr "Für Leerverkäufe verfügbare Aktien"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Shift+drag to move linked exits"
+msgstr "Mit Umschalt ziehen, um verknüpfte Ausstiege zu verschieben"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Show amounts to trade."
+msgstr "Blende die Beträge ein, um zu handeln."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Show quick buttons on all charts"
+msgstr "Schnelltasten in allen Charts anzeigen"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty {qty} ▾"
+msgstr "Menge {qty} ▾"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Re-centre"
+msgstr "Neu zentrieren"
+
+#: src/ui/book/mod.rs
+msgid "Read only · {reason}"
+msgstr "Nur Lesen · {reason}"
+
+msgid "Review combo"
+msgstr "Kombi prüfen"
+
+msgid "Risk reversal"
+msgstr "Risk Reversal"
+
+msgid "Rotating · {time}"
+msgstr "Im Wechsel · {time}"
+
+msgid "SMART combo legs may fill separately"
+msgstr "SMART kann einzelne Beine getrennt ausführen"
+
+msgid "Select an ask to buy or a bid to sell."
+msgstr "Zum Kaufen Ask, zum Verkaufen Bid wählen."
+
+msgid "Select at least two legs."
+msgstr "Mindestens zwei Beine wählen."
+
+#: src/ui/book/mod.rs
+msgid "Resetting depth…"
+msgstr "Markttiefe wird zurückgesetzt…"
+
+#: src/ui/book/sales.rs
+msgid "Sampled bid {bid} · ask {ask}"
+msgstr "Erfasster Bid {bid} · Ask {ask}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Sell Market"
+msgstr "Marktverkauf"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell limit {qty} @ {price}"
+msgstr "Verkaufs-Limit {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell stop {qty} @ {price}"
+msgstr "Verkaufs-Stop {qty} @ {price}"
+
+#: src/ui/futures/words.rs
+msgid "Gateway has automatic resubmission enabled."
+msgstr "In Gateway ist die automatische Wiedervorlage aktiviert."
+
+#: src/ui/futures/words.rs
+msgid "Gateway has the read-only API enabled."
+msgstr "Die API in Gateway ist auf Lesezugriff beschränkt."
+
+#: src/ui/futures/words.rs
+msgid "Grains"
+msgstr "Getreide"
+
+#: src/ui/futures/controls.rs
+msgid "Group name"
+msgstr "Gruppenname"
+
+#: src/ui/futures/words.rs
+msgid "IBKR Canada blocks orders on Canadian exchanges."
+msgstr "IBKR Canada sperrt Orders an kanadischen Börsen."
+
+msgid "Increase ratio"
+msgstr "Verhältnis erhöhen"
+
+msgid "Iron condor"
+msgstr "Iron Condor"
+
+msgid "Lines {open}/{limit}"
+msgstr "Datenlinien {open}/{limit}"
+
+msgid "Listing exchange unconfirmed"
+msgstr "Börsenplatz unbestätigt"
+
+msgid "Live US options require OPRA (USD 1.50/month) and underlying data."
+msgstr "US-Optionen in Echtzeit erfordern OPRA (1,50 USD/Monat) und Daten zum Basiswert."
+
+msgid "Live quotes required"
+msgstr "Echtzeitkurse erforderlich"
+
+msgid "Net {bid} / {ask}"
+msgstr "Netto {bid} / {ask}"
+
+msgid "No listed options"
+msgstr "Keine Optionen gelistet"
+
+msgid "Option chain"
+msgstr "Optionskette"
+
+msgid "Paused · lines freed"
+msgstr "Pausiert · Datenlinien frei"
+
+msgid "Paused · lines freed · {time}"
+msgstr "Pausiert · Datenlinien frei · {time}"
+
+msgid "Per calendar day"
+msgstr "Pro Kalendertag"
+
+msgid "Per percentage point of volatility"
+msgstr "Je Prozentpunkt Volatilität"
+
+msgid "Position {qty} · Average {price} · Working {working}"
+msgstr "Position {qty} · Ø {price} · Offen {working}"
+
+#: src/ui/futures/mod.rs
+msgid "IBKR has not identified the front month."
+msgstr "IBKR hat den Frontmonat noch nicht bestimmt."
+
+#: src/ui/futures/words.rs
+msgid "IBKR signed out. Last confirmed {time}."
+msgstr "IBKR hat dich abgemeldet. Zuletzt bestätigt um {time}."
+
+#: src/ui/futures/cells.rs
+msgid "Indicative"
+msgstr "Indikativ"
+
+#: src/ui/futures/details.rs
+msgid "Indicative spread. The near month minus the far month."
+msgstr "Indikativer Spread. Kurs des nahen Monats minus Kurs des fernen Monats."
+
+#: src/ui/futures/details.rs
+msgid "Init {initial} / Maint {maintenance}"
+msgstr "Anf. {initial} / Erh. {maintenance}"
+
+#: src/ui/futures/details.rs
+msgid "Initial {initial} · Maintenance {maintenance}"
+msgstr "Anfangsmargin {initial} · Erhaltungsmargin {maintenance}"
+
+#: src/ui/futures/words.rs
+msgid "Interest rates"
+msgstr "Zinsen"
+
+#: src/ui/futures/columns.rs
+msgid "LTD"
+msgstr "Letzter HT"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Last price received"
+msgstr "Zuletzt empfangener Kurs"
+
+#: src/ui/futures/details.rs
+msgid "Last trade in local time"
+msgstr "Letzter Handel in Ortszeit"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Last trading day"
+msgstr "Letzter Handelstag"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable"
+msgstr "Margin nicht verfügbar"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable (read-only)"
+msgstr "Margin nicht verfügbar (nur Lesen)"
+
+#: src/ui/futures/details.rs
+msgid "Market data"
+msgstr "Marktdaten"
+
+#: src/ui/futures/words.rs
+msgid "Metals"
+msgstr "Metalle"
+
+#: src/ui/futures/details.rs
+msgid "Mult {multiplier}"
+msgstr "Faktor {multiplier}"
+
+#: src/ui/futures/details.rs
+msgid "Multiplier {multiplier}"
+msgstr "Multiplikator {multiplier}"
+
+#: src/ui/futures/columns.rs
+msgid "Near − far"
+msgstr "Nah − fern"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "New group"
+msgstr "Neue Gruppe"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Next month"
+msgstr "Folgemonat"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Oldest quote"
+msgstr "Ältester Kurs"
+
+#: src/ui/futures/details.rs
+msgid "Next session in local time"
+msgstr "Nächste Sitzung in Ortszeit"
+
+#: src/ui/futures/mod.rs
+msgid "No contracts to show."
+msgstr "Keine Kontrakte zum Anzeigen."
+
+#: src/ui/futures/mod.rs
+msgid "No later months to compare."
+msgstr "Keine späteren Monate zum Vergleich."
+
+#: src/ui/futures/words.rs
+msgid "No stop"
+msgstr "Kein Stopp"
+
+#: src/ui/futures/columns.rs
+msgid "OI"
+msgstr "OI"
+
+#: src/ui/futures/controls.rs
+msgid "One root per line"
+msgstr "Ein Kürzel pro Zeile"
+
+#: src/ui/futures/details.rs
+msgid "Open position"
+msgstr "Offene Position"
+
+#: src/ui/futures/interaction.rs
+msgid "Open the order ticket"
+msgstr "Orderticket öffnen"
+
+#: src/ui/futures/words.rs
+msgid "Partly protected"
+msgstr "Teilweise abgesichert"
+
+#: src/ui/futures/words.rs
+msgid "Real-time"
+msgstr "Echtzeit"
+
+#: src/ui/futures/cells.rs
+msgid "Roll"
+msgstr "Rollen"
+
+#: src/ui/futures/cells.rs
+msgid "Roll · {days}d"
+msgstr "Rollen · {days} T."
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Session in local time"
+msgstr "Sitzung in Ortszeit"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Settlement"
+msgstr "Abrechnungskurs"
+
+#: src/ui/futures/interaction.rs
+msgid "Show contract months"
+msgstr "Kontraktmonate anzeigen"
+
+#: src/ui/futures/controls.rs
+msgid "Show expired contracts (2 years)"
+msgstr "Abgelaufene Kontrakte anzeigen (2 Jahre)"
+
+#: src/ui/futures/words.rs
+msgid "Sign in to IBKR"
+msgstr "Bei IBKR anmelden"
+
+#: src/ui/settings/market_data.rs src/ui/setup/words.rs
+msgid "Market news"
+msgstr "Marktnachrichten"
+
+#: src/ui/settings/market_data.rs
+msgid "Use your free Finnhub key for market headlines. Your watchlists and positions stay private. For personal use only."
+msgstr "Mit deinem kostenlosen Finnhub-Schlüssel erhältst du Marktnachrichten. Deine Watchlists und Positionen bleiben privat. Nur für den persönlichen Gebrauch."
+
+#: src/ui/setup/words.rs
+msgid "Market headlines alongside IBKR news"
+msgstr "Marktnachrichten neben IBKR-Meldungen"
+
+#: src/ui/setup/words.rs
+msgid "Search and filter on this device"
+msgstr "Suche und Filter auf diesem Gerät"
+
+#: src/ui/news/reader.rs
+msgid "Article unavailable"
+msgstr "Artikel nicht verfügbar"
+
+#: src/ui/news/list.rs
+msgid "Copy headline"
+msgstr "Schlagzeile kopieren"
+
+#: src/ui/news/reader.rs
+msgid "Loading article…"
+msgstr "Artikel wird geladen…"
+
+#: src/ui/news/list.rs
+msgid "Mark as read"
+msgstr "Als gelesen markieren"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Market data settings"
+msgstr "Marktdateneinstellungen"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Market sessions"
+msgstr "Handelszeiten"
+
+#: src/ui/news/list.rs
+msgid "Mark as unread"
+msgstr "Als ungelesen markieren"
+
+#: src/ui/news/reader.rs
+msgid "No article text available"
+msgstr "Kein Artikeltext verfügbar"
+
+#: src/ui/news/reader.rs
+msgid "Open SEDAR+"
+msgstr "SEDAR+ öffnen"
+
+#: src/ui/news/list.rs
+msgid "Open in browser"
+msgstr "Im Browser öffnen"
+
+#: src/ui/news/controls.rs
+msgid "Finnhub settings…"
+msgstr "Finnhub-Einstellungen…"
+
+#: src/ui/news/controls.rs
+msgid "Gateway disconnected · IBKR news paused"
+msgstr "Gateway getrennt · IBKR-Nachrichten pausiert"
+
+#: src/ui/news/controls.rs
+msgid "List"
+msgstr "Liste"
+
+#: src/ui/news/controls.rs
+msgid "News history unavailable"
+msgstr "Nachrichtenverlauf nicht verfügbar"
+
+#: src/ui/news/controls.rs
+msgid "Pos."
+msgstr "Pos."
+
+#: src/ui/news/controls.rs
+msgid "Search headlines"
+msgstr "Schlagzeilen durchsuchen"
+
+#: src/ui/news/controls.rs
+msgid "Snapshot · {time}"
+msgstr "Stand · {time}"
+
+msgid "Straddle"
+msgstr "Straddle"
+
+msgid "Strangle"
+msgstr "Strangle"
+
+msgid "Strikes"
+msgstr "Basispreise"
+
+msgid "Strikes {value}"
+msgstr "Basispreise {value}"
+
+msgid "The quote is stale."
+msgstr "Der Kurs ist veraltet."
+
+msgid "These legs are not listed."
+msgstr "Diese Beine sind nicht gelistet."
+
+msgid "Theta"
+msgstr "Theta"
+
+msgid "Time value"
+msgstr "Zeitwert"
+
+msgid "Unprotected short option"
+msgstr "Ungesicherte Short-Option"
+
+msgid "Vega"
+msgstr "Vega"
+
+msgid "Vertical spread"
+msgstr "Vertikaler Spread"
+
+msgid "Waiting for a valid bid and ask"
+msgstr "Warte auf gültige Geld- und Briefkurse"
+
+msgid "{date} · {days}d"
+msgstr "{date} · {days} T."
+
+msgid "Leg limit reached"
+msgstr "Grenze für Optionspositionen erreicht"
+
+msgid "Spot {price}"
+msgstr "Kurs {price}"
+
+#: src/ui/account/trades.rs
+msgid "Sold"
+msgstr "Verkauft"
+
+#: src/ui/account/positions.rs
+msgid "Sold short"
+msgstr "Leerverkauft"
+
+#: src/ui/account/mod.rs
+msgid "Start one of them on this computer and sign in."
+msgstr "Starte eines davon auf diesem Computer und melde dich an."
+
+#: src/ui/account/orders.rs
+msgid "Stop / Trail"
+msgstr "Stop / Trail"
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token has expired. Make a new one in Client Portal."
+msgstr "Das Flex-Token ist abgelaufen. Erstelle im Client Portal ein neues."
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token only works from another internet address."
+msgstr "Das Flex-Token funktioniert nur von einer anderen Internetadresse aus."
+
+#: src/ui/account/mod.rs
+msgid "The account pages are off"
+msgstr "Die Kontoseiten sind ausgeschaltet"
+
+#: src/ui/account/bands.rs
+msgid "The connection to the program broke."
+msgstr "Die Verbindung zum Programm ist abgebrochen."
+
+#: src/ui/account/flex_form.rs
+msgid "The file could not be read."
+msgstr "Die Datei konnte nicht gelesen werden."
+
+#: src/ui/account/bands.rs
+msgid "The program does not hand over its orders, so which ones are open is not known."
+msgstr "Das Programm gibt seine Orders nicht heraus, daher ist nicht bekannt, welche offen sind."
+
+#: src/ui/account/mod.rs
+msgid "The program does not hand over its orders."
+msgstr "Das Programm gibt seine Orders nicht heraus."
+
+#: src/ui/account/bands.rs
+msgid "The program does not let Local Charts in. In its API settings, turn on socket clients and accept this computer."
+msgstr "Das Programm lässt Local Charts nicht herein. Schalte in seinen API-Einstellungen Socket-Clients ein und lass diesen Computer zu."
+
+#: src/ui/account/mod.rs
+msgid "The program does not say how its API is set."
+msgstr "Das Programm sagt nicht, wie seine API eingestellt ist."
+
+#: src/ui/account/bands.rs
+msgid "The program has lost its own connection to Interactive Brokers."
+msgstr "Das Programm hat seine eigene Verbindung zu Interactive Brokers verloren."
+
+#: src/ui/account/bands.rs
+msgid "The program has not answered for some seconds. What is shown may be old."
+msgstr "Das Programm antwortet seit einigen Sekunden nicht. Die Anzeige kann veraltet sein."
+
+#: src/ui/account/bands.rs
+msgid "The program has stopped answering."
+msgstr "Das Programm antwortet nicht mehr."
+
+#: src/ui/account/mod.rs
+msgid "The program is set to keep and resend orders after an outage."
+msgstr "Das Programm ist so eingestellt, dass es Orders nach einem Ausfall behält und erneut sendet."
+
+#: src/ui/account/bands.rs
+msgid "The program names no account."
+msgstr "Das Programm nennt kein Konto."
+
+#: src/ui/account/bands.rs
+msgid "The program now listens at another address, which can be another account."
+msgstr "Das Programm lauscht jetzt an einer anderen Adresse, und das kann ein anderes Konto sein."
+
+#: src/ui/account/flex_form.rs
+msgid "The report has no single trades. In the query's Trades section, select Executions."
+msgstr "Der Bericht enthält keine einzelnen Trades. Wähle im Abschnitt Trades der Abfrage Executions aus."
+
+#: src/ui/account/flex_form.rs
+msgid "The report was read: {new} new trades, {completed} completed."
+msgstr "Der Bericht wurde gelesen: {new} neue Trades, {completed} ergänzt."
+
+#: src/ui/account/flex_form.rs
+msgid "The system's password storage did not keep the token. Enter it again."
+msgstr "Der Passwortspeicher des Systems hat das Token nicht behalten. Gib es erneut ein."
+
+#: src/ui/account/flex_form.rs
+msgid "The token can only read reports. Local Charts sends it to Interactive Brokers alone, once each morning and when you ask."
+msgstr "Das Token kann nur Berichte lesen. Local Charts sendet es nur an Interactive Brokers, einmal jeden Morgen und wenn du es verlangst."
+
+#: src/ui/account/flex_form.rs
+msgid "The trades could not be saved."
+msgstr "Die Trades konnten nicht gespeichert werden."
+
+#: src/ui/account/flex_form.rs
+msgid "This is no Flex report. The query's format has to be XML."
+msgstr "Das ist kein Flex-Bericht. Das Format der Abfrage muss XML sein."
+
+#: src/ui/account/trades.rs
+msgid "This month"
+msgstr "Dieser Monat"
+
+#: src/ui/account/trades.rs
+msgid "This year"
+msgstr "Dieses Jahr"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Total cash"
+msgstr "Bargeld gesamt"
+
+#: src/ui/account/balances.rs
+msgid "Total cash less settled cash"
+msgstr "Bargeld gesamt abzüglich abgerechnetem Bargeld"
+
+#: src/ui/account/trades.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Local Charts keeps them from now on; a free Flex report brings the older ones."
+msgstr "Trader Workstation und IB Gateway geben nur die letzten Trades heraus. Local Charts behält sie ab jetzt; ältere bringt ein kostenloser Flex-Bericht."
+
+#: src/ui/setup/words.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Older ones come from IBKR's Flex Web Service, which needs a query and a token you make once in Client Portal. The token can only read reports."
+msgstr "Trader Workstation und IB Gateway geben nur die letzten Trades heraus. Ältere kommen vom Flex Web Service von IBKR, der eine Abfrage und ein Token braucht, die du einmal im Client Portal erstellst. Das Token kann nur Berichte lesen."
+
+#: src/ui/account/bands.rs
+msgid "Trader Workstation or IB Gateway is not running, or nobody is signed in to it."
+msgstr "Trader Workstation oder IB Gateway läuft nicht, oder niemand ist angemeldet."
+
+#: src/ui/account/trades.rs
+msgid "Trades are kept once you have answered above."
+msgstr "Trades werden gespeichert, sobald du oben geantwortet hast."
+
+#: src/ui/account/positions.rs
+msgid "Unrealized %"
+msgstr "Nicht realisiert %"
+
+#: src/ui/account/balances.rs
+msgid "Unsettled cash"
+msgstr "Nicht abgerechnetes Bargeld"
+
+#: src/ui/account/orders.rs
+msgid "Until {time}"
+msgstr "Bis {time}"
+
+#: src/ui/account/orders.rs
+msgid "Which orders there are is not known now"
+msgstr "Welche Orders es gibt, ist gerade nicht bekannt"
+
+#: src/ui/account/balances.rs
+msgid "Without intraday discounts"
+msgstr "Ohne Intraday-Nachlässe"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Stage inactive at IBKR"
+msgstr "Inaktiv bei IBKR hinterlegen"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Staging is unavailable."
+msgstr "Inaktives Hinterlegen ist nicht verfügbar."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Stop losses"
+msgstr "Stop-Loss-Orders"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Stop triggered, not filled"
+msgstr "Stop ausgelöst, nicht ausgeführt"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Syncing"
+msgstr "Abgleich läuft"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Take profits"
+msgstr "Take-Profit-Orders"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Target / stop · app estimates"
+msgstr "Ziel / Stop · App-Schätzungen"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Targets are alerts only. They cannot sell your position."
+msgstr "Die Kursziele sind nur Alarme. Sie verkaufen deine Position nicht."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Targets wait until the entry ends. The master stop covers the first fills."
+msgstr "Die Kursziele warten, bis die Einstiegsorder endet. Der Hauptstop deckt die ersten Ausführungen ab."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The IBKR preview is incomplete."
+msgstr "Die IBKR-Vorschau ist unvollständig."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The gap exceeds your limit. Use one stop and price alerts."
+msgstr "Die Schutzlücke überschreitet dein Limit. Nutze einen Stop und Kursalarme."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The order journal is unavailable. Only cancellations are allowed."
+msgstr "Das Orderjournal ist nicht verfügbar. Nur Stornierungen sind möglich."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "The order price is over 5% from the market."
+msgstr "Der Orderpreis weicht mehr als 5% vom Marktpreis ab."
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "The position has no stop until the exits are placed."
+msgstr "Bis die Ausstiege platziert sind, hat die Position keinen Stop."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"The selected account {selected} differs from this order’s account {order}."
+msgstr "Das gewählte Konto {selected} weicht vom Orderkonto {order} ab."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This bracket needs full stop coverage and paper verification."
+msgstr "Dieses Bracket erfordert vollständige Stop-Abdeckung und einen Paper-Test."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This limit may fill immediately."
+msgstr "Diese Limitorder kann sofort ausgeführt werden."
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "This order can still fill until IBKR confirms cancellation."
+msgstr "Diese Order kann noch ausgeführt werden, bis IBKR die Stornierung bestätigt."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This order type, duration or session is unavailable."
+msgstr "Diese Orderart, Gültigkeit oder Sitzung ist nicht verfügbar."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This preset does not apply to this product."
+msgstr "Diese Voreinstellung gilt nicht für dieses Produkt."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review expired. Nothing was sent."
+msgstr "Diese Prüfung ist abgelaufen. Es wurde nichts gesendet."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review has already been used."
+msgstr "Diese Prüfung wurde bereits verwendet."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "This review is void. Nothing was sent."
+msgstr "Diese Prüfung ist ungültig. Es wurde nichts gesendet."
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This sale opens or increases a short position."
+msgstr "Dieser Verkauf eröffnet oder vergrößert eine Short-Position."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This session is unavailable."
+msgstr "Diese Sitzung ist nicht verfügbar."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trade the remaining fraction in an IBKR app."
+msgstr "Handle den verbleibenden Bruchteil in einer IBKR-App."
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Trade {symbol} ({exchange}, {ccy})"
+msgstr "{symbol} handeln ({exchange}, {ccy})"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is disabled in replay."
+msgstr "Im Replay ist der Handel deaktiviert."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is unavailable."
+msgstr "Handel ist nicht verfügbar."
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Trading on chart"
+msgstr "Handel im Chart"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trail"
+msgstr "Nachlauf"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop"
+msgstr "Trailing-Stop"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop limit"
+msgstr "Trailing-Stop-Limit"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit live order"
+msgstr "Live-Order senden"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit paper order"
+msgstr "Paper-Order senden"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trigger price"
+msgstr "Auslösepreis"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "USD sizing requires a USD stock and a price."
+msgstr "Für die Größe in USD sind eine in USD notierte Aktie und ein Kurs erforderlich."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Unconfirmed order. New entries are blocked."
+msgstr "Unbestätigte Order. Neue Einstiege sind gesperrt."
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Units"
+msgstr "Einheiten"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Use stop limit"
+msgstr "Stop-Limit nutzen"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Use the price increment for this route."
+msgstr "Nutze die Preisstufe dieser Route."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "View only. Manage this order in IBKR."
+msgstr "Nur Ansicht. Verwalte diese Order bei IBKR."
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Waiting for IBKR preview…"
+msgstr "Warten auf IBKR-Vorschau…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for confirmed positions and open orders."
+msgstr "Warten auf bestätigte Positionen und offene Orders."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for entry"
+msgstr "Warten auf Einstieg"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for price increments."
+msgstr "Warten auf Preisstufen."
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for the listing exchange."
+msgstr "Warten auf die Heimatbörse."
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Whole shares {qty} at {price} · {left} USD unspent"
+msgstr "Ganze Aktien {qty} zu {price} · {left} USD übrig"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Working"
+msgstr "Aktiv"
+
+#: src/ui/account/orders.rs
+msgid "Working ({count})"
+msgstr "Offen ({count})"
+
+#: src/ui/account/settings.rs
+msgid "Your accounts"
+msgstr "Deine Konten"
+
+#: src/ui/setup/words.rs
+msgid "Your past trades from Interactive Brokers"
+msgstr "Deine vergangenen Trades von Interactive Brokers"
+
+#: src/ui/setup/words.rs
+msgid "Your trades of this year and the four before it, on the Trades page"
+msgstr "Deine Trades dieses Jahres und der vier Jahre davor auf der Seite Trades"
+
+#: src/ui/account/bands.rs
+msgid "{account} changed while Local Charts was not connected, and no known trade explains it."
+msgstr "{account} hat sich geändert, während Local Charts nicht verbunden war, und kein bekannter Trade erklärt es."
+
+#: src/ui/account/bar.rs
+msgid "{account}, live"
+msgstr "{account}, Live"
+
+#: src/ui/account/bar.rs
+msgid "{account}, paper"
+msgstr "{account}, Paper"
+
+#: src/ui/account/bar.rs
+msgid "{count} per page"
+msgstr "{count} pro Seite"
+
+#: src/ui/account/trades.rs
+msgid "{count} trade"
+msgid_plural "{count} trades"
+msgstr[0] "{count} Trade"
+msgstr[1] "{count} Trades"
+
+#: src/ui/account/flex_form.rs
+msgid "{count} trades could not be read. Check that the query's date format is yyyyMMdd and all fields are selected."
+msgstr "{count} Trades konnten nicht gelesen werden. Prüfe, ob das Datumsformat der Abfrage yyyyMMdd ist und alle Felder ausgewählt sind."
+
+#: src/ui/account/positions.rs
+msgid "{first}–{last} of {all}"
+msgstr "{first}–{last} von {all}"
+
+#: src/ui/account/bands.rs
+msgid "{name}: an open order is gone"
+msgstr "{name}: Eine offene Order ist verschwunden"
+
+#: src/ui/account/bands.rs
+msgid "{name}: {expected} by the known trades, {found} at IBKR"
+msgstr "{name}: {expected} laut den bekannten Trades, {found} bei IBKR"
+
+#: src/ui/account/trades.rs
+msgid "{trades} trades: {bought} bought, {sold} sold"
+msgstr "{trades} Trades: {bought} gekauft, {sold} verkauft"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Columns"
+msgstr "Spalten"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Figures"
+msgstr "Kennzahlen"
+
+#: src/ui/account/orders.rs
+msgctxt "order"
+msgid "Filled"
+msgstr "Ausgeführt"
+
+#: src/ui/account/orders.rs
+msgctxt "orders"
+msgid "All"
+msgstr "Alle"
+
+#: src/ui/account/orders.rs
+msgctxt "outside regular hours"
+msgid "Ext"
+msgstr "Erw."
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Live"
+msgstr "Live"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Paper"
+msgstr "Paper"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{amount} USD at {price} · {left} USD unspent"
+msgstr "{amount} USD zu {price} · {left} USD übrig"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+msgstr "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "— Not provided by IBKR"
+msgstr "— Von IBKR nicht angegeben"
+
+#: src/ui/book/sales.rs
+msgid "Tick stream unavailable · RTVolume has no venue or conditions"
+msgstr "Tick-Stream nicht verfügbar · RTVolume enthält weder Handelsplatz noch Bedingungen"
+
+#: src/ui/book/input.rs
+msgid "Time & Sales"
+msgstr "Time & Sales"
+
+#: src/ui/book/mod.rs
+msgid "Top of book only"
+msgstr "Nur beste Kurse"
+
+#: src/ui/book/sales.rs
+msgid "Trade data unavailable · IBKR {code}"
+msgstr "Keine Umsatzdaten · IBKR {code}"
+
+#: src/ui/futures/columns.rs
+msgid "Sort by delivery month"
+msgstr "Nach Liefermonat sortieren"
+
+#: src/ui/futures/words.rs
+msgid "Stop inactive outside regular hours"
+msgstr "Stopp außerhalb der regulären Handelszeit inaktiv"
+
+#: src/ui/futures/words.rs
+msgid "Stop triggered but not filled"
+msgstr "Stopp ausgelöst, aber nicht ausgeführt"
+
+#: src/ui/futures/words.rs
+msgid "Take back session"
+msgstr "Sitzung zurückholen"
+
+#: src/ui/futures/controls.rs
+msgid "The list is too long. Remove extra spaces or blank lines."
+msgstr "Die Liste ist zu lang. Entferne überflüssige Leerzeichen oder Leerzeilen."
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+msgid "The selected contract is unavailable."
+msgstr "Der ausgewählte Kontrakt ist nicht verfügbar."
+
+#: src/ui/futures/controls.rs
+msgid "This group changed. Save these edits as a new group."
+msgstr "Diese Gruppe wurde geändert. Speichere deine Änderungen als neue Gruppe."
+
+#: src/ui/futures/details.rs
+msgid "Tick value"
+msgstr "Tickwert"
+
+#: src/ui/futures/details.rs
+msgid "Tick {size} ({value})"
+msgstr "Tick {size} ({value})"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Trade"
+msgstr "Handeln"
+
+#: src/ui/futures/words.rs
+msgid "Trading is locked until IBKR confirms the listing."
+msgstr "Der Handel ist gesperrt, bis IBKR die Notierung bestätigt."
+
+#: src/ui/futures/words.rs
+msgid "Trading is off."
+msgstr "Der Handel ist ausgeschaltet."
+
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/words.rs
+msgid "Trading is unavailable for this contract."
+msgstr "Für diesen Kontrakt ist kein Handel möglich."
+
+#: src/ui/futures/words.rs
+msgid "Unconfirmed order"
+msgstr "Unbestätigte Order"
+
+#: src/ui/book/sales.rs
+msgid "Unreported"
+msgstr "Nicht gemeldet"
+
+#: src/ui/book/mod.rs
+msgid "Unverified"
+msgstr "Ungeprüft"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Volume at each price in the latest 5,000 trades"
+msgstr "Volumen je Preis in den letzten 5.000 Abschlüssen"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Volume at price"
+msgstr "Volumen je Preis"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for a current live quote"
+msgstr "Warte auf aktuellen Live-Kurs"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current account data"
+msgstr "Warte auf aktuelle Kontodaten"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current depth"
+msgstr "Warte auf aktuelle Markttiefe"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for price increments"
+msgstr "Warte auf Preisschritte"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for prices"
+msgstr "Warte auf Kurse"
+
+#: src/ui/book/sales.rs
+msgid "Waiting · {secs}s IBKR cooldown"
+msgstr "Warten · {secs} s IBKR-Sperrzeit"
+
+#: src/ui/book/depth.rs
+msgid "{venue} · {time}\n"
+"Price {price} · Size {size}\n"
+"Cumulative {total} · {value} {currency}"
+msgstr "{venue} · {time}\nPreis {price} · Größe {size}\nKumuliert {total} · {value} {currency}"
+
+#: src/ui/futures/columns.rs
+msgid "Up to 32 recent trade prices or daily closes"
+msgstr "Bis zu 32 der letzten Handels- oder Tagesschlusskurse"
+
+#: src/ui/futures/controls.rs
+msgid "Use ES or a root, exchange and currency like HSI HKFE HKD."
+msgstr "Verwende ES oder ein Kürzel mit Börse und Währung wie HSI HKFE HKD."
+
+#: src/ui/futures/controls.rs
+msgid "Use a unique group name of up to 36 characters."
+msgstr "Wähle einen eindeutigen Gruppennamen mit höchstens 36 Zeichen."
+
+#: src/ui/futures/controls.rs
+msgid "You can keep 24 groups of up to 64 roots each."
+msgstr "Du kannst 24 Gruppen mit je bis zu 64 Kürzeln anlegen."
+
+#: src/ui/futures/words.rs
+msgid "{n}s"
+msgstr "{n} s"
+
+#: src/ui/futures/words.rs
+msgid "{size} · {warning}"
+msgstr "{size} · {warning}"
+
+#: src/ui/news/controls.rs
+msgid "Some headlines may be missing"
+msgstr "Einige Schlagzeilen fehlen möglicherweise"
+
+#: src/ui/news/controls.rs
+msgid "Sources"
+msgstr "Quellen"
+
+#: src/ui/news/controls.rs
+msgid "Unavailable · {sources}"
+msgstr "Nicht verfügbar · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "Unread only"
+msgstr "Nur ungelesene"
+
+#: src/ui/news/list.rs
+msgid "Add Finnhub…"
+msgstr "Finnhub hinzufügen…"
+
+#: src/ui/news/list.rs
+msgid "Choose a news source"
+msgstr "Nachrichtenquelle auswählen"
+
+#: src/ui/news/list.rs
+msgid "Choose a symbol"
+msgstr "Symbol auswählen"
+
+#: src/ui/news/list.rs
+msgid "Load more headlines"
+msgstr "Weitere Schlagzeilen laden"
+
+#: src/ui/news/list.rs
+msgid "Newer headlines"
+msgstr "Neuere Schlagzeilen"
+
+#: src/ui/news/list.rs
+msgid "No headlines yet"
+msgstr "Noch keine Schlagzeilen"
+
+#: src/ui/news/list.rs
+msgid "No matching headlines"
+msgstr "Keine passenden Schlagzeilen"
+
+#: src/ui/news/list.rs
+msgid "No positions"
+msgstr "Keine Positionen"
+
+#: src/ui/account/trades.rs
+msgid "No trades in this period"
+msgstr "Keine Trades in diesem Zeitraum"
+
+#: src/ui/account/orders.rs
+msgid "Not confirmed"
+msgstr "Nicht bestätigt"
+
+#: src/ui/account/balances.rs
+msgid "Nothing is about to expire."
+msgstr "Es steht kein Verfall an."
+
+#: src/ui/account/mod.rs
+msgid "Nothing is connected to your account."
+msgstr "Mit deinem Konto ist nichts verbunden."
+
+#: src/ui/account/orders.rs
+#: src/ui/account/positions.rs
+#: src/ui/account/trades.rs
+msgid "Nothing matches your search"
+msgstr "Nichts entspricht deiner Suche"
+
+#: src/ui/account/bands.rs
+msgid "Numbers that start with DU are usually paper accounts."
+msgstr "Nummern, die mit DU beginnen, sind meist Paper-Konten."
+
+#: src/ui/account/flex_form.rs
+msgid "On the same page, turn on Flex Web Service and make a token."
+msgstr "Schalte auf derselben Seite den Flex Web Service ein und erstelle ein Token."
+
+#: src/ui/account/bar.rs
+msgid "One scrolling list"
+msgstr "Eine durchgehende Liste"
+
+#: src/ui/account/flex_form.rs
+msgid "Open a Report File…"
+msgstr "Berichtsdatei öffnen …"
+
+#: src/ui/account/list.rs
+msgid "Open chart"
+msgstr "Chart öffnen"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Opens in {time}"
+msgstr "Öffnet in {time}"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/trades.rs
+msgid "Options"
+msgstr "Optionen"
+
+#: src/ui/account/bar.rs
+msgid "Options under their stock"
+msgstr "Optionen unter ihrer Aktie"
+
+#: src/ui/account/trades.rs
+msgid "Order type"
+msgstr "Orderart"
+
+#: src/ui/news/list.rs
+msgid "No unread headlines"
+msgstr "Keine ungelesenen Schlagzeilen"
+
+#: src/ui/news/list.rs
+msgid "Older headlines"
+msgstr "Ältere Schlagzeilen"
+
+#: src/ui/news/list.rs
+msgid "Watchlist is empty"
+msgstr "Beobachtungsliste ist leer"
+
+#: src/ui/news/controls.rs
+msgid "IBKR news paused · {time}"
+msgstr "IBKR-Nachrichten pausiert · {time}"
+
+#: src/ui/news/controls.rs
+msgid "Active · {sources}"
+msgstr "Aktiv · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "IBKR · {sources}"
+msgstr "IBKR · {sources}"
+
+msgid "Watchlist settings"
+msgstr "Watchlist-Einstellungen"
+
+msgid "Scrolling list"
+msgstr "Scrollbare Liste"
+
+msgid "Pages"
+msgstr "Seiten"
+
+msgid "Rows per page"
+msgstr "Zeilen pro Seite"
+
+msgid "Waiting for a quote"
+msgstr "Warte auf Kurs"
+
+msgid "Waiting for a line"
+msgstr "Warte auf Datenleitung"
+
+msgid "Received {time}"
+msgstr "Empfangen um {time}"
+
+msgid "Quote time unknown"
+msgstr "Kurszeit unbekannt"
+
+#: src/ui/settings/appearance.rs
+msgid "Long lists"
+msgstr "Lange Listen"
+
+#: src/ui/settings/appearance.rs
+msgid "Portfolio positions"
+msgstr "Portfoliopositionen"
+
+#: src/ui/settings/appearance.rs
+msgid "One scrolling list, or pages of as many rows as you choose. Sorting and search always cover the whole list."
+msgstr "Eine scrollbare Liste oder Seiten mit so vielen Zeilen, wie du möchtest. Sortierung und Suche gelten immer für die gesamte Liste."
+
+#: src/ui/kit/pages.rs
+msgid "{count} row per page"
+msgid_plural "{count} rows per page"
+msgstr[0] "{count} Zeile pro Seite"
+msgstr[1] "{count} Zeilen pro Seite"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "Farbe der Alarme"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "Farbe der Alarme ändern …"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "Alarm bearbeiten, {caption}"
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "Eine gestrichelte Linie über den Chart beim Preis jedes Alarms. Ausgeschaltet ist nur sein Dreieck an der Preisachse zu sehen."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Zeile {line}: Die Gebühr muss in {currency} angegeben sein, der Währung des Preises."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Zeile {line}: Die quote_currency ist keine Währung, die ein Portfolio kennt."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "Der Take-Profit muss über {price} liegen und der Stop-Loss darunter."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "Der Take-Profit muss unter {price} liegen und der Stop-Loss darüber."
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "Die Dreiecke und Linien aller Alarme, in jedem Chart."
+
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · pausiert"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} kreuzt {price} nach unten"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} kreuzt {price} nach oben"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} kreuzt {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} fällt auf {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} steigt auf {price}"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "Alarmlinien"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "Standardfarbe"
+
+#: src/ui/settings/ibkr.rs
+msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
+msgstr "Charte US-Aktien und -Fonds aus Trader Workstation, IB Gateway oder IBKR Desktop, mit den Kursen, die dein Interactive-Brokers-Konto hat."
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from Interactive Brokers."
+msgstr "Warten auf die Kontraktliste von Interactive Brokers."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "Alarmlinien übernehmen"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "Alarmlinien auf Charts anwenden…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "Alarmlinien in den ausgewählten Charts anzeigen."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "Alarmlinien in den ausgewählten Charts ausblenden."
 
 msgid "Access token"
 msgstr "Zugriffstoken"
@@ -31518,3 +35848,412 @@ msgstr "Die Verbindung hat sich seit deiner Anfrage geändert. Es wurde nichts s
 #: src/ui/broker/panel/mod.rs
 msgid "{name}: {text}"
 msgstr "{name}: {text}"
+
+#: src/ui/alert/lines.rs
+msgid "Hide details"
+msgstr "Details ausblenden"
+
+#: src/ui/settings/ibkr.rs
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
+msgstr "Charts und Kurse stammen aus den Marktdaten des Programms: in Echtzeit, wo dein Interactive-Brokers-Konto das Abonnement hat, sonst verzögert. US-Aktien und -Fonds, reguläre Handelszeit. Diese beiden Programme brauchen in Local Charts weder Schlüssel noch Passwort."
+
+#: src/ui/workspace/portion_overlay.rs
+msgid "Open in Studio"
+msgstr "Im Studio öffnen"
+
+#: src/ui/snapshot_studio/window/mod.rs
+msgid "Screenshot Studio"
+msgstr "Screenshot-Studio"
+
+#: src/ui/snapshot_studio/window/toolbar.rs
+msgid "Aspect ratio"
+msgstr "Seitenverhältnis"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Framing"
+msgstr "Bildausschnitt"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Time zoom"
+msgstr "Zeitachse zoomen"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Price zoom"
+msgstr "Preisachse zoomen"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Frozen at {time} UTC"
+msgstr "Aufgenommen um {time} UTC"
+
+#: src/ui/news/reaction.rs
+msgid "At publication"
+msgstr "Bei Veröffentlichung"
+
+#: src/ui/news/reaction.rs
+msgid "Since publication"
+msgstr "Seit Veröffentlichung"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Choose a price on a chart and get notified when the market reaches it."
+msgstr "Wähle einen Kurs im Chart und lass dich benachrichtigen, wenn der Markt ihn erreicht."
+
+#: src/ui/alert/dock/mod.rs
+msgid "Live {live} · In turn {rotating}"
+msgstr "Live {live} · Reihum {rotating}"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Open the alert editor from the chart"
+msgstr "Alarmeditor vom Chart aus öffnen"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Current layout"
+msgstr "Aktuelles Layout"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Linked symbol"
+msgstr "Verknüpftes Symbol"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Independent symbols"
+msgstr "Unabhängige Symbole"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Save copy"
+msgstr "Kopie speichern"
+
+#: src/ui/workspace/layout_switcher/mod.rs
+#: src/workspace/layout/switcher.rs
+msgid "The layout changed or is no longer available."
+msgstr "Das Layout wurde geändert oder ist nicht mehr verfügbar."
+
+#: src/workspace/panel/draw.rs
+msgid "A newer version of the app made this panel. It is kept as it is."
+msgstr "Eine neuere Version der App hat dieses Panel erstellt. Es bleibt unverändert erhalten."
+
+#: src/workspace/panel/moving.rs
+msgid "A script alert runs on this chart, so it stays here."
+msgstr "Auf diesem Chart läuft ein Skriptalarm, deshalb bleibt er hier."
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Add panel"
+msgstr "Panel hinzufügen"
+
+#: src/ui/panel/question.rs
+msgid "Add panels to “{layout}”?"
+msgstr "Panels zu „{layout}“ hinzufügen?"
+
+#: src/ui/panel/bar.rs
+msgid "Add to this slot"
+msgstr "Zu diesem Platz hinzufügen"
+
+#: src/ui/panel/kept.rs
+msgid "As of {time}"
+msgstr "Stand {time}"
+
+#: src/ui/panel/bar.rs
+msgid "Close tab"
+msgstr "Tab schließen"
+
+#: src/ui/panel/bar.rs
+msgid "Close {name}"
+msgstr "{name} schließen"
+
+#: src/ui/panel/question.rs
+msgid "Convert"
+msgstr "Umwandeln"
+
+#: src/ui/panel/bar.rs
+msgid "Copy of the chart in use"
+msgstr "Kopie des aktuellen Charts"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t delete the template: {error}"
+msgstr "Die Vorlage konnte nicht gelöscht werden: {error}"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t save the template: {error}"
+msgstr "Die Vorlage konnte nicht gespeichert werden: {error}"
+
+#: src/ui/panel/link.rs
+msgid "Follow tab"
+msgstr "Tab folgen"
+
+#: src/ui/panel/link.rs
+msgid "Follows its tab"
+msgstr "Folgt seinem Tab"
+
+#: src/ui/panel/link.rs
+msgid "Group {number}, {color}"
+msgstr "Gruppe {number}, {color}"
+
+#: src/workspace/panel/draw.rs
+msgid "It is open at the side."
+msgstr "Es ist an der Seite geöffnet."
+
+#: src/workspace/panel/draw.rs
+msgid "It is open in another slot of this tab."
+msgstr "Es ist an einem anderen Platz dieses Tabs geöffnet."
+
+#: src/store/panel/mod.rs
+msgid "Layout {id} was saved by a newer version of the app."
+msgstr "Layout {id} wurde von einer neueren Version der App gespeichert."
+
+#: src/ui/panel/link.rs
+msgid "Link: {state}"
+msgstr "Verknüpfung: {state}"
+
+#: src/ui/panel/bar.rs
+msgid "Move here"
+msgstr "Hierher verschieben"
+
+#: src/ui/panel/bar.rs
+msgid "Move to tab"
+msgstr "In einen Tab verschieben"
+
+#: src/ui/panel/question.rs
+msgid "New Layout"
+msgstr "Neues Layout"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "New layouts can start from it. Drawings are not part of a template."
+msgstr "Neue Layouts können damit beginnen. Zeichnungen gehören nicht zu einer Vorlage."
+
+#: src/ui/panel/bar.rs
+msgid "Pop out to window"
+msgstr "In eigenes Fenster"
+
+#: src/ui/panel/bar.rs
+msgid "Put back in its layout"
+msgstr "In sein Layout zurücksetzen"
+
+#: src/ui/panel/bar.rs
+msgid "Replace with {panel}"
+msgstr "Durch {panel} ersetzen"
+
+#: src/workspace/panel/draw.rs
+msgid "Run again"
+msgstr "Erneut ausführen"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Save as New Layout"
+msgstr "Als neues Layout speichern"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Save as template"
+msgstr "Als Vorlage speichern"
+
+#: src/workspace/panel/draw.rs
+msgid "Show here"
+msgstr "Hier anzeigen"
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Stack on this chart"
+msgstr "Auf diesen Chart stapeln"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "The new layout takes the panel. The one it came from stays as it is."
+msgstr "Das neue Layout nimmt das Panel auf. Das bisherige bleibt, wie es ist."
+
+#: src/workspace/grid/preset.rs
+msgid "These leave this tab: {names}."
+msgstr "Diese verlassen diesen Tab: {names}."
+
+#: src/ui/panel/link.rs
+msgid "Unlinked"
+msgstr "Nicht verknüpft"
+
+#: src/model/panel/mod.rs
+msgid "Unsupported panel"
+msgstr "Nicht unterstütztes Panel"
+
+#: src/workspace/grid/preset.rs
+msgid "Remove {count} slot?"
+msgid_plural "Remove {count} slots?"
+msgstr[0] "{count} Platz entfernen?"
+msgstr[1] "{count} Plätze entfernen?"
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. Save a new layout and this one stays as it is, or convert this one."
+msgstr "Ein Layout mit Panels ist eine neue Art, die frühere Versionen der App nicht öffnen können. Speichere ein neues Layout, dann bleibt dieses, wie es ist, oder wandle dieses um."
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. This layout is shared with your other devices, so it stays as it is and the panels go in a new one."
+msgstr "Ein Layout mit Panels ist eine neue Art, die frühere Versionen der App nicht öffnen können. Dieses Layout wird mit deinen anderen Geräten geteilt. Es bleibt deshalb, wie es ist, und die Panels kommen in ein neues."
+
+#: src/store/panel/mod.rs
+msgid "This layout is shared with your other devices, so it stays as it is."
+msgstr "Dieses Layout wird mit deinen anderen Geräten geteilt und bleibt deshalb, wie es ist."
+
+#: src/ui/settings/search/mod.rs
+msgid "Find settings"
+msgstr "Einstellungen suchen"
+
+#: src/ui/settings/search/mod.rs
+msgid "Search results"
+msgstr "Suchergebnisse"
+
+#: src/ui/settings/search/mod.rs
+msgid "Matches {matches} · Pages {pages}"
+msgstr "Treffer {matches} · Seiten {pages}"
+
+#: src/ui/settings/search/mod.rs
+msgid "Use the arrow keys to move, Enter to open and Esc to return."
+msgstr "Mit den Pfeiltasten auswählen, mit Enter öffnen und mit Esc zurückkehren."
+
+#: src/ui/settings/window.rs
+msgid "Workspace"
+msgstr "Arbeitsbereich"
+
+#: src/ui/settings/window.rs
+msgid "Data & connections"
+msgstr "Daten und Verbindungen"
+
+#: src/ui/settings/window.rs
+msgid "Devices & system"
+msgstr "Geräte und System"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Only when expanded"
+msgstr "Nur bei ausgeklappter Leiste"
+
+#: src/ui/shortcut/custom.rs
+msgid "Expand or collapse status bar"
+msgstr "Statusleiste aus- oder einklappen"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Expand status bar ({count} hidden block)"
+msgid_plural "Expand status bar ({count} hidden blocks)"
+msgstr[0] "Statusleiste ausklappen ({count} ausgeblendeter Block)"
+msgstr[1] "Statusleiste ausklappen ({count} ausgeblendete Blöcke)"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "One line"
+msgstr "Eine Zeile"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Two lines"
+msgstr "Zwei Zeilen"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Three lines"
+msgstr "Drei Zeilen"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Tray"
+msgstr "Bereich"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Open to"
+msgstr "Ausklappen auf"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Overlay charts"
+msgstr "Über den Charts anzeigen"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Materials"
+msgstr "Grundstoffe"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Communications"
+msgstr "Kommunikation"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Finance"
+msgstr "Finanzen"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Industrials"
+msgstr "Industrie"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Technology"
+msgstr "Technologie"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Staples"
+msgstr "Basiskonsum"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Real estate"
+msgstr "Immobilien"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Utilities"
+msgstr "Versorger"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Health care"
+msgstr "Gesundheit"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Discretionary"
+msgstr "Zykl. Konsum"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Ticker only"
+msgstr "Nur Tickersymbol"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Name only"
+msgstr "Nur Name"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Side by side"
+msgstr "Nebeneinander"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Logo size"
+msgstr "Logogröße"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Small chart"
+msgstr "Mini-Chart"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Quote status"
+msgstr "Kursstatus"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Shade changes"
+msgstr "Änderungen hinterlegen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Section counts"
+msgstr "Anzahl je Abschnitt"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Daily advances and declines"
+msgstr "Steigende und fallende Kurse pro Tag"
+
+#: src/ui/watchlist/rows.rs
+msgid "{up} advancing, {down} declining"
+msgstr "{up} gestiegen, {down} gefallen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy row style to all lists"
+msgstr "Zeilenstil für alle Listen übernehmen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace row styles in every list?"
+msgstr "Zeilenstile in allen Listen ersetzen?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy company header to all lists"
+msgstr "Firmenkopf für alle Listen übernehmen"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace the company header in every list?"
+msgstr "Firmenkopf in allen Listen ersetzen?"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company header"
+msgstr "Firmenkopf"

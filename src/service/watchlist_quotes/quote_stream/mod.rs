@@ -51,6 +51,7 @@ pub struct QuoteSocket {
 
 impl QuoteSocket {
     /// Opens the ticker of `products` on `stream`, its ticks sent to `sender`.
+    #[cfg(test)]
     pub fn connect(
         stream: &dyn QuoteStream,
         products: Vec<VenueSymbol>,

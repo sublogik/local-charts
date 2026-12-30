@@ -1,12 +1,12 @@
-//! Registration and status for the embedded macOS login item. Other platforms keep alerts in
-//! the foreground and expose the same interface so the app's ownership policy stays portable.
+//! The macOS login item and the optional Windows sign-in helper. On Windows
+//! automatic registration attempts may only start an already enabled helper.
 
 use crate::model::alert::AlertServiceState;
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const AGENT_BUNDLE_ID: &str = "es.nico.degenview.alert-agent";
 
-/// Only the macOS login item reports the first four.
+/// The system's registration status.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeServiceStatus {
@@ -72,6 +72,16 @@ impl BackgroundAlertService {
     pub fn record_registration(&mut self, result: NativeServiceStatus) -> AlertServiceState {
         self.registration_failed = result == NativeServiceStatus::Failed;
         map_service_status(result)
+    }
+
+    #[cfg(windows)]
+    pub fn set_enabled(&mut self, enabled: bool) -> AlertServiceState {
+        use super::startup::{Request, native};
+        self.record_registration(native::request(if enabled {
+            Request::Enable
+        } else {
+            Request::Disable
+        }))
     }
 
     pub fn open_login_items() {
@@ -166,7 +176,29 @@ mod platform {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod platform {
+    use super::NativeServiceStatus;
+    use crate::service::alert::startup::{Request, native};
+
+    pub fn status(failed: bool) -> NativeServiceStatus {
+        if failed {
+            NativeServiceStatus::Failed
+        } else {
+            native::request(Request::Check)
+        }
+    }
+    pub fn register(_: bool) -> NativeServiceStatus {
+        native::request(Request::Launch)
+    }
+
+    pub fn open_login_items() {
+        let mut command = std::process::Command::new("explorer");
+        let _ = command.arg("ms-settings:startupapps").spawn();
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod platform {
     use super::NativeServiceStatus;
 

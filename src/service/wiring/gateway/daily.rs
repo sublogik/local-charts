@@ -3,12 +3,12 @@
 //! connection gets new slots even if the previous socket is still answering.
 use crate::service::work_queue::{self, Urgency};
 use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error};
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::{DataSource, Timeframe};
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,8 +16,6 @@ const DAY: i64 = 86_400_000;
 const CAP: usize = 128;
 /// The longest page that is kept.
 pub(super) const MAX_STORED: usize = 8_192;
-/// The most bars all pages hold together: 16 MB at 64 bytes a bar.
-const MAX_BARS: usize = 32 * MAX_STORED;
 const FRESH: Duration = Duration::from_secs(30);
 const PAST: Duration = Duration::from_secs(180);
 
@@ -43,7 +41,7 @@ struct Failed {
 
 #[derive(Default)]
 struct Answer {
-    page: Option<Page>,
+    page: Option<Resident<Page>>,
     /// The last failure of a longer read than `page`, or since it.
     failed: Option<Failed>,
     began: Began,
@@ -89,51 +87,64 @@ struct Reader {
     count: Option<usize>,
 }
 
+#[derive(Default)]
+struct Readers {
+    next: u64,
+    waiting: Vec<Reader>,
+    // Keep the promoted answer until the last reader it was made for leaves.
+    // Pressure between their turns must never spend a second request.
+    handoff: Option<Arc<Page>>,
+}
+
 struct Slot {
     opened: Instant,
     /// A request that is waiting for the broker's pacing window can still
     /// grow to serve a longer study, and is as urgent as the most urgent of
     /// those who wait. Never hold the slots map while waiting.
-    readers: Mutex<(u64, Vec<Reader>)>,
-    /// How many bars `answer` holds.
-    held: AtomicUsize,
+    readers: Mutex<Readers>,
     answer: Mutex<Answer>,
 }
 
 /// Takes its reader off the slot however the read ends.
-struct Reading<'a>(&'a Slot, u64);
+struct Reading<'a>(&'a Slot, u64, &'a Budget);
 
 impl Drop for Reading<'_> {
     fn drop(&mut self) {
-        lock(&self.0.readers).1.retain(|reader| reader.id != self.1);
+        let mut readers = lock(&self.0.readers);
+        readers.waiting.retain(|reader| reader.id != self.1);
+        if readers.waiting.is_empty() {
+            readers.handoff = None;
+            drop(readers);
+            self.2.trim();
+        }
     }
 }
 
 impl Slot {
-    fn join(&self, count: usize) -> Reading<'_> {
+    fn join<'a>(&'a self, count: usize, pool: &'a Budget) -> Reading<'a> {
         let mut readers = lock(&self.readers);
-        readers.0 += 1;
-        let id = readers.0;
-        readers.1.push(Reader {
+        readers.next += 1;
+        let id = readers.next;
+        readers.waiting.push(Reader {
             id,
             urgency: work_queue::urgency(),
             // A caller requesting more than the per-page memory limit needs its
             // own response. Promoting another read to it would only duplicate it.
             count: (count <= MAX_STORED).then_some(count),
         });
-        Reading(self, id)
+        Reading(self, id, pool)
     }
 
     fn urgency(&self) -> Urgency {
         let readers = lock(&self.readers);
-        let most = readers.1.iter().map(|reader| reader.urgency).min();
+        let most = readers.waiting.iter().map(|reader| reader.urgency).min();
         most.unwrap_or(Urgency::Background)
     }
 
     /// The most bars anyone here asks for, of those `failed` does not already answer.
     fn wanted(&self, failed: Option<&Failed>) -> usize {
         let counts = lock(&self.readers);
-        let asked = counts.1.iter().filter_map(|reader| reader.count);
+        let asked = counts.waiting.iter().filter_map(|reader| reader.count);
         asked
             .filter(|count| failed.is_none_or(|failed| *count < failed.count))
             .max()
@@ -185,16 +196,25 @@ impl Default for Slot {
         Self {
             opened: Instant::now(),
             readers: Mutex::default(),
-            held: AtomicUsize::new(0),
             answer: Mutex::default(),
         }
     }
 }
 
-#[derive(Default)]
 pub(super) struct Pages {
     slots: Mutex<HashMap<Key, (Instant, Arc<Slot>)>>,
+    pool: Budget,
 }
+
+impl Default for Pages {
+    fn default() -> Self {
+        Self {
+            slots: Mutex::default(),
+            pool: crate::service::cache::memory().clone(),
+        }
+    }
+}
+
 impl Pages {
     pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
         lock(&self.slots).retain(|(id, frame, ..), (_, slot)| {
@@ -204,22 +224,6 @@ impl Pages {
 
     pub(super) fn clear(&self) {
         lock(&self.slots).clear();
-    }
-
-    /// Forgets the pages read longest ago until the rest fit in [`MAX_BARS`].
-    fn bound(&self, kept: &Arc<Slot>) {
-        let mut map = lock(&self.slots);
-        let held = |slot: &Slot| slot.held.load(Ordering::Relaxed);
-        let mut total: usize = map.values().map(|(_, slot)| held(slot)).sum();
-        while total > MAX_BARS
-            && let Some(oldest) = map
-                .iter()
-                .filter(|(_, (_, slot))| held(slot) > 0 && !Arc::ptr_eq(slot, kept))
-                .min_by_key(|(_, (used, _))| *used)
-                .map(|(key, _)| key.clone())
-        {
-            total -= map.remove(&oldest).map_or(0, |(_, slot)| held(&slot));
-        }
     }
 
     /// `reserve` waits for the request's turn, as urgent as its argument says at the time, and
@@ -288,10 +292,10 @@ impl Pages {
         // Hold only the lock for this symbol and end. The connection lock can
         // invalidate the entire map while a worker is still on the wire.
         let came = Instant::now();
-        let _reading = slot.join(count);
+        let _reading = slot.join(count, &self.pool);
         let mut answer = lock(&slot.answer);
         let first = |rows: &[Bar]| rows.first().and_then(|bar| bar.stamp.open_ms(grid));
-        if let Some(page) = &answer.page
+        if let Some(page) = answer.page.as_ref().and_then(Resident::get)
             && page.arrived.elapsed() < ttl
             && (page.count >= count
                 || page.rows.len() >= count
@@ -354,7 +358,6 @@ impl Pages {
                 .windows(2)
                 .all(|p| p[0].stamp.open_ms(grid) < p[1].stamp.open_ms(grid))
         {
-            slot.held.store(rows.len(), Ordering::Relaxed);
             if length == Timeframe::DAY_1
                 && let Some(first) = first(&rows)
             {
@@ -363,13 +366,15 @@ impl Pages {
                     .began
                     .learn(end.saturating_sub(back.saturating_mul(DAY)), first);
             }
-            answer.page = Some(Page {
+            let page = Arc::new(Page {
                 arrived: Instant::now(),
                 count: requested,
                 rows: rows.clone(),
             });
-            drop(answer);
-            self.bound(&slot);
+            let bytes = size_of::<Page>() + page.rows.capacity() * size_of::<Bar>();
+            answer.page = None;
+            answer.page = Some(self.pool.keep(Class::Candles, bytes, page.clone()));
+            lock(&slot.readers).handoff = Some(page);
         }
         // A wider answer belongs to the cache. Each reader gets only its
         // own trailing window, with the same boundary on hits and misses.
@@ -466,7 +471,11 @@ mod tests {
 
     #[test]
     fn a_long_study_joins_a_short_read_before_its_pacing_turn() {
-        let pages = Pages::default();
+        // Even a zero allowance must honour the readers that joined.
+        let pages = Pages {
+            pool: Budget::new(0),
+            ..Pages::default()
+        };
         let end = DAY * 201;
         let short = BarsRequest {
             ticker: "ABC",
@@ -520,6 +529,7 @@ mod tests {
             assert_eq!(tail.len(), 20);
             assert_eq!(tail, covered[160..]);
         });
+        assert_eq!(pages.pool.bytes(), 0);
     }
 
     #[test]
@@ -548,7 +558,11 @@ mod tests {
 
     #[test]
     fn all_pages_together_stay_within_the_memory_bound_and_the_last_read_stay() {
-        let pages = Pages::default();
+        let per_page = size_of::<Page>() + MAX_STORED * size_of::<Bar>();
+        let pages = Pages {
+            pool: Budget::new(4 * per_page),
+            ..Pages::default()
+        };
         let last = 20_000;
         let end = DAY * (last + 1);
         let count = MAX_STORED;
@@ -565,10 +579,11 @@ mod tests {
         }
         let held: usize = lock(&pages.slots)
             .values()
-            .map(|(_, slot)| lock(&slot.answer).page.as_ref().unwrap().rows.len())
+            .filter_map(|(_, slot)| lock(&slot.answer).page.as_ref()?.get())
+            .map(|page| page.rows.len())
             .sum();
-        assert_eq!(held, MAX_BARS);
-        assert_eq!(size_of::<Bar>(), 64);
+        assert_eq!(held, 4 * MAX_STORED);
+        assert_eq!(pages.pool.bytes(), 4 * per_page);
         let refetched = |ticker: &str| {
             let asked = Cell::new(false);
             pages
@@ -847,5 +862,30 @@ mod tests {
             })
             .unwrap();
         });
+    }
+
+    #[test]
+    fn the_answer_survives_pressure_between_readers() {
+        let pages = Pages {
+            pool: Budget::new(0),
+            ..Pages::default()
+        };
+        let end = DAY * 201;
+        let read = || pages.read("BUSY", end, 20, end, || Ok(series())).unwrap();
+        read();
+        let slot = lock(&pages.slots).values().next().unwrap().1.clone();
+        let waiter = slot.join(20, &pages.pool);
+        let answer = read();
+        pages.pool.trim();
+        assert_eq!(
+            pages
+                .read("BUSY", end, 20, end, || panic!(
+                    "reader missed the promoted answer"
+                ))
+                .unwrap(),
+            answer
+        );
+        drop(waiter);
+        assert_eq!(pages.pool.bytes(), 0);
     }
 }

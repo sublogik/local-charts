@@ -258,14 +258,32 @@ impl State {
         self.opening_focus = self
             .opening_focus
             .filter(|id| windows.window(*id).is_some());
+        self.reveal = self.reveal.filter(|id| windows.window(*id).is_some());
         // A drag ends with the window its press is in, and shows again what it had hidden.
         if let Some(drag) = self.drag
-            && windows.window(drag.source).is_none()
+            && (windows.window(drag.source).is_none()
+                || windows.window_of(drag.tab).is_none()
+                || drag.floating.is_some_and(|f| windows.window(f).is_none()))
         {
             self.reveal = drag
                 .floating
-                .filter(|floating| drag.hidden && windows.window(*floating).is_some());
+                .filter(|floating| drag.hidden && windows.window(*floating).is_some())
+                .or(self.reveal);
             self.drag = None;
+        }
+        // If the hovered destination vanished mid-drag, drop it and show the hidden floating tab.
+        if let Some(drag) = &mut self.drag
+            && let Some((hover, _)) = drag.hover
+            && windows.window(hover).is_none()
+        {
+            drag.hover = None;
+            if let Some(floating) = drag
+                .floating
+                .filter(|floating| drag.hidden && windows.window(*floating).is_some())
+            {
+                drag.hidden = false;
+                self.reveal = Some(floating);
+            }
         }
     }
 
@@ -809,6 +827,19 @@ impl TabWindowHost {
     pub fn restore_frames(&self, ctx: &egui::Context, layout: Layout, now: u64) {
         let mut state = self.lock();
         if state.drag.is_some() {
+            let reveal = state.reveal.take().filter(|id| {
+                state.windows.window(*id).is_some()
+                    && !state
+                        .drag
+                        .as_ref()
+                        .is_some_and(|d| d.hidden && d.floating == Some(*id))
+            });
+            drop(state);
+            if let Some(window) = reveal {
+                let viewport = Self::viewport_id(window);
+                ctx.send_viewport_cmd_to(viewport, ViewportCommand::Visible(true));
+                ctx.request_repaint_of(viewport);
+            }
             return;
         }
         let samples: Vec<Sample> = state
@@ -828,7 +859,10 @@ impl TabWindowHost {
             })
             .collect();
         let moves = state.frames.observe(now, layout.clone(), &samples);
-        let reveal = state.reveal.take();
+        let reveal = state
+            .reveal
+            .take()
+            .filter(|id| state.windows.window(*id).is_some());
         let mut entering = Vec::new();
         while let Some(entry) = state.entering(now) {
             entering.push(entry);
@@ -1014,10 +1048,24 @@ impl TabWindowHost {
                         .or(drag.cursor);
                     drag.cursor = cursor;
                     if !down {
+                        let mut moved = false;
                         if let Some((target, index)) = drag.hover {
-                            state.windows.move_tab(drag.tab, target, index);
+                            moved = state.windows.move_tab(drag.tab, target, index);
                             state.forget_gone_windows();
-                            commands.push((Self::viewport_id(target), ViewportCommand::Focus));
+                            if moved {
+                                commands.push((Self::viewport_id(target), ViewportCommand::Focus));
+                            }
+                        }
+                        if !moved
+                            && drag.hidden
+                            && let Some(floating) = drag
+                                .floating
+                                .filter(|floating| state.windows.window(*floating).is_some())
+                        {
+                            commands.push((
+                                Self::viewport_id(floating),
+                                ViewportCommand::Visible(true),
+                            ));
                         }
                         state.drag = None;
                         repaint.push(ViewportId::ROOT);
@@ -1034,6 +1082,9 @@ impl TabWindowHost {
                             let hovering = drag.hover.is_some();
                             if hovering != drag.hidden {
                                 drag.hidden = hovering;
+                                if hovering && state.reveal == Some(floating) {
+                                    state.reveal = None;
+                                }
                                 commands.push((
                                     Self::viewport_id(floating),
                                     ViewportCommand::Visible(!hovering),
@@ -1883,6 +1934,253 @@ mod tests {
         assert_eq!(
             host.unsaved_frame(10_100, 0).map(|saved| saved.size),
             Some([1200.0, 750.0])
+        );
+    }
+
+    #[test]
+    fn closing_the_hovered_window_mid_drag_reveals_the_floating_window() {
+        let host = TabWindowHost::restore([1, 3], Placement::default());
+        let home = host.focused_window().unwrap();
+        let other = host.new_window(home, 2);
+        let floating = {
+            let mut state = host.lock();
+            let floating = TabWindowHost::detach(&mut state, 3, None).unwrap();
+            state.drag = Some(Drag {
+                tab: 3,
+                source: home,
+                floating: Some(floating),
+                hover: Some((other, 0)),
+                hidden: true,
+                cursor: None,
+                pointer: None,
+                grab: vec2(0.0, 0.0),
+            });
+            floating
+        };
+        host.close_tab(2);
+        assert!(host.lock().drag.is_some());
+        assert!(
+            host.lock().reveal == Some(floating),
+            "floating window stayed hidden: reveal={:?}",
+            host.lock().reveal
+        );
+        let ctx = egui::Context::default();
+        host.drive_drag_with(&ctx, home, false, None);
+        assert!(host.lock().drag.is_none());
+    }
+
+    #[test]
+    fn lane_d2_58_reveal_survives_target_and_source_closing_in_the_same_batch() {
+        let host = TabWindowHost::restore([1, 3], Placement::default());
+        let source = host.focused_window().unwrap();
+        let target = host.new_window(source, 2);
+        let floating = {
+            let mut state = host.lock();
+            let floating = TabWindowHost::detach(&mut state, 3, None).unwrap();
+            state.drag = Some(Drag {
+                tab: 3,
+                source,
+                floating: Some(floating),
+                hover: Some((target, 0)),
+                hidden: true,
+                cursor: None,
+                pointer: None,
+                grab: vec2(0.0, 0.0),
+            });
+            floating
+        };
+
+        // process_commands drains the entire request batch before restore_frames.
+        host.close_tab(2);
+        host.close_tab(1);
+        assert_eq!(host.ordered_tabs(), vec![3]);
+
+        let ctx = egui::Context::default();
+        let viewport = TabWindowHost::viewport_id(floating);
+        let mut input = egui::RawInput {
+            viewport_id: viewport,
+            ..Default::default()
+        };
+        input.viewports.entry(viewport).or_default();
+        let mut output = ctx.run_ui(input, |ui| {
+            host.restore_frames(ui.ctx(), vec![[0, 0, 1512, 982]], 10_000);
+        });
+        output.textures_delta.clear();
+        assert!(
+            output.viewport_output[&viewport]
+                .commands
+                .contains(&ViewportCommand::Visible(true)),
+            "closing the source discarded the last floating window's pending reveal"
+        );
+    }
+
+    #[test]
+    fn closing_floating_window_cancels_active_drag() {
+        let host = TabWindowHost::restore([1, 2], Placement::default());
+        let source = host.focused_window().unwrap();
+        let floating = {
+            let mut state = host.lock();
+            let floating = TabWindowHost::detach(&mut state, 2, None).unwrap();
+            state.drag = Some(Drag {
+                tab: 2,
+                source,
+                floating: Some(floating),
+                hover: None,
+                hidden: false,
+                cursor: None,
+                pointer: None,
+                grab: vec2(0.0, 0.0),
+            });
+            floating
+        };
+        host.close_tab(2);
+        assert!(
+            host.lock().drag.is_none(),
+            "closing the dragged floating window left a live drag targeting {floating:?}"
+        );
+    }
+
+    #[test]
+    fn rehovering_before_restore_frames_clears_pending_reveal() {
+        let host = TabWindowHost::restore([1, 3], Placement::default());
+        let source = host.focused_window().unwrap();
+        let target1 = host.new_window(source, 2);
+        let target2 = host.new_window(source, 4);
+        let floating = {
+            let mut state = host.lock();
+            let floating = TabWindowHost::detach(&mut state, 3, None).unwrap();
+            state.geometry.insert(
+                source,
+                Geometry {
+                    outer: Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0)),
+                    inner: Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0)),
+                    strip: Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 32.0)),
+                    scroll: 0.0,
+                    state: WindowState::Normal,
+                },
+            );
+            state.geometry.insert(
+                target2,
+                Geometry {
+                    outer: Rect::from_min_size(pos2(500.0, 0.0), vec2(400.0, 400.0)),
+                    inner: Rect::from_min_size(pos2(500.0, 0.0), vec2(400.0, 400.0)),
+                    strip: Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 32.0)),
+                    scroll: 0.0,
+                    state: WindowState::Normal,
+                },
+            );
+            state.drag = Some(Drag {
+                tab: 3,
+                source,
+                floating: Some(floating),
+                hover: Some((target1, 0)),
+                hidden: true,
+                cursor: None,
+                pointer: None,
+                grab: vec2(0.0, 0.0),
+            });
+            floating
+        };
+        // Closing target1 sets reveal = Some(floating) and hidden = false.
+        host.close_tab(2);
+        assert_eq!(host.lock().reveal, Some(floating));
+        let ctx = egui::Context::default();
+        // Cursor immediately hovers target2's strip before restore_frames runs.
+        host.drive_drag_with(&ctx, source, true, Some(pos2(600.0, 10.0)));
+        assert!(host.lock().drag.as_ref().is_some_and(|d| d.hidden));
+        let viewport = TabWindowHost::viewport_id(floating);
+        let mut raw = egui::RawInput {
+            viewport_id: viewport,
+            ..Default::default()
+        };
+        raw.viewports.entry(viewport).or_default();
+        let mut out = ctx.run_ui(raw, |ui| {
+            host.restore_frames(ui.ctx(), vec![[0, 0, 1512, 982]], 10_000);
+        });
+        out.textures_delta.clear();
+        assert!(
+            !out.viewport_output[&viewport]
+                .commands
+                .contains(&ViewportCommand::Visible(true)),
+            "restore_frames revealed a floating window that is currently drag.hidden"
+        );
+    }
+
+    #[test]
+    fn lane_d_58_the_last_hidden_window_returns_without_another_tab_frame() {
+        let host = TabWindowHost::restore([1], Placement::default());
+        let source = host.focused_window().unwrap();
+        let target = host.new_window(source, 2);
+        // A one-tab strip floats as its own window. Its ghost is showing over
+        // the second strip, so the source is hidden and gets no more frames.
+        host.lock().drag = Some(Drag {
+            tab: 1,
+            source,
+            floating: Some(source),
+            hover: Some((target, 0)),
+            hidden: true,
+            cursor: None,
+            pointer: None,
+            grab: vec2(0.0, 0.0),
+        });
+        host.close_tab(2);
+        assert_eq!(host.ordered_tabs(), vec![1]);
+
+        // Only the coordinator can run. Capture its command for the source
+        // without calling drive_drag_with from a nonexistent visible strip.
+        let ctx = egui::Context::default();
+        let viewport = TabWindowHost::viewport_id(source);
+        let mut input = egui::RawInput {
+            viewport_id: viewport,
+            ..Default::default()
+        };
+        input.viewports.entry(viewport).or_default();
+        let mut output = ctx.run_ui(input, |ui| {
+            host.restore_frames(ui.ctx(), vec![[0, 0, 1512, 982]], 10_000);
+        });
+        output.textures_delta.clear();
+        assert!(
+            output.viewport_output[&viewport]
+                .commands
+                .contains(&ViewportCommand::Visible(true)),
+            "the only remaining tab window must be made visible before any drag callback"
+        );
+    }
+
+    #[test]
+    fn closing_a_pending_reveal_window_never_emits_visible_for_it() {
+        let host = TabWindowHost::restore([1], Placement::default());
+        let floating = host.focused_window().unwrap();
+        let target = host.new_window(floating, 2);
+        host.lock().drag = Some(Drag {
+            tab: 1,
+            source: floating,
+            floating: Some(floating),
+            hover: Some((target, 0)),
+            hidden: true,
+            cursor: None,
+            pointer: None,
+            grab: vec2(0.0, 0.0),
+        });
+        host.close_tab(2);
+        assert_eq!(host.lock().reveal, Some(floating));
+        host.close_tab(1);
+        assert_eq!(host.lock().reveal, None);
+
+        let ctx = egui::Context::default();
+        let dead = TabWindowHost::viewport_id(floating);
+        let mut input = egui::RawInput::default();
+        input.viewports.entry(dead).or_default();
+        let mut output = ctx.run_ui(input, |ui| {
+            host.restore_frames(ui.ctx(), vec![[0, 0, 1512, 982]], 10_000);
+        });
+        output.textures_delta.clear();
+        assert!(
+            output
+                .viewport_output
+                .get(&dead)
+                .is_none_or(|v| !v.commands.contains(&ViewportCommand::Visible(true))),
+            "a closed window must never receive Visible(true)"
         );
     }
 }

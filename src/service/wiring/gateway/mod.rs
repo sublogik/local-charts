@@ -12,6 +12,8 @@
 
 mod activity;
 mod bars;
+#[allow(dead_code, reason = "The panel host is integrated separately")]
+pub mod book;
 #[cfg(test)]
 pub(crate) mod chart_fixture;
 mod config;
@@ -24,6 +26,7 @@ pub(crate) mod fake_tws;
 mod futures;
 #[cfg(test)]
 mod futures_bench;
+pub(crate) mod futures_table;
 #[cfg(test)]
 mod futures_tests;
 #[cfg(test)]
@@ -31,24 +34,33 @@ mod futures_week;
 #[cfg(test)]
 mod live_tests;
 mod lookup;
+pub(in crate::service) mod news;
+pub(crate) mod option_chain;
 mod options;
 mod pacing;
+#[cfg(test)]
+mod phone_tests;
 mod recovery;
 mod scanner;
 #[cfg(test)]
 mod stocks_bench;
 #[cfg(test)]
 mod stocks_tests;
+#[allow(
+    dead_code,
+    reason = "Consumed by the IBKR reader when panels are mounted"
+)]
+pub(crate) mod ticket;
 mod ticks;
 
-pub(crate) use recovery::ChartLink;
 // What `super::desktop` reads as this gateway does.
 pub(super) use bars::is_trading_now;
+pub(crate) use lookup::Listed;
 pub(super) use lookup::{Directory, PAXOS_CRYPTO, normalize_search_query, parse_fx_pair};
 use recovery::Stamp;
+pub(crate) use recovery::{ChartLink, GatewayState};
 pub(super) use scanner::{code as scan_code, spec as scan_spec};
-pub(crate) use ticks::LiveFeed;
-pub(crate) use ticks::LivePrice;
+pub(crate) use ticks::{LiveFeed, LivePrice};
 
 pub use activity::Activity;
 use activity::{Kind, Meter, Request};
@@ -59,7 +71,7 @@ use ibapi::RateLimiter;
 use ibapi::client::blocking::Client;
 use ibapi::market_data::MarketDataType;
 use local_charts_market::ports::gateway::{
-    Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,
+    Bar, BarsRequest, Error, Gateway, OptionMark, Priced, Share,
 };
 use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
@@ -71,8 +83,47 @@ use std::time::{Duration, Instant};
 /// program refuses an id another connection holds, so the next is tried.
 const CLIENT_IDS: std::ops::Range<i32> = 4300..4310;
 
+/// Set once in the separate, read-only alert program before starting any feed.
+static ALERT_AGENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+pub(crate) fn alert_agent() {
+    ALERT_AGENT.store(true, Ordering::Release);
+}
+
+fn market_client_ids(agent: bool) -> std::ops::Range<i32> {
+    if agent { 4310..4311 } else { CLIENT_IDS }
+}
+
+#[test]
+fn the_agent_never_falls_back_to_a_desktop_client_id() {
+    let agent = market_client_ids(true);
+    assert_eq!(agent.len(), 1);
+    assert!(market_client_ids(false).all(|id| !agent.contains(&id)));
+}
+
 /// How long a failed connection is believed before another is tried.
 const RETRY_AFTER: Duration = Duration::from_secs(4);
+
+/// An already held window for a passive chart preview. Never attempts a connection.
+pub(crate) fn continuous_preview(
+    ticker: &str,
+    length: local_charts_market_core::Timeframe,
+    epoch: u64,
+    now: i64,
+    count: usize,
+) -> Option<(i64, Vec<Bar>)> {
+    #[cfg(test)]
+    if let Some(gateway) = chart_fixture::roll_gateway(ticker) {
+        return gateway
+            .continuous
+            .preview(ticker, length, epoch, now, count);
+    }
+    super::gateway()
+        .tws()
+        .continuous
+        .preview(ticker, length, epoch, now, count)
+}
 
 /// Makes `connection` the one the gateway reaches the program by. Returns whether it changed.
 pub fn configure(connection: Connection) -> bool {
@@ -94,20 +145,18 @@ enum Link {
     },
 }
 
-/// Everything this app sends the program, whatever connection it goes by: 40 messages a second. The
-/// program takes half as many as the account has market data lines, 50 for the usual 100, from all
-/// the programs connected to it together:
-/// <https://www.interactivebrokers.com/docs/tws-api/doc/pacing-limitations/introduction>.
+/// The market data connection's share of what the program takes; see `message_rate`.
 struct Messages(RateLimiter);
 
 impl Default for Messages {
     fn default() -> Self {
-        Self(RateLimiter::per_second(40))
+        Self(super::message_rate::market_data())
     }
 }
 
 #[derive(Default)]
 pub struct TwsGateway {
+    books: Mutex<book::Access>,
     /// A connection fixed for this gateway, which the setting does not change (tests).
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
@@ -120,6 +169,7 @@ pub struct TwsGateway {
     continuous: continuous::Windows,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     lines: ticks::Lines,
+    pub(crate) alert_prices: crate::service::alert::gateway::Routes,
     meter: Meter,
     messages: Messages,
     // Serialize chains separately from watchlists and live chart requests.
@@ -210,6 +260,19 @@ impl TwsGateway {
         wake: impl FnOnce() -> crate::service::notify::Notify,
     ) -> LiveFeed {
         ticks::feed(self, ticker, reader, wake)
+    }
+
+    /// How many requests for candles could be sent now without one waiting for its turn.
+    pub(crate) fn history_room(&self) -> usize {
+        self.meter
+            .pace
+            .spare(pacing::open_limit(self.wanted().reserved_lines()))
+    }
+
+    /// Called on the provider queue when there is no chart to open the connection.
+    #[cfg(not(test))]
+    pub(crate) fn prepare_alerts(&self) {
+        let _ = self.client();
     }
 
     /// The connection, made if there is none or the setting changed.
@@ -355,6 +418,17 @@ impl TwsGateway {
         matches!(lock(&self.link).as_ref(), Some(Link::Up { client, .. }) if client.is_connected() && !Stamp::read(client).lost)
     }
 
+    /// Where the program answers, while it does. Asks nothing, and does not wait for a connection
+    /// being made.
+    pub(crate) fn found_at(&self) -> Option<String> {
+        match self.link.try_lock().ok()?.as_ref() {
+            Some(Link::Up {
+                client, address, ..
+            }) if client.is_connected() => Some(address.clone()),
+            _ => None,
+        }
+    }
+
     fn address(&self) -> String {
         match lock(&self.link).as_ref() {
             Some(Link::Up { address, .. }) => address.clone(),
@@ -390,8 +464,8 @@ impl Gateway for TwsGateway {
             .lookup(self.generation(), query, Instant::now())
     }
 
-    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error> {
-        lookup::prices(self, tickers)
+    fn priced(&self, tickers: &[&str]) -> Result<Priced, Error> {
+        lookup::priced(self, tickers)
     }
 
     fn option_expiries(&self, ticker: &str) -> Result<Vec<i64>, Error> {
@@ -411,7 +485,7 @@ impl Gateway for TwsGateway {
 fn connect(wanted: &Connection, messages: &Messages) -> Result<(Client, String), Error> {
     let mut failure = None;
     for address in wanted.addresses() {
-        for id in CLIENT_IDS {
+        for id in market_client_ids(ALERT_AGENT.load(Ordering::Acquire)) {
             let target = address.clone();
             match Client::builder()
                 // Bound both reads of a history page. A missing end marker must not

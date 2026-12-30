@@ -22,11 +22,11 @@ mod save_benchmark;
 #[path = "two_builds.rs"]
 mod two_builds;
 
-fn screens() -> Vec<[i32; 4]> {
+pub(super) fn screens() -> Vec<[i32; 4]> {
     vec![[-1920, 0, 1920, 1080], [0, 0, 2560, 1440]]
 }
 
-fn chart(id: u64, source: DataSource, symbol: &str) -> PersistedTab {
+pub(super) fn chart(id: u64, source: DataSource, symbol: &str) -> PersistedTab {
     let PersistedTab::Chart(mut tab) = crate::app::personal::desk() else {
         unreachable!()
     };
@@ -47,7 +47,7 @@ fn chart(id: u64, source: DataSource, symbol: &str) -> PersistedTab {
     PersistedTab::Chart(tab)
 }
 
-fn session() -> PersistedSession {
+pub(super) fn session() -> PersistedSession {
     PersistedSession {
         tabs: vec![
             chart(1, DataSource::Ibkr, "NVDA"),
@@ -60,7 +60,7 @@ fn session() -> PersistedSession {
     }
 }
 
-fn open(store: &SharedStore, session: PersistedSession) -> TabState {
+pub(super) fn open(store: &SharedStore, session: PersistedSession) -> TabState {
     open_with_screener(store, session).0
 }
 
@@ -77,6 +77,7 @@ fn open_with_screener(store: &SharedStore, mut session: PersistedSession) -> (Ta
         .map(|tab| {
             let workspace = match tab {
                 PersistedTab::Chart(workspace) => workspace,
+                PersistedTab::Panels(tab) => Box::new(tab.into_workspace()),
                 PersistedTab::Special(tab) => {
                     let tab = ScreenerTab::new(tab.id, screener.clone());
                     return TabSlot::new(TabContent::Screener(Box::new(tab)));
@@ -111,7 +112,7 @@ fn open_with_screener(store: &SharedStore, mut session: PersistedSession) -> (Ta
     (tabs, screener)
 }
 
-fn read(store: &SharedStore) -> PersistedSession {
+pub(super) fn read(store: &SharedStore) -> PersistedSession {
     let store = store.lock().unwrap();
     PersistedSession {
         next_id: store.setting("session.next_id").unwrap(),
@@ -157,6 +158,7 @@ fn measure_saved_layout_restore() {
                 charts: desk.charts.clone(),
                 columns: Some(desk.columns.clone()),
                 sync: desk.sync,
+                panels: None,
                 created_at_ms: 1000,
                 last_opened_at_ms: None,
                 candle_count: 0,
@@ -234,6 +236,7 @@ fn measure_layout_index() {
                     charts: charts.clone(),
                     columns: Some(desk.columns.clone()),
                     sync: desk.sync,
+                    panels: None,
                     created_at_ms: 1000,
                     last_opened_at_ms: None,
                     candle_count: 0,
@@ -492,6 +495,180 @@ fn desktop_actions_are_routed_to_the_requesting_window_without_moving_tabs() {
     assert_ne!(new_window, source);
     assert_eq!(host.window(source).unwrap(), before);
     assert_eq!(host.tabs_of(new_window), vec![7]);
+}
+
+#[test]
+fn closing_an_autosave_tab_writes_even_before_the_first_toolbar_frame() {
+    let ctx = egui::Context::default();
+    for count in [1, 2] {
+        let (db, mut tabs) = edited_desktop(count);
+        tabs.windows().select_tab(count);
+        tabs.request_close(&ctx, 1);
+        tabs.drop_closed(&ctx);
+        assert!(tabs.content(1).is_none());
+        assert!(edit_saved(&db, 1));
+        assert!(tabs.reopen_chart().unwrap().unsaved.is_none());
+    }
+}
+
+fn edited_desktop(count: u64) -> (SharedStore, TabState) {
+    let db = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let mut saved = session();
+    saved.tabs.truncate(count as usize);
+    let mut views = Vec::new();
+    for row in &mut saved.tabs {
+        let PersistedTab::Chart(tab) = row else {
+            unreachable!()
+        };
+        tab.active_view = Some(tab.id);
+        views.push(crate::model::SavedView {
+            id: tab.id,
+            name: format!("Desk {}", tab.id),
+            timeframe: tab.timeframe,
+            charts: tab.charts.clone(),
+            columns: Some(tab.columns.clone()),
+            candle_count: 100,
+            created_at_ms: 1,
+            last_opened_at_ms: None,
+            autosave: Some(true),
+            sync: tab.sync,
+            panels: None,
+        });
+    }
+    db.lock().unwrap().replace_saved_views(&views).unwrap();
+    let tabs = open(&db, saved);
+    tabs.each_chart(|workspace| {
+        let mut sync = workspace.persisted().sync;
+        assert!(!sync.horizontal_zoom);
+        sync.horizontal_zoom = true;
+        workspace.set_sync(sync, &egui::Context::default());
+        assert!(workspace.is_dirty());
+    });
+    (db, tabs)
+}
+
+fn edit_saved(db: &SharedStore, id: u64) -> bool {
+    let layout = db.lock().unwrap().saved_view(id).unwrap();
+    layout.sync.horizontal_zoom
+}
+
+fn allow_layout_writes(db: &SharedStore) {
+    db.lock()
+        .unwrap()
+        .execute_raw("DROP TRIGGER refuse")
+        .unwrap();
+}
+
+fn reject_layout_write(db: &SharedStore) {
+    db.lock()
+        .unwrap()
+        .execute_raw(
+            "CREATE TEMP TRIGGER refuse BEFORE INSERT ON saved_view
+         WHEN NEW.id = '1' AND json_extract(NEW.payload, '$.sync.horizontal_zoom')
+         BEGIN SELECT RAISE(ABORT,'layout write refused'); END;",
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_background_layout_autosaves_without_drawing_its_toolbar() {
+    let ctx = egui::Context::default();
+    let (db, tabs) = edited_desktop(2);
+    tabs.windows().select_tab(2);
+    let start = Instant::now();
+    tabs.tick_layouts(&ctx, start);
+    assert!(!edit_saved(&db, 1));
+    tabs.tick_layouts(&ctx, start + Duration::from_secs(2));
+    assert!(edit_saved(&db, 1));
+    assert_eq!(tabs.windows().focused_tab(), Some(2));
+}
+
+#[test]
+fn closing_one_tab_does_not_flush_other_autosaves_or_save_manual_layouts() {
+    let ctx = egui::Context::default();
+    let (db, mut tabs) = edited_desktop(2);
+    let mut views = db.lock().unwrap().saved_views();
+    views[0].autosave = None;
+    db.lock().unwrap().replace_saved_views(&views).unwrap();
+    tabs.request_close(&ctx, 1);
+    tabs.drop_closed(&ctx);
+    assert!(tabs.reopen_chart().unwrap().unsaved.is_some());
+    assert_eq!(db.lock().unwrap().saved_views(), views);
+}
+
+#[test]
+fn a_failed_autosave_blocks_quit_even_if_saving_the_session_works() {
+    let ctx = egui::Context::default();
+    let (db, tabs) = edited_desktop(2);
+    tabs.windows().select_tab(2);
+    reject_layout_write(&db);
+    let saved = tabs.flush_autosaves(&ctx, &tabs.windows().ordered_tabs());
+    assert!(SessionState::new(vec![]).save(&db, persisted_session(&tabs)));
+    assert!(!saved);
+    assert_eq!(tabs.windows().focused_tab(), Some(1));
+    assert!(edit_saved(&db, 2));
+}
+
+#[test]
+fn a_native_quit_with_an_autosave_chart_goes_through_the_app() {
+    let (_, tabs) = edited_desktop(1);
+    assert!(tabs.intercept_quit());
+}
+
+#[test]
+fn a_root_close_checks_autosaves_even_after_an_exit_prompt() {
+    let (db, tabs) = edited_desktop(1);
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    let root = egui::ViewportId::ROOT;
+    input
+        .viewports
+        .get_mut(&root)
+        .unwrap()
+        .events
+        .push(egui::ViewportEvent::Close);
+    let close = || {
+        ctx.run_logic(&input, |ctx| {
+            tabs.guard_root_close(ctx);
+        })
+        .viewport_commands
+        .get(&root)
+        .is_some_and(|commands| commands.contains(&egui::ViewportCommand::CancelClose))
+    };
+    reject_layout_write(&db);
+    assert!(close(), "the rejected save must cancel the root close");
+    allow_layout_writes(&db);
+    assert!(!close());
+    assert!(edit_saved(&db, 1));
+}
+
+#[test]
+fn a_failed_autosave_keeps_the_entire_window_open() {
+    let ctx = egui::Context::default();
+    let (db, mut tabs) = edited_desktop(2);
+    reject_layout_write(&db);
+    tabs.request_close_tabs(&ctx, &[2, 1]);
+    tabs.drop_closed(&ctx);
+    assert_eq!(tabs.windows().ordered_tabs(), [1, 2]);
+    assert!(!tabs.shared().can_reopen());
+}
+
+#[test]
+fn an_autosave_failure_keeps_the_tab_focused_and_retryable() {
+    let ctx = egui::Context::default();
+    let (db, mut tabs) = edited_desktop(2);
+    reject_layout_write(&db);
+    tabs.windows().select_tab(2);
+    tabs.request_close(&ctx, 1);
+    tabs.drop_closed(&ctx);
+    assert_eq!(tabs.windows().focused_tab(), Some(1));
+    assert!(!tabs.shared().can_reopen());
+    tabs.each_chart(|workspace| assert!(workspace.is_dirty()));
+    allow_layout_writes(&db);
+    tabs.request_close(&ctx, 1);
+    tabs.drop_closed(&ctx);
+    assert!(edit_saved(&db, 1));
+    assert!(tabs.content(1).is_none());
 }
 
 #[test]

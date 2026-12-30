@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Viewing daily CSV history in the Screener no longer clears extended hours on saved screens or Undo and Redo steps.",
+      "de": "Das Anzeigen täglicher CSV-Verläufe im Screener setzt erweiterte Handelszeiten in gespeicherten Screens oder beim Rückgängigmachen und Wiederholen nicht mehr zurück.",
+      "es": "Ver el historial CSV diario en el Screener ya no desactiva el horario extendido en pantallas guardadas ni en los pasos de deshacer y rehacer.",
+      "hi": "स्क्रीनर में दैनिक CSV इतिहास देखने पर सहेजी गई स्क्रीन या अनडू और रीडू चरणों में एक्सटेंडेड आवर्स अब साफ नहीं होते।",
+      "pl": "Przeglądanie dziennej historii CSV w Skanerze nie wyłącza już handlu pozasesyjnego na zapisanych ekranach ani w krokach cofania i ponawiania.",
+      "ru": "Просмотр дневной истории CSV в скринере больше не сбрасывает расширенные часы на сохранённых экранах и в шагах отмены и повтора.",
+      "zh": "在筛选器中查看日线 CSV 历史数据时，不再清除已保存筛选视图或撤销、重做步骤中的盘前盘后设置。",
+      "zh-Hant": "在篩選器中檢視日線 CSV 歷史資料時，不再清除已儲存篩選檢視或復原、重做步驟中的盤前盤後設定。"
+    }
+  }
+]

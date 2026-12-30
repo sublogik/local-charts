@@ -182,6 +182,12 @@ pub(in crate::sync) struct Mac {
     pub(in crate::sync) script_cache: crate::sync::record::scripts::ScriptCache,
 }
 
+fn wall_clock() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(10_000_000, |elapsed| elapsed.as_millis() as i64)
+}
+
 pub(in crate::sync) fn mac(cloud: &MockCloud, name: &str, user: &str, bound: Option<&str>) -> Mac {
     mac_with(cloud, name, user, bound, true)
 }
@@ -204,10 +210,7 @@ pub(in crate::sync) fn mac_with(
     store.save_sync_state(&state).unwrap();
     let store: SharedStore = Arc::new(Mutex::new(store));
     // The store stamps rows with the wall clock, so the core's clock starts there too.
-    let started = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(10_000_000, |elapsed| elapsed.as_millis() as i64);
-    let now = Arc::new(AtomicI64::new(started));
+    let now = Arc::new(AtomicI64::new(wall_clock()));
     let clock = {
         let now = now.clone();
         Box::new(move || now.load(Ordering::Relaxed))
@@ -248,6 +251,13 @@ impl Mac {
 
     pub(in crate::sync) fn advance(&self, ms: i64) {
         self.now.fetch_add(ms, Ordering::Relaxed);
+    }
+
+    /// Lets the upload of a paper account changed until now come due. Its time was set by the wall
+    /// clock, which a busy computer lets run ahead of this Mac's.
+    pub(in crate::sync) fn let_papers_come_due(&self) {
+        self.now.fetch_max(wall_clock(), Ordering::Relaxed);
+        self.advance(crate::store::sync::UPLOAD_DEBOUNCE_MS + 1_000);
     }
 
     /// The app was quit or killed and launched again: a new core on the same database, not yet
@@ -312,6 +322,18 @@ impl Mac {
         panic!("sync did not settle");
     }
 
+    /// Asks for a sync, but the app is killed after `events` of what the transport says.
+    pub(in crate::sync) fn sync_until_killed(&mut self, events: usize) {
+        self.core.request_sync();
+        self.core.tick();
+        for _ in 0..events {
+            match self.core.transport_mut().take_event() {
+                Some(event) => self.deliver(event),
+                None => return,
+            }
+        }
+    }
+
     pub(in crate::sync) fn apply_to_store(
         &mut self,
         batch: &RemoteBatch,
@@ -363,7 +385,7 @@ impl Mac {
                 self.store
                     .lock()
                     .unwrap()
-                    .outbox()
+                    .outbox_enabled()
                     .unwrap()
                     .iter()
                     .all(|r| r.state != OutboxState::Pending),
@@ -657,7 +679,115 @@ fn deleting_a_record_the_cloud_already_lost_still_succeeds() {
     assert!(a.outbox().is_empty());
 }
 
+// MARK: Gathering changes
+
+#[test]
+fn autosaves_are_gathered_into_one_upload_a_minute_unless_the_user_asks() {
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.core.transport_mut().upload_interval_ms = 60_000;
+    let sends = |a: &mut Mac| {
+        let commands = &a.core.transport_mut().commands;
+        commands
+            .iter()
+            .filter(|c| **c == TransportCommand::Send)
+            .count()
+    };
+    a.start();
+    a.lists(&[(1, "First")]);
+    a.run();
+    assert_eq!(sends(&mut a), 1, "the first change does not wait");
+    for save in 0..20 {
+        a.advance(2_000);
+        a.lists(&[(1, &format!("Save {save}"))]);
+        a.run();
+    }
+    assert_eq!(sends(&mut a), 1);
+    assert_eq!(
+        payload_name(&cloud, "watchlist.1").as_deref(),
+        Some("First")
+    );
+    a.advance(20_000);
+    a.run();
+    assert_eq!(sends(&mut a), 2);
+    assert_eq!(
+        payload_name(&cloud, "watchlist.1").as_deref(),
+        Some("Save 19")
+    );
+    a.lists(&[(1, "Now")]);
+    a.run();
+    assert_eq!(sends(&mut a), 2);
+    a.core.request_sync();
+    a.run();
+    assert_eq!(payload_name(&cloud, "watchlist.1").as_deref(), Some("Now"));
+    // Asking once does not switch the gathering off.
+    a.lists(&[(1, "Later")]);
+    a.run();
+    assert_eq!(payload_name(&cloud, "watchlist.1").as_deref(), Some("Now"));
+}
+
+#[test]
+fn a_first_upload_of_many_items_is_not_spread_over_minutes() {
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.core.transport_mut().upload_interval_ms = 60_000;
+    let names: Vec<_> = (1..=250).map(|id| (id, format!("List {id}"))).collect();
+    let rows: Vec<_> = names.iter().map(|(id, n)| (*id, n.as_str())).collect();
+    a.lists(&rows);
+    a.start();
+    assert_eq!(cloud.names().len(), 250);
+}
+
 // MARK: Failures and retry
+
+#[test]
+fn an_upload_whose_answer_was_lost_does_not_leave_the_status_waiting() {
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.start();
+    cloud.inject(Fault::ReplyLost);
+    a.lists(&[(1, "Tech")]);
+    a.run();
+    assert_eq!(cloud.names(), ["watchlist.1"]);
+    assert_eq!(a.phase(), Phase::WaitingForNetwork);
+    a.advance(5_000);
+    a.run();
+    assert!(a.outbox().is_empty());
+    assert_eq!(a.phase(), Phase::UpToDate);
+    assert_eq!(a.core.status().last_error, None);
+}
+
+#[test]
+fn a_fetch_that_works_ends_the_wait_when_nothing_is_left_to_send() {
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.start();
+    cloud.inject(Fault::SendThrows(ErrorKind::Network));
+    a.lists(&[(1, "Tech")]);
+    a.run();
+    assert_eq!(a.phase(), Phase::WaitingForNetwork);
+    // The new list goes again before it was ever sent.
+    a.store
+        .lock()
+        .unwrap()
+        .cancel_outbox(crate::sync::record::policy::EntityKind::Watchlist, "1")
+        .unwrap();
+    a.core.poll();
+    a.run();
+    assert_eq!(a.phase(), Phase::UpToDate);
+}
+
+#[test]
+fn a_failed_fetch_says_why() {
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.start();
+    cloud.inject(Fault::Fetch(ErrorKind::Network));
+    a.core.poll();
+    a.run();
+    assert_eq!(a.phase(), Phase::WaitingForNetwork);
+    assert_eq!(a.core.status().last_error.as_deref(), Some("Network"));
+}
 
 #[test]
 fn a_network_failure_backs_off_and_then_succeeds() {
@@ -1615,4 +1745,108 @@ fn waits_from_a_clock_that_ran_ahead_do_not_stop_the_uploads() {
         assert_eq!(cloud.names(), ["watchlist.1"], "restarted: {restarted}");
         assert_eq!(a.phase(), Phase::UpToDate);
     }
+}
+
+#[test]
+fn unavailable_account_is_rechecked_on_network_sync_and_poll() {
+    use crate::sync::transport::AccountStatus;
+    for trigger in ["network", "request_sync", "poll"] {
+        let cloud = MockCloud::new();
+        let mut a = mac(&cloud, "A", "acct", Some("acct"));
+        a.lists(&[(1, "Tech")]);
+        a.core.start();
+        a.core.transport_mut().take_events();
+        a.core.transport_mut().set_user_hash(None);
+        a.core.handle(TransportEvent::Ready);
+        a.core.handle(TransportEvent::Account(
+            AccountStatus::TemporarilyUnavailable,
+        ));
+        assert_eq!(a.phase(), Phase::WaitingForAccount, "{trigger}");
+
+        a.core.transport_mut().set_user_hash(Some("acct"));
+        match trigger {
+            "network" => {
+                a.core.handle(TransportEvent::Network { available: true });
+            }
+            "request_sync" => a.core.request_sync(),
+            _ => a.core.poll(),
+        }
+        a.run();
+        assert_eq!(a.phase(), Phase::UpToDate, "{trigger}");
+        assert_eq!(cloud.names(), ["watchlist.1"], "{trigger}");
+    }
+}
+
+#[test]
+fn account_unavailable_error_releases_inflight_entries() {
+    use crate::sync::transport::AccountStatus;
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.lists(&[(1, "Tech")]);
+    a.core.start();
+    // Simulate `Coordinator.swift::stage()` rejecting a mismatched account while the paired `Send`
+    // sends nothing and emits no per-record failure.
+    a.core.transport_mut().set_user_hash(Some("other"));
+    a.core.handle(TransportEvent::Ready);
+    a.core
+        .handle(TransportEvent::Account(AccountStatus::Available {
+            user_hash: "acct".to_owned(),
+        }));
+    while let Some(event) = a.core.transport_mut().take_event() {
+        a.core.handle(event);
+    }
+    assert!(cloud.names().is_empty());
+    a.core.handle(TransportEvent::Error {
+        kind: ErrorKind::AccountUnavailable,
+        message: "a different iCloud account is signed in".to_owned(),
+    });
+    a.core.handle(TransportEvent::SendFailed {
+        kind: ErrorKind::AccountUnavailable,
+        message: "a different iCloud account is signed in".to_owned(),
+    });
+    assert_eq!(a.phase(), Phase::WaitingForAccount);
+
+    a.core.transport_mut().set_user_hash(Some("acct"));
+    a.core
+        .handle(TransportEvent::Account(AccountStatus::Available {
+            user_hash: "acct".to_owned(),
+        }));
+    a.run();
+    assert_eq!(cloud.names(), ["watchlist.1"]);
+    assert_eq!(a.phase(), Phase::UpToDate);
+}
+
+#[test]
+fn lane_d_19_a_recovered_account_does_not_wait_for_network_until_an_upload() {
+    use crate::sync::transport::AccountStatus;
+    let cloud = MockCloud::new();
+    let mut a = mac(&cloud, "A", "acct", Some("acct"));
+    a.core.start();
+    a.core.transport_mut().take_events();
+    a.deliver(TransportEvent::Ready);
+
+    // The path stays up. A temporary failure of currentAccount() first reports
+    // the service error and then the inconclusive account status.
+    a.deliver(TransportEvent::Error {
+        kind: ErrorKind::Network,
+        message: "service temporarily unavailable".into(),
+    });
+    a.deliver(TransportEvent::Account(AccountStatus::CouldNotDetermine));
+    assert_eq!(a.phase(), Phase::WaitingForAccount);
+
+    // Sync Now gets the account and completes a fetch, without a local change
+    // to upload or a new network path event to clear the previous error.
+    a.core.transport_mut().commands.clear();
+    a.core.request_sync();
+    a.run();
+    assert!(
+        a.core
+            .transport_mut()
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, TransportCommand::Fetch { .. }))
+    );
+    assert!(a.outbox().is_empty() && cloud.names().is_empty());
+    assert_eq!(a.phase(), Phase::UpToDate);
+    assert!(a.core.status().last_error.is_none());
 }

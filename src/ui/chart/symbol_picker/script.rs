@@ -25,12 +25,14 @@ impl SymbolPicker {
         if self.wants_own_series() {
             self.set_own_series(search::own_series());
         }
-        let quote = quotes::installed(ctx)
-            .filter(|_| self.is_open())
-            .and_then(|quotes| self.highlighted_quote(ctx, &quotes, self.script_quote_owner));
+        if self.is_open()
+            && let Some(feed) = quotes::installed(ctx)
+        {
+            self.attach_quotes(feed, self.script_quote_owner);
+        }
         let env = Env {
             on_tab: &[],
-            quote: quote.as_ref(),
+            quote: None,
             replacing: None,
             overlaid: &[],
             can_overlay: false,
@@ -51,6 +53,7 @@ impl SymbolPicker {
             // A script's market is only ever replaced.
             Output::Add(_)
             | Output::Overlay(_)
+            | Output::RemoveOverlay(_)
             | Output::AddCard(_)
             | Output::Watchlist(_)
             | Output::WatchlistCard(_) => None,

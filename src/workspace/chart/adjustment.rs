@@ -65,7 +65,12 @@ impl Window {
             first: bars.first()?.open_time,
             last: bars.last()?.open_time,
             len: bars.len(),
-            warmup_days: studies.iter().map(study_warmup).max().unwrap_or(0),
+            warmup_days: studies
+                .iter()
+                .filter(|study| study.runs_on(Some(timeframe)))
+                .map(study_warmup)
+                .max()
+                .unwrap_or(0),
         })
     }
 
@@ -83,6 +88,7 @@ impl Window {
 struct Display {
     history: AdjustedHistory,
     candles: Vec<Kline>,
+    revision: u64,
 }
 
 impl Display {
@@ -90,19 +96,24 @@ impl Display {
         symbol: VenueSymbol,
         window: Window,
         labels: &[(i64, i64)],
-        previous: Option<AdjustedHistory>,
+        previous: Option<(AdjustedHistory, u64)>,
     ) -> Result<Self, ProviderError> {
         let count = window.count(crate::clock::now_ms());
         let request = CandleRequest::latest(&symbol, Timeframe::DAY_1, count);
         let days = service::fetch_dividend_adjusted_daily(&request)?;
         let history = AdjustedHistory::new(symbol, days, count);
-        let history = previous
-            .filter(|prior| prior.same_prices(&history))
-            .unwrap_or(history);
+        let (history, revision) = match previous {
+            Some((prior, revision)) if prior.same_prices(&history) => (prior, revision),
+            _ => (history, crate::model::chart::next_series_revision()),
+        };
         let candles = history
             .aligned(window.timeframe, labels)
             .ok_or_else(|| ProviderError::new(history.market.source(), ErrorKind::NoData))?;
-        Ok(Self { history, candles })
+        Ok(Self {
+            history,
+            candles,
+            revision,
+        })
     }
 }
 
@@ -148,6 +159,13 @@ impl Adjustment {
         self.ready
             .as_ref()
             .map_or(&[], |view| view.candles.as_slice())
+    }
+
+    pub(in crate::workspace) fn display_revision(&self, cut: Option<i64>) -> Option<u64> {
+        if !self.active || cut.is_some() {
+            return None;
+        }
+        Some(self.ready.as_ref().map_or(0, |view| view.revision))
     }
 
     pub(in crate::workspace) fn history(&self, cut: Option<i64>) -> Option<AdjustedHistory> {
@@ -236,7 +254,10 @@ impl Chart {
             return;
         }
         let wanted = Arc::downgrade(&state.wanted);
-        let previous = state.history(None);
+        let previous = state
+            .ready
+            .as_ref()
+            .map(|ready| (ready.history.clone(), ready.revision));
         let labels: Vec<_> = self
             .candles
             .iter()
@@ -313,10 +334,21 @@ mod tests {
         assert_eq!(study_warmup(&ema), 0);
         assert_eq!(study_warmup(&daily), 202);
         monthly.inputs.insert("len4".into(), StoredInput::Int(350));
-        let window =
-            Window::of(Timeframe::DAY_1, &[candle(0, 1.)], &[daily, monthly, ema]).unwrap();
-        assert_eq!(window.warmup_days, 352 * 23);
-        assert!(window.count(DAY) >= 350 * 23);
+        let mut studies = [daily, monthly, ema];
+        let window = |scripts: &[PineInstance]| {
+            Window::of(Timeframe::DAY_1, &[candle(0, 1.)], scripts).unwrap()
+        };
+        assert_eq!(window(&studies).warmup_days, 352 * 23);
+        assert!(window(&studies).count(DAY) >= 350 * 23);
+
+        use crate::model::indicators::intervals::{Intervals, Rule};
+        studies[1].set_rule(Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            ..Default::default()
+        });
+        assert_eq!(window(&studies), window(&studies[..1]));
+        studies[0].visible = false;
+        assert_eq!(window(&studies), window(&[]));
     }
 
     #[test]
@@ -378,7 +410,7 @@ mod tests {
         let mut workspace = empty_workspace(1);
         let mut chart = Chart::blank(1, "AAPL", DataSource::Yahoo);
         let first = 20_801 * DAY;
-        chart.candles = vec![candle(first, 100.), candle(first + DAY, 104.)];
+        chart.candles = vec![candle(first, 100.), candle(first + DAY, 104.)].into();
         chart.adjustment.requested = true;
         chart.adjustment.active = true;
         assert!(chart.adjustment.display(&chart.candles, None).is_empty());
@@ -386,6 +418,7 @@ mod tests {
         chart.adjustment.ready = Some(Display {
             history: AdjustedHistory::new(chart.venue_symbol(), candles.clone(), 10),
             candles,
+            revision: crate::model::chart::next_series_revision(),
         });
         assert_eq!(chart.market_close(), Some(104.));
         workspace.charts.push(chart);

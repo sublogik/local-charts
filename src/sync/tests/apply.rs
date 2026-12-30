@@ -337,6 +337,100 @@ fn each_macs_favorites_list_merges_without_ping_pong() {
     assert_eq!(outbox_len(&a) + outbox_len(&b), 0);
 }
 
+#[test]
+fn favorites_symbol_display_follows_each_devices_local_id() {
+    use crate::model::watchlist::WatchlistSymbolDisplay::{CompanyName, Ticker};
+    use crate::store::watchlist::WatchlistStore;
+
+    let (cloud, mut a, mut b) = pair();
+    put(
+        &a,
+        &[
+            watchlist(1111, "Favorites", &[(1, "AAA")], true),
+            watchlist(3333, "Ordinary", &[(3, "CCC")], false),
+        ],
+    );
+    put(&b, &[watchlist(2222, "Favorites", &[(2, "BBB")], true)]);
+    // 1.10.8 stored both choices under their numeric local list IDs.
+    a.store
+        .lock()
+        .unwrap()
+        .set_setting(
+            "watchlist.symbolDisplay",
+            &json!({"1111":"Ticker","3333":"Ticker"}),
+        )
+        .unwrap();
+    a.core.start();
+    b.core.start();
+    settle(&mut a, &mut b);
+
+    let display = |book: &WatchlistStore, id| {
+        book.lists()
+            .iter()
+            .find(|list| list.id == id)
+            .unwrap()
+            .display
+            .symbol_display
+    };
+    let mut on_b = WatchlistStore::new(b.store.clone());
+    assert_eq!(on_b.favorites(), 2222);
+    assert_eq!(display(&on_b, 3333), Ticker);
+    assert_eq!(display(&on_b, 2222), Ticker);
+    let stored = b
+        .store
+        .lock()
+        .unwrap()
+        .raw_setting("watchlist.symbolDisplay")
+        .unwrap();
+    assert_eq!(stored, Some(json!({"2222":"Ticker","3333":"Ticker"})));
+
+    assert_eq!(on_b.set_symbol_display(2222, CompanyName), Ok(true));
+    settle(&mut a, &mut b);
+    let on_a = WatchlistStore::new(a.store.clone());
+    assert_eq!(on_a.favorites(), 1111);
+    assert_eq!(display(&on_a, 1111), CompanyName);
+    assert_eq!(display(&on_a, 3333), Ticker);
+    let saves = cloud.save_attempts();
+    settle(&mut a, &mut b);
+    assert_eq!(cloud.save_attempts(), saves);
+    assert_eq!(outbox_len(&a) + outbox_len(&b), 0);
+}
+
+#[test]
+fn a_new_device_resolves_display_settings_after_assigning_its_first_favorites_id() {
+    use crate::model::watchlist::WatchlistSymbolDisplay::{CompanyName, Ticker};
+    use crate::store::watchlist::WatchlistStore;
+
+    let (cloud, mut a, mut b) = pair();
+    put(&a, &[watchlist(1111, "Favorites", &[(1, "AAA")], true)]);
+    a.core.start();
+    let mut source = WatchlistStore::new(a.store.clone());
+    assert_eq!(source.set_symbol_display(1111, Ticker), Ok(true));
+    a.run();
+    b.core.start();
+    settle(&mut a, &mut b);
+
+    let mut copy = WatchlistStore::new(b.store.clone());
+    let local = copy.favorites();
+    assert_ne!(local, 1111);
+    assert_eq!(copy.lists()[0].display.symbol_display, Ticker);
+    let stored = b
+        .store
+        .lock()
+        .unwrap()
+        .raw_setting("watchlist.symbolDisplay")
+        .unwrap();
+    assert_eq!(stored, Some(json!({(local.to_string()):"Ticker"})));
+    assert_eq!(copy.set_symbol_display(local, CompanyName), Ok(true));
+    settle(&mut a, &mut b);
+    let source = WatchlistStore::new(a.store.clone());
+    assert_eq!(source.lists()[0].display.symbol_display, CompanyName);
+    let settled = cloud.save_attempts();
+    settle(&mut a, &mut b);
+    assert_eq!(settled, cloud.save_attempts());
+    assert_eq!(outbox_len(&a) + outbox_len(&b), 0);
+}
+
 pub(in crate::sync) fn template(id: u64, name: &str) -> Raw {
     let t = ChartAppearanceTemplate {
         id,
@@ -929,9 +1023,9 @@ fn trend(id: u64, price: f64) -> Value {
 
 /// A saved layout as stored. `charts` is `(chart id, symbol, drawings as (id, price))`.
 /// A chart in a test layout: its id, symbol, and drawings as `(id, price)`.
-type TestChart<'a> = (u64, &'a str, &'a [(u64, f64)]);
+pub(in crate::sync) type TestChart<'a> = (u64, &'a str, &'a [(u64, f64)]);
 
-fn layout(id: u64, name: &str, charts: &[TestChart]) -> Raw {
+pub(in crate::sync) fn layout(id: u64, name: &str, charts: &[TestChart]) -> Raw {
     let indicators = serde_json::to_value(crate::model::IndicatorConfig::default()).unwrap();
     let source = serde_json::to_value(DataSource::Binance).unwrap();
     let charts: Vec<Value> = charts
@@ -963,7 +1057,7 @@ pub(in crate::sync) fn put_layouts(mac: &Mac, layouts: &[Raw]) {
         .unwrap();
 }
 
-fn drawings_of(row: &Value, chart: u64) -> Vec<(u64, f64)> {
+pub(in crate::sync) fn drawings_of(row: &Value, chart: u64) -> Vec<(u64, f64)> {
     row["charts"]
         .as_array()
         .unwrap()
@@ -1303,10 +1397,15 @@ fn a_layout_edited_offline_survives_its_deletion_elsewhere_with_its_drawings() {
 
 #[test]
 fn conflicting_layout_structures_keep_both_as_a_recoverable_copy() {
+    use super::synced::{held, put, shared};
+    use crate::model::drawings::synced::Scope;
     let (_cloud, mut a, mut b) = pair();
     a.core.start();
     b.core.start();
     put_layouts(&a, &[layout(10, "Main", &[(1, "BTC", &[])])]);
+    let local = shared(1, Scope::Layout(10), 12.0);
+    let global = shared(2, Scope::Global, 55.0);
+    put(&a, &[local.clone(), global.clone()]);
     settle(&mut a, &mut b);
     put_layouts(
         &a,
@@ -1352,9 +1451,47 @@ fn conflicting_layout_structures_keep_both_as_a_recoverable_copy() {
         names(&rb),
         "both Macs end with the same layouts"
     );
+    let copy = ra
+        .iter()
+        .filter_map(|row| row["id"].as_u64())
+        .find(|id| *id != 10)
+        .unwrap();
+    let drawings = held(&a);
+    assert_eq!(drawings, held(&b));
+    assert_eq!(drawings.len(), 3, "only the layout drawing is copied");
+    assert!(drawings.contains(&local) && drawings.contains(&global));
+    let copied = drawings
+        .iter()
+        .find(|row| row.scope == Scope::Layout(copy))
+        .unwrap()
+        .clone();
+    assert_ne!(copied.id, local.id);
+    assert!(copied.is_sound());
+    assert_eq!(copied.drawing.clone().with_id(local.id), local.drawing);
+    assert_eq!(copied.market, local.market);
+    assert_eq!(copied.z, local.z);
     let conflicts = a.store.lock().unwrap().conflicts().unwrap().len()
         + b.store.lock().unwrap().conflicts().unwrap().len();
     assert!(conflicts >= 1);
+    let remaining: Vec<crate::model::SavedView> = a
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .into_iter()
+        .filter(|view| view.id == copy)
+        .collect();
+    a.store
+        .lock()
+        .unwrap()
+        .replace_saved_views(&remaining)
+        .unwrap();
+    settle(&mut a, &mut b);
+    for mac in [&a, &b] {
+        let kept = held(mac);
+        assert_eq!(kept.len(), 2);
+        assert!(kept.contains(&copied) && kept.contains(&global));
+    }
     assert_eq!(outbox_len(&a) + outbox_len(&b), 0);
 }
 
@@ -2396,6 +2533,59 @@ fn incoming_records_of_a_category_that_is_off_wait_and_apply_when_it_returns() {
     assert_eq!(outbox_len(&b), 0);
 }
 
+/// `b` has the category off while `a` deletes a list it left alone, one it edits, and one that `a`
+/// then makes again just as it was.
+#[test]
+fn deletions_of_a_category_that_is_off_wait_and_apply_when_it_returns() {
+    let (cloud, mut a, mut b) = pair();
+    a.core.start();
+    b.core.start();
+    let gone = watchlist(10, "Gone", &[(1, "AAA")], false);
+    let edited = watchlist(11, "Edited", &[(2, "BBB")], false);
+    let again = watchlist(12, "Again", &[(3, "CCC")], false);
+    put(&a, &[gone.clone(), edited.clone(), again.clone()]);
+    settle(&mut a, &mut b);
+    assert_eq!(rows(&b, "watchlist").len(), 3);
+    let switch = |b: &Mac, on| {
+        let store = b.store.lock().unwrap();
+        store
+            .set_category_enabled(Category::Watchlists, on)
+            .unwrap();
+        if on {
+            store.reconcile_stored().unwrap();
+        }
+    };
+    switch(&b, false);
+    let mine = watchlist(11, "Edited here", &[(2, "BBB")], false);
+    put(&b, &[gone, mine, again.clone()]);
+    for name in ["watchlist.10", "watchlist.11", "watchlist.12"] {
+        cloud.delete_from_elsewhere(name, "Mac C");
+    }
+    settle(&mut a, &mut b);
+    assert_eq!(rows(&b, "watchlist").len(), 3, "off means left alone");
+    put(&a, &[again]);
+    settle(&mut a, &mut b);
+    assert_eq!(cloud.names(), ["watchlist.12"]);
+
+    switch(&b, true);
+    let empty = crate::sync::engine::core::RemoteBatch {
+        id: 901,
+        records: vec![],
+        deletions: vec![],
+    };
+    b.apply_to_store(&empty);
+    settle(&mut a, &mut b);
+    for mac in [&a, &b] {
+        let mut names: Vec<_> = rows(mac, "watchlist")
+            .iter()
+            .map(|row| row["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Again", "Edited here"]);
+    }
+    assert!(b.store.lock().unwrap().inbox().unwrap().is_empty());
+}
+
 #[test]
 fn switching_a_category_back_on_uploads_what_changed_meanwhile() {
     let (cloud, mut a, mut b) = pair();
@@ -2988,5 +3178,234 @@ fn an_older_mac_costs_an_unlinked_layout_nothing_and_makes_no_conflicts() {
         !cloud.names().iter().any(|name| name.starts_with("layout.")),
         "{:?}",
         cloud.names()
+    );
+}
+
+#[test]
+fn unreadable_layout_and_drawing_deletions_are_kept_and_applied_later() {
+    let (_cloud, mut a, mut b) = pair();
+    a.core.start();
+    b.core.start();
+    put_layouts(
+        &a,
+        &[layout(10, "Main", &[(1, "BTC", &[(1, 10.0), (2, 20.0)])])],
+    );
+    settle(&mut a, &mut b);
+    assert_eq!(rows(&b, "saved_view").len(), 1);
+
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO saved_view (id, position, payload) VALUES ('999', 1, '{\"future\": true}')",
+        )
+        .unwrap();
+    let drawing_name =
+        crate::sync::record::RecordName::new(EntityKind::LayoutDrawing, "10.1.1").unwrap();
+    let layout_name = crate::sync::record::RecordName::new(EntityKind::Layout, "10").unwrap();
+    let deletions = crate::sync::engine::core::RemoteBatch {
+        id: 1,
+        records: Vec::new(),
+        deletions: vec![drawing_name.clone(), layout_name.clone()],
+    };
+    b.apply_to_store(&deletions);
+    let kept = b.store.lock().unwrap().inbox().unwrap();
+    assert!(
+        kept.iter().any(|r| r.record_name == drawing_name.render()
+            && r.reason == crate::sync::engine::apply::DELETE_PENDING),
+        "{kept:?}"
+    );
+    assert!(
+        kept.iter().any(|r| r.record_name == layout_name.render()
+            && r.reason == crate::sync::engine::apply::DELETE_PENDING),
+        "{kept:?}"
+    );
+
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM saved_view WHERE id = '999'")
+        .unwrap();
+    let empty = crate::sync::engine::core::RemoteBatch {
+        id: 0,
+        records: Vec::new(),
+        deletions: Vec::new(),
+    };
+    b.apply_to_store(&empty);
+    assert!(rows(&b, "saved_view").is_empty());
+    assert!(
+        b.store
+            .lock()
+            .unwrap()
+            .inbox()
+            .unwrap()
+            .iter()
+            .all(|r| r.reason != crate::sync::engine::apply::DELETE_PENDING)
+    );
+}
+
+#[test]
+fn an_unreadable_paper_account_deletion_is_kept_without_churning_and_applied_later() {
+    check_unreadable_paper_deletion(|_| "not json".to_owned());
+}
+
+#[test]
+fn lane_d_40_a_future_paper_currency_defers_the_delete_until_the_account_is_readable() {
+    check_unreadable_paper_deletion(|mut account| {
+        account["base_currency"] = json!("future_currency");
+        assert!(
+            serde_json::from_value::<crate::model::paper::PaperAccount>(account.clone()).is_err()
+        );
+        account.to_string()
+    });
+}
+
+fn check_unreadable_paper_deletion(unreadable: impl FnOnce(Value) -> String) {
+    use crate::model::paper::{PaperAccountSettings, PaperCurrency};
+    let (_cloud, mut a, mut b) = pair();
+    a.core.start();
+    b.core.start();
+    let mut host = crate::host::paper::PaperHost::load(a.store.clone());
+    host.create_account(
+        "Main",
+        PaperCurrency::Usd,
+        1_000.0,
+        PaperAccountSettings::default(),
+    )
+    .unwrap();
+    a.advance(6_000);
+    settle(&mut a, &mut b);
+    let local_id = b.store.lock().unwrap().paper_trading().unwrap().accounts[0]
+        .id
+        .to_string();
+    let sync_id = b
+        .store
+        .lock()
+        .unwrap()
+        .id_space()
+        .to_global_string(&local_id);
+    let original_payload = b
+        .store
+        .lock()
+        .unwrap()
+        .paper_parts(&local_id)
+        .unwrap()
+        .unwrap()
+        .account
+        .to_string();
+    let damaged = unreadable(serde_json::from_str(&original_payload).unwrap()).replace('\'', "''");
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(&format!(
+            "UPDATE paper_account SET payload = '{damaged}' WHERE id = '{local_id}'"
+        ))
+        .unwrap();
+    let name = crate::sync::record::RecordName::new(EntityKind::PaperAccount, sync_id).unwrap();
+    let batch = crate::sync::engine::core::RemoteBatch {
+        id: 1,
+        records: Vec::new(),
+        deletions: vec![name.clone()],
+    };
+    b.apply_to_store(&batch);
+    let kept = b.store.lock().unwrap().inbox().unwrap();
+    assert!(
+        kept.iter().any(|r| r.record_name == name.render()
+            && r.reason == crate::sync::engine::apply::DELETE_PENDING),
+        "{kept:?}"
+    );
+    let empty = crate::sync::engine::core::RemoteBatch {
+        id: 0,
+        records: Vec::new(),
+        deletions: Vec::new(),
+    };
+    let report = b.apply_to_store(&empty);
+    assert_eq!(
+        report.inboxed, 0,
+        "an unreadable paper account must not churn inboxed count on every batch"
+    );
+    assert!(
+        b.store
+            .lock()
+            .unwrap()
+            .paper_account_exists(&local_id)
+            .unwrap()
+    );
+    assert!(
+        b.outbox()
+            .iter()
+            .all(|row| row.kind != EntityKind::PaperAccount),
+        "an unreadable account is not a local edit to upload"
+    );
+    let escaped = original_payload.replace('\'', "''");
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(&format!(
+            "UPDATE paper_account SET payload = '{escaped}' WHERE id = '{local_id}'"
+        ))
+        .unwrap();
+    b.apply_to_store(&empty);
+    assert!(
+        b.store
+            .lock()
+            .unwrap()
+            .paper_trading()
+            .unwrap()
+            .accounts
+            .is_empty()
+    );
+    assert!(
+        b.store
+            .lock()
+            .unwrap()
+            .inbox()
+            .unwrap()
+            .iter()
+            .all(|r| r.reason != crate::sync::engine::apply::DELETE_PENDING)
+    );
+}
+
+#[test]
+fn unreadable_synced_drawing_defers_remote_delete_to_delete_pending() {
+    let store = crate::store::Store::open_in_memory().unwrap();
+    let id = "sd-unreadable";
+    store
+        .execute_raw(&format!(
+            "INSERT INTO synced_drawing (id, position, payload) VALUES ('{id}', 0, '{{invalid')"
+        ))
+        .unwrap();
+    let name =
+        crate::sync::record::RecordName::new(EntityKind::SyncedDrawing, id.to_owned()).unwrap();
+    crate::sync::engine::apply::apply_batch(
+        &store,
+        &mut crate::sync::record::scripts::NoScripts,
+        &crate::sync::engine::core::RemoteBatch {
+            id: 1,
+            records: vec![],
+            deletions: vec![name.clone()],
+        },
+        &crate::sync::engine::apply::ApplyCtx {
+            device_id: "B".into(),
+            device_name: "B".into(),
+            now_ms: 1_000,
+            date: "2026-10-20".into(),
+        },
+    )
+    .unwrap();
+    assert!(
+        store
+            .inbox()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.record_name == name.render()
+                && entry.reason == crate::sync::engine::apply::DELETE_PENDING),
+        "unreadable synced_drawing must be deferred to DELETE_PENDING"
+    );
+    assert!(
+        store
+            .entity_meta(EntityKind::SyncedDrawing, id)
+            .unwrap()
+            .is_none()
     );
 }

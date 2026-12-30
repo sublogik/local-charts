@@ -176,11 +176,11 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
         ahead: Default::default(),
         id: site,
         title: text(&b, "title"),
-        values: Vec::new(),
+        values: Default::default(),
         color,
         line_width: width(b.get("linewidth"), 1),
         style: plot_style(b.get("style").and_then(RuntimeValue::text_value)),
-        colors: Vec::new(),
+        colors: Default::default(),
         display: DISPLAY_ALL,
         hist_base: 0.0,
         offset: 0,
@@ -189,11 +189,10 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
         editable: editable(&b),
         drawn_from: 0,
     });
-    append(
-        &mut output.values,
-        b.get("series").and_then(RuntimeValue::number),
-    );
-    append(&mut output.colors, Some(color));
+    output
+        .values
+        .push(b.get("series").and_then(RuntimeValue::number));
+    output.colors.push(Some(color));
     output.display = display_mask(b.get("display"));
     output.offset = b
         .get("offset")
@@ -725,8 +724,11 @@ mod tests {
         assert_eq!(first, RuntimeValue::Ref(RefKind::Plot, 0));
         run(&mut state, "plot", 0, &[arg(Float(2.0)), arg(Na)]).unwrap();
         let plot = &state.plots[&0];
-        assert_eq!(plot.values, vec![Some(1.0), Some(2.0)]);
-        assert_eq!(plot.colors, vec![Some(DEFAULT_COLOR), Some(DEFAULT_COLOR)]);
+        assert_eq!(plot.values.to_vec(), vec![Some(1.0), Some(2.0)]);
+        assert_eq!(
+            plot.colors.to_vec(),
+            vec![Some(DEFAULT_COLOR), Some(DEFAULT_COLOR)]
+        );
         assert_eq!(plot.style, PlotStyle::Line);
     }
 
@@ -737,7 +739,10 @@ mod tests {
             run(&mut state, "plot", 0, &[arg(Float(value))]).unwrap();
         }
         run(&mut state, "plot", 0, &[arg(Float(2.0))]).unwrap();
-        assert_eq!(state.plots[&0].values, vec![None, None, None, Some(2.0)]);
+        assert_eq!(
+            state.plots[&0].values.to_vec(),
+            vec![None, None, None, Some(2.0)]
+        );
         run(
             &mut state,
             "plot",

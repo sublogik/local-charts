@@ -13,12 +13,12 @@ use crate::ui::kit::{
     self, MEDIUM, REGULAR, SEMIBOLD,
     time_text::{clock_time, date_text},
 };
-use crate::ui::portfolio::blocks::lift;
 use crate::ui::portfolio::charts;
 use crate::ui::portfolio::empty;
 use crate::ui::portfolio::grid::{
-    self, Col, INSET, MENU_RESERVE, Navigation, RowContext, TableSpec, put,
+    self, Col, INSET, MENU_RESERVE, Navigation, RowContext, TableSpec,
 };
+use crate::ui::portfolio::overview::hero::text;
 use crate::ui::portfolio::statistics::activity_caption;
 use crate::ui::portfolio::table;
 use crate::ui::theme;
@@ -83,13 +83,26 @@ pub struct Projection {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct TransactionRow {
-    pub transaction: PortfolioTransaction,
+pub struct TransactionRow<'a> {
+    index: usize,
+    pub transaction: &'a PortfolioTransaction,
     pub price: Option<f64>,
     pub fee: f64,
 }
 
-impl TransactionRow {
+impl<'a> TransactionRow<'a> {
+    fn new(
+        index: usize,
+        transaction: &'a PortfolioTransaction,
+        projected: Option<Projection>,
+    ) -> Self {
+        Self {
+            index,
+            transaction,
+            price: projected.and_then(|p| p.price),
+            fee: projected.map_or(0., |p| p.fee),
+        }
+    }
     pub fn ticker(&self) -> String {
         self.transaction.asset.display_ticker()
     }
@@ -154,8 +167,8 @@ pub fn type_tint(kind: PortfolioTransactionType) -> Color32 {
     match kind {
         Buy => theme::up(),
         Sell => theme::down(),
-        TransferIn | TransferOut => Color32::from_rgb(10, 132, 255),
-        Reward | StakingReward | Airdrop | Mining | Interest => Color32::from_rgb(191, 90, 242),
+        TransferIn | TransferOut => theme::text_secondary(),
+        Reward | StakingReward | Airdrop | Mining | Interest => theme::ORANGE,
         Fee => theme::REPLAY,
         Adjustment => Color32::from_gray(150),
     }
@@ -190,25 +203,26 @@ impl Filters {
 }
 
 /// Rows matching the filters, sorted by `column`.
-pub fn rows(
-    ledger: &[PortfolioTransaction],
+pub fn rows<'a>(
+    ledger: &'a [PortfolioTransaction],
     projection: &dyn Fn(u64) -> Option<Projection>,
     subtitle: &dyn Fn(&PortfolioAsset) -> String,
     filters: &Filters,
     column: TransactionColumn,
     ascending: bool,
-) -> Vec<TransactionRow> {
+) -> Vec<TransactionRow<'a>> {
     let needle = filters.search.trim().to_lowercase();
-    let mut rows: Vec<TransactionRow> = ledger
+    let mut rows: Vec<_> = ledger
         .iter()
-        .filter(|tx| filters.kind.is_none_or(|kind| tx.kind == kind))
-        .filter(|tx| {
+        .enumerate()
+        .filter(|(_, tx)| filters.kind.is_none_or(|kind| tx.kind == kind))
+        .filter(|(_, tx)| {
             filters
                 .asset_key
                 .as_ref()
                 .is_none_or(|key| &tx.asset.key == key)
         })
-        .filter(|tx| {
+        .filter(|(_, tx)| {
             needle.is_empty()
                 || [
                     tx.asset.display_ticker(),
@@ -222,14 +236,7 @@ pub fn rows(
                 .iter()
                 .any(|field| field.to_lowercase().contains(&needle))
         })
-        .map(|tx| {
-            let projected = projection(tx.id);
-            TransactionRow {
-                transaction: tx.clone(),
-                price: projected.and_then(|p| p.price),
-                fee: projected.map_or(0.0, |p| p.fee),
-            }
-        })
+        .map(|(index, tx)| TransactionRow::new(index, tx, projection(tx.id)))
         .collect();
     rows.sort_by(|a, b| {
         let order = compare(a, b, column);
@@ -239,13 +246,7 @@ pub fn rows(
 }
 
 fn source_label(tx: &PortfolioTransaction) -> String {
-    TransactionRow {
-        transaction: tx.clone(),
-        price: None,
-        fee: 0.0,
-    }
-    .source_name()
-    .to_owned()
+    TransactionRow::new(0, tx, None).source_name().to_owned()
 }
 
 fn compare(a: &TransactionRow, b: &TransactionRow, column: TransactionColumn) -> Ordering {
@@ -287,6 +288,8 @@ pub enum TransactionAction {
 }
 
 pub struct TransactionsInput<'a> {
+    /// Changes when any displayed transaction (including its conversion) changes.
+    pub revision: u64,
     pub ledger: &'a [PortfolioTransaction],
     pub projection: &'a dyn Fn(u64) -> Option<Projection>,
     pub subtitle: &'a dyn Fn(&PortfolioAsset) -> String,
@@ -306,6 +309,18 @@ pub struct TransactionsState {
     page_size: usize,
     /// The filters and sort the page was last chosen under; a change of either returns to page one.
     view: Option<(Filters, TransactionColumn, bool)>,
+    index: Option<Index>,
+}
+
+// Keep indices, never a second copy of the ledger. Only visible rows need
+// formatting. Changes to page number and privacy leave the order intact.
+struct Index {
+    revision: u64,
+    language: u64,
+    summary: Summary,
+    choices: Vec<(String, String)>,
+    asset_names: Vec<String>,
+    order: std::sync::Arc<[usize]>,
 }
 
 /// The page sizes the footer offers.
@@ -336,6 +351,7 @@ impl Default for TransactionsState {
             page: 0,
             page_size: DEFAULT_PAGE_SIZE,
             view: None,
+            index: None,
         }
     }
 }
@@ -369,25 +385,81 @@ pub fn show(
     state: &mut TransactionsState,
     input: &TransactionsInput,
 ) -> Vec<TransactionAction> {
+    ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+    // With two tool rows and a compact summary, even the narrowest supported
+    // viewport leaves space for a row and the pager. Scroll the whole page
+    // only when the table's minimum height would push the pager off-screen.
+    let minimum = 64. + 75. + grid::MIN_TABLE_HEIGHT;
+    if ui.available_height() < minimum {
+        egui::ScrollArea::vertical()
+            .id_salt("transactions-page")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_min_height(minimum);
+                page(ui, state, input)
+            })
+            .inner
+    } else {
+        page(ui, state, input)
+    }
+}
+
+fn page(
+    ui: &mut egui::Ui,
+    state: &mut TransactionsState,
+    input: &TransactionsInput,
+) -> Vec<TransactionAction> {
     let mut actions = Vec::new();
+    let language = crate::i18n::revision();
+    let changed = state
+        .index
+        .as_ref()
+        .is_none_or(|index| index.revision != input.revision || index.language != language);
+    if changed {
+        let choices = asset_choices(input.ledger);
+        if let Some(key) = state.filters.asset_key.as_deref()
+            && !choices.iter().any(|(id, _)| id == key)
+        {
+            state.filters.asset_key = None;
+        }
+        let asset_names = std::iter::once(tr!("All Assets").to_owned())
+            .chain(choices.iter().map(|(_, name)| name.clone()))
+            .collect();
+        state.index = Some(Index {
+            revision: input.revision,
+            language,
+            summary: summarise(input.ledger, input.projection),
+            choices,
+            asset_names,
+            order: Default::default(),
+        });
+    }
+    let index = state.index.as_ref().unwrap();
     if !input.ledger.is_empty() {
-        ui.add_space(12.0);
-        summary_band(ui, input);
+        summary_band(ui, input, &index.summary);
     }
-    toolbar(ui, state, input, &mut actions);
-    let shown = rows(
-        input.ledger,
-        input.projection,
-        input.subtitle,
-        &state.filters,
-        state.column,
-        state.ascending,
-    );
+    toolbar(ui, state, &mut actions);
     let view = (state.filters.clone(), state.column, state.ascending);
-    if state.view.as_ref() != Some(&view) {
-        state.page = 0;
-        state.view = Some(view);
+    let index = state.index.as_mut().unwrap();
+    if changed || state.view.as_ref() != Some(&view) {
+        index.order = rows(
+            input.ledger,
+            input.projection,
+            input.subtitle,
+            &state.filters,
+            state.column,
+            state.ascending,
+        )
+        .into_iter()
+        .map(|row| row.index)
+        .collect();
+        if state.view.as_ref() != Some(&view) {
+            state.navigation.first_row();
+            state.page = 0;
+            state.view = Some(view);
+        }
     }
+    let shown = index.order.clone();
     let pages = page_count(shown.len(), state.page_size);
     state.page = state.page.min(pages - 1);
     let on_page = page_range(shown.len(), state.page_size, state.page);
@@ -402,17 +474,14 @@ pub fn show(
                 tr!("No Matching Transactions"),
                 tr!("Nothing matches the current search and filters."),
             );
-            let button = Rect::from_center_size(
-                pos2(outer.center().x, grid::body_rect(outer).center().y + 62.0),
-                vec2(110.0, 24.0),
-            );
-            if ui
-                .put(button, |ui: &mut egui::Ui| {
-                    kit::push_button(ui, None, tr!("Clear Filters"), true)
-                })
-                .clicked()
-            {
-                state.filters.clear();
+            let body = grid::body_rect(outer);
+            if body.height() > 175. {
+                let size = kit::push_button_width(ui, None, tr!("Clear Filters"));
+                let button = Rect::from_center_size(body.center() + vec2(0., 62.), vec2(size, 26.));
+                let mut control = ui.new_child(egui::UiBuilder::new().max_rect(button));
+                if kit::push_button(&mut control, None, tr!("Clear Filters"), true).clicked() {
+                    state.filters.clear();
+                }
             }
         } else {
             empty::compact(
@@ -433,49 +502,61 @@ pub fn show(
             &mut actions,
         );
     }
-    grid::footer(
-        ui,
-        outer,
-        &if shown.len() == input.ledger.len() {
-            tr_n!(
-                input.ledger.len(),
-                "{count} transaction",
-                "{count} transactions"
-            )
-        } else {
-            tr_n!(
-                input.ledger.len(),
-                "{shown} of {count} transaction",
-                "{shown} of {count} transactions",
-                shown = shown.len()
-            )
-        },
-        &tr!(
-            "Prices and fees in {currency}",
-            currency = input.formatter.currency.code()
-        ),
-    );
     if shown.len() > PAGE_SIZES[0] {
-        pager(ui, state, outer, shown.len(), on_page);
+        let previous = (state.page, state.page_size);
+        pager(
+            ui,
+            state,
+            outer,
+            shown.len(),
+            on_page,
+            input.formatter.currency.code(),
+        );
+        if previous != (state.page, state.page_size) {
+            state.navigation.first_row();
+            state.selected = None;
+        }
+    } else {
+        grid::footer(
+            ui,
+            outer,
+            &if shown.len() == input.ledger.len() {
+                tr_n!(
+                    input.ledger.len(),
+                    "{count} transaction",
+                    "{count} transactions"
+                )
+            } else {
+                tr_n!(
+                    input.ledger.len(),
+                    "{shown} of {count} transaction",
+                    "{shown} of {count} transactions",
+                    shown = shown.len()
+                )
+            },
+            &tr!(
+                "Prices and fees in {currency}",
+                currency = input.formatter.currency.code()
+            ),
+        );
     }
     actions
 }
 
-/// The page size and the previous and next buttons, centred in the footer strip.
+/// The range includes the row count. At compact widths it replaces the
+/// count and currency note; the currency still appears over each amount.
 fn pager(
     ui: &mut egui::Ui,
     state: &mut TransactionsState,
     outer: Rect,
     total: usize,
     on_page: std::ops::Range<usize>,
+    currency: &str,
 ) {
-    const BUTTON: f32 = 24.0;
-    const SIZE_WIDTH: f32 = 104.0;
-    const GAP: f32 = 8.0;
-    let strip = Rect::from_min_max(
-        pos2(outer.left(), outer.bottom() - grid::FOOTER_STRIP),
-        outer.max,
-    );
+    const BUTTON: f32 = 24.;
+    let strip = outer
+        .with_min_y(outer.bottom() - grid::FOOTER_STRIP)
+        .shrink2(vec2(8., 0.));
     let pages = page_count(total, state.page_size);
     let label = tr!(
         "{from}\u{2013}{to} of {total}",
@@ -483,199 +564,265 @@ fn pager(
         to = on_page.end,
         total = total
     );
-    let text = kit::galley(
+    let sizes: Vec<_> = PAGE_SIZES
+        .iter()
+        .map(|n| tr!("{size} per page", size = n))
+        .collect();
+    let selected = tr!("{size} per page", size = state.page_size);
+    let measured = kit::galley(
         ui,
-        &label,
+        &selected,
         kit::size::CAPTION,
         REGULAR,
         theme::text_secondary(),
-        240.0,
+        300.,
     );
-    let pager_width = BUTTON + GAP + text.size().x + GAP + BUTTON;
-    let block = SIZE_WIDTH + 16.0 + pager_width;
-    let mut x = strip.center().x - block / 2.0;
+    let size_width = (measured.size().x + 36.).min(strip.width() * 0.43);
+    let available = (strip.width() - size_width - 2. * BUTTON - 28.).max(1.);
+    let text = kit::galley_fitted(
+        ui,
+        &label,
+        kit::size::SUBHEADLINE,
+        REGULAR,
+        theme::text_secondary(),
+        available,
+    );
+    let whole = size_width + 2. * BUTTON + 28. + text.size().x;
     let middle = strip.center().y;
-
-    let size_rect = Rect::from_min_size(pos2(x, middle - 11.0), vec2(SIZE_WIDTH, 22.0));
-    let size_labels: Vec<String> = PAGE_SIZES
-        .iter()
-        .map(|size| tr!("{size} per page", size = size))
-        .collect();
-    ui.put(size_rect, |ui: &mut egui::Ui| {
-        grid::dropdown_inline(
-            ui,
-            egui::Id::unique("portfolio-transactions-page-size"),
-            &tr!("{size} per page", size = state.page_size),
-            &size_labels,
-            |ui| {
-                for (size, name) in PAGE_SIZES.iter().zip(&size_labels) {
-                    if kit::menu_item_marked(ui, Icon::Check, name, *size == state.page_size) {
-                        state.page_size = *size;
-                        state.page = 0;
-                        ui.close();
-                    }
-                }
-            },
-        )
-    });
-    x += SIZE_WIDTH + 16.0;
-
-    let step = |ui: &mut egui::Ui, rect: Rect, icon: Icon, enabled: bool, name: &str| {
-        let response = ui
-            .interact(
-                rect,
-                egui::Id::unique(("portfolio-transactions-page", name)),
-                Sense::click(),
-            )
-            .on_hover_cursor(if enabled {
-                egui::CursorIcon::PointingHand
-            } else {
-                egui::CursorIcon::Default
-            });
-        if enabled && response.hovered() {
-            ui.painter().rect_filled(rect, 6.0, theme::quaternary(0.75));
+    let mut x = strip.center().x - whole / 2.;
+    let size = Rect::from_min_size(pos2(x, middle - 11.), vec2(size_width, 22.));
+    let mut control = ui.new_child(egui::UiBuilder::new().max_rect(size));
+    grid::dropdown_inline(&mut control, &selected, &sizes, |ui| {
+        for (&size, name) in PAGE_SIZES.iter().zip(&sizes) {
+            if kit::menu_item_marked(ui, Icon::Check, name, size == state.page_size) {
+                state.page_size = size;
+                state.page = 0;
+                ui.close();
+            }
         }
-        let color = if enabled {
-            theme::text_primary()
-        } else {
-            theme::text_tertiary().gamma_multiply(0.6)
-        };
+    });
+    x += size_width + 12.;
+    let step = |x: f32, icon: Icon, enabled: bool, name: &str, key: egui::Key| {
+        let slot = Rect::from_min_size(pos2(x, middle - BUTTON / 2.), vec2(BUTTON, BUTTON));
+        let response = accessibility::label(
+            ui.interact(
+                slot,
+                ui.scope_id().with(name),
+                if enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            ),
+            name,
+        )
+        .on_hover_text(name);
+        if enabled && (response.hovered() || response.has_focus()) {
+            ui.painter().rect_filled(slot, 4., theme::ink(18));
+        }
         crate::ui::icons::paint(
             ui.painter(),
-            Rect::from_center_size(rect.center(), egui::Vec2::splat(12.0)),
+            Rect::from_center_size(slot.center(), egui::Vec2::splat(12.)),
             icon,
-            color,
+            if enabled {
+                theme::text_primary()
+            } else {
+                theme::text_tertiary()
+            },
         );
-        enabled && response.clicked()
+        enabled
+            && (response.clicked()
+                || (grid::accepts_keys(ui)
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))))
     };
-    let previous = Rect::from_min_size(pos2(x, middle - BUTTON / 2.0), vec2(BUTTON, BUTTON));
-    if step(ui, previous, Icon::ChevronLeft, state.page > 0, "previous") {
+    if step(
+        x,
+        Icon::ChevronLeft,
+        state.page > 0,
+        tr!("Previous page (Page Up)"),
+        egui::Key::PageUp,
+    ) {
         state.page -= 1;
     }
-    x += BUTTON + GAP;
+    x += BUTTON + 8.;
     ui.painter().galley(
-        pos2(x, middle - text.size().y / 2.0),
+        pos2(x, middle - text.size().y / 2.),
         text.clone(),
-        Color32::PLACEHOLDER,
+        theme::text_secondary(),
     );
-    x += text.size().x + GAP;
-    let next = Rect::from_min_size(pos2(x, middle - BUTTON / 2.0), vec2(BUTTON, BUTTON));
-    if step(ui, next, Icon::ChevronRight, state.page + 1 < pages, "next") {
+    x += text.size().x + 8.;
+    if step(
+        x,
+        Icon::ChevronRight,
+        state.page + 1 < pages,
+        tr!("Next page (Page Down)"),
+        egui::Key::PageDown,
+    ) {
         state.page += 1;
+    }
+    if strip.right() - x - BUTTON > 200. {
+        let note = tr!("Prices and fees in {currency}", currency = currency);
+        crate::ui::portfolio::overview::hero::text(
+            ui,
+            strip.with_min_x(x + BUTTON + 12.).shrink2(vec2(8., 0.)),
+            Align2::RIGHT_CENTER,
+            &note,
+            kit::size::SUBHEADLINE,
+            REGULAR,
+            theme::text_secondary(),
+        );
     }
 }
 
-fn toolbar(
-    ui: &mut egui::Ui,
-    state: &mut TransactionsState,
-    input: &TransactionsInput,
-    actions: &mut Vec<TransactionAction>,
-) {
-    let search_id = egui::Id::unique("portfolio-transactions-search");
-    ui.add_space(12.0);
-    ui.horizontal(|ui| {
-        ui.add_space(INSET);
-        ui.spacing_mut().item_spacing.x = 10.0;
+fn toolbar(ui: &mut egui::Ui, state: &mut TransactionsState, actions: &mut Vec<TransactionAction>) {
+    let search_id = ui.scope_id().with("portfolio-transactions-search");
+    let width = ui.available_width();
+    let compact = width < 620.;
+    let gap = 8.;
+    let room = width - 2. * INSET;
+    let layout = || egui::Layout::left_to_right(egui::Align::Center);
+    let active = state.filters.is_active();
+    let clear = kit::galley(
+        ui,
+        tr!("Clear"),
+        kit::size::BODY,
+        REGULAR,
+        theme::text_secondary(),
+        200.,
+    )
+    .size()
+    .x + gap
+        + 4.;
+    let search = |ui: &mut egui::Ui, state: &mut TransactionsState, max: f32| {
         kit::search_field(
             ui,
             search_id,
             &mut state.filters.search,
             tr!("Search asset, notes, or source"),
-            246.0,
+            max,
         );
-
-        let kind_label = state.filters.kind.map_or(tr!("All Types"), type_name);
-        let kind_choices: Vec<&str> = std::iter::once(tr!("All Types"))
-            .chain(ALL_TYPES.iter().map(|kind| type_name(*kind)))
-            .collect();
-        grid::dropdown(
-            ui,
-            egui::Id::unique("portfolio-type-filter"),
-            kind_label,
-            state.filters.kind.is_some(),
-            &kind_choices,
-            |ui| {
-                let filters = &mut state.filters;
-                if kit::menu_item_marked(ui, Icon::Check, tr!("All Types"), filters.kind.is_none())
-                {
-                    filters.kind = None;
-                    ui.close();
-                }
-                kit::menu_separator(ui);
-                for kind in ALL_TYPES {
-                    if kit::menu_item_marked(
-                        ui,
-                        Icon::Check,
-                        type_name(kind),
-                        filters.kind == Some(kind),
-                    ) {
-                        filters.kind = Some(kind);
-                        ui.close();
-                    }
-                }
-            },
-        );
-
-        let choices = asset_choices(input.ledger);
-        let asset_label = state
-            .filters
-            .asset_key
-            .as_ref()
-            .and_then(|key| choices.iter().find(|(candidate, _)| candidate == key))
-            .map_or(tr!("All Assets"), |(_, ticker)| ticker.as_str());
-        let asset_names: Vec<&str> = std::iter::once(tr!("All Assets"))
-            .chain(choices.iter().map(|(_, ticker)| ticker.as_str()))
-            .collect();
-        grid::dropdown(
-            ui,
-            egui::Id::unique("portfolio-asset-filter"),
-            asset_label,
-            state.filters.asset_key.is_some(),
-            &asset_names,
-            |ui| {
-                let filters = &mut state.filters;
-                if kit::menu_item_marked(
-                    ui,
-                    Icon::Check,
-                    tr!("All Assets"),
-                    filters.asset_key.is_none(),
-                ) {
-                    filters.asset_key = None;
-                    ui.close();
-                }
-                kit::menu_separator(ui);
-                for (key, ticker) in &choices {
-                    if kit::menu_item_marked(
-                        ui,
-                        Icon::Check,
-                        ticker,
-                        filters.asset_key.as_ref() == Some(key),
-                    ) {
-                        filters.asset_key = Some(key.clone());
-                        ui.close();
-                    }
-                }
-            },
-        );
-        if state.filters.is_active() && grid::link(ui, tr!("Clear")) {
-            state.filters.clear();
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    };
+    if compact {
+        ui.allocate_ui_with_layout(vec2(width, 39.), layout(), |ui| {
+            ui.spacing_mut().item_spacing.x = gap;
             ui.add_space(INSET);
-            if kit::push_button(ui, Some(Icon::Plus), tr!("Add Transaction"), true).clicked() {
-                actions.push(TransactionAction::Add);
+            search(ui, state, if active { room - clear } else { room });
+            if active && grid::link(ui, tr!("Clear")) {
+                state.filters.clear();
             }
         });
-    });
-    ui.add_space(12.0);
-    if ui.memory(|memory| memory.has_focus(search_id)) {
+    }
+    ui.allocate_ui_with_layout(
+        vec2(width, if compact { 36. } else { 48. }),
+        layout(),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            ui.add_space(INSET);
+            let size = if compact {
+                (room - gap) * 0.5
+            } else {
+                (room * 0.24).min(190.)
+            };
+            if !compact {
+                search(ui, state, (room - 2. * (size + gap) - clear).min(285.));
+            }
+            let kind_label = state.filters.kind.map_or(tr!("All Types"), type_name);
+            let kind_choices: Vec<_> = std::iter::once(tr!("All Types"))
+                .chain(ALL_TYPES.iter().map(|kind| type_name(*kind)))
+                .collect();
+            grid::dropdown(
+                ui,
+                kind_label,
+                state.filters.kind.is_some(),
+                size,
+                &kind_choices,
+                |ui| {
+                    let filters = &mut state.filters;
+                    if kit::menu_item_marked(
+                        ui,
+                        Icon::Check,
+                        tr!("All Types"),
+                        filters.kind.is_none(),
+                    ) {
+                        filters.kind = None;
+                        ui.close();
+                    }
+                    kit::menu_separator(ui);
+                    for kind in ALL_TYPES {
+                        if kit::menu_item_marked(
+                            ui,
+                            Icon::Check,
+                            type_name(kind),
+                            filters.kind == Some(kind),
+                        ) {
+                            filters.kind = Some(kind);
+                            ui.close();
+                        }
+                    }
+                },
+            );
+            let choices = &state.index.as_ref().unwrap().choices;
+            let asset_label = state
+                .filters
+                .asset_key
+                .as_ref()
+                .and_then(|key| choices.iter().find(|(k, _)| k == key))
+                .map_or(tr!("All Assets"), |(_, ticker)| ticker.as_str());
+            let assets = &state.index.as_ref().unwrap().asset_names;
+            grid::dropdown(
+                ui,
+                asset_label,
+                state.filters.asset_key.is_some(),
+                size,
+                assets,
+                |ui| {
+                    let filters = &mut state.filters;
+                    if kit::menu_item_marked(
+                        ui,
+                        Icon::Check,
+                        tr!("All Assets"),
+                        filters.asset_key.is_none(),
+                    ) {
+                        filters.asset_key = None;
+                        ui.close();
+                    }
+                    kit::menu_separator(ui);
+                    for (key, ticker) in choices {
+                        if kit::menu_item_marked(
+                            ui,
+                            Icon::Check,
+                            ticker,
+                            filters.asset_key.as_ref() == Some(key),
+                        ) {
+                            filters.asset_key = Some(key.clone());
+                            ui.close();
+                        }
+                    }
+                },
+            );
+            if !compact && active && grid::link(ui, tr!("Clear")) {
+                state.filters.clear();
+            }
+            if ui.available_width()
+                >= kit::push_button_width(ui, Some(Icon::Plus), tr!("Add Transaction"))
+                    + INSET
+                    + gap
+            {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(INSET);
+                    if kit::push_button(ui, Some(Icon::Plus), tr!("Add Transaction"), true)
+                        .clicked()
+                    {
+                        actions.push(TransactionAction::Add);
+                    }
+                });
+            }
+        },
+    );
+    if ui.memory(|m| m.has_focus(search_id)) {
         state.navigation.focused = false;
     }
 }
-
-// MARK: Summary band
-
-const BAND_HEIGHT: f32 = 108.0;
 
 /// What the band above the table says about the whole ledger, whatever the filters show.
 #[derive(Clone, Debug, PartialEq)]
@@ -708,95 +855,146 @@ pub fn summarise(
     }
 }
 
-/// How many transactions there are and of what kind, with one bar of the mix in the colours of
-/// the type capsules below.
-fn summary_band(ui: &mut egui::Ui, input: &TransactionsInput) {
+/// The mix and fees cover the entire ledger even with a filter or a later page.
+fn summary_band(ui: &mut egui::Ui, input: &TransactionsInput, summary: &Summary) {
     let f = input.formatter;
-    let (full, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAND_HEIGHT), Sense::hover());
-    let rect = egui::Rect::from_min_max(
-        pos2(full.left() + INSET, full.top()),
-        pos2(full.right() - INSET, full.bottom()),
+    let width = ui.available_width();
+    let short = ui.available_height() < 314.;
+    let compact = short || width < 570.;
+    let height = if short {
+        64.
+    } else if compact {
+        76.
+    } else {
+        94.
+    };
+    let (band, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    ui.painter().rect_filled(band, 0., theme::floating());
+    ui.painter().hline(
+        band.x_range(),
+        band.bottom() - 0.5,
+        Stroke::new(1., theme::separator()),
     );
-    lift(ui, rect, 14.0);
-    let inner = rect.shrink2(vec2(20.0, 16.0));
-    let secondary = theme::text_secondary();
-    let summary = summarise(input.ledger, input.projection);
-
-    let caption = put(
+    let area = band.shrink2(vec2(
+        if compact { 12. } else { 22. },
+        if short {
+            5.
+        } else if compact {
+            10.
+        } else {
+            14.
+        },
+    ));
+    let muted = theme::text_secondary();
+    let ink = theme::text_primary();
+    let label = if input
+        .ledger
+        .first()
+        .is_some_and(|t| (input.projection)(t.id).is_none())
+    {
+        tr!("Fees paid \u{00B7} {amount}", amount = "—")
+    } else if summary.fees > 0. {
+        tr!(
+            "Fees paid \u{00B7} {amount}",
+            amount = f.money(summary.fees)
+        )
+    } else {
+        tr!("No fees paid").to_owned()
+    };
+    let left = area.with_max_x(
+        area.left()
+            + if compact {
+                area.width() * 0.43
+            } else {
+                area.width().min(1100.) * 0.28
+            },
+    );
+    let rest = area.with_min_x(left.right() + if compact { 8. } else { 24. });
+    let count = summary.count.to_string();
+    let activity = activity_caption(summary.buys, summary.sells);
+    text(
         ui,
-        inner.left_top(),
+        left,
         Align2::LEFT_TOP,
         tr!("Transactions"),
-        kit::size::CAPTION,
-        REGULAR,
-        secondary,
-    );
-    let count = put(
-        ui,
-        pos2(inner.left(), inner.top() + 14.0),
-        Align2::LEFT_TOP,
-        &summary.count.to_string(),
-        26.0,
-        SEMIBOLD,
-        theme::text_primary(),
-    );
-    let galley = kit::galley(
-        ui,
-        &activity_caption(summary.buys, summary.sells),
-        kit::size::CAPTION,
+        kit::size::SUBHEADLINE,
         MEDIUM,
-        theme::SYSTEM_ACCENT,
-        400.0,
+        muted,
     );
-    let pill = Rect::from_min_size(
-        pos2(inner.left(), inner.bottom() - 22.0),
-        vec2(galley.size().x + 18.0, 22.0),
+    text(
+        ui,
+        left,
+        Align2::LEFT_BOTTOM,
+        &count,
+        if compact { 23. } else { 29. },
+        SEMIBOLD,
+        ink,
     );
-    ui.painter()
-        .rect_filled(pill, 11.0, theme::SYSTEM_ACCENT.gamma_multiply(0.16));
-    ui.painter().galley(
-        pill.center() - galley.size() / 2.0,
-        galley,
-        Color32::PLACEHOLDER,
-    );
-
-    let divider = caption.right().max(count.right()).max(pill.right()) + 28.0;
-    let area = Rect::from_min_max(pos2(divider + 28.0, inner.top()), inner.right_bottom());
-    if area.width() < 200.0 {
-        return;
+    if compact {
+        text(
+            ui,
+            rest,
+            Align2::RIGHT_TOP,
+            &label,
+            kit::size::SUBHEADLINE,
+            REGULAR,
+            muted,
+        );
+        text(
+            ui,
+            rest.with_max_y(rest.bottom() - 14.),
+            Align2::RIGHT_BOTTOM,
+            &activity,
+            kit::size::SUBHEADLINE,
+            MEDIUM,
+            ink,
+        );
+    } else {
+        let available = left.with_min_x(
+            left.left() + kit::galley(ui, &count, 29., SEMIBOLD, ink, 500.).size().x + 15.,
+        );
+        text(
+            ui,
+            available.with_max_y(left.bottom() - 4.),
+            Align2::LEFT_BOTTOM,
+            &activity,
+            kit::size::SUBHEADLINE,
+            REGULAR,
+            muted,
+        );
+        text(
+            ui,
+            rest.with_max_x(rest.center().x),
+            Align2::LEFT_TOP,
+            tr!("By Type"),
+            kit::size::SUBHEADLINE,
+            MEDIUM,
+            muted,
+        );
+        text(
+            ui,
+            rest.with_min_x(rest.center().x),
+            Align2::RIGHT_TOP,
+            &label,
+            kit::size::SUBHEADLINE,
+            REGULAR,
+            muted,
+        );
     }
-    ui.painter().vline(
-        divider,
-        inner.y_range(),
-        Stroke::new(1.0, theme::separator().gamma_multiply(0.7)),
-    );
-    put(
-        ui,
-        area.left_top(),
-        Align2::LEFT_TOP,
-        tr!("By Type"),
-        kit::size::CAPTION,
-        REGULAR,
-        secondary,
-    );
-    put(
-        ui,
-        area.right_top(),
-        Align2::RIGHT_TOP,
-        &if summary.fees > 0.0 {
-            tr!(
-                "Fees paid \u{00B7} {amount}",
-                amount = f.money(summary.fees)
-            )
-        } else {
-            tr!("No fees paid").to_owned()
-        },
-        kit::size::CAPTION,
-        REGULAR,
-        secondary,
-    );
-
-    type_mix(ui, area, &summary.by_kind, summary.count);
+    let layout = if compact {
+        rest.with_min_y(rest.bottom() - 32.)
+    } else {
+        rest
+    };
+    type_mix(ui, layout, &summary.by_kind, summary.count);
+    ui.interact(rest, ui.scope_id().with("types"), Sense::hover())
+        .on_hover_ui(|ui| {
+            ui.strong(tr!("By Type"));
+            for &(kind, count) in &summary.by_kind {
+                ui.label(tr!("{kind} {count}", kind = type_name(kind), count = count));
+            }
+            ui.weak(label);
+        });
 }
 
 /// One bar of how many transactions there are of each type, in the colours of the type capsules,
@@ -810,9 +1008,9 @@ pub(crate) fn type_mix(
     let secondary = theme::text_secondary();
     let bar = Rect::from_min_size(
         pos2(area.left(), area.top() + 24.0),
-        vec2(area.width(), 12.0),
+        vec2(area.width(), 8.0),
     );
-    ui.painter().rect_filled(bar, 6.0, theme::ink(10));
+    ui.painter().rect_filled(bar, 1.0, theme::ink(10));
     let mut start = 0.0_f32;
     for (index, (kind, count)) in by_kind.iter().enumerate() {
         let from = bar.left() + bar.width() * start;
@@ -822,12 +1020,15 @@ pub(crate) fn type_mix(
         let width = (to - from - gap).max(2.0);
         ui.painter().rect_filled(
             Rect::from_min_size(pos2(from, bar.top()), vec2(width, bar.height())),
-            (width / 2.0).min(6.0),
+            1.0,
             type_tint(*kind),
         );
     }
 
-    let middle = area.top() + 56.0;
+    if area.height() < 48. {
+        return;
+    }
+    let middle = area.top() + 54.0;
     let mut x = area.left();
     for (kind, count) in by_kind {
         let galley = kit::galley(
@@ -955,18 +1156,25 @@ pub(crate) fn paint_type_capsule(
     label: &str,
 ) -> Rect {
     let tint = type_tint(kind);
-    let badge = kit::galley(ui, label, kit::size::CAPTION, kit::MEDIUM, tint, 200.0);
+    let badge = kit::galley_fitted(
+        ui,
+        label,
+        kit::size::SUBHEADLINE,
+        kit::MEDIUM,
+        tint,
+        (cell.width() - 2. * grid::CELL_PAD - 12.).max(1.),
+    );
     let capsule = Rect::from_min_size(
         pos2(
             cell.left() + grid::CELL_PAD,
             cell.center().y - (badge.size().y + 4.0) / 2.0,
         ),
-        vec2(badge.size().x + 16.0, badge.size().y + 4.0),
+        vec2(badge.size().x + 12.0, badge.size().y + 4.0),
     );
     ui.painter()
-        .rect_filled(capsule, capsule.height() / 2.0, tint.gamma_multiply(0.14));
+        .rect_filled(capsule, 4.0, tint.gamma_multiply(0.10));
     ui.painter().galley(
-        pos2(capsule.left() + 8.0, capsule.top() + 2.0),
+        pos2(capsule.left() + 6.0, capsule.top() + 2.0),
         badge,
         Color32::PLACEHOLDER,
     );
@@ -1009,19 +1217,19 @@ pub fn kind_counts(
 
 // MARK: Table
 
-const ROW_HEIGHT: f32 = 48.0;
+const ROW_HEIGHT: f32 = 46.0;
 
 /// The columns, in `TransactionColumn::ALL` order. Widths follow the Swift table's.
 const COLUMNS: [Col; 8] = [
     Col::new(104.0, 145.0, false),
-    Col::new(100.0, 120.0, false),
-    Col::new(100.0, 110.0, false),
-    Col::new(68.0, 90.0, true),
+    Col::new(148.0, 171.0, false),
+    Col::new(126.0, 140.0, false),
+    Col::new(95.0, 117.0, true),
     Col::new(96.0, 95.0, true),
     Col::new(96.0, 100.0, true),
-    Col::new(52.0, 75.0, true).unsortable(),
+    Col::new(78.0, 98.0, true).unsortable(),
     // Row actions sit at the end of the last column, as in the Holdings table.
-    Col::new(72.0, 120.0, false).trailing(MENU_RESERVE),
+    Col::new(132.0, 200.0, false).trailing(MENU_RESERVE),
 ];
 
 fn table_view(
@@ -1029,7 +1237,7 @@ fn table_view(
     state: &mut TransactionsState,
     input: &TransactionsInput,
     outer: Rect,
-    shown: &[TransactionRow],
+    shown: &[usize],
     actions: &mut Vec<TransactionAction>,
 ) {
     let f = input.formatter;
@@ -1040,7 +1248,7 @@ fn table_view(
         .collect();
     let selected = state
         .selected
-        .and_then(|id| shown.iter().position(|row| row.transaction.id == id));
+        .and_then(|id| shown.iter().position(|&index| input.ledger[index].id == id));
     let sorted_column = TransactionColumn::ALL
         .iter()
         .position(|column| *column == state.column);
@@ -1058,13 +1266,18 @@ fn table_view(
             has_footer: true,
         },
         &mut state.navigation,
-        |ui, row| transaction_row(ui, &shown[row.index], row, input, actions),
+        |ui, row| {
+            let index = shown[row.index];
+            let tx = &input.ledger[index];
+            let item = TransactionRow::new(index, tx, (input.projection)(tx.id));
+            transaction_row(ui, &item, row, input, actions)
+        },
     );
     if let Some(index) = output.row_clicked.or(output.moved_to) {
-        state.selected = Some(shown[index].transaction.id);
+        state.selected = Some(input.ledger[shown[index]].id);
     }
     if let Some(index) = selected {
-        let id = shown[index].transaction.id;
+        let id = input.ledger[shown[index]].id;
         if output.activated {
             actions.push(TransactionAction::Edit(id));
         }
@@ -1214,7 +1427,7 @@ fn row_menu(ui: &mut egui::Ui, id: u64, actions: &mut Vec<TransactionAction>) {
         actions.push(TransactionAction::Edit(id));
         ui.close();
     }
-    if kit::menu_item(ui, Icon::CopyDoc, tr!("Duplicate"), true, false) {
+    if kit::menu_item(ui, Icon::Duplicate, tr!("Duplicate"), true, false) {
         actions.push(TransactionAction::Duplicate(id));
         ui.close();
     }
@@ -1307,15 +1520,14 @@ mod tests {
         rows.iter().map(|r| r.transaction.id).collect()
     }
 
-    fn query(filters: &Filters, column: TransactionColumn, ascending: bool) -> Vec<TransactionRow> {
-        rows(
-            &ledger(),
-            &projection,
-            &subtitle,
-            filters,
-            column,
-            ascending,
-        )
+    fn query(
+        filters: &Filters,
+        column: TransactionColumn,
+        ascending: bool,
+    ) -> Vec<TransactionRow<'static>> {
+        static LEDGER: std::sync::LazyLock<Vec<PortfolioTransaction>> =
+            std::sync::LazyLock::new(ledger);
+        rows(&LEDGER, &projection, &subtitle, filters, column, ascending)
     }
 
     #[test]
@@ -1534,5 +1746,75 @@ mod tests {
     fn the_columns_are_titled_in_the_portfolio_currency() {
         assert_eq!(TransactionColumn::Price.title("USD"), "Price (USD)");
         assert_eq!(TransactionColumn::Fee.title("USD"), "Fee");
+    }
+
+    #[test]
+    fn page_changes_reuse_the_order_and_filters_or_new_transactions_replace_it() {
+        use crate::ui::render_tests::Clicker;
+        use std::sync::Arc;
+        let mut screen = Clicker::new(vec2(310., 360.));
+        let mut ledger: Vec<_> = (0..105)
+            .map(|i| {
+                tx(
+                    i,
+                    "BTC",
+                    "Bitcoin",
+                    PortfolioTransactionType::Buy,
+                    1.,
+                    i as i64,
+                    "",
+                )
+            })
+            .collect();
+        let mut state = TransactionsState::default();
+        let frame = |ui: &mut egui::Ui,
+                     state: &mut TransactionsState,
+                     ledger: &[PortfolioTransaction],
+                     revision: u64| {
+            show(
+                ui,
+                state,
+                &TransactionsInput {
+                    revision,
+                    ledger,
+                    projection: &projection,
+                    subtitle: &subtitle,
+                    formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                    utc_offset_secs: 0,
+                },
+            );
+        };
+        let mut body = |ui: &mut egui::Ui| frame(ui, &mut state, &ledger, 1);
+        for _ in 0..3 {
+            screen.frame(vec![], &mut body);
+        }
+        let initial = state.index.as_ref().unwrap().order.clone();
+        assert_eq!(initial[0], 104);
+        screen.press_key(egui::Key::PageDown, &mut |ui| {
+            frame(ui, &mut state, &ledger, 1)
+        });
+        assert_eq!(state.page, 1);
+        let mut covered = |ui: &mut egui::Ui| {
+            frame(ui, &mut state, &ledger, 1);
+            egui::Modal::new(egui::Id::unique("dialog")).show(ui.ctx(), |ui| {
+                ui.label("Edit");
+            });
+        };
+        screen.frame(vec![], &mut covered);
+        screen.press_key(egui::Key::PageUp, &mut covered);
+        assert_eq!(state.page, 1, "a sheet was above the ledger");
+        assert!(Arc::ptr_eq(&initial, &state.index.as_ref().unwrap().order));
+        state.filters.asset_key = Some("binance:BTCUSDT".into());
+        state.filters.search = "PROFIT".into();
+        screen.frame(vec![], &mut |ui| frame(ui, &mut state, &ledger, 1));
+        assert!(state.index.as_ref().unwrap().order.is_empty());
+        assert_eq!(state.page, 0);
+        ledger.truncate(1);
+        ledger[0].asset = asset("ETH", "Ethereum");
+        ledger[0].notes = "profit".into();
+        screen.frame(vec![], &mut |ui| frame(ui, &mut state, &ledger, 2));
+        assert!(state.filters.asset_key.is_none());
+        assert_eq!(state.index.as_ref().unwrap().order.as_ref(), &[0]);
+        assert_eq!(state.index.as_ref().unwrap().summary.count, 1);
     }
 }

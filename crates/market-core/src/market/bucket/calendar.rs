@@ -254,6 +254,15 @@ impl Calendar {
         if self.grid.is_forex_day() {
             return self.forex_position(forex_dated(t - self.session_open_ms()));
         }
+        if let Grid::Zoned(zone) = self.grid
+            && !self.timeframe.is_intraday()
+        {
+            // Count whole bars on the local calendar. Fractions use elapsed time so that
+            // the clock going back does not move a drawing back over the same hour.
+            let local = zone.calendar_start(self.timeframe, t);
+            let (open, next) = zone.calendar_bounds(self.timeframe, local);
+            return self.on_utc().position(local) + (t - open) as f64 / (next - open) as f64;
+        }
         let length = self.timeframe.nominal_ms();
         match self.timeframe.unit() {
             TimeUnit::Second | TimeUnit::Minute | TimeUnit::Hour => {
@@ -309,6 +318,14 @@ impl Calendar {
     fn moment(self, position: f64) -> i64 {
         if self.grid.is_forex_day() {
             return forex_instant(self.forex_moment(position)) + self.session_open_ms();
+        }
+        if let Grid::Zoned(zone) = self.grid
+            && !self.timeframe.is_intraday()
+        {
+            let index = position.floor();
+            let local = self.on_utc().moment(index);
+            let (open, next) = zone.calendar_bounds(self.timeframe, local);
+            return open + ((position - index) * (next - open) as f64).round() as i64;
         }
         let length = self.timeframe.nominal_ms();
         match self.timeframe.unit() {

@@ -8,6 +8,7 @@ use crate::model::alert::PriceAlert;
 use crate::model::chart::sync::SyncHub;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::synced::SyncedDrawing;
+use crate::model::panel::record::TabPanels;
 use crate::model::tab::link::LinkColor;
 use crate::model::tab::title::{MAX_CUSTOM_TITLE_CHARS, TabChart};
 use crate::model::watchlist::{EntryId, WatchlistInstrument};
@@ -53,6 +54,7 @@ use trade::TradeSide;
 use undo::UndoHistory;
 use watchlist::WatchlistPane;
 
+mod alert_dock;
 mod alerts;
 mod calendar;
 mod chart;
@@ -64,11 +66,13 @@ mod input;
 mod layout;
 mod market_flow;
 mod overlay;
+pub mod panel;
 mod pine;
 mod replay;
 pub mod screener;
 mod studies;
 pub(crate) use studies::preferred_studies;
+mod bottom_bar;
 mod quick_access;
 mod tab_link;
 #[cfg(test)]
@@ -93,11 +97,15 @@ pub use pine::PineRunView;
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkspaceAction {
     OpenPortfolio,
+    OpenAccount(crate::ui::account::Page),
+    OpenNews,
+    ReadNews(crate::model::news::StoryTarget),
     /// Open the Pine Studio tab.
     OpenPineScripts,
     /// Open the Pine Studio on the source of a Pine logs message.
     OpenPineSource(crate::model::pine::logs_view::SourceTarget),
     OpenAlerts,
+    ShowAlertCenter(crate::ui::alert::center::Destination),
     /// Show a stock's financials, in their window.
     /// Show a stock's financials, at `place` when the asker meant a particular page.
     OpenFinancials(
@@ -129,16 +137,18 @@ pub enum WorkspaceAction {
     OpenTwelveDataSettings,
     /// Open Settings on the Brokers page (the live trading panel).
     OpenBrokerSettings,
+    OpenDesktopUpdates,
     /// Open Settings on the Snapshots page (the camera menu's "Configure Snapshots…").
     OpenSnapshotSettings,
     OpenShortcutSettings,
+    OpenSyncSettings,
     /// Pause or resume a price alert (its line on a chart).
     SetAlertState {
         id: crate::model::alert::AlertId,
         state: crate::model::alert::AlertState,
     },
-    /// Delete a price alert (its line on a chart).
-    DeleteAlert(crate::model::alert::AlertId),
+    /// Delete only the definition shown in the chart or its alert editor.
+    DeleteAlert(Box<PriceAlert>),
     /// An alert's line was dragged to a new level: queue the alert as changed. `baseline` is the
     /// market's last price in the alert's currency, which arms it for the side it now watches.
     /// Unlike a save from the sheet it asks for nothing: the alert already exists.
@@ -147,6 +157,8 @@ pub enum WorkspaceAction {
         baseline: Option<f64>,
     },
     OpenWatchlistInNewTab(WatchlistInstrument),
+    /// A slot's content goes to another place, or its tab closes.
+    Panel(panel::Request),
     /// The screener goes to another place, or shows a row this tab is not the one to show.
     Screener(screener::Request),
     /// An import added Pine scripts to the library, which iCloud Sync should look at.
@@ -205,28 +217,74 @@ pub struct PersistedWorkspace {
     pub unsaved: Option<UnsavedBase>,
     /// What an unnamed tab shares "within the layout": there is no layout to hold it until the
     /// first save. Device-local like the title.
-    #[serde(
-        default,
-        skip_serializing_if = "Vec::is_empty",
-        deserialize_with = "lenient_shared"
-    )]
-    pub shared: Vec<SyncedDrawing>,
+    #[serde(default, skip_serializing_if = "TabDrawings::is_absent")]
+    pub shared: TabDrawings,
     /// The user chose "New layout" on an empty tab, so the next asset opened here stays unnamed
     /// instead of reloading the last saved layout. Device-local.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub start_blank: bool,
+    /// Panels, stacks and links of slots. Never a field of this row: a tab that has any is a row
+    /// of another kind (`app::session`), which older versions keep without reading.
+    #[serde(skip)]
+    pub panels: Option<TabPanels>,
 }
 
-/// A row this build cannot read costs that drawing, not the tab.
-fn lenient_shared<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Vec<SyncedDrawing>, D::Error> {
-    let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
-    Ok(values
-        .into_iter()
-        .filter_map(|value| serde_json::from_value::<SyncedDrawing>(value).ok())
-        .filter(SyncedDrawing::is_sound)
-        .collect())
+/// Only readable rows participate in drawing edits. Keep the others in their
+/// original positions in the same tab, which can be their only copy.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TabDrawings {
+    known: Vec<SyncedDrawing>,
+    kept: Vec<(usize, serde_json::Value)>,
+}
+
+impl TabDrawings {
+    fn is_absent(&self) -> bool {
+        self.known.is_empty() && self.kept.is_empty()
+    }
+}
+
+impl std::ops::Deref for TabDrawings {
+    type Target = [SyncedDrawing];
+
+    fn deref(&self) -> &Self::Target {
+        &self.known
+    }
+}
+
+impl<'de> Deserialize<'de> for TabDrawings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
+        let mut rows = Self::default();
+        for (index, value) in values.into_iter().enumerate() {
+            match SyncedDrawing::deserialize(&value) {
+                Ok(row) if row.is_sound() => rows.known.push(row),
+                _ => rows.kept.push((index, value)),
+            }
+        }
+        Ok(rows)
+    }
+}
+
+impl Serialize for TabDrawings {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        if self.kept.is_empty() {
+            return self.known.serialize(serializer);
+        }
+        let mut seq = serializer.serialize_seq(Some(self.known.len() + self.kept.len()))?;
+        let mut known = self.known.iter();
+        for (earlier, (index, raw)) in self.kept.iter().enumerate() {
+            while self.known.len() - known.len() + earlier < *index {
+                let Some(row) = known.next() else { break };
+                seq.serialize_element(row)?;
+            }
+            seq.serialize_element(raw)?;
+        }
+        for row in known {
+            seq.serialize_element(row)?;
+        }
+        seq.end()
+    }
 }
 
 /// The saved state a tab's unsaved edits started from. Each part is absent when the tab has no
@@ -243,6 +301,9 @@ pub struct UnsavedBase {
     /// written with the next one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<LayoutSnapshot>,
+    /// The running tab keeps its IDs even if another writer used one first.
+    #[serde(default, skip_serializing_if = "layout::session::LayoutIds::is_empty")]
+    ids: layout::session::LayoutIds,
 }
 
 impl UnsavedBase {
@@ -277,6 +338,9 @@ pub struct ChartWorkspace {
     solo_chart: bool,
     data_window: bool,
     quick: quick_access::State,
+    bottom: bottom_bar::State,
+    /// Shared, read-only account data for the chart window.
+    ibkr: Option<crate::host::account::AccountHost>,
     layout_key: bool,
     symbol_note: Option<input::note::Note>,
     next_id: u64,
@@ -292,6 +356,8 @@ pub struct ChartWorkspace {
     /// The charts' hold on each source's shared trade socket (`service::live::trades`): the
     /// markets of the stock charts that follow its trades.
     trade_feeds: HashMap<DataSource, TradeFeed>,
+    /// Last viewport whose wake handle was pushed to live/trade feeds.
+    live_viewport: Option<egui::ViewportId>,
     /// The candles of every overlay market on this workspace's charts, fetched once per market.
     overlay_hub: overlay::OverlayHub,
     settings_chart: Option<u64>,
@@ -303,6 +369,8 @@ pub struct ChartWorkspace {
     scope_memory: ui::chart::scope::strip::Memory,
     /// Scripts being set up by clicking their chart.
     script_setups: pine::setup::ScriptSetups,
+    script_reload:
+        Option<crate::service::work_queue::Pending<Vec<crate::model::pine::script::SavedScript>>>,
     /// The indicator selected from its chip, and its chart.
     selected_indicator: Option<(u64, IndicatorKey)>,
     /// What lay over the charts when the last frame ended: what the user saw as they pressed.
@@ -337,6 +405,7 @@ pub struct ChartWorkspace {
     market_flow: market_flow::MarketFlowPane,
     /// Where stock charts read their corporate events; set by the window that draws this tab.
     fundamentals: Option<FundamentalsHost>,
+    news: Option<crate::host::news::NewsHost>,
     /// Where charts read economic releases; set by the window that draws this tab.
     calendar: Option<CalendarHost>,
     /// The economic calendar panel, while it is open.
@@ -355,6 +424,7 @@ pub struct ChartWorkspace {
     doji: Option<std::sync::Arc<std::sync::Mutex<crate::host::doji::DojiHost>>>,
     /// The bell's count and the price-alert sheet.
     alerts: AlertUi,
+    alert_dock: alert_dock::Dock,
     /// What the empty page reads from the database and Keychain, loaded once per visit.
     empty_page: EmptyPageCache,
     /// Saved-layout persistence + the tab's relation to the layout library.
@@ -377,6 +447,8 @@ pub struct ChartWorkspace {
     content: drawing::content::ContentFlow,
     /// The TradingView import, while its sheet is open.
     tradingview: Option<crate::host::tradingview::TradingViewImport>,
+    /// The slots that are more than a chart, and the panels in them.
+    panels: panel::Panels,
 }
 
 impl ChartWorkspace {
@@ -457,6 +529,8 @@ impl ChartWorkspace {
             solo_chart: false,
             data_window: false,
             quick: Default::default(),
+            bottom: Default::default(),
+            ibkr: None,
             layout_key: false,
             symbol_note: None,
             next_id: 1,
@@ -471,12 +545,14 @@ impl ChartWorkspace {
             card_env: None,
             live_feeds: HashMap::new(),
             trade_feeds: HashMap::new(),
+            live_viewport: None,
             overlay_hub: overlay::OverlayHub::new(),
             settings_chart: None,
             error_outbox: Vec::new(),
             script_popover: None,
             scope_memory: Default::default(),
             script_setups: Default::default(),
+            script_reload: None,
             selected_indicator: None,
             over_charts: Default::default(),
             overlay_popover: None,
@@ -498,6 +574,7 @@ impl ChartWorkspace {
             watchlist_pane: WatchlistPane::default(),
             market_flow: market_flow::MarketFlowPane::default(),
             fundamentals: None,
+            news: None,
             calendar: None,
             calendar_panel: None,
             calendar_reminders: Default::default(),
@@ -507,6 +584,7 @@ impl ChartWorkspace {
             snapshots: None,
             doji: None,
             alerts: AlertUi::default(),
+            alert_dock: Default::default(),
             empty_page: EmptyPageCache::default(),
             store,
             custom_title: None,
@@ -518,6 +596,7 @@ impl ChartWorkspace {
             grid_resize: None,
             content: drawing::content::ContentFlow::default(),
             tradingview: None,
+            panels: panel::Panels::default(),
         }
     }
 
@@ -546,6 +625,7 @@ impl ChartWorkspace {
             unsaved,
             shared,
             start_blank,
+            panels,
         } = saved;
 
         // The layout may have been deleted (here or on another Mac) since the tab was saved.
@@ -571,7 +651,7 @@ impl ChartWorkspace {
         workspace.custom_title = custom_title.filter(|title| !title.trim().is_empty());
         workspace.link = link;
         if let Some(view) = &active_view {
-            workspace.layout.set_active_view(view.id, view.name.clone());
+            workspace.layout.set_active_view(view);
         } else {
             workspace.layout.set_start_blank(start_blank);
         }
@@ -595,7 +675,9 @@ impl ChartWorkspace {
             .collect();
         workspace.reserve_ids(next_id.checked_sub(1));
         workspace.reserve_ids(chart_ids.iter().copied().chain(alerted));
-        workspace.columns = resolved_columns(Some(&columns), &chart_ids, &mut workspace.next_id);
+        let places = workspace.take_panels(panels, &chart_ids);
+        workspace.columns = resolved_columns(Some(&columns), &places, &mut workspace.next_id);
+        workspace.settle_slots();
         if workspace
             .focused
             .is_none_or(|id| !workspace.charts.iter().any(|c| c.id == id))
@@ -603,7 +685,7 @@ impl ChartWorkspace {
             workspace.focused = workspace.charts.first().map(|chart| chart.id);
         }
         workspace.take_library_scripts();
-        workspace.restore_baseline(unsaved, active_view.as_ref());
+        workspace.restore_baseline(unsaved, active_view);
         workspace.shared = drawing::shared::SharedDrawings::with_unsaved(shared);
         workspace.follow_shared_drawings();
         workspace
@@ -618,6 +700,9 @@ impl ChartWorkspace {
             .resolved_focused_id()
             .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
         else {
+            if let Some(title) = self.panels_title() {
+                return title;
+            }
             // No chart yet: the layout's name, or "New tab" for a blank page. (The layout menu
             // still calls an unsaved layout "Unnamed", as Swift does.)
             return self
@@ -720,6 +805,121 @@ impl ChartWorkspace {
 
     // MARK: Grid
 
+    /// The toolbar, the replay bar and the rail of tools.
+    fn show_bars(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        actions: &mut Vec<WorkspaceAction>,
+    ) {
+        actions.extend(
+            egui::Panel::top("workspace_toolbar")
+                .exact_size(ui::kit::bar::HEIGHT)
+                .frame(egui::Frame::new().fill(ui::theme::chrome()))
+                .show(ui, |ui| self.show_toolbar(ui, ctx))
+                .inner,
+        );
+        if self.replay.is_bar_visible() {
+            egui::Panel::top("replay_bar")
+                .exact_size(bar::preferred_height(
+                    self.replay.status(),
+                    ui.available_width(),
+                    false,
+                ))
+                .frame(
+                    egui::Frame::new()
+                        .fill(ui::theme::chrome())
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| self.show_replay_bar(ui));
+        }
+
+        self.show_chart_status(ui, actions);
+        let rail_actions = egui::Panel::left("tool_rail")
+            .exact_size(tool_sidebar::WIDTH)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(ui::theme::chrome()))
+            .show(ui, |ui| self.show_tool_rail(ui))
+            .inner;
+        actions.extend(rail_actions);
+        self.show_quick_access(ui, actions);
+    }
+
+    /// Everything around the charts. Returns how the docked screener is laid out, if it is here.
+    fn show_side_panels(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        paper: &std::sync::Arc<std::sync::Mutex<PaperHost>>,
+        actions: &mut Vec<WorkspaceAction>,
+    ) -> Option<(egui::Rect, crate::model::screener::place::Docked)> {
+        let before_right_panels = ui.available_rect_before_wrap();
+        actions.extend(self.show_watchlist_panel(ui, ctx));
+        self.show_alert_dock(ui, actions);
+        self.show_calendar_panel(ui);
+        self.show_market_flow_panel(ui, ctx);
+
+        actions.extend(self.show_trade_panels(ui, paper));
+
+        self.show_broker_dialogs(ctx);
+        self.sync_context_panels();
+        if self.context.tree_chart.is_some() {
+            if ui::watchlist::frame::panel(
+                ui,
+                egui::Id::unique(("object_tree", self.id)),
+                crate::i18n::tr!("Object tree"),
+                [280., 220., 520.],
+                |ui| self.show_tree_panel(ui),
+            )
+            .is_none()
+            {
+                self.context.tree_chart = None;
+            }
+        }
+        if self.context.stats_chart.is_some() {
+            ui::watchlist::frame::dock(
+                egui::Id::unique(("session_stats", self.id)),
+                [340., 280., 560.],
+            )
+            .show(ui, |ui| self.show_stats_panel(ui));
+        }
+        if self.context.logs.chart.is_some() {
+            ui::watchlist::frame::dock(
+                egui::Id::unique(("pine_logs", self.id)),
+                [320., 240., 640.],
+            )
+            .show(ui, |ui| self.show_logs_panel(ui));
+        }
+        if self.data_window {
+            if ui::watchlist::frame::panel(
+                ui,
+                egui::Id::unique(("chart_data", self.id)),
+                crate::i18n::tr!("Data window"),
+                [290., 230., 560.],
+                |ui| self.show_data_window(ui),
+            )
+            .is_none()
+            {
+                self.data_window = false;
+            }
+        }
+        self.show_profile_dock(ui);
+        self.show_script_dock(ui);
+        let screener = self.lay_out_screener(ui.available_rect_before_wrap());
+        self.show_screener_beside(ui, screener);
+        self.remember_sidebar(before_right_panels, ui.available_rect_before_wrap());
+        self.show_pine_tables(ui);
+        if self.context.table_chart.is_some() {
+            egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
+                .resizable(true)
+                .default_size(260.0)
+                .min_size(150.0)
+                .frame(egui::Frame::new().fill(ui::kit::window()))
+                .show(ui, |ui| self.show_table_panel(ui));
+        }
+        screener
+    }
+
     /// Draws the workspace. The paper host is passed as its shared handle and locked only around
     /// the parts that edit it: the order sheet and the venue pill read it through the trading hub,
     /// which locks the same mutex, so a guard held across the whole frame would deadlock them.
@@ -732,6 +932,7 @@ impl ChartWorkspace {
         // Everything below the tab strip: the favorites bar may be moved over all of it.
         let window = ui.max_rect();
         self.note_press(&ctx);
+        self.rouse_charts();
         self.update_market_data(&ctx);
         {
             let mut host = lock(paper);
@@ -748,6 +949,9 @@ impl ChartWorkspace {
         self.reserve_escape_for_tool_menus(&ctx);
         self.reserve_escape_for_interval_jump(&ctx);
         self.settle_screener_keys(&ctx);
+        if self.shows_chart_tools() {
+            self.reserve_status_keys(ui);
+        }
         self.handle_keyboard(ui);
         self.hold_screener_keys(&ctx);
         self.handle_clipboard(ui);
@@ -761,116 +965,26 @@ impl ChartWorkspace {
         };
         ctx.request_repaint_after(Duration::from_millis(repaint_ms));
 
-        let mut actions = egui::Panel::top("workspace_toolbar")
-            .exact_size(ui::kit::bar::HEIGHT)
-            .frame(egui::Frame::new().fill(ui::theme::chrome()))
-            .show(ui, |ui| self.show_toolbar(ui, &ctx))
-            .inner;
-
-        if self.replay.is_bar_visible() {
-            egui::Panel::top("replay_bar")
-                .exact_size(bar::preferred_height(
-                    self.replay.status(),
-                    ui.available_width(),
-                    false,
-                ))
-                .frame(
-                    egui::Frame::new()
-                        .fill(ui::theme::chrome())
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| self.show_replay_bar(ui));
+        // A panel in a tab of its own is all there is of the tab.
+        let tools = self.shows_chart_tools();
+        let mut actions = Vec::new();
+        if tools {
+            self.show_bars(ui, &ctx, &mut actions);
+        } else {
+            self.suspend_watchlist_demand();
+            self.tend_layout(&ctx);
         }
-
-        let rail_actions = egui::Panel::left("tool_rail")
-            .exact_size(tool_sidebar::WIDTH)
-            .resizable(false)
-            .frame(egui::Frame::new().fill(ui::theme::chrome()))
-            .show(ui, |ui| self.show_tool_rail(ui))
-            .inner;
-        actions.extend(rail_actions);
-        self.show_quick_access(ui, &mut actions);
-
-        let before_right_panels = ui.available_rect_before_wrap();
-        self.show_watchlist_panel(ui, &ctx);
-        self.show_calendar_panel(ui);
-        self.show_market_flow_panel(ui, &ctx);
-
-        actions.extend(self.show_trade_panels(ui, paper));
-
-        self.show_broker_dialogs(&ctx);
-        self.sync_context_panels();
-        if self.context.tree_chart.is_some() {
-            egui::Panel::right(egui::Id::unique(("object_tree", self.id)))
-                .resizable(true)
-                .default_size(280.0)
-                .min_size(220.0)
-                .max_size(520.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(ui::theme::chrome())
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| self.show_tree_panel(ui));
-        }
-        if self.context.stats_chart.is_some() {
-            egui::Panel::right(egui::Id::unique(("session_stats", self.id)))
-                .resizable(true)
-                .default_size(340.0)
-                .min_size(280.0)
-                .max_size(560.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(ui::theme::chrome())
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| self.show_stats_panel(ui));
-        }
-        if self.context.logs.chart.is_some() {
-            egui::Panel::right(egui::Id::unique(("pine_logs", self.id)))
-                .resizable(true)
-                .default_size(320.0)
-                .min_size(240.0)
-                .max_size(640.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(ui::theme::chrome())
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| self.show_logs_panel(ui));
-        }
-        if self.data_window {
-            egui::Panel::right(egui::Id::unique(("chart_data", self.id)))
-                .resizable(true)
-                .default_size(290.)
-                .min_size(230.)
-                .max_size(560.)
-                .frame(
-                    egui::Frame::new()
-                        .fill(ui::theme::chrome())
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| self.show_data_window(ui));
-        }
-        self.show_profile_dock(ui);
-        self.show_script_dock(ui);
-        let screener = self.lay_out_screener(ui.available_rect_before_wrap());
-        self.show_screener_beside(ui, screener);
-        self.remember_sidebar(before_right_panels, ui.available_rect_before_wrap());
-        self.show_chart_status(ui, &mut actions);
-        self.show_pine_tables(ui);
-        if self.context.table_chart.is_some() {
-            egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
-                .resizable(true)
-                .default_size(260.0)
-                .min_size(150.0)
-                .frame(egui::Frame::new().fill(ui::kit::window()))
-                .show(ui, |ui| self.show_table_panel(ui));
-        }
+        let screener = tools
+            .then(|| self.show_side_panels(ui, &ctx, paper, &mut actions))
+            .flatten();
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(ui::theme::background()))
             .show(ui, |ui| self.render_grid(ui, &mut lock(paper), window));
+        self.show_panel_question(&ctx);
+        if let Some(again) = self.rest_undrawn(Instant::now()) {
+            ctx.request_repaint_after(again);
+        }
         self.show_screener_over(&ctx, screener);
         if let Some(item) = self.watchlist_pane.take_new_tab_request() {
             actions.push(WorkspaceAction::OpenWatchlistInNewTab(item));
@@ -923,6 +1037,7 @@ impl ChartWorkspace {
                     }
                 }
                 Action::ChartSettings => self.open_focused_chart_settings(),
+                Action::DeviceSync => actions.push(WorkspaceAction::OpenSyncSettings),
                 Action::Shortcuts => actions.push(WorkspaceAction::OpenShortcutSettings),
                 Action::Templates => self.open_study_templates(),
                 Action::AskForPosts => self.save_preview_preference(false),
@@ -951,6 +1066,9 @@ impl ChartWorkspace {
 
 impl Drop for ChartWorkspace {
     fn drop(&mut self) {
+        self.release_bar_profit();
+        self.quote_coordinator.release(bottom_bar::owner(self.id));
+        self.panels.release_all(self.id, &self.quote_coordinator);
         self.quote_coordinator.release(self.id);
         self.quote_coordinator.release(editor::quote_owner(self.id));
         self.quote_coordinator
@@ -1034,6 +1152,43 @@ mod tests {
             }
         }
         labels
+    }
+
+    #[test]
+    fn escape_for_a_sheet_drawn_after_the_workspace_leaves_the_armed_tool_in_hand() {
+        use crate::ui::kit::{focus::testing::key, sheet};
+        use crate::ui::render_tests::Screen;
+        let mut screen = Screen::new(egui::vec2(960.0, 620.0));
+        let mut workspace = empty_workspace(1);
+        workspace.add_chart_for(
+            &InstrumentId::new(DataSource::Binance, "BTCUSDT"),
+            &screen.ctx,
+        );
+        let store = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let paper = Arc::new(Mutex::new(PaperHost::load(store)));
+        workspace.arm_tool(crate::model::Tool::TrendLine);
+        let mut closed = false;
+        for events in [
+            vec![],
+            vec![],
+            vec![],
+            vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+        ] {
+            screen.run(events, |ui| {
+                workspace.ui(ui, &paper);
+                closed |= sheet::show_escapable(
+                    ui.ctx(),
+                    egui::Id::unique("above-charts"),
+                    300.0,
+                    |ui| {
+                        ui.label("Update");
+                    },
+                )
+                .1;
+            });
+        }
+        assert!(closed);
+        assert_eq!(workspace.tools.active_tool(), crate::model::Tool::TrendLine);
     }
 
     #[test]
@@ -1469,11 +1624,10 @@ mod tests {
             (false, true, true),
             "the first ends typing"
         );
-        assert_eq!(press(&mut workspace, Some(Key::F1)), (true, true, true));
         assert_eq!(
-            press(&mut workspace, escape),
+            press(&mut workspace, Some(Key::F1)),
             (false, true, true),
-            "the help over the sheet goes alone"
+            "Help must not cover the alert editor, even after typing ends"
         );
         assert_eq!(
             press(&mut workspace, escape),
@@ -1481,6 +1635,11 @@ mod tests {
             "then the sheet, and the tool stays in hand"
         );
         assert_eq!(press(&mut workspace, escape), (false, false, false));
+        assert_eq!(
+            press(&mut workspace, Some(Key::F1)),
+            (true, false, false),
+            "Help is available again after the sheet closes"
+        );
     }
 
     #[test]
@@ -1683,8 +1842,9 @@ mod tests {
             custom_title: Some("Earnings".into()),
             link: Some(LinkColor::Orange),
             unsaved: None,
-            shared: Vec::new(),
+            shared: Default::default(),
             start_blank: false,
+            panels: None,
         };
         let encoded = serde_json::to_string(&saved).expect("serialize workspace");
         let decoded: PersistedWorkspace =
@@ -1751,14 +1911,16 @@ mod tests {
         workspace.focused = Some(eth_id);
         assert_eq!(workspace.focused_instrument(), Some(eth.clone()));
 
-        workspace.layout.set_active_view(1, "Layout 1".into());
+        let mut layout = workspace.build_view(1, "Layout 1".into(), 0, None, None);
+        workspace.layout.set_active_view(&layout);
         let chart = workspace.tab_chart().expect("market tab");
         assert_eq!(chart.layout.as_deref(), Some("Layout 1"));
         assert_eq!(chart.symbol, "ETHUSDT");
         assert_eq!(chart.source, DataSource::Binance);
 
         // A renamed layout shows at once; the symbol is not part of the layout's identity.
-        workspace.layout.set_active_view(1, "Swing".into());
+        layout.name = "Swing".into();
+        workspace.layout.set_active_view(&layout);
         workspace.focused = Some(workspace.charts[0].id);
         let chart = workspace.tab_chart().expect("market tab");
         assert_eq!(chart.layout.as_deref(), Some("Swing"));

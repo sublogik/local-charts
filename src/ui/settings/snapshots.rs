@@ -28,7 +28,7 @@ pub struct SnapshotsInput<'a> {
     pub secrets: &'a Arc<SnapshotSecrets>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum SnapshotsAction {
     /// Turn a provider on (which turns the one that was on off), or sharing off.
     SetProvider(Option<&'static str>),
@@ -45,6 +45,20 @@ pub enum SnapshotsAction {
     IncludeTrading(bool),
     Scale(SnapshotScale),
     ForgetConsent,
+}
+
+// Changes may carry a password or API key through the host.
+impl std::fmt::Debug for SnapshotsAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::SetProvider(_) => "SetProvider",
+            Self::Save { .. } => "Save",
+            Self::RemoveSecret { .. } => "RemoveSecret",
+            Self::IncludeTrading(_) => "IncludeTrading",
+            Self::Scale(_) => "Scale",
+            Self::ForgetConsent => "ForgetConsent",
+        })
+    }
 }
 
 #[derive(Default)]
@@ -248,6 +262,16 @@ mod tests {
     use super::*;
     use crate::model::chart::snapshot::SELF_HOSTED;
     use crate::service::keychain::api_keys::MemoryBackend;
+
+    #[test]
+    fn the_action_does_not_log_private_urls_or_keys() {
+        let action = SnapshotsAction::Save {
+            provider: SELF_HOSTED,
+            fields: BTreeMap::from([("url".into(), "sample-private-url".into())]),
+            secrets: BTreeMap::from([("key".into(), "sample-private-key".into())]),
+        };
+        assert!(!format!("{action:?}").contains("sample-private"));
+    }
 
     pub(crate) fn secrets() -> Arc<SnapshotSecrets> {
         Arc::new(SnapshotSecrets::with(

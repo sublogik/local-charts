@@ -102,7 +102,7 @@ pub(in crate::workspace) struct ContextState {
     apply_targets: Option<(u64, MenuPreference, Selection)>,
     profile_editor: Option<profile::Editor>,
     /// The indicator whose settings asked to take the place of others with changes in them.
-    settings_wanted: Option<(u64, IndicatorKey, Option<Rect>)>,
+    settings_wanted: Option<profile::Wanted>,
     /// The indicator to add to other charts, its chart, and the ones chosen.
     add_to_charts: Option<(u64, IndicatorKey, Selection)>,
     pub(in crate::workspace) symbol_info_chart: Option<u64>,
@@ -110,7 +110,7 @@ pub(in crate::workspace) struct ContextState {
     templates: TemplateState,
     templates_chart: Option<u64>,
     /// The price alerts the app holds, for the chart's alert lines and their menu.
-    pub(in crate::workspace) alerts: Vec<PriceAlert>,
+    pub(in crate::workspace) alerts: std::sync::Arc<[PriceAlert]>,
     /// The alerts' colour picker is up, beside this.
     alerts_color: Option<Rect>,
     /// How charts show alerts was changed and is not saved yet.
@@ -433,10 +433,13 @@ impl ChartWorkspace {
     }
 
     /// Hands the workspace the price alerts the app holds.
+    #[cfg(test)]
     pub fn set_price_alerts(&mut self, alerts: &[PriceAlert]) {
-        if self.context.alerts != alerts {
-            self.context.alerts = alerts.to_vec();
-        }
+        self.share_price_alerts(alerts.into());
+    }
+
+    pub(crate) fn share_price_alerts(&mut self, alerts: std::sync::Arc<[PriceAlert]>) {
+        self.context.alerts = alerts;
     }
 
     // MARK: Messages
@@ -768,7 +771,6 @@ impl ChartWorkspace {
                 has_source: false,
                 others,
                 favorite,
-                has_intervals: kind == BuiltIn::Vrvp,
             }),
             IndicatorKey::Script(id) => {
                 let Some(instance) = chart
@@ -789,7 +791,6 @@ impl ChartWorkspace {
                         has_source: false,
                         others: OtherCharts::None,
                         favorite: None,
-                        has_intervals: false,
                     });
                 };
                 let declared = chart.chart.declaration(instance);
@@ -813,7 +814,6 @@ impl ChartWorkspace {
                     has_source: instance.saved_script_id().is_some(),
                     others,
                     favorite,
-                    has_intervals: false,
                 })
             }
         }
@@ -884,7 +884,21 @@ impl ChartWorkspace {
             self.context.templates_chart = None;
             return;
         };
-        let _ = templates::dialogs(ctx, &mut self.context.templates, &store, &mut chart.chart);
+        let preview = templates::Preview::new(
+            &chart.symbol,
+            chart.timeframe_in(self.shared_timeframe),
+            chart.adjustment.display(
+                &chart.candles,
+                self.replay.cut_for(chart, self.shared_timeframe),
+            ),
+        );
+        let _ = templates::dialogs(
+            ctx,
+            &mut self.context.templates,
+            &store,
+            &mut chart.chart,
+            preview,
+        );
     }
 
     // MARK: Running a command
@@ -1142,8 +1156,8 @@ impl ChartWorkspace {
             Command::IndicatorSettings(IndicatorKey::BuiltIn(kind)) => {
                 self.open_native_settings(chart_id, kind, Some(pointer_anchor(ctx)));
             }
-            Command::IndicatorIntervals(kind) => {
-                self.open_native_visibility(chart_id, kind, Some(pointer_anchor(ctx)));
+            Command::IndicatorIntervals(key) => {
+                self.open_visibility(chart_id, key, Some(pointer_anchor(ctx)));
             }
             Command::AddToCharts(key) => self.start_adding_to_charts(chart_id, key),
             Command::SetFavorite(key, on) => {
@@ -1176,7 +1190,7 @@ impl ChartWorkspace {
                     actions.push(WorkspaceAction::SetAlertState { id, state });
                 }
             }
-            Command::DeleteAlert(id) => actions.push(WorkspaceAction::DeleteAlert(id)),
+            Command::DeleteAlert(id) => actions.extend(self.delete_alert_action(id)),
             Command::LiveOrder(request) => self.open_live_ticket(index, request),
             Command::CancelOrder(id) => {
                 let failures = Self::apply_paper_overlay_actions(
@@ -1218,28 +1232,36 @@ impl ChartWorkspace {
     /// Starts a price alert on `chart_id` at `price`: the click's price, or a horizontal line's.
     /// The editor opens for the user to review; it saves nothing by itself.
     pub(crate) fn start_alert_at(&mut self, chart_id: u64, price: Option<f64>) {
-        let Some(index) = self.chart_index(chart_id) else {
-            return;
-        };
+        if let Some(request) = self.chart_alert_request(chart_id, price) {
+            self.alerts.request(request);
+        }
+    }
+
+    pub(in crate::workspace) fn chart_alert_request(
+        &mut self,
+        chart_id: u64,
+        price: Option<f64>,
+    ) -> Option<AlertRequest> {
+        let index = self.chart_index(chart_id)?;
         let chart = &self.charts[index];
         if !chart.is_market() || !ui::supports_alerts(chart.source) {
             self.say(tr!("Alerts are not available for this chart."), true);
-            return;
+            return None;
         }
         if self.replay.is_active() {
             self.say(tr!("Alerts are not available during replay."), true);
-            return;
+            return None;
         }
         let Some(price) = price.filter(|price| price.is_finite()) else {
             self.say(tr!("There is no price at that point."), true);
-            return;
+            return None;
         };
         let last = chart.market_close();
-        self.alerts.request(AlertRequest {
+        Some(AlertRequest {
             asset: Self::alert_asset(chart),
             price: Some(price),
             last,
-        });
+        })
     }
 
     /// Starts an order in the sheet at a price on the chart, for the user to review. `pending` is the
@@ -1632,6 +1654,11 @@ impl ChartWorkspace {
         }
     }
 
+    fn delete_alert_action(&self, id: crate::model::alert::AlertId) -> Option<WorkspaceAction> {
+        let original = self.context.alerts.iter().find(|alert| alert.id == id)?;
+        Some(WorkspaceAction::DeleteAlert(Box::new(original.clone())))
+    }
+
     /// Opens the editor on alert `id`, unless it is gone.
     fn edit_alert(&mut self, id: crate::model::alert::AlertId) {
         if let Some(alert) = self.context.alerts.iter().find(|alert| alert.id == id) {
@@ -1687,7 +1714,7 @@ impl ChartWorkspace {
                     .chart
                     .take_alert_deletes()
                     .into_iter()
-                    .map(WorkspaceAction::DeleteAlert),
+                    .filter_map(|id| self.delete_alert_action(id)),
             );
             if let Some(id) = self.charts[index].chart.take_alert_edit() {
                 self.edit_alert(id);
@@ -1836,6 +1863,9 @@ impl ChartWorkspace {
         let mut state = std::mem::take(&mut self.context.stats);
         let action = {
             let data = self.chart_data(chart_id);
+            let revision = data
+                .as_ref()
+                .map(|data| self.charts[index].displayed_revision(data.replay_ms));
             let input = data.as_ref().map(|data| session_stats_view::Input {
                 chart_id,
                 bars: data.candles,
@@ -1844,7 +1874,7 @@ impl ChartWorkspace {
                 session: data.session,
                 replay: data.replay_ms.is_some(),
             });
-            session_stats_view::show(ui, &mut state, &title, input)
+            session_stats_view::show_with_revision(ui, &mut state, &title, input, revision)
         };
         self.context.stats = state;
         if action == Some(session_stats_view::Action::Close) {
@@ -2073,10 +2103,13 @@ impl ChartWorkspace {
             return false;
         };
         let before = Snapshot::built_ins_of(chart);
-        let was = chart.indicators;
+        let was = chart.indicators.clone();
         edit(&mut chart.indicators);
         if chart.indicators != was {
-            self.history.record(chart_id, before);
+            let now = chart.indicators.clone();
+            let mut parts = vec![(chart_id, before)];
+            parts.extend(self.follow_native_edits(chart_id, &was, &now));
+            self.history.record_change(chart_id, parts);
         }
         true
     }

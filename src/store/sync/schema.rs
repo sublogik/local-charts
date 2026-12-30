@@ -44,9 +44,12 @@ impl Store {
                 system_fields BLOB,
                 cloud_modified_ms INTEGER,
                 server_modified_ms INTEGER,
+                ack_seq INTEGER,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 deleted_ms INTEGER,
                 local_hash TEXT,
+                -- Versions sent and not answered for yet, a JSON array.
+                unanswered TEXT,
                 PRIMARY KEY (entity_type, sync_id)
             );
             CREATE INDEX IF NOT EXISTS sync_entity_on_local ON sync_entity (entity_type, local_id);
@@ -74,6 +77,7 @@ impl Store {
                 origin_device TEXT NOT NULL DEFAULT '',
                 modified_ms INTEGER NOT NULL DEFAULT 0,
                 server_modified_ms INTEGER,
+                event_seq INTEGER,
                 received_ms INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sync_conflict (
@@ -107,13 +111,44 @@ impl Store {
                 alert_id TEXT PRIMARY KEY,
                 evaluate_here INTEGER NOT NULL,
                 origin TEXT NOT NULL DEFAULT 'local'
+            );
+            CREATE TABLE IF NOT EXISTS sync_delete_mark (
+                batch_id INTEGER NOT NULL,
+                record_name TEXT NOT NULL,
+                received_ms INTEGER NOT NULL,
+                event_seq INTEGER NOT NULL,
+                PRIMARY KEY (batch_id, record_name)
             );",
         )?;
         // Databases created by an earlier development build lack these columns.
         self.add_column("sync_state", "id_tag", "INTEGER NOT NULL DEFAULT 0")?;
         self.add_column("sync_entity", "local_hash", "TEXT")?;
+        self.add_column("sync_entity", "unanswered", "TEXT")?;
         self.add_column("sync_entity", "server_modified_ms", "INTEGER")?;
+        self.add_column("sync_entity", "ack_seq", "INTEGER")?;
         self.add_column("sync_inbox", "server_modified_ms", "INTEGER")?;
+        self.add_column("sync_inbox", "event_seq", "INTEGER")?;
+        self.connection.execute(
+            "UPDATE sync_inbox SET event_seq = 0
+             WHERE reason = 'delete_pending' AND event_seq IS NULL",
+            [],
+        )?;
+        let mark_has_batch = self
+            .connection
+            .prepare("SELECT 1 FROM pragma_table_info('sync_delete_mark') WHERE name = 'batch_id'")?
+            .exists([])?;
+        if !mark_has_batch {
+            self.connection.execute_batch(
+                "DROP TABLE sync_delete_mark;
+                 CREATE TABLE sync_delete_mark (
+                     batch_id INTEGER NOT NULL,
+                     record_name TEXT NOT NULL,
+                     received_ms INTEGER NOT NULL,
+                     event_seq INTEGER NOT NULL,
+                     PRIMARY KEY (batch_id, record_name)
+                 );",
+            )?;
+        }
         self.assign_missing_id_tag()?;
         Ok(())
     }
@@ -134,16 +169,27 @@ impl Store {
             crate::model::ids::GLOBAL_BASE as i64,
             (crate::model::ids::GLOBAL_BASE | (crate::model::ids::LEGACY_LIMIT - 1)) as i64,
         );
-        for table in ["sync_entity", "sync_outbox", "sync_inbox"] {
-            let key = if table == "sync_inbox" {
-                "substr(record_name, instr(record_name, '.') + 1)"
-            } else {
-                "sync_id"
+        for table in [
+            "sync_entity",
+            "sync_outbox",
+            "sync_inbox",
+            "sync_delete_mark",
+        ] {
+            let (kind_col, key) = match table {
+                "sync_inbox" => (
+                    "entity_type",
+                    "substr(record_name, instr(record_name, '.') + 1)",
+                ),
+                "sync_delete_mark" => (
+                    "substr(record_name, 1, instr(record_name, '.') - 1)",
+                    "substr(record_name, instr(record_name, '.') + 1)",
+                ),
+                _ => ("entity_type", "sync_id"),
             };
             self.connection.execute(
                 &format!(
                     "DELETE FROM {table}
-                     WHERE entity_type IN ('portfolio', 'portfoliotx', 'paperaccount')
+                     WHERE {kind_col} IN ('portfolio', 'portfoliotx', 'paperaccount')
                        AND CAST({key} AS INTEGER) BETWEEN ?1 AND ?2"
                 ),
                 params![low, high],

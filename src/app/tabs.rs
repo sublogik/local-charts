@@ -13,7 +13,9 @@ use crate::model::tab::windows::{LAST_WINDOW_QUITS, WindowId};
 use crate::model::watchlist::WatchlistInstrument;
 use crate::pine_studio::{ExitReason, PineStudio, PineStudioAction};
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
+use crate::ui::account::{self, AccountTab};
 use crate::ui::icons::Icon;
+use crate::ui::news::NewsTab;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::ui::window::tab_bar::TabView;
 use crate::workspace::{
@@ -22,6 +24,7 @@ use crate::workspace::{
 use eframe::egui;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::Timeframe;
+use local_charts_market_core::lock::lock;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -31,6 +34,8 @@ pub(super) enum TabContent {
     Portfolio(Box<PortfolioTab>),
     Pine(Box<PineStudio>),
     Screener(Box<ScreenerTab>),
+    Account(Box<AccountTab>),
+    News(Box<NewsTab>),
 }
 
 impl TabContent {
@@ -40,6 +45,8 @@ impl TabContent {
             Self::Portfolio(portfolio) => portfolio.id(),
             Self::Pine(pine) => pine.id(),
             Self::Screener(tab) => tab.id(),
+            Self::Account(tab) => tab.id(),
+            Self::News(tab) => tab.id(),
         }
     }
 
@@ -49,15 +56,21 @@ impl TabContent {
             Self::Portfolio(portfolio) => portfolio.title().to_owned(),
             Self::Pine(pine) => pine.title(),
             Self::Screener(_) => tr!("Screener").to_owned(),
+            Self::Account(tab) => tab.title().to_owned(),
+            Self::News(_) => tr!("News").to_owned(),
         }
     }
 
     pub(super) fn icon(&self) -> Icon {
         match self {
-            Self::Chart(_) => Icon::ChartLine,
+            Self::Chart(workspace) => workspace
+                .leading_panel()
+                .map_or(Icon::ChartLine, |kind| crate::ui::panel::icon(&kind)),
             Self::Portfolio(_) => Icon::Briefcase,
             Self::Pine(_) => Icon::AngleBrackets,
-            Self::Screener(_) => Icon::Filter,
+            Self::Screener(_) => Icon::Screener,
+            Self::Account(tab) => tab.page().icon(),
+            Self::News(_) => Icon::News,
         }
     }
 }
@@ -99,14 +112,18 @@ pub(super) fn show_tab(
     chart_info: Option<crate::pine_studio::ChartInfo>,
     around: &Surroundings,
 ) {
+    super::news::show_dock(ui, env, id);
     let Ok(mut content) = content.lock() else {
         return;
     };
     match &mut *content {
         TabContent::Chart(workspace) => {
+            workspace.set_status_alerts(&env.alert_host);
+            workspace.set_alert_dock_sources(&env.alert_host, &env.alert_scripts);
+            workspace.set_account_host(&env.account);
             if let Ok(host) = env.alert_host.lock() {
                 workspace.set_unseen_alerts(host.unseen().count());
-                workspace.set_price_alerts(&host.snapshot().alerts);
+                workspace.share_price_alerts(host.chart_rules());
             }
             env.alert_fx
                 .with(|rates| workspace.set_alert_fx_rates(rates));
@@ -118,6 +135,7 @@ pub(super) fn show_tab(
             workspace.set_doji(env.doji.host());
             workspace.set_market_flow(&env.liquidations, &env.taker_flow, &env.depth);
             workspace.set_fundamentals(env.fundamentals.as_ref());
+            workspace.set_news(&env.news);
             workspace.set_calendar(&env.calendar);
             workspace.set_link_host(env.tabs.links());
             let actions = workspace.ui(ui, &env.paper_host);
@@ -134,11 +152,16 @@ pub(super) fn show_tab(
             {
                 pending.extend(actions.into_iter().map(|action| match action {
                     WorkspaceAction::OpenPortfolio => AppAction::OpenPortfolio,
+                    WorkspaceAction::OpenAccount(page) => AppAction::OpenAccount(page),
+                    WorkspaceAction::OpenNews => AppAction::OpenNews { window: false },
+                    WorkspaceAction::ReadNews(target) => AppAction::ReadNews(target),
                     WorkspaceAction::OpenPineScripts => AppAction::OpenPine,
                     WorkspaceAction::ScriptsImported => AppAction::ScriptsImported,
                     WorkspaceAction::OpenPineSource(target) => AppAction::OpenPineSource(target),
                     WorkspaceAction::SavePineAlert(alert) => AppAction::SavePineAlert(alert),
                     WorkspaceAction::OpenAlerts => AppAction::OpenAlerts,
+                    WorkspaceAction::ShowAlertCenter(target) => AppAction::ShowAlertCenter(target),
+                    WorkspaceAction::Panel(request) => AppAction::Panel { tab: id, request },
                     WorkspaceAction::Screener(request) => AppAction::Screener(request),
                     WorkspaceAction::OpenFinancials(instrument, place) => {
                         AppAction::OpenFinancials(instrument, place)
@@ -159,13 +182,15 @@ pub(super) fn show_tab(
                     WorkspaceAction::OpenTiingoSettings => AppAction::OpenTiingoSettings,
                     WorkspaceAction::OpenBitpandaSettings => AppAction::OpenBitpandaSettings,
                     WorkspaceAction::OpenTwelveDataSettings => AppAction::OpenTwelveDataSettings,
+                    WorkspaceAction::OpenDesktopUpdates => AppAction::OpenDesktopUpdates,
                     WorkspaceAction::OpenBrokerSettings => AppAction::OpenBrokerSettings,
                     WorkspaceAction::OpenSnapshotSettings => AppAction::OpenSnapshotSettings,
+                    WorkspaceAction::OpenSyncSettings => AppAction::OpenSyncSettings,
                     WorkspaceAction::OpenShortcutSettings => AppAction::OpenShortcutSettings,
                     WorkspaceAction::SetAlertState { id, state } => {
                         AppAction::SetAlertState { id, state }
                     }
-                    WorkspaceAction::DeleteAlert(id) => AppAction::DeleteAlert(id),
+                    WorkspaceAction::DeleteAlert(original) => AppAction::DeleteAlert(original),
                     WorkspaceAction::MoveAlert { alert, baseline } => {
                         AppAction::MoveAlert { alert, baseline }
                     }
@@ -183,6 +208,20 @@ pub(super) fn show_tab(
                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
         }
+        TabContent::Account(tab) => {
+            if let Some(wish) = tab.ui(ui, &env.account, &env.quote_access)
+                && let Ok(mut pending) = env.app_actions.lock()
+            {
+                pending.push(match wish {
+                    account::Wish::Chart(item) => AppAction::OpenWatchlistInNewTab(*item),
+                    account::Wish::Settings => {
+                        AppAction::OpenStockSettings(local_charts_market_core::DataSource::Ibkr)
+                    }
+                });
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
+        }
+        TabContent::News(tab) => super::news::show(ui, tab, env),
         TabContent::Screener(tab) => {
             if let Some(request) = tab.ui(ui, around)
                 && let Ok(mut pending) = env.app_actions.lock()
@@ -257,6 +296,7 @@ pub(super) struct SharedTabs {
     /// Which tabs share a window; each window shows one tab strip over its active tab.
     windows: TabWindowHost,
     registry: TabRegistry,
+    pub(super) news_dock: Arc<Mutex<Option<super::news::Dock>>>,
     closed: Arc<Mutex<VecDeque<PersistedWorkspace>>>,
     /// The id of the tab whose window last had keyboard focus, for Save and other app-level
     /// commands.
@@ -302,9 +342,9 @@ impl SharedTabs {
 
     fn note_recent(&self, tab: u64) {
         let chart = self.content(tab).is_some_and(|content| {
-            content
-                .lock()
-                .is_ok_and(|content| matches!(&*content, TabContent::Chart(_)))
+            content.lock().is_ok_and(
+                |content| matches!(&*content, TabContent::Chart(tab) if tab.takes_charts()),
+            )
         });
         if chart && let Ok(mut recent) = self.recent.lock() {
             recent.retain(|known| *known != tab);
@@ -433,6 +473,7 @@ impl TabState {
         let shared = SharedTabs {
             windows,
             registry,
+            news_dock: Arc::default(),
             closed: Arc::default(),
             focused: Arc::new(AtomicU64::new(focused)),
             recent: Arc::default(),
@@ -534,11 +575,6 @@ impl TabState {
         }
     }
 
-    /// Autosave for the tabs that draw no frames of their own.
-    pub(super) fn tick_autosave(&self, ctx: &egui::Context) {
-        self.each_chart(|workspace| workspace.tick_autosave_unseen(ctx));
-    }
-
     /// Writes every layout Autosave holds edits of, even mid-debounce, and returns those that could
     /// not be written.
     pub(super) fn flush_autosave(&self) -> Vec<UnsavedLayout> {
@@ -582,7 +618,9 @@ impl TabState {
         let TabContent::Chart(workspace) = &mut *content else {
             return None;
         };
-        workspace.tab_chart()?;
+        if workspace.tab_chart().is_none() && !workspace.has_panels() {
+            return None;
+        }
         let mut saved = workspace.duplicate_snapshot();
         saved.id = self.allocate_id();
         Some(saved)
@@ -595,21 +633,81 @@ impl TabState {
         self.content(saved.id).is_none().then_some(saved)
     }
 
-    /// Closes `tab`, unless it has something to ask first: a Pine Studio with unsaved edits, or a
-    /// chart whose layout could not be written. That one comes to the front, and its answer closes
-    /// it through `TabWindowHost::close_tab`.
-    pub(super) fn request_close(&self, ctx: &egui::Context, tab: u64) {
-        let asking = self.content(tab).is_some_and(|content| {
-            content.lock().is_ok_and(|mut content| match &mut *content {
-                TabContent::Pine(pine) => pine.begin_exit(ExitReason::CloseTab),
-                TabContent::Chart(workspace) => !workspace.begin_close(),
-                TabContent::Portfolio(_) | TabContent::Screener(_) => false,
-            })
+    pub(super) fn intercept_quit(&self) -> bool {
+        !self.slots.is_empty()
+    }
+
+    /// The root close event can arrive after another edit, including while the
+    /// "exit without saving open tabs" question was up. That answer only covers the session.
+    pub(super) fn guard_root_close(&self, ctx: &egui::Context) -> bool {
+        if ctx.input(|input| input.viewport().close_requested())
+            && !self.flush_autosaves(ctx, &self.windows().ordered_tabs())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return false;
+        }
+        true
+    }
+
+    /// The toolbar only runs for the visible tab. Linked tabs and scripts can edit any of them.
+    pub(super) fn tick_layouts(&self, ctx: &egui::Context, now: std::time::Instant) {
+        self.each_chart(|workspace| {
+            workspace.follow_shared_drawings();
+            workspace.tick_autosave(ctx, now);
         });
-        if asking {
+    }
+
+    /// Try every pending write before closing any tab. Show the first failed layout's alert
+    /// after releasing the content lock so the tab can be selected and the save retried.
+    pub(super) fn flush_autosaves(&self, ctx: &egui::Context, tabs: &[u64]) -> bool {
+        let mut failed = None;
+        for &tab in tabs {
+            if let Some(content) = self.content(tab)
+                && let TabContent::Chart(workspace) = &mut *lock(&content)
+                && !workspace.flush_autosave()
+            {
+                failed.get_or_insert(tab);
+            }
+        }
+        if let Some(tab) = failed {
             self.show(ctx, tab);
-        } else {
-            self.shared.windows.close_tab(tab);
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn request_close(&self, ctx: &egui::Context, tab: u64) {
+        self.request_close_tabs(ctx, &[tab]);
+    }
+
+    /// A Pine Studio with unsaved edits still asks before closing.
+    pub(super) fn request_close_tabs(&self, ctx: &egui::Context, tabs: &[u64]) {
+        // Keep the window together if even one layout cannot be saved.
+        let mut failed = None;
+        for &tab in tabs {
+            if let Some(content) = self.content(tab)
+                && let TabContent::Chart(workspace) = &mut *lock(&content)
+                && !workspace.begin_close()
+            {
+                failed.get_or_insert(tab);
+            }
+        }
+        if let Some(tab) = failed {
+            self.show(ctx, tab);
+            return;
+        }
+        for &tab in tabs {
+            let asking = self
+                .content(tab)
+                .is_some_and(|content| match &mut *lock(&content) {
+                    TabContent::Pine(pine) => pine.begin_exit(ExitReason::CloseTab),
+                    _ => false,
+                });
+            if asking {
+                self.show(ctx, tab);
+            } else {
+                self.shared.windows.close_tab(tab);
+            }
         }
     }
 
@@ -630,7 +728,7 @@ impl TabState {
                 continue;
             };
             match &*content {
-                TabContent::Chart(workspace) if workspace.chart_count() > 0 => {
+                TabContent::Chart(workspace) if workspace.has_contents() => {
                     if let Ok(mut history) = self.shared.closed.lock() {
                         if history.len() == CLOSED_CHART_LIMIT {
                             history.pop_front();
@@ -754,32 +852,32 @@ impl TabState {
         let mut members = Vec::new();
         let mut signals = Vec::new();
         let mut slots = Vec::new();
+        let mut table = self.shared.links.table();
         for (index, slot) in self.slots.iter().enumerate() {
             let Ok(mut content) = slot.content.lock() else {
                 continue;
             };
             if let TabContent::Chart(workspace) = &mut *content {
-                let member = workspace.link_member();
-                let said = workspace.take_link_signals();
-                if !said.is_empty() {
-                    signals.push((member.tab, said));
+                signals.extend(workspace.take_all_link_signals());
+                members.extend(workspace.link_members());
+                slots.push((workspace.id(), index));
+                for (number, toggles) in workspace.group_toggles() {
+                    table.note_layout_group(workspace.link_home(), number, toggles);
                 }
-                slots.push((member.tab, index));
-                members.push(member);
             }
         }
-        let table = self.shared.links.table();
         let deliveries = self.link_hub.tick(&members, &table, signals);
         let mut moved = false;
         for delivery in deliveries {
-            let Some(&(_, index)) = slots.iter().find(|(tab, _)| *tab == delivery.target) else {
+            let Some(&(_, index)) = slots.iter().find(|(tab, _)| *tab == delivery.target.tab())
+            else {
                 continue;
             };
             let Ok(mut content) = self.slots[index].content.lock() else {
                 continue;
             };
             if let TabContent::Chart(workspace) = &mut *content
-                && workspace.apply_link(delivery.sequence, &delivery.signal, ctx)
+                && workspace.deliver_link(delivery.target, delivery.sequence, &delivery.signal, ctx)
             {
                 moved = true;
             }
@@ -928,6 +1026,38 @@ impl LocalChartsApp {
         let slot = TabSlot::new(TabContent::Chart(Box::new(workspace)));
         self.tabs.register(slot, window);
         id
+    }
+
+    /// Shows the tab of `page`, or opens one.
+    pub(super) fn open_account(&mut self, page: account::Page, ctx: &egui::Context) {
+        if let Some(id) = self
+            .tabs
+            .find(|content| matches!(content, TabContent::Account(tab) if tab.page() == page))
+        {
+            self.tabs.show(ctx, id);
+            return;
+        }
+        let tab = AccountTab::new(self.tabs.allocate_id(), page);
+        self.tabs
+            .register(TabSlot::new(TabContent::Account(Box::new(tab))), None);
+    }
+
+    /// Takes in what the account's reader heard and starts what is due.
+    pub(super) fn tick_account(&mut self, ctx: &egui::Context) {
+        self.account.tick();
+        let revision = self.account.revision();
+        if self.account_seen != revision {
+            self.account_seen = revision;
+            self.tabs.repaint_windows(ctx);
+        }
+        let now = super::now_ms();
+        for slot in self.tabs.slots() {
+            if let Ok(mut content) = slot.content.try_lock()
+                && let TabContent::Account(tab) = &mut *content
+            {
+                tab.rest(now);
+            }
+        }
     }
 
     pub(super) fn open_portfolio(&mut self, ctx: &egui::Context) {

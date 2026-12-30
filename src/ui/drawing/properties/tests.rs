@@ -775,3 +775,73 @@ fn forgetting_the_default_is_not_undone_by_ok() {
     dialog.set_style(style);
     assert!(dialog.has_new_look());
 }
+
+#[test]
+fn a_covered_properties_window_keeps_the_draft() {
+    let mut store = templates();
+    let mut dialog = DrawingProperties::new(3, &drawing(Tool::Rectangle)).unwrap();
+    dialog.draft.set_text("edited");
+    kit::sheet::under_another_sheet("min-drawing", vec2(960.0, 620.0), |ctx| {
+        assert_eq!(dialog.show(ctx, &mut store), Outcome::Open);
+    });
+}
+
+#[test]
+fn coordinates_page_preserves_trillion_scale_prices() {
+    let anchors = [
+        Anchor {
+            time_ms: 1_700_000_000_000,
+            price: 2.5e12,
+        },
+        Anchor {
+            time_ms: 1_700_003_600_000,
+            price: 2.6e12,
+        },
+    ];
+    let trend = Drawing::sample(
+        Tool::TrendLine,
+        1,
+        &anchors,
+        Tool::TrendLine.default_style(),
+    )
+    .expect("builds");
+    let mut dialog = DrawingProperties::new(1, &trend).expect("dialog");
+    dialog.tab = Tab::Coordinates;
+    let mut store = templates();
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        let _ = frame(&ctx, &mut dialog, &mut store, Vec::new());
+    }
+    // Step the price field via keyboard/focus commit so `number_field_sized` applies its clamp.
+    let mut screen = crate::ui::render_tests::Clicker::new(vec2(1200.0, 900.0));
+    let mut draw = |ui: &mut egui::Ui| {
+        let _ = dialog.show(ui.ctx(), &mut store);
+    };
+    for _ in 0..3 {
+        screen.frame(Vec::new(), &mut draw);
+    }
+    screen.click_text("2500000000000.00", &mut draw);
+    screen.frame(
+        vec![
+            egui::Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers {
+                    command: true,
+                    ..Default::default()
+                },
+            },
+            egui::Event::Text("2600000000000".to_owned()),
+            key(Key::Enter),
+        ],
+        &mut draw,
+    );
+    screen.frame(Vec::new(), &mut draw);
+    let price = dialog.draft.anchors()[0].price;
+    assert!(
+        price > 2.55e12,
+        "trillion-scale anchor price was clamped to {price}"
+    );
+}

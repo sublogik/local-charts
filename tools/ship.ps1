@@ -166,7 +166,7 @@ function Confirm-Results {
     # Build-Installer.ps1 has already looked for this computer's own paths and names in every file.
     # Here the release page is read too, and all of it again for the words of local/ship.json.
     $null = & (Join-Path $checkout 'packaging/windows/Test-LocalPayload.ps1') -Binary $exe -SourceArchive $sourceZip `
-        -AdditionalFiles $setup, $page, $sums -PrivateWords @($settings.privateWords | Where-Object { $_ })
+        -AdditionalFiles $helper, $setup, $page, $sums -PrivateWords @($settings.privateWords | Where-Object { $_ })
 }
 
 # A push makes public every commit since the last public one, and what a later commit removed.
@@ -402,6 +402,7 @@ try {
     $logs = (New-Item -ItemType Directory -Force -Path (Join-Path $results 'logs')).FullName
 
     $exe = Join-Path $results 'Local Charts.exe'
+    $helper = Join-Path $results 'Local Charts Alerts.exe'
     $setup = Join-Path $results $installerName
     $sourceZip = Join-Path $results 'Local-Charts-Source.zip'
     $page = Join-Path $results 'release-notes.md'
@@ -419,12 +420,13 @@ try {
     $testResult = Join-Path $checkout "target/fast/passed-$commit.json"
     $payload = Join-Path $checkout 'target/share-payload'
     $built = Join-Path $payload 'Local Charts.exe'
+    $builtHelper = Join-Path $payload 'Local Charts Alerts.exe'
     $builtSetup = Join-Path $checkout "target/installer-output/$installerName"
 
     $buildProof = Get-Proof 'build'
-    if ($buildProof -and -not (Confirm-Files $buildProof)) { $buildProof = $null }
+    if ($buildProof -and (-not $buildProof.files.'Local Charts Alerts.exe' -or -not (Confirm-Files $buildProof))) { $buildProof = $null }
     $packageProof = if ($buildProof) { Get-Proof 'installer' }
-    if ($packageProof -and ($packageProof.application -cne $buildProof.files.'Local Charts.exe' -or $packageProof.packers -cne $packers -or -not (Confirm-Files $packageProof))) { $packageProof = $null }
+    if ($packageProof -and ($packageProof.application -cne $buildProof.files.'Local Charts.exe' -or $packageProof.helper -cne $buildProof.files.'Local Charts Alerts.exe' -or $packageProof.packers -cne $packers -or -not (Confirm-Files $packageProof))) { $packageProof = $null }
     $smokeProof = if ($buildProof) { Get-Proof 'smoke' }
     if ($smokeProof -and $smokeProof.application -cne $buildProof.files.'Local Charts.exe') { $smokeProof = $null }
 
@@ -458,8 +460,9 @@ try {
             program = $pwsh; arguments = @('-NoProfile', '-File', (Join-Path $checkout 'Build-LocalCharts.ps1'), '-Share', '-Jobs', "$Jobs")
             finish = {
                 Confirm-Checkout
-                Copy-Item -LiteralPath $built -Destination (Join-Path $results 'Local Charts.exe') -Force
-                return @{ files = @{ 'Local Charts.exe' = Get-Sha $built } }
+                Copy-Item -LiteralPath $built -Destination $exe -Force
+                Copy-Item -LiteralPath $builtHelper -Destination $helper -Force
+                return @{ files = @{ 'Local Charts.exe' = Get-Sha $built; 'Local Charts Alerts.exe' = Get-Sha $builtHelper } }
             }
         },
         @{
@@ -479,12 +482,14 @@ try {
             finish = {
                 Confirm-Checkout
                 $application = Get-Sha $built
+                $agentHash = Get-Sha $builtHelper
+                if ($agentHash -cne (Get-Proof 'build').files.'Local Charts Alerts.exe') { throw 'The alert helper in the installer differs from the build.' }
                 if ($application -cne (Get-Proof 'build').files.'Local Charts.exe') { throw 'The installer holds another program than the one built.' }
                 Copy-Item -LiteralPath $builtSetup -Destination (Join-Path $results $installerName) -Force
                 Copy-Item -LiteralPath (Join-Path $payload 'Local-Charts-Source.zip') -Destination $results -Force
                 # Now rather than after the tests: a wrong word stops the run minutes earlier.
                 Confirm-Results
-                return @{ application = $application; packers = $packers; files = @{ $installerName = Get-Sha $builtSetup; 'Local-Charts-Source.zip' = Get-Sha (Join-Path $payload 'Local-Charts-Source.zip') } }
+                return @{ application = $application; helper = $agentHash; packers = $packers; files = @{ $installerName = Get-Sha $builtSetup; 'Local-Charts-Source.zip' = Get-Sha (Join-Path $payload 'Local-Charts-Source.zip') } }
             }
         }
     )
@@ -501,6 +506,7 @@ try {
     [ordered]@{
         version = $Version; commit = $commit; tree = $tree; previous = $previous; sha256 = $packageProof.files.$installerName
         installer_bytes = (Get-Item -LiteralPath $setup).Length; application = $buildProof.files.'Local Charts.exe'
+        helper = $buildProof.files.'Local Charts Alerts.exe'; helper_bytes = (Get-Item -LiteralPath $helper).Length
         application_bytes = (Get-Item -LiteralPath $exe).Length; archive = $packageProof.files.'Local-Charts-Source.zip'
         tests = $testProof.command; tests_passed = $testProof.passed_count; tests_ignored = $testProof.ignored_count; seconds = $times; total_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $results 'release.json')

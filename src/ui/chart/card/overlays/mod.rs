@@ -52,7 +52,80 @@ pub(super) struct OverlayState {
     stamp: Option<(u64, DataSource, String)>,
     /// Each overlay's values on the bars of the last view, so the several views of a frame (and
     /// an idle chart's every frame) align once.
-    memo: Mutex<HashMap<OverlayId, Memo>>,
+    memo: Mutex<MemoCache>,
+}
+
+impl OverlayState {
+    pub(super) fn clear_memo(&self) {
+        let mut memo = lock(&self.memo);
+        memo.grid = None;
+        memo.lines.clear();
+    }
+}
+
+#[derive(Default)]
+struct MemoCache {
+    grid: Option<VisibleGrid>,
+    lines: HashMap<OverlayId, Memo>,
+}
+
+struct VisibleGrid {
+    market_revision: u64,
+    start: usize,
+    end: usize,
+    len: usize,
+    first: i64,
+    last: i64,
+    next: Option<i64>,
+    hash: u64,
+}
+
+impl MemoCache {
+    fn time_grid(
+        &mut self,
+        market_revision: u64,
+        bars: &[Kline],
+        start: usize,
+        end: usize,
+        first: i64,
+        last: i64,
+        next: Option<i64>,
+    ) -> u64 {
+        if market_revision != 0
+            && let Some(grid) = &self.grid
+            && grid.market_revision == market_revision
+            && grid.start == start
+            && grid.end == end
+            && grid.len == bars.len()
+            && grid.first == first
+            && grid.last == last
+            && grid.next == next
+        {
+            return grid.hash;
+        }
+        let hash = hash_visible_times(bars, start, end, next);
+        self.grid = (market_revision != 0).then_some(VisibleGrid {
+            market_revision,
+            start,
+            end,
+            len: bars.len(),
+            first,
+            last,
+            next,
+            hash,
+        });
+        hash
+    }
+}
+
+fn hash_visible_times(bars: &[Kline], start: usize, end: usize, next: Option<i64>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for bar in &bars[start..end] {
+        bar.open_time.hash(&mut hasher);
+    }
+    next.hash(&mut hasher);
+    hasher.finish()
 }
 
 struct Memo {
@@ -68,6 +141,8 @@ struct MemoKey {
     len: usize,
     first: i64,
     last: i64,
+    next: Option<i64>,
+    time_grid: u64,
     source: PriceSource,
     bar_ms: i64,
     /// How many of the market's candles a replay lets through.
@@ -228,7 +303,26 @@ impl ChartCard {
     ) {
         debug_assert_eq!(config.len(), feeds.len());
         let state = &mut self.overlay;
-        lock(&state.memo).retain(|id, _| config.get(*id).is_some());
+        lock(&state.memo).lines.retain(|id, _| {
+            let Some(new_at) = config.position(*id) else {
+                return false;
+            };
+            let Some(old_at) = state.config.position(*id) else {
+                return false;
+            };
+            let (Some(new_overlay), Some(old_overlay)) =
+                (config.iter().nth(new_at), state.config.iter().nth(old_at))
+            else {
+                return false;
+            };
+            let (Some(new_feed), Some(old_feed)) = (feeds.get(new_at), state.feeds.get(old_at))
+            else {
+                return false;
+            };
+            new_overlay.instrument == old_overlay.instrument
+                && new_feed.revision == old_feed.revision
+                && Arc::ptr_eq(&new_feed.candles, &old_feed.candles)
+        });
         state.config = config;
         state.feeds = feeds;
         state.stamp = Some((version, source, symbol.to_owned()));
@@ -300,7 +394,9 @@ impl ChartCard {
         let bar_ms = self.bar_ms();
         let supported = !chart_type.is_synthetic();
         let (first, last) = (bars[start].open_time, bars[end - 1].open_time);
+        let next = bars.get(end).map(|bar| bar.open_time);
         let mut memo = lock(&state.memo);
+        let time_grid = memo.time_grid(self.market_revision, bars, start, end, first, last, next);
         let mut resolved: Vec<(&ChartOverlay, &OverlayFeed, Arc<Aligned>)> = Vec::new();
         for (overlay, feed) in state.config.iter().zip(&state.feeds) {
             let candles = self.shown_candles(overlay, feed);
@@ -316,11 +412,13 @@ impl ChartCard {
                     len: bars.len(),
                     first,
                     last,
+                    next,
+                    time_grid,
                     source: overlay.source,
                     bar_ms,
                     candles: candles.len(),
                 };
-                match memo.get(&overlay.id) {
+                match memo.lines.get(&overlay.id) {
                     Some(held) if held.key == key => held.values.clone(),
                     _ => {
                         let instrument = &overlay.instrument;
@@ -338,7 +436,7 @@ impl ChartCard {
                             overlay.source,
                             overlay.instrument.source.takes_values_below_zero(),
                         ));
-                        memo.insert(
+                        memo.lines.insert(
                             overlay.id,
                             Memo {
                                 key,
@@ -400,7 +498,6 @@ impl ChartCard {
     ) -> Vec<String> {
         let frame =
             self.overlay_frame(bars, view.start, view.end, chart_type, view.scale.reference);
-        let format = self.appearance.price_format();
         frame
             .lines
             .iter()
@@ -411,7 +508,11 @@ impl ChartCard {
             })
             .filter_map(|line| {
                 let (_, value) = line.last()?;
-                Some(line.text(value, view.scale.mode, format))
+                Some(line.text(
+                    value,
+                    view.scale.mode,
+                    self.overlay_price_format(line.overlay),
+                ))
             })
             .collect()
     }
@@ -481,7 +582,6 @@ impl ChartCard {
         delayed_tag: Option<TagBand>,
     ) {
         let half = style.tag_half_height();
-        let format = self.appearance.price_format();
         let mode = view.scale.mode;
         let mut inside = Vec::new();
         for line in frame
@@ -498,7 +598,7 @@ impl ChartCard {
             if !plot.y_range().contains(y) {
                 continue;
             }
-            let text = line.text(value, mode, format);
+            let text = line.text(value, mode, self.overlay_price_format(line.overlay));
             match line.mapping {
                 Mapping::Main { .. } => axis.push((y, line.color(), AxisLabel::Price(text))),
                 _ => inside.push((y, line.color(), AxisLabel::Inside(text))),

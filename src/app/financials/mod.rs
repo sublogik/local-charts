@@ -53,11 +53,15 @@ pub(super) struct FinancialsWindow {
     open_sec: Arc<AtomicBool>,
 }
 
-fn viewport_id() -> egui::ViewportId {
+pub(in crate::app) fn viewport_id() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("degenview-financials")
 }
 
 impl FinancialsWindow {
+    pub(super) fn is_open(&self) -> bool {
+        lock(&self.shown).instrument.is_some()
+    }
+
     /// Shows `instrument`'s financials, bringing the window forward if it is already open. With
     /// no `place` the window stays on the page it was on.
     pub(super) fn open(&self, ctx: &egui::Context, instrument: InstrumentId, place: Option<Place>) {
@@ -76,7 +80,12 @@ impl FinancialsWindow {
 
     /// Keeps the window up while a stock is chosen. Returns `true` when the user asked to open
     /// SEC EDGAR settings.
-    pub(super) fn sync_viewport(&self, ctx: &egui::Context, sources: Option<Sources>) -> bool {
+    pub(super) fn sync_viewport(
+        &self,
+        ctx: &egui::Context,
+        sources: Option<Sources>,
+        desktop: &crate::host::update::desktop::Desktop,
+    ) -> bool {
         let open_sec = self.open_sec.swap(false, Ordering::AcqRel);
         let (Some(sources), Some(symbol)) = (
             sources,
@@ -85,6 +94,7 @@ impl FinancialsWindow {
                 .as_ref()
                 .map(|instrument| instrument.symbol.clone()),
         ) else {
+            desktop.note_viewport_focus(viewport_id(), false);
             return open_sec;
         };
         let builder = crate::ui::window::chrome::branded(
@@ -94,18 +104,29 @@ impl FinancialsWindow {
                 .with_min_inner_size([financials::MIN_WIDTH, 480.0]),
         );
         let window = self.clone();
+        let desktop = desktop.clone();
         ctx.show_viewport_deferred(viewport_id(), builder, move |ui, _class| {
-            window.show(ui, &sources);
+            window.show(ui, &sources, &desktop);
         });
         open_sec
     }
 
-    fn show(&self, ui: &mut egui::Ui, sources: &Sources) {
+    fn show(
+        &self,
+        ui: &mut egui::Ui,
+        sources: &Sources,
+        desktop: &crate::host::update::desktop::Desktop,
+    ) {
         let mut shown = lock(&self.shown);
         if ui.input(|input| input.viewport().close_requested()) {
             shown.instrument = None;
+            desktop.note_viewport_focus(ui.ctx().viewport_id(), false);
             return;
         }
+        let focused = ui.input(|input| {
+            input.viewport().focused == Some(true) && input.viewport().minimized != Some(true)
+        });
+        desktop.note_viewport_focus(ui.ctx().viewport_id(), focused);
         let Shown { instrument, view } = &mut *shown;
         let Some(instrument) = instrument else {
             return;

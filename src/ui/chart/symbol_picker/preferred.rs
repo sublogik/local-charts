@@ -11,6 +11,7 @@ use eframe::egui::{Context, Rect, Ui, pos2};
 pub(super) struct Selection {
     waiting: Option<(DataSource, Keys)>,
     waiting_best: Option<Keys>,
+    waiting_contract: Option<Keys>,
     pub(super) missing: Option<DataSource>,
     pub(super) announced: bool,
     /// Keep a keyboard-selected listing stable if another feed inserts
@@ -150,8 +151,8 @@ impl SymbolPicker {
 
     pub(super) fn restore_highlight(&mut self, rows: &Rows) {
         if let Some(manual) = &self.selection_intent.manual
+            && rows.get(self.highlight).and_then(identity).as_ref() != Some(manual)
             && let Some(i) = rows
-                .items
                 .iter()
                 .position(|row| identity(row).as_ref() == Some(manual))
         {
@@ -161,9 +162,7 @@ impl SymbolPicker {
 
     pub(super) fn chose_row(&mut self, row: &Item) {
         self.cancel_selection();
-        if !self.priority(&self.lookup()).is_empty()
-            || self.lookup().requests_ibkr_future(self.scope)
-        {
+        if self.scope.searches() && !self.in_chain() && self.scope != Scope::Predictions {
             self.selection_intent.manual = identity(row);
         }
     }
@@ -181,6 +180,19 @@ impl SymbolPicker {
             }
             return;
         }
+        if self.in_chain() {
+            if self.options.requested().is_some() {
+                if keys.pick && searching {
+                    self.selection_intent.waiting_contract = Some(std::mem::take(keys));
+                    ctx.request_repaint();
+                } else if !searching
+                    && let Some(saved) = self.selection_intent.waiting_contract.take()
+                {
+                    *keys = saved;
+                }
+            }
+            return;
+        }
         if !keys.pick {
             return;
         }
@@ -195,7 +207,11 @@ impl SymbolPicker {
         let lookup = self.lookup();
         let Some(&feed) = self.priority(&lookup).first() else {
             if searching
-                && self.highlighted.is_none()
+                && self
+                    .highlighted
+                    .as_ref()
+                    .and_then(Item::market)
+                    .is_none_or(|hit| !self.search.answered(&lookup, self.scope, hit.source))
                 && !lookup.is_empty()
                 && !lookup.requests_ibkr_future(self.scope)
                 && !self.in_chain()
@@ -227,10 +243,12 @@ impl SymbolPicker {
         if self.selection_intent.waiting_best.is_some() {
             // With no preferred feed and no visible result at the time of
             // submission, an early partial name is not the user's ticker.
-            let query = self.lookup().query;
-            if let Some(row) = rows.items.iter().find(|row| {
-                row.market()
-                    .is_some_and(|hit| exact(hit, hit.source, &query))
+            let lookup = self.lookup();
+            if let Some(row) = rows.iter().find(|row| {
+                row.market().is_some_and(|hit| {
+                    self.search.succeeded(&lookup, self.scope, hit.source)
+                        && exact(hit, hit.source, &lookup.query)
+                })
             }) {
                 return Some((row.clone(), self.selection_intent.waiting_best.take()?));
             }

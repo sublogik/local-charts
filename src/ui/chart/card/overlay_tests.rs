@@ -94,6 +94,76 @@ fn plot_covers(points: &[Pos2]) -> (f32, f32) {
 }
 
 #[test]
+fn lane_d4_overlay_recreated_after_timeframe_change_uses_fresh_prices() {
+    use local_charts_market_core::Timeframe;
+    let mut rig = harness(&[("ETHUSDT", market(4, |n| 10.0 + n as f64))]);
+    let bars = market(4, |_| 100.0);
+    rig.card.set_market_revision(10);
+    let first = rig
+        .card
+        .overlay_frame(&bars, 0, 4, ChartType::Candles, Some(100.0));
+    assert_eq!(first.lines[0].values[3], Some(13.0));
+    let list = rig.card.overlay_list().clone();
+    // A switch to 15m drops the last holder of the hourly feed. Go back while loading.
+    rig.card.set_timeframe(Timeframe::MINUTE_15);
+    rig.card.set_market_revision(11);
+    rig.card.set_overlays(
+        list.clone(),
+        vec![OverlayFeed::empty(OverlayStatus::Loading)],
+        2,
+        DataSource::Binance,
+        "BTCUSDT",
+    );
+    rig.card.set_timeframe(Timeframe::HOUR_1);
+    rig.card.set_market_revision(12);
+    // A new Series starts at revision 0, then its first batch increments it to 1 again.
+    rig.card.set_overlays(
+        list,
+        vec![feed(market(
+            4,
+            |n| if n == 3 { 17.0 } else { 10.0 + n as f64 },
+        ))],
+        3,
+        DataSource::Binance,
+        "BTCUSDT",
+    );
+    let id = rig.card.overlay_list().iter().next().unwrap().id;
+    assert_eq!(rig.card.overlay_last_price(id), Some(17.0));
+    let fresh = rig
+        .card
+        .overlay_frame(&bars, 0, 4, ChartType::Candles, Some(100.0));
+    assert_eq!(
+        fresh.lines[0].values[3],
+        Some(17.0),
+        "line and legend disagree after returning to 1H"
+    );
+}
+
+#[test]
+fn lane_d3_chart_realigns_overlays_when_an_interior_bar_moves() {
+    let mut rig = harness(&[("ETHUSDT", market(4, |n| 10.0 + n as f64))]);
+    let bars = market(4, |_| 100.0);
+    let mut before = bars.clone();
+    before.remove(2);
+    let mut after = bars;
+    after.remove(1);
+    rig.card.set_market_revision(1);
+    let first = rig
+        .card
+        .overlay_frame(&before, 0, 3, ChartType::Candles, Some(100.0));
+    assert_eq!(first.lines[0].values[1], Some(11.0));
+    rig.card.set_market_revision(2);
+    let revised = rig
+        .card
+        .overlay_frame(&after, 0, 3, ChartType::Candles, Some(100.0));
+    assert_eq!(
+        revised.lines[0].values[1],
+        Some(12.0),
+        "the compared market must follow the revised hour on the chart"
+    );
+}
+
+#[test]
 fn an_overlay_is_one_line_on_the_charts_bars() {
     let mut chart = harness(&[("ETHUSDT", market(300, |n| 4_000.0 + n as f64))]);
     let shapes = settle(&mut chart);
@@ -836,4 +906,81 @@ fn a_point_placed_on_the_card_of_compared_markets_is_the_drawings() {
     grid_frame(&mut chart);
     assert!(!chart.card.layer.is_placing());
     assert_eq!(chart.commands.len(), 1);
+}
+
+#[test]
+fn overlay_tags_use_each_overlay_price_format() {
+    let mut rig = Harness::new(ChartCanvas::default());
+    // Main chart is BTCUSDT pinned to 0 decimal places.
+    rig.card.appearance_mut().axis_decimals = Some(0);
+    let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+    let mut list = OverlayList::new();
+    let crate::model::overlay::AddOutcome::Added(cap_id) = list.add(
+        &main,
+        InstrumentId::new(DataSource::CryptoCap, "TOTAL"),
+        None,
+    ) else {
+        panic!("cap overlay");
+    };
+    let crate::model::overlay::AddOutcome::Added(fx_id) =
+        list.add(&main, InstrumentId::new(DataSource::Oanda, "EUR_USD"), None)
+    else {
+        panic!("fx overlay");
+    };
+    list.set_scale(cap_id, ScaleChoice::Own);
+    list.set_scale(fx_id, ScaleChoice::Own);
+    let feeds = vec![
+        feed(market(300, |_| 2_500_000_000_000.0)),
+        feed(market(300, |_| 1.23456)),
+    ];
+    rig.card
+        .set_overlays(list, feeds, 1, DataSource::Binance, "BTCUSDT");
+    let (drawn, _) = rig.draw();
+    let labels: Vec<&str> = drawn
+        .texts
+        .iter()
+        .map(|(_, text, _)| text.as_str())
+        .collect();
+    assert!(
+        labels.iter().any(|text| text.contains('T')),
+        "CRYPTOCAP:TOTAL overlay must format in units (T): {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|text| text.contains("1.23456")),
+        "OANDA:EUR_USD overlay must preserve 5 decimals: {labels:?}"
+    );
+
+    let mut rig = Harness::new(ChartCanvas::default());
+    rig.card.appearance_mut().axis_small_prices = crate::model::SmallPrices::Decimals;
+    let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+    let mut list = OverlayList::new();
+    let crate::model::overlay::AddOutcome::Added(pepe_id) = list.add(
+        &main,
+        InstrumentId::new(DataSource::Binance, "PEPEUSDT"),
+        None,
+    ) else {
+        panic!("pepe overlay");
+    };
+    list.set_scale(pepe_id, ScaleChoice::Own);
+    rig.card.set_overlays(
+        list,
+        vec![feed(market(300, |_| 0.00001234))],
+        1,
+        DataSource::Binance,
+        "BTCUSDT",
+    );
+    let (drawn, _) = rig.draw();
+    let labels: Vec<&str> = drawn
+        .texts
+        .iter()
+        .map(|(_, text, _)| text.as_str())
+        .collect();
+    assert!(
+        labels.iter().any(|text| text.contains("0.0000123")),
+        "BINANCE:PEPEUSDT overlay must respect SmallPrices::Decimals: {labels:?}"
+    );
+    assert!(
+        labels.iter().all(|text| !text.contains('₄')),
+        "BINANCE:PEPEUSDT overlay must not use zero-count subscript: {labels:?}"
+    );
 }

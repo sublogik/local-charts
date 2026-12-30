@@ -5,7 +5,7 @@ use super::Ibkr;
 use crate::error::ErrorKind;
 use crate::ports::fakes::{GatewayAsked, Rig};
 use crate::ports::gateway::{
-    Bar, BarFeed, Error, MarketDataKind, OptionMark, Price, PriceBasis, Share, Stamp,
+    Bar, BarFeed, Error, MarketDataKind, OptionMark, Price, PriceBasis, Priced, Share, Stamp,
 };
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::options::{OptionChains, OptionQuote};
@@ -641,6 +641,22 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
     assert!(quotes["BRK.B"].market_closed);
     assert!(!quotes["BRK.B"].delayed);
     assert_eq!(quotes["BRK.B"].timestamp_ms, Some(OPEN));
+}
+
+#[test]
+fn a_share_waiting_for_a_line_is_told_from_one_without_a_price() {
+    let rig = Rig::new();
+    rig.gateway.answer_priced(Priced {
+        waiting: vec!["BRK B".to_owned()],
+        ..Priced::default()
+    });
+    let requests = ["BRK.B", "NOPE"].map(|text| QuoteRequest::plain(DataSource::Ibkr, text));
+    let fetched = venue(&rig).fetch_quotes(Market::Spot, &requests).unwrap();
+    assert_eq!(
+        fetched.outcome.waiting.into_iter().collect::<Vec<_>>(),
+        ["BRK.B"]
+    );
+    assert!(fetched.outcome.failed.is_empty(), "no backoff for the rest");
 }
 
 #[test]

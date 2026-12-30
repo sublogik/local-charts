@@ -364,7 +364,38 @@ impl Drop for Place<'_> {
     }
 }
 
+impl History {
+    /// How many requests for different charts could be sent at `now` without one waiting, behind
+    /// those that wait already. `limit` is [`open_limit`] now.
+    fn spare(&mut self, limit: usize, now: Instant) -> usize {
+        self.recover(now);
+        if self.paused_until.is_some_and(|until| until > now) {
+            // Nothing waits now: what is asked is refused at once, with the reason.
+            return BURST as usize;
+        }
+        let owed = self
+            .refilled
+            .map_or(Duration::ZERO, |end| end.saturating_duration_since(now));
+        let sends = if self.spacing == SPACING {
+            BURST.saturating_sub(owed.as_nanos().div_ceil(SPACING.as_nanos()) as u32)
+        } else if owed.is_zero() && self.waiting.is_empty() {
+            // The slow rate has no burst to keep a part of. While nothing waits there is room.
+            BURST
+        } else {
+            0
+        };
+        (sends as usize)
+            .min(limit.saturating_sub(self.open))
+            .saturating_sub(self.waiting.len())
+    }
+}
+
 impl Pacing {
+    /// See [`History::spare`]. `limit` is [`open_limit`] now.
+    pub(super) fn spare(&self, limit: usize) -> usize {
+        lock(&self.0.history).spare(limit, Instant::now())
+    }
+
     /// Waits for `ask`'s turn. `urgency` is asked again meanwhile: a study can come to wait for
     /// what the backfill of a chart asked first. `go_on` ends the wait with its error.
     pub(super) fn wait(
@@ -522,8 +553,11 @@ mod tests {
         let mut pace = History::default();
         let start = Instant::now();
         for n in 0..BURST {
+            assert_eq!(pace.spare(OPEN, start), (BURST - n) as usize);
             pace.admit(&n.to_string(), DAILY, None, start).unwrap();
         }
+        assert_eq!(pace.spare(OPEN, start), 0);
+        assert_eq!(pace.spare(OPEN, start + SPACING), 1);
         assert_eq!(pace.admit("more", DAILY, None, start), Err(SPACING));
         for n in 1..=50 {
             let now = start + n * SPACING;
@@ -537,6 +571,31 @@ mod tests {
         }
         assert!(pace.admit("more", DAILY, None, idle).is_err());
         assert_eq!(pace.recent.len(), BURST as usize);
+    }
+
+    /// What the phone link asks before it sends a request of its own.
+    #[test]
+    fn room_for_a_phone_counts_what_is_open_what_waits_and_a_slow_rate() {
+        let mut pace = History::default();
+        let start = Instant::now();
+        let whole = BURST as usize;
+        pace.open = OPEN - 3;
+        assert_eq!(pace.spare(OPEN, start), 3);
+        let id = pace.join(ask("AAPL", DAILY, None), Urgency::Shown, start);
+        assert_eq!(pace.spare(OPEN, start), 2);
+        pace.leave(id);
+        pace.open = 0;
+
+        let until = pace.refused(start);
+        assert_eq!(pace.spare(OPEN, start), whole, "refused, not kept waiting");
+        // Slow, but not shut: one at a time, and never behind another.
+        assert_eq!(pace.spare(OPEN, until), whole);
+        let id = pace.join(ask("AAPL", DAILY, None), Urgency::Older, until);
+        assert_eq!(pace.spare(OPEN, until), 0);
+        pace.leave(id);
+        pace.admit("AAPL", DAILY, None, until).unwrap();
+        assert_eq!(pace.spare(OPEN, until), 0);
+        assert_eq!(pace.spare(OPEN, until + SLOW_SPACING), whole);
     }
 
     #[test]

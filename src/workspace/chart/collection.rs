@@ -5,6 +5,7 @@ use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::trading::TradingHub;
 use crate::i18n::tr;
 use crate::model::chart::price_scale::PriceScaleMode;
+use crate::model::panel::slot::Content;
 use crate::model::pine::bundled;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
@@ -43,7 +44,7 @@ pub struct ChartSummary {
     pub indicators: IndicatorConfig,
     /// `(instance id, script name)` of each applied Pine script.
     pub pine_instances: Vec<(u64, String)>,
-    /// The ids of the bundled indicators drawn on the chart: applied, with their eye on.
+    /// The ids of bundled indicators drawn on this chart at its current timeframe.
     pub bundled_shown: Vec<&'static str>,
 }
 
@@ -86,10 +87,9 @@ impl ChartWorkspace {
     pub fn chart_summaries(&self) -> Vec<ChartSummary> {
         let focused = self.resolved_focused_id();
         let ordered = self
-            .columns
-            .iter()
-            .flat_map(|column| column.chart_ids().iter())
-            .filter_map(|id| self.charts.iter().find(|chart| chart.id == *id))
+            .charts_by_place()
+            .into_iter()
+            .filter_map(|id| self.charts.iter().find(|chart| chart.id == id))
             .filter(|chart| chart.is_market());
         ordered
             .map(|chart| ChartSummary {
@@ -102,7 +102,7 @@ impl ChartWorkspace {
                 loading: chart.loading,
                 error: chart.error.as_ref().map(provider_message::message),
                 focused: focused == Some(chart.id),
-                indicators: chart.indicators,
+                indicators: chart.indicators.clone(),
                 pine_instances: chart
                     .chart
                     .pine_instances()
@@ -113,7 +113,9 @@ impl ChartWorkspace {
                     .chart
                     .pine_instances()
                     .iter()
-                    .filter(|instance| instance.visible)
+                    .filter(|instance| {
+                        instance.runs_on(Some(chart.timeframe_in(self.shared_timeframe)))
+                    })
                     .filter_map(|instance| {
                         let id = instance
                             .script_id
@@ -166,7 +168,7 @@ impl ChartWorkspace {
         instrument: &InstrumentId,
         ctx: &egui::Context,
     ) -> AddChartOutcome {
-        if self.charts.is_empty()
+        if self.is_blank()
             && self.layout.active_view_id().is_none()
             && let Some(outcome) = self.open_in_last_layout(instrument, ctx)
         {
@@ -265,7 +267,7 @@ impl ChartWorkspace {
         {
             return Some(id);
         }
-        self.charts.first().map(|chart| chart.id)
+        self.first_shown()
     }
 
     /// A chart on `symbol` that starts fetching, in the look the user chose for new charts (see
@@ -279,7 +281,11 @@ impl ChartWorkspace {
         ctx: &egui::Context,
     ) -> Chart {
         // With unlinked timeframes a new chart starts on the one the user is looking at.
-        let timeframe = self.timeframe();
+        let timeframe = if self.sync.timeframe {
+            self.tab_timeframe()
+        } else {
+            self.timeframe()
+        };
         let symbol = symbol.into();
         let mut chart = if crate::paths::PERSONAL
             && source.trades_us_session()
@@ -320,6 +326,7 @@ impl ChartWorkspace {
         self.charts.push(chart);
         self.place_in_grid(id);
         self.focused = Some(id);
+        self.inherit_studies(id);
     }
 
     /// A second chart like `chart_id`, with its drawings, indicators, scripts and view, under an
@@ -338,8 +345,10 @@ impl ChartWorkspace {
         saved.id = self.fresh_id();
         saved.drawings.regroup();
         let id = saved.id;
-        self.charts
-            .push(Chart::restored(saved, self.shared_timeframe, ctx));
+        let copy = Chart::restored(saved, self.shared_timeframe, ctx);
+        self.history
+            .include_linked_chart(&copy, &self.charts, &Default::default());
+        self.charts.push(copy);
         Some(id)
     }
 
@@ -519,10 +528,23 @@ impl ChartWorkspace {
         self.charts.retain(|chart| chart.id != chart_id);
         self.reconcile_selection();
         self.history.forget_chart(chart_id);
+        let place = self.panels.slots.place_of(chart_id);
         if self.focused == Some(chart_id) {
-            self.focused = grid::neighbour(&self.columns, chart_id);
+            self.focused = grid::neighbour(&self.columns, place).and_then(|beside| {
+                match self.panels.slots.shown_at(beside) {
+                    Content::Chart(id) => Some(id),
+                    Content::Panel(_) => None,
+                }
+            });
         }
-        grid::remove(&mut self.columns, chart_id);
+        if place == chart_id {
+            grid::remove(&mut self.columns, chart_id);
+        } else {
+            self.lift(chart_id);
+        }
+        if self.is_alone() || !self.panels.slots.is_plain() || place != chart_id {
+            self.after_leaving();
+        }
         // The replay moves onto another chart's bars.
         if self.replay.steps_through(chart_id) {
             self.replay.rebase_on_new_bars(None);
@@ -531,11 +553,12 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn focus_chart(&mut self, chart_id: u64) {
-        if self.focused == Some(chart_id) {
+        if self.focused == Some(chart_id) && !self.panels.slots.is_behind(chart_id) {
             return;
         }
         if self.charts.iter().any(|chart| chart.id == chart_id) {
             self.focused = Some(chart_id);
+            self.panels.slots.bring_forward(chart_id);
         }
     }
 
@@ -711,6 +734,77 @@ mod tests {
     use crate::workspace::PersistedWorkspace;
     use crate::workspace::test_support::empty_workspace;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn comparing_markets_releases_the_price_bar_lock_before_axis_drags() {
+        use crate::model::overlay::OverlayCommand;
+        use crate::workspace::chart::snapshot::select_tests::{Rig, series};
+        for action in ["compare", "undo removal", "redo add"] {
+            // No history, socket or logo request. Draw the same synthetic chart as the grid tests.
+            let mut workspace = empty_workspace(1);
+            let id = workspace.fresh_id();
+            let mut chart = Chart::blank(id, "BTCUSDT", DataSource::Binance);
+            chart.chart.appearance_mut().canvas.status_line.logo = false;
+            chart.candles = series(300).into();
+            workspace.charts.push(chart);
+            workspace.place_in_grid(id);
+            workspace.focus_chart(id);
+            let mut rig = Rig {
+                ctx: egui::Context::default(),
+                paper: crate::host::paper::PaperHost::load(workspace.store.clone()),
+                workspace,
+                ids: vec![id],
+                time: 0.0,
+                focused: true,
+                studio: false,
+                cursor: egui::CursorIcon::Default,
+                freed: Vec::new(),
+                labels: Default::default(),
+                words: Vec::new(),
+            };
+            let other = InstrumentId::new(DataSource::Binance, "ETHUSDT");
+            if action != "compare" {
+                rig.workspace.add_overlay(id, other.clone(), None);
+                if action == "undo removal" {
+                    rig.workspace
+                        .apply_overlay_command(id, OverlayCommand::RemoveAll);
+                } else {
+                    rig.workspace.undo(&rig.ctx);
+                }
+            }
+            rig.settle();
+            assert_eq!(rig.workspace.charts[0].scale_mode, PriceScaleMode::Regular);
+            assert!(
+                rig.workspace.charts[0]
+                    .chart
+                    .toggle_price_bar_ratio(PriceScaleMode::Regular)
+            );
+            rig.settle();
+            assert!(rig.card(0).price_bar_ratio_locked());
+            let bars = rig.card(0).visible_candles();
+            match action {
+                "compare" => {
+                    rig.workspace.add_overlay(id, other, None);
+                }
+                "undo removal" => rig.workspace.undo(&rig.ctx),
+                _ => rig.workspace.redo(&rig.ctx),
+            }
+            assert_eq!(rig.workspace.charts[0].scale_mode, PriceScaleMode::Percent);
+            assert!(
+                !rig.card(0).price_bar_ratio_locked(),
+                "{action} left the price-to-bar lock set before the next frame"
+            );
+            let axis = rig.frame_of(0).right_center() - egui::vec2(14.0, 0.0);
+            rig.press(axis);
+            assert!(!rig.card(0).price_bar_ratio_locked(), "{action}");
+            let prices = rig.card(0).saved_viewport().price_range;
+            let to = axis - egui::vec2(0.0, 50.0);
+            rig.drag_to(axis, to);
+            rig.release(to);
+            assert_ne!(rig.card(0).saved_viewport().price_range, prices, "{action}");
+            assert_eq!(rig.card(0).visible_candles(), bars, "{action}");
+        }
+    }
 
     #[test]
     fn a_new_chart_starts_from_the_default_template_and_the_others_keep_their_look() {
@@ -1234,7 +1328,7 @@ mod tests {
             .iter_mut()
             .find(|chart| chart.id == chart_id)
             .unwrap()
-            .candles = candles.clone();
+            .candles = candles.clone().into();
         let request = ReadingRequest {
             readings: vec![Reading::Rsi],
             ema_period: 20,

@@ -5,32 +5,18 @@ use crate::host::update::{Phase, UpdateView};
 use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use eframe::egui::{
-    self, Color32, CornerRadius, Galley, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
-};
+use eframe::egui::{self, Color32, Galley, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 
-const HEIGHT: f32 = 22.0;
-/// Square-ish like the tab strip's other small controls, not a capsule.
+const HEIGHT: f32 = 24.0;
 const RADIUS: f32 = 6.0;
-const PADDING: f32 = 10.0;
-/// The glyph inside the badge, and the badge itself (a rounded square concentric with the mark's
-/// corners: `RADIUS - BADGE_INSET`).
-const ICON: f32 = 10.0;
-const BADGE: f32 = 16.0;
-const BADGE_INSET: f32 = (HEIGHT - BADGE) / 2.0;
-const ICON_GAP: f32 = 6.0;
-/// A call to action breathes this many times when it appears, then holds still: a mark that
-/// pulsed forever would keep the app repainting and turn into noise.
-const PULSE_PERIOD: f64 = 1.6;
-const PULSE_COUNT: f64 = 3.0;
-/// Text and glyphs on the tint (the badge and the filled call to action): near-black with a warm
-/// cast, which reads on orange and red where white does not.
-const ON_TINT: Color32 = Color32::from_rgb(38, 22, 0);
+const PADDING: f32 = 8.0;
+const ICON: f32 = 14.0;
+const ICON_GAP: f32 = 5.0;
 /// Room between the indicator and what is to its left, and to the window's edge.
 const GAP: f32 = 8.0;
 const EDGE: f32 = 10.0;
-/// The progress capsule keeps one width so the strip doesn't re-flow as the percent grows.
+/// The progress label keeps one width so the strip doesn't re-flow as the percent grows.
 const PROGRESS_WIDTH: f32 = 104.0;
 
 /// What the mark looks like and says for a phase; `None` for a phase with nothing to show.
@@ -38,18 +24,15 @@ const PROGRESS_WIDTH: f32 = 104.0;
 pub struct Look {
     pub label: String,
     pub tooltip: String,
-    pub tint: Color32,
     pub icon: Option<Icon>,
-    /// Filled with the tint (the restart call to action) rather than outlined by it.
-    pub filled: bool,
-    /// Overall progress, when installing: the capsule is drawn as a bar.
+    /// Overall progress, when installing.
     pub progress: Option<f32>,
     /// Whether a click does anything.
     pub clickable: bool,
 }
 
 pub fn look(view: &UpdateView) -> Option<Look> {
-    let (label, tooltip, tint, icon, filled, progress, clickable) = match &view.phase {
+    let (label, tooltip, icon, progress, clickable) = match &view.phase {
         Phase::Available {
             version,
             installable,
@@ -69,18 +52,14 @@ pub fn look(view: &UpdateView) -> Option<Look> {
                 ),
                 (false, None) => tr!("Local Charts {version} is available.", version = version),
             },
-            kit::ORANGE,
             Some(Icon::ArrowUp),
-            false,
             None,
             true,
         ),
         Phase::Installing(progress) => (
             tr!("Updating {percent}%", percent = percent(progress.fraction)),
             progress.stage.label().to_owned(),
-            kit::ORANGE,
             None,
-            false,
             Some(progress.fraction),
             false,
         ),
@@ -90,18 +69,14 @@ pub fn look(view: &UpdateView) -> Option<Look> {
                 "Local Charts {version} is ready. Restart to finish updating.",
                 version = version
             ),
-            kit::ORANGE,
-            Some(Icon::Cycle),
-            true,
+            Some(Icon::Restart),
             None,
             true,
         ),
         Phase::InstallFailed { message, .. } => (
             tr!("Update failed").to_owned(),
             tr!("{message} Click to try again.", message = message),
-            kit::RED,
             Some(Icon::Triangle),
-            false,
             None,
             true,
         ),
@@ -112,35 +87,10 @@ pub fn look(view: &UpdateView) -> Option<Look> {
     Some(Look {
         label,
         tooltip,
-        tint,
         icon,
-        filled,
         progress,
         clickable,
     })
-}
-
-impl Look {
-    /// The glyph sits in a solid badge on an outlined mark; on a filled one it is drawn bare.
-    fn badge(&self) -> bool {
-        self.icon.is_some() && !self.filled && self.progress.is_none()
-    }
-
-    /// Whether the mark asks to be noticed (as opposed to reporting progress).
-    fn attention(&self) -> bool {
-        self.clickable && self.progress.is_none()
-    }
-}
-
-/// The tint as text on the strip: as is on dark, deepened on light so it keeps its contrast.
-fn text_tint(tint: Color32) -> Color32 {
-    theme::pick(tint, darken(tint, 0.62))
-}
-
-/// `color` with its channels scaled by `factor`, staying opaque (`gamma_multiply` scales alpha too).
-fn darken(color: Color32, factor: f32) -> Color32 {
-    let scale = |channel: u8| (f32::from(channel) * factor).round() as u8;
-    Color32::from_rgb(scale(color.r()), scale(color.g()), scale(color.b()))
 }
 
 /// 0 to 100, for a 0 to 1 fraction.
@@ -167,16 +117,14 @@ pub fn layout(ui: &Ui, view: Option<&UpdateView>) -> Option<Layout> {
     let label = kit::galley(
         ui,
         &look.label,
-        kit::size::CAPTION + 1.5,
+        kit::size::CAPTION + 1.0,
         kit::MEDIUM,
         // Painted in `show` with the colour the phase needs.
         Color32::PLACEHOLDER,
         f32::INFINITY,
     );
     let width = if look.progress.is_some() {
-        PROGRESS_WIDTH
-    } else if look.badge() {
-        BADGE_INSET + BADGE + ICON_GAP + label.size().x + PADDING
+        PROGRESS_WIDTH.max(label.size().x + PADDING * 2.0)
     } else if look.icon.is_some() {
         PADDING + ICON + ICON_GAP + label.size().x + PADDING
     } else {
@@ -202,151 +150,61 @@ pub fn show(ui: &mut Ui, layout: &Layout, right: f32, top: f32, height: f32) -> 
         Sense::hover()
     };
     let response = ui.interact(rect, egui::Id::unique("update-indicator"), sense);
-    let response = crate::ui::accessibility::label(response, &look.tooltip)
-        .on_hover_text(&look.tooltip)
-        .on_hover_cursor(if look.clickable {
-            egui::CursorIcon::PointingHand
-        } else {
-            egui::CursorIcon::Default
-        });
-    let hovered = response.hovered() && look.clickable;
-    let pressed = response.is_pointer_button_down_on();
-    // 0 to 1, eased, so hovering fades in rather than snapping.
-    let lift = ui
-        .ctx()
-        .animate_bool_with_time(response.id.with("hover"), hovered, 0.12);
+    let response = crate::ui::accessibility::button(response, &look.tooltip, look.clickable)
+        .on_hover_text(&look.tooltip);
+    let response = if look.clickable {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
     let painter = ui.painter();
-    let rounding = CornerRadius::same(RADIUS as u8);
-
-    if look.attention() {
-        paint_pulse(ui, rect, &look.label, look.tint);
-    }
-    if lift > 0.0 {
-        // A soft ring that appears around the mark under the pointer.
-        let grow = 3.0 * lift;
+    let center = rect.center();
+    let mut x = center.x - layout.label.size().x / 2.0;
+    if let Some(fraction) = look.progress {
+        let line = Rect::from_min_max(
+            pos2(rect.left() + PADDING, rect.bottom() - 2.0),
+            pos2(rect.right() - PADDING, rect.bottom()),
+        );
+        paint_progress(painter, line, fraction, theme::text_primary(), 1.0);
+    } else {
+        // Match the quiet actions beside the version. A ready download can
+        // stay here for the entire session without requesting animation frames.
+        let fill = if response.is_pointer_button_down_on() {
+            40
+        } else if response.hovered() {
+            27
+        } else {
+            14
+        };
+        painter.rect_filled(rect, RADIUS, theme::ink(fill));
         painter.rect_stroke(
-            rect.expand(grow),
-            RADIUS + grow,
-            Stroke::new(2.0, theme::with_alpha(look.tint, 0.22 * lift)),
+            rect,
+            RADIUS,
+            Stroke::new(1.0, theme::ink(if response.has_focus() { 105 } else { 25 })),
             StrokeKind::Inside,
         );
-    }
-
-    if let Some(fraction) = look.progress {
-        paint_progress(painter, rect, fraction, look.tint, RADIUS);
-    } else if look.filled {
-        let fill = if pressed {
-            darken(look.tint, 0.86)
-        } else {
-            look.tint.lerp_to_gamma(Color32::WHITE, 0.10 * lift)
-        };
-        painter.rect_filled(rect, rounding, fill);
-        paint_sheen(painter, rect, 0.22);
-    } else {
-        let alpha = if pressed { 0.30 } else { 0.15 + 0.08 * lift };
-        painter.rect_filled(rect, rounding, theme::with_alpha(look.tint, alpha));
-        paint_sheen(painter, rect, 0.06);
-    }
-    painter.rect_stroke(
-        rect,
-        RADIUS,
-        Stroke::new(1.0, border(look)),
-        StrokeKind::Inside,
-    );
-
-    let ink = if look.filled {
-        ON_TINT
-    } else if look.progress.is_some() {
-        theme::text_primary()
-    } else {
-        text_tint(look.tint)
-    };
-    let mut x = rect.left() + PADDING;
-    if look.progress.is_some() {
-        x = rect.center().x - layout.label.size().x / 2.0;
-    } else if look.badge() {
-        let badge = Rect::from_min_size(
-            pos2(rect.left() + BADGE_INSET, rect.center().y - BADGE / 2.0),
-            Vec2::splat(BADGE),
-        );
-        painter.rect_filled(badge, RADIUS - BADGE_INSET, look.tint);
         if let Some(icon) = look.icon {
+            x = rect.left() + PADDING;
+            let ink = if icon == Icon::Triangle {
+                kit::RED
+            } else {
+                theme::text_primary()
+            };
             icons::paint(
                 painter,
-                Rect::from_center_size(badge.center(), Vec2::splat(ICON)),
+                Rect::from_center_size(pos2(x + ICON / 2.0, center.y), Vec2::splat(ICON)),
                 icon,
-                ON_TINT,
+                ink,
             );
+            x += ICON + ICON_GAP;
         }
-        x = badge.right() + ICON_GAP;
-    } else if let Some(icon) = look.icon {
-        icons::paint(
-            painter,
-            Rect::from_center_size(pos2(x + ICON / 2.0, rect.center().y), Vec2::splat(ICON)),
-            icon,
-            ON_TINT,
-        );
-        x += ICON + ICON_GAP;
     }
     painter.galley(
-        pos2(x, rect.center().y - layout.label.size().y / 2.0),
+        pos2(x, center.y - layout.label.size().y / 2.0),
         layout.label.clone(),
-        ink,
+        theme::text_primary(),
     );
-    response.clicked()
-}
-
-/// The hairline around the mark: the tint itself, a little darker on the filled call to action so
-/// it still reads against its fill.
-fn border(look: &Look) -> Color32 {
-    if look.filled {
-        darken(look.tint, 0.75)
-    } else {
-        theme::with_alpha(look.tint, 0.55)
-    }
-}
-
-/// A faint light wash over the top half of the mark, which gives the flat fill some depth.
-fn paint_sheen(painter: &egui::Painter, rect: Rect, strength: f32) {
-    let top = Rect::from_min_max(
-        rect.min + vec2(1.0, 1.0),
-        pos2(rect.max.x - 1.0, rect.center().y),
-    );
-    let radius = (RADIUS - 1.0) as u8;
-    painter.rect_filled(
-        top,
-        CornerRadius {
-            nw: radius,
-            ne: radius,
-            sw: 0,
-            se: 0,
-        },
-        theme::with_alpha(Color32::WHITE, strength * 0.5),
-    );
-}
-
-/// A ring that grows off the mark and fades, `PULSE_COUNT` times from when this look first
-/// showed. Repaints only while it runs.
-fn paint_pulse(ui: &Ui, rect: Rect, label: &str, tint: Color32) {
-    let ctx = ui.ctx();
-    let now = ui.input(|input| input.time);
-    // Keyed on the label so a new phase (Update, then Restart) gets its own pulse.
-    let id = egui::Id::unique(("update-indicator-seen", label));
-    let began = ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
-    let elapsed = now - began;
-    if elapsed >= PULSE_PERIOD * PULSE_COUNT {
-        return;
-    }
-    let phase = (elapsed / PULSE_PERIOD).fract() as f32;
-    let grow = 7.0 * phase;
-    let fade = (1.0 - phase).powf(1.6);
-    ui.painter().rect_stroke(
-        rect.expand(grow),
-        RADIUS + grow,
-        Stroke::new(1.5, theme::with_alpha(tint, 0.5 * fade)),
-        StrokeKind::Outside,
-    );
-    ctx.request_repaint();
+    look.clickable && response.clicked()
 }
 
 /// A bar with corners of `radius`: a faint track in `tint` with the done part filled. Settings ▸
@@ -432,7 +290,8 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(ready.label, "Restart");
-        assert!(ready.filled && ready.clickable);
+        assert!(ready.clickable);
+        assert!(ready.tooltip.contains("1.2.3"));
 
         let failed = look(&view(Phase::InstallFailed {
             version: "1.2.3".to_owned(),
@@ -440,29 +299,30 @@ mod tests {
             message: "Checksum mismatch.".to_owned(),
         }))
         .unwrap();
-        assert_eq!(failed.tint, kit::RED);
+        assert!(failed.clickable);
         assert!(failed.tooltip.starts_with("Checksum mismatch."));
     }
 
-    /// egui waits out the whole delay of `request_repaint_after`, so an animation that asks for
-    /// "16 ms" runs below the display's rate: it asks for the next frame.
     #[test]
-    fn the_pulse_asks_for_every_frame() {
+    fn waiting_for_a_restart_does_not_keep_the_window_repainting() {
+        let update = view(Phase::Ready {
+            version: "1.2.3".to_owned(),
+        });
         let ctx = egui::Context::default();
-        let mut delay = Duration::MAX;
-        // The first frames are egui's own settling ones, which repaint whatever is drawn.
+        let mut delay = Duration::ZERO;
         for frame in 0..5 {
             let input = egui::RawInput {
                 time: Some(f64::from(frame) / 60.0),
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                paint_pulse(ui, ui.max_rect(), "Update", kit::RED);
+                let layout = layout(ui, Some(&update)).unwrap();
+                show(ui, &layout, 800.0, 0.0, 40.0);
             });
             output.textures_delta.clear();
             delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
         }
-        assert_eq!(delay, Duration::ZERO);
+        assert!(delay > Duration::ZERO);
     }
 
     #[test]
@@ -548,9 +408,7 @@ mod tests {
         ];
         for (name, phase) in phases {
             for light in [false, true] {
-                for (state, hover, frames) in
-                    [("rest", false, 60), ("pulse", false, 3), ("hover", true, 6)]
-                {
+                for (state, hover, frames) in [("rest", false, 5), ("hover", true, 6)] {
                     let mut screen = Screen::new(Vec2::new(220.0, 44.0));
                     screen.ctx.set_theme(if light {
                         egui::ThemePreference::Light

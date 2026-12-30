@@ -102,7 +102,7 @@ impl PersistedChart {
         if !self.source.takes_indicators() {
             return (IndicatorConfig::default(), Vec::new());
         }
-        let mut indicators = self.indicators;
+        let mut indicators = self.indicators.clone();
         let mut scripts = self.pine_instances.clone();
         if let Some(hidden) = indicators.take_legacy_rsi()
             && let Some(rsi) = bundled::find("rsi")

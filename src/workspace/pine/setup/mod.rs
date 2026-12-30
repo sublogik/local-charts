@@ -12,6 +12,7 @@ mod tests;
 use crate::host::pine::declaration::ScriptDeclaration;
 use crate::i18n::tr;
 use crate::model::indicators::catalog::EntryKey;
+use crate::model::indicators::intervals::Rule;
 use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
 use crate::model::pine::instance::PineInstance;
 use crate::model::pine::script::SavedScript;
@@ -66,6 +67,46 @@ struct Session {
 }
 
 impl Session {
+    fn revise(&mut self, declaration: Arc<ScriptDeclaration>) {
+        let Target::Add(waiting) = &self.target else {
+            return;
+        };
+        self.name = declaration
+            .title
+            .clone()
+            .unwrap_or_else(|| waiting.name.clone());
+        if !declaration.valid {
+            self.setup = InputSetup::begin_add(&Default::default());
+        } else if self.setup.schema() != &declaration.schema {
+            self.setup = InputSetup::begin_add(&declaration.schema);
+            self.prompt_hidden = false;
+        }
+        self.declaration = declaration;
+    }
+
+    /// Studio can apply or undo a revision while this chart waits for
+    /// a click. Check the active copy before asking and before committing.
+    fn linked_copy<'a>(&mut self, charts: &'a [Chart]) -> Option<&'a PineInstance> {
+        let Target::Add(waiting) = &mut self.target else {
+            return None;
+        };
+        let link = waiting.link()?;
+        let (chart, peer) = charts.iter().find_map(|chart| {
+            let peer = chart.chart.pine_instances().iter().find(|peer| {
+                peer.link() == Some(link)
+                    && peer.script_id == waiting.script_id
+                    && (waiting.script_id.is_some() || peer.source == waiting.source)
+            })?;
+            Some((chart, peer))
+        })?;
+        if peer.source != waiting.source || peer.name != waiting.name {
+            waiting.source.clone_from(&peer.source);
+            waiting.name.clone_from(&peer.name);
+            self.revise(chart.chart.declaration(peer));
+        }
+        Some(peer)
+    }
+
     /// The script a repick is for, if the chart still has it as it was.
     fn repicked<'a>(&self, chart: &'a Chart) -> Option<&'a PineInstance> {
         let Target::Repick { instance, source } = &self.target else {
@@ -121,9 +162,14 @@ pub(in crate::workspace) struct ScriptSetups {
 impl ScriptSetups {
     /// A script still waiting for its inputs goes on the chart as last saved.
     pub(in crate::workspace) fn take_saved_script(&mut self, saved: &SavedScript) {
+        let mut declared = None;
         for session in &mut self.queue {
-            if let Target::Add(instance) = &mut session.target {
-                instance.take_saved(saved);
+            if let Target::Add(instance) = &mut session.target
+                && instance.take_saved(saved)
+            {
+                let declaration =
+                    declared.get_or_insert_with(|| Arc::new(ScriptDeclaration::of(&saved.source)));
+                session.revise(Arc::clone(declaration));
             }
         }
     }
@@ -199,8 +245,17 @@ impl ChartWorkspace {
     /// Apply a picker choice once to each selected chart. The first result is
     /// also the single-chart API's result. Only a committed change goes in Undo.
     pub(super) fn add_script_to(&mut self, ids: &[u64], script: NewScript) -> AddOutcome {
+        self.add_script_with_rule(ids, script, Rule::default())
+    }
+
+    pub(super) fn add_script_with_rule(
+        &mut self,
+        ids: &[u64],
+        script: NewScript,
+        rule: Rule,
+    ) -> AddOutcome {
         let used = script.script_id.as_deref().map(EntryKey::of_script_id);
-        let outcome = self.place_script(ids, script);
+        let outcome = self.place_script(ids, script, rule);
         if outcome != AddOutcome::Refused
             && let Some(used) = used
         {
@@ -209,7 +264,7 @@ impl ChartWorkspace {
         outcome
     }
 
-    fn place_script(&mut self, ids: &[u64], script: NewScript) -> AddOutcome {
+    fn place_script(&mut self, ids: &[u64], script: NewScript, rule: Rule) -> AddOutcome {
         let mut selected = Vec::new();
         for &id in ids {
             if !selected.contains(&id)
@@ -230,6 +285,7 @@ impl ChartWorkspace {
         let mut prototype = PineInstance::new(0, script.script_id, &script.name, &script.source);
         prototype.set_input_values(&script.inputs);
         prototype.visible = script.visible;
+        prototype.set_rule(rule);
         if declaration.valid
             && let Ok(presets) = super::presets::read(&super::lock(&self.store))
         {
@@ -307,6 +363,10 @@ impl ChartWorkspace {
         else {
             return;
         };
+        if !instance.shows_on(Some(chart.timeframe_in(self.shared_timeframe))) {
+            self.say(tr!("Hidden on this timeframe"), false);
+            return;
+        }
         let declaration = chart.chart.declaration(instance);
         let Some(setup) = InputSetup::repicking(&declaration.schema) else {
             return;
@@ -416,9 +476,15 @@ impl ChartWorkspace {
                     true
                 }
                 Purpose::Add => true,
-                Purpose::Repick => !moved && session.repicked(chart).is_some(),
+                Purpose::Repick => {
+                    !moved
+                        && session.repicked(chart).is_some_and(|instance| {
+                            instance.shows_on(Some(chart.timeframe_in(self.shared_timeframe)))
+                        })
+                }
             }
         });
+        self.finish_setups();
         if first
             != self
                 .script_setups
@@ -487,12 +553,13 @@ impl ChartWorkspace {
     /// Applies the setups that have everything they asked for, each as one undo step.
     fn finish_setups(&mut self) {
         let mut finished = false;
-        while self
-            .script_setups
-            .queue
-            .front()
-            .is_some_and(|session| session.setup.step() == Step::Done)
-        {
+        while let Some(session) = self.script_setups.queue.front_mut() {
+            let current = session.linked_copy(&self.charts);
+            if session.setup.step() != Step::Done {
+                break;
+            }
+            // Take current reusable settings, never another chart's points.
+            let current = current.cloned();
             let Some(session) = self.script_setups.queue.pop_front() else {
                 return;
             };
@@ -507,6 +574,15 @@ impl ChartWorkspace {
             match session.target {
                 Target::Add(ref instance) => {
                     let mut instance = instance.as_ref().clone();
+                    if let Some(peer) = current {
+                        crate::model::pine::presets::copy_settings(
+                            &peer,
+                            &mut instance,
+                            &session.declaration.schema,
+                        );
+                        instance.study_rule = peer.study_rule;
+                        instance.visual_order = peer.visual_order;
+                    }
                     instance.set_input_values(&session.setup.values_on(&instance.input_values()));
                     let before = Snapshot::scripts_of(chart);
                     chart.chart.insert_pine_instance(instance);

@@ -272,7 +272,7 @@ pub(super) fn applied_info(view: &PineInstanceView) -> AppliedPineInfo {
         instance_id: instance.id.to_string(),
         script_id: instance.script_id.clone(),
         script_name: instance.name.clone(),
-        visible: instance.visible,
+        visible: instance.runs_on(Some(view.timeframe)),
         source_hash: crate::store::scripts::hash_source(&instance.source),
         run_status,
         error,

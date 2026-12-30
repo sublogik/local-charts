@@ -23,9 +23,17 @@ pub struct Spot<'a> {
     pub target: Option<u64>,
     /// Its tab is the only one of the only window, so it has no window to leave.
     pub alone: bool,
+    /// It is a panel in a slot, whose bar has the controls of its place. Otherwise it is as
+    /// docked: the charts are beside it.
+    pub in_panel: bool,
 }
 
 impl Spot<'_> {
+    /// It says itself where it goes: a panel leaves that to its slot.
+    fn moves(&self) -> bool {
+        self.place == Place::Docked && !self.in_panel
+    }
+
     /// Beside the charts one click on a row changes the chart. In a tab or window of its own it
     /// only selects the row, since opening it can bring another tab to the front.
     pub(in crate::ui::workspace::screener) fn click_opens(&self) -> bool {
@@ -70,18 +78,14 @@ enum Menu {
 
 /// A window with a panel at its right: apart from the charts, or lying over them.
 fn dock_glyph(painter: &egui::Painter, r: Rect, fit: Fit, ink: Color32) {
-    let frame = r.shrink2(vec2(1.0, 2.0));
-    let line = Stroke::new(1.3, ink);
-    painter.rect_stroke(frame, 2.0, line, egui::StrokeKind::Inside);
-    let x = frame.left() + frame.width() * 0.58;
-    match fit {
-        Fit::Beside => {
-            painter.vline(x, frame.y_range(), line);
-        }
-        Fit::Over => {
-            painter.rect_filled(frame.with_min_x(x).shrink(2.4), 0.5, ink);
-        }
+    if fit == Fit::Over {
+        icons::paint(painter, r, Icon::Overlay, ink);
+        return;
     }
+    let frame = r.shrink2(vec2(1.0, 2.0));
+    let line = Stroke::new(1.3 * icons::STROKE_SCALE, ink);
+    painter.rect_stroke(frame, 2.0, line, egui::StrokeKind::Inside);
+    painter.vline(frame.left() + frame.width() * 0.58, frame.y_range(), line);
 }
 
 /// The chart tabs of a menu, this window's first. `last_used` offers whichever was used last.
@@ -304,7 +308,7 @@ pub(super) fn buttons(
     files: Option<bool>,
     hours: Option<&mut bool>,
 ) -> (f32, Option<Action>) {
-    let docked = spot.place == Place::Docked;
+    let docked = spot.moves();
     let y = header.center().y;
     let gray = theme::text_secondary();
     let mut action = None;
@@ -356,7 +360,7 @@ fn more_menu(
     hours: Option<&mut bool>,
 ) -> Option<Action> {
     let mut labels = Vec::new();
-    if spot.place == Place::Docked {
+    if spot.moves() {
         labels.extend([
             tr!("Show beside the charts"),
             tr!("Show over the charts"),
@@ -373,7 +377,7 @@ fn more_menu(
     if hours.is_some() {
         labels.push(tr!("Extended hours"));
     }
-    let above = spot.place == Place::Docked || hours.is_some();
+    let above = spot.moves() || hours.is_some();
     let mut action = None;
     kit::fitted_menu(ui, response, RectAlign::BOTTOM_END, &labels, |ui| {
         let mut choose = |ui: &mut Ui, row: kit::MenuRow, chosen: Action| {
@@ -382,7 +386,7 @@ fn more_menu(
                 ui.close();
             }
         };
-        if spot.place == Place::Docked {
+        if spot.moves() {
             choose(
                 ui,
                 kit::MenuRow {
@@ -427,7 +431,7 @@ fn more_menu(
             );
         }
         if let Some(hours) = hours {
-            if spot.place == Place::Docked {
+            if spot.moves() {
                 kit::menu_separator(ui);
             }
             let row = kit::MenuRow {
@@ -519,7 +523,7 @@ pub(in crate::ui::workspace::screener) fn row_menu(
             action = Some(Action::AddChart(ticker.to_owned()));
         }
         kit::menu_separator(ui);
-        if row(ui, Icon::Star, 3) {
+        if row(ui, Icon::Ribbon, 3) {
             action = Some(Action::Flag(tickers()));
         }
         if row(ui, Icon::CopyDoc, 4) {

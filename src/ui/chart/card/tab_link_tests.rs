@@ -170,23 +170,23 @@ impl Tabs {
     fn tick(&mut self) {
         let members: Vec<LinkMember> = (0..self.tabs.len())
             .map(|index| LinkMember {
-                tab: index as u64 + 1,
-                color: Some(LinkColor::Orange),
+                id: (index as u64 + 1).into(),
+                group: Some(LinkColor::Orange.into()),
                 market: None,
-                timeframe: Timeframe::HOUR_1,
+                timeframe: Some(Timeframe::HOUR_1),
             })
             .collect();
         let mut signals = Vec::new();
         for (index, tab) in self.tabs.iter_mut().enumerate() {
             // Newest wins, as the outbox keeps it.
             if let Some(last) = tab.said.pop() {
-                signals.push((index as u64 + 1, vec![last]));
+                signals.push(((index as u64 + 1).into(), vec![last]));
             }
             tab.said.clear();
         }
         for delivery in self.app.tick(&members, &self.table, signals) {
             if let LinkSignal::View(change) = delivery.signal {
-                self.tabs[delivery.target as usize - 1]
+                self.tabs[delivery.target.tab() as usize - 1]
                     .hub
                     .publish(ORIGIN, change);
             }

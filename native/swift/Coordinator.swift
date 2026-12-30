@@ -33,6 +33,8 @@ final class Coordinator: NSObject, CKSyncEngineDelegate, @unchecked Sendable {
     private var zoneID = CKRecordZone.ID(zoneName: "DegenViewZone", ownerName: CKCurrentUserDefaultName)
     /// What went wrong fetching our zone in the fetch that is running.
     private var zoneFetchError: Error?
+    /// An account failure recorded by `stage` so the paired `send` reports `send_error`.
+    private var stageError: (kind: String, message: String)?
 
     private let commands: AsyncStream<Data>
     private let commandSink: AsyncStream<Data>.Continuation
@@ -131,6 +133,7 @@ final class Coordinator: NSObject, CKSyncEngineDelegate, @unchecked Sendable {
             self.container = container
             zoneID = CKRecordZone.ID(zoneName: zoneName, ownerName: CKCurrentUserDefaultName)
             staged.removeAll()
+            stageError = nil
             self.engine = engine
         }
         registerForPushes()
@@ -202,8 +205,11 @@ final class Coordinator: NSObject, CKSyncEngineDelegate, @unchecked Sendable {
         else { return }
         let (_, hash) = await currentAccount()
         guard hash == expected else {
-            return fail("account_unavailable", "a different iCloud account is signed in")
+            let message = "a different iCloud account is signed in"
+            lock.withLock { stageError = ("account_unavailable", message) }
+            return fail("account_unavailable", message)
         }
+        lock.withLock { stageError = nil }
         var saves: [CKSyncEngine.PendingRecordZoneChange] = []
         var removals: [CKSyncEngine.PendingRecordZoneChange] = []
         for change in changes {
@@ -234,6 +240,16 @@ final class Coordinator: NSObject, CKSyncEngineDelegate, @unchecked Sendable {
     }
 
     private func send() async {
+        if let error = lock.withLock({
+            defer { stageError = nil }
+            return stageError
+        }) {
+            emitter.emit([
+                "event": "send_error", "kind": error.kind,
+                "message": error.message,
+            ])
+            return
+        }
         guard let engine = lockedEngine() else { return }
         do {
             try await engine.sendChanges()
@@ -283,6 +299,7 @@ final class Coordinator: NSObject, CKSyncEngineDelegate, @unchecked Sendable {
         lock.withLock {
             engine = nil
             staged.removeAll()
+            stageError = nil
         }
     }
 

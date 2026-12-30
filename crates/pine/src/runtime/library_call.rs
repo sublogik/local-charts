@@ -443,7 +443,7 @@ mod tests {
             .output()
             .plots
             .iter()
-            .map(|plot| plot.values.clone())
+            .map(|plot| plot.values.to_vec())
             .collect()
     }
 
@@ -575,9 +575,15 @@ mod tests {
         session.reclaim.collect_every_time();
         session.load_history(&chart, None, None).expect("runs");
         let out = session.output();
-        assert_eq!(out.plots[0].values, [Some(10.0), Some(30.0), Some(60.0)]);
-        assert_eq!(out.plots[1].values, [Some(100.0), Some(100.0), Some(100.0)]);
-        assert_eq!(out.plots[2].values, [None, Some(10.0), Some(20.0)]);
+        assert_eq!(
+            out.plots[0].values.to_vec(),
+            [Some(10.0), Some(30.0), Some(60.0)]
+        );
+        assert_eq!(
+            out.plots[1].values.to_vec(),
+            [Some(100.0), Some(100.0), Some(100.0)]
+        );
+        assert_eq!(out.plots[2].values.to_vec(), [None, Some(10.0), Some(20.0)]);
     }
 
     #[test]
@@ -748,16 +754,31 @@ mod tests {
             .load_history(&chart, None, None)
             .expect("library var and series declarations run");
         let out = session.output();
-        assert_eq!(out.plots[0].values, [Some(10.0), Some(20.0), Some(30.0)]);
-        assert_eq!(out.plots[1].values, [Some(0.0), Some(0.0), Some(0.0)]);
-        assert_eq!(out.plots[2].values, [Some(1.0), Some(1.0), Some(1.0)]);
-        assert_eq!(out.plots[3].values, [Some(1.0), Some(1.0), Some(1.0)]);
+        assert_eq!(
+            out.plots[0].values.to_vec(),
+            [Some(10.0), Some(20.0), Some(30.0)]
+        );
+        assert_eq!(
+            out.plots[1].values.to_vec(),
+            [Some(0.0), Some(0.0), Some(0.0)]
+        );
+        assert_eq!(
+            out.plots[2].values.to_vec(),
+            [Some(1.0), Some(1.0), Some(1.0)]
+        );
+        assert_eq!(
+            out.plots[3].values.to_vec(),
+            [Some(1.0), Some(1.0), Some(1.0)]
+        );
 
         session.reset(None);
         let next = [bar(0, hour - 1, 99.0), bar(hour, 2 * hour - 1, 88.0)];
         session
             .load_history(&next, None, None)
             .expect("reset clears library cache");
-        assert_eq!(session.output().plots[0].values, [Some(99.0), Some(88.0)]);
+        assert_eq!(
+            session.output().plots[0].values.to_vec(),
+            [Some(99.0), Some(88.0)]
+        );
     }
 }

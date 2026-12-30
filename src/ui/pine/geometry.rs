@@ -1244,10 +1244,10 @@ fn hidden_fill_values(pine: &VisualOutput, visible: VisibleBars) -> Vec<f64> {
             && pine.fills.iter().any(|fill| fill.anchors.has_plot(plot.id))
     }) {
         values.extend(
-            plot.values[visible.series_range(plot.values.len())]
-                .iter()
-                .chain(visible.ahead(&plot.ahead.values))
-                .flatten(),
+            visible
+                .series_range(plot.values.len())
+                .filter_map(|i| plot.values.at(i))
+                .chain(visible.ahead(&plot.ahead.values).iter().flatten().copied()),
         );
     }
     values
@@ -1623,11 +1623,16 @@ fn series_values_in_pane(pine: &VisualOutput, visible: VisibleBars) -> Vec<f64> 
     let mut values = Vec::new();
     for output in pine.plots.iter().filter(|o| o.display & DISPLAY_PANE != 0) {
         values.extend(
-            output.values[visible.series_range(output.values.len())]
-                .iter()
-                .chain(visible.ahead(&output.ahead.values))
-                .flatten()
-                .copied(),
+            visible
+                .series_range(output.values.len())
+                .filter_map(|i| output.values.at(i))
+                .chain(
+                    visible
+                        .ahead(&output.ahead.values)
+                        .iter()
+                        .flatten()
+                        .copied(),
+                ),
         );
     }
     for output in pine
@@ -1666,11 +1671,11 @@ mod tests {
             ahead: Default::default(),
             id: 0,
             title: None,
-            values,
+            values: values.into(),
             color: 0xFF00_00FF,
             line_width: 1,
             style,
-            colors: Vec::new(),
+            colors: Default::default(),
             display: DISPLAY_PANE,
             hist_base: 0.0,
             offset: 0,

@@ -34,7 +34,7 @@ pub fn hover_button(
         Sense::hover()
     };
     let response = ui.interact(rect, id, sense);
-    let response = crate::ui::accessibility::label(response, tooltip);
+    let response = crate::ui::accessibility::button(response, tooltip, enabled);
     if shown || response.hovered() {
         let painter = ui.painter();
         if response.hovered() && enabled {
@@ -102,7 +102,7 @@ pub fn push_button(ui: &mut Ui, icon: Option<Icon>, label: &str, enabled: bool) 
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
-    let response = crate::ui::accessibility::label(response, label);
+    let response = crate::ui::accessibility::button(response, label, enabled);
     let fill = primary(
         match (
             enabled,
@@ -175,7 +175,7 @@ pub fn footer_button(
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), sense);
-    let response = crate::ui::accessibility::label(response, label);
+    let response = crate::ui::accessibility::button(response, label, enabled);
     let pressed = enabled && response.is_pointer_button_down_on();
     let hovered = enabled && response.hovered();
     let painter = ui.painter();
@@ -305,7 +305,7 @@ fn sheet_button_in(
         }
         None => ui.allocate_exact_size(vec2(width, height), sense),
     };
-    let response = crate::ui::accessibility::label(response, label);
+    let response = crate::ui::accessibility::button(response, label, enabled);
     let pressed = response.is_pointer_button_down_on();
     let hovered = response.hovered() && enabled;
     let (fill, color) = match (prominent, enabled) {
@@ -394,7 +394,7 @@ pub fn large_prominent_button(
             Sense::hover()
         },
     );
-    let response = crate::ui::accessibility::label(response, label);
+    let response = crate::ui::accessibility::button(response, label, enabled);
     let hovered = response.hovered() && enabled;
     let fill = primary(
         match (enabled, response.is_pointer_button_down_on(), hovered) {
@@ -553,7 +553,7 @@ fn button_in_tint(
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(vec2(width, look.height), sense);
-    let response = crate::ui::accessibility::label(response, label);
+    let response = crate::ui::accessibility::button(response, label, enabled);
     let pressed = response.is_pointer_button_down_on() && enabled;
     let hovered = response.hovered() && enabled;
     let fill = if !enabled && !busy {
@@ -654,6 +654,22 @@ pub fn destructive_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assistive_technology_distinguishes_unavailable_actions() {
+        let ctx = egui::Context::default();
+        let mut nodes = crate::ui::accessibility::AccessNodes::start(&ctx);
+        nodes.absorb(ctx.run_ui(Default::default(), |ui| {
+            push_button(ui, None, "Unavailable", false);
+            push_button(ui, None, "Available", true);
+            ui.add_enabled_ui(false, |ui| {
+                push_button(ui, None, "Disabled by parent", true);
+            });
+        }));
+        assert!(nodes.find("Unavailable").unwrap().is_disabled());
+        assert!(!nodes.find("Available").unwrap().is_disabled());
+        assert!(nodes.find("Disabled by parent").unwrap().is_disabled());
+    }
 
     #[test]
     fn a_child_button_never_takes_the_id_of_its_widgets_tooltip() {

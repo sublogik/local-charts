@@ -1,133 +1,73 @@
-//! Remote images through the disk cache: egui's `http(s)://` bytes loader, replaced.
-//!
-//! Every `egui::Image::new("https://…")` in the app goes through here, so logos come from memory,
-//! then from disk, and only then from the network:
-//!
-//! 1. **Memory**: bytes already loaded this session.
-//! 2. **Disk** (`cache::disk`): read synchronously — an icon is a few kilobytes — so a relaunch
-//!    paints its logos on the first frame instead of after a round trip. A copy older than
-//!    `SOFT_TTL` is shown as it is and refreshed in the background (stale-while-revalidate), and
-//!    stays in use if that refresh fails.
-//! 3. **Network**: on a dedicated worker pool, so a screenful of new logos never queues in front
-//!    of a chart's candles. The body must sniff as an image, which keeps an HTML error page from
-//!    ever being cached or decoded.
-//!
-//! A failed download is retried after `FAILURE_RETRY`; egui's own loader remembers a failure for
-//! the whole session. Anything that is not `http(s)` falls through to egui's other loaders.
+//! egui's HTTP(S) loader for remote artwork. Disk reads, stale-copy
+//! refreshes and downloads all run on the images queue. A miss never
+//! waits on the frame thread. An expired disk copy remains useful when
+//! the refresh fails. Other schemes belong to egui's own loaders.
 
 use crate::service::cache::disk::{self, DiskCache, Kind, digest_name};
-use crate::service::work_queue;
+use crate::service::{cache::display, work_queue};
 use eframe::egui::{
     self,
     load::{Bytes, BytesLoadResult, BytesLoader, BytesPoll, LoadError},
 };
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-/// How long a cached image is trusted before it is refreshed in the background.
 const SOFT_TTL: Duration = Duration::from_secs(30 * 86_400);
-/// How soon a failed download is tried again.
 const FAILURE_RETRY: Duration = Duration::from_secs(180);
-/// The largest image worth caching; a logo is a few kilobytes.
 const MAX_IMAGE_BYTES: u64 = 1024 * 1024;
-/// Maximum in-memory bytes retained for ready images; disk cache serves evicted misses.
-const MAX_MEMORY_BYTES: usize = 24 * 1024 * 1024;
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
-/// Downloads an image's bytes.
 type Fetch = Box<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>;
 
+struct Encoded {
+    bytes: Arc<[u8]>,
+    mime: &'static str,
+}
+
 enum Entry {
+    // Distinguish a retry of the very same URI after forget or clear.
+    Pending(Arc<display::Delivery>),
     Ready {
-        bytes: Arc<[u8]>,
-        mime: &'static str,
-        last_used: u64,
+        request: std::sync::Weak<display::Delivery>,
+        value: Resident<Encoded>,
+        size: usize,
     },
-    Pending,
     Failed {
         retry_at: Instant,
-        message: String,
+        message: Resident<String>,
     },
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Mode {
-    /// Nothing usable yet: the answer goes to memory too.
-    Load,
-    /// A stale copy is already showing: only the disk copy is renewed.
-    Refresh,
-}
-
-#[derive(Default)]
-struct CacheState {
-    entries: HashMap<String, Entry>,
-    ready_bytes: usize,
-    clock: u64,
-}
-
-impl CacheState {
-    fn next_tick(&mut self) -> u64 {
-        self.clock = self.clock.saturating_add(1);
-        self.clock
-    }
-
-    fn insert_ready(&mut self, uri: String, bytes: Arc<[u8]>, mime: &'static str) {
-        let added = bytes.len();
-        let last_used = self.next_tick();
-        if let Some(Entry::Ready { bytes: old, .. }) = self.entries.insert(
-            uri,
-            Entry::Ready {
-                bytes,
-                mime,
-                last_used,
-            },
-        ) {
-            self.ready_bytes = self.ready_bytes.saturating_sub(old.len());
-        }
-        self.ready_bytes += added;
-    }
-
-    fn remove(&mut self, uri: &str) {
-        if let Some(Entry::Ready { bytes, .. }) = self.entries.remove(uri) {
-            self.ready_bytes = self.ready_bytes.saturating_sub(bytes.len());
+impl Entry {
+    fn matches(&self, token: &Arc<display::Delivery>) -> bool {
+        match self {
+            Self::Pending(request) => Arc::ptr_eq(request, token),
+            Self::Ready { request, .. } => request.as_ptr() == Arc::as_ptr(token),
+            Self::Failed { .. } => false,
         }
     }
 
-    fn clear(&mut self) {
-        self.entries.clear();
-        self.ready_bytes = 0;
-    }
-
-    fn evict_to_budget(&mut self, max_bytes: usize) {
-        while self.ready_bytes > max_bytes {
-            let oldest = self
-                .entries
-                .iter()
-                .filter_map(|(key, entry)| match entry {
-                    Entry::Ready {
-                        bytes, last_used, ..
-                    } => Some((key, *last_used, bytes.len())),
-                    _ => None,
-                })
-                .min_by_key(|(_, last_used, _)| *last_used)
-                .map(|(key, _, _)| key.clone());
-            let Some(key) = oldest else {
-                break;
-            };
-            self.remove(&key);
+    fn keep(&self, now: Instant) -> bool {
+        match self {
+            Self::Pending(_) => true,
+            Self::Ready { value, .. } => value.is_resident(),
+            Self::Failed { retry_at, .. } => now < *retry_at,
         }
     }
 }
 
 struct Inner {
     disk: &'static DiskCache,
+    pool: Budget,
     fetch: Fetch,
     spawn: Box<dyn Fn(Job) + Send + Sync>,
     failure_retry: Duration,
-    max_memory_bytes: usize,
-    state: Mutex<CacheState>,
+    entries: Mutex<HashMap<String, Entry>>,
+    // Serialize publication to disk only, never a download or a frame.
+    writing: Mutex<()>,
 }
 
 pub struct CachedImageLoader {
@@ -168,8 +108,9 @@ impl CachedImageLoader {
                 fetch,
                 spawn,
                 failure_retry: FAILURE_RETRY,
-                max_memory_bytes: MAX_MEMORY_BYTES,
-                state: Mutex::new(CacheState::default()),
+                pool: crate::service::cache::memory().clone(),
+                entries: Mutex::default(),
+                writing: Mutex::default(),
             }),
         }
     }
@@ -188,7 +129,7 @@ impl BytesLoader for CachedImageLoader {
     }
 
     fn forget(&self, uri: &str) {
-        lock(&self.inner.state).remove(uri);
+        lock(&self.inner.entries).remove(uri);
     }
 
     fn forget_all(&self) {
@@ -196,125 +137,170 @@ impl BytesLoader for CachedImageLoader {
     }
 
     fn has_pending(&self) -> bool {
-        lock(&self.inner.state)
-            .entries
+        lock(&self.inner.entries)
             .values()
-            .any(|entry| matches!(entry, Entry::Pending))
+            .any(|entry| matches!(entry, Entry::Pending(_)))
+    }
+
+    fn end_pass(&self, pass: u64) {
+        if pass.is_multiple_of(64) {
+            let now = Instant::now();
+            lock(&self.inner.entries).retain(|_, entry| entry.keep(now));
+        }
     }
 
     fn byte_size(&self) -> usize {
-        lock(&self.inner.state).ready_bytes
+        lock(&self.inner.entries)
+            .values()
+            .filter_map(|entry| match entry {
+                Entry::Ready { value, size, .. } if value.is_resident() => Some(*size),
+                _ => None,
+            })
+            .sum()
     }
 }
 
-fn is_remote(uri: &str) -> bool {
+pub(crate) fn is_remote(uri: &str) -> bool {
     uri.starts_with("https://") || uri.starts_with("http://")
-}
-
-fn ready(bytes: &Arc<[u8]>, mime: &'static str) -> BytesLoadResult {
-    Ok(BytesPoll::Ready {
-        size: None,
-        bytes: Bytes::Shared(Arc::clone(bytes)),
-        mime: Some(mime.to_owned()),
-    })
 }
 
 impl Inner {
     fn forget_all(&self) {
-        lock(&self.state).clear();
+        lock(&self.entries).clear();
     }
 
     fn load(self: &Arc<Self>, ctx: &egui::Context, uri: &str) -> BytesLoadResult {
+        let token;
         {
-            let mut state = lock(&self.state);
-            let hit = match state.entries.get(uri) {
-                Some(Entry::Ready { bytes, mime, .. }) => Some((Arc::clone(bytes), *mime)),
-                Some(Entry::Pending) => return Ok(BytesPoll::Pending { size: None }),
+            let mut entries = lock(&self.entries);
+            match entries.get_mut(uri) {
+                Some(Entry::Ready { value, .. }) => {
+                    if let Some(image) = value.get() {
+                        return Ok(BytesPoll::Ready {
+                            size: None,
+                            bytes: Bytes::Shared(image.bytes.clone()),
+                            mime: Some(image.mime.to_owned()),
+                        });
+                    }
+                }
+                Some(Entry::Pending(job)) => {
+                    job.join();
+                    return Ok(BytesPoll::Pending { size: None });
+                }
                 Some(Entry::Failed { retry_at, message }) if Instant::now() < *retry_at => {
-                    return Err(LoadError::Loading(message.clone()));
+                    return Err(LoadError::Loading(
+                        message.get().as_deref().cloned().unwrap_or_default(),
+                    ));
                 }
-                _ => None,
-            };
-            if let Some((bytes, mime)) = hit {
-                let tick = state.next_tick();
-                if let Some(Entry::Ready { last_used, .. }) = state.entries.get_mut(uri) {
-                    *last_used = tick;
-                }
-                return ready(&bytes, mime);
+                _ => {}
             }
-            state.entries.insert(uri.to_owned(), Entry::Pending);
+            token = Arc::new(display::requested());
+            entries.insert(uri.to_owned(), Entry::Pending(token.clone()));
         }
-
-        if let Some(stored) = self.disk.read(Kind::Images, &digest_name(uri))
-            && let Some(mime) = sniff_mime(&stored.bytes)
-        {
-            let stale = stored.age(SystemTime::now()) > SOFT_TTL;
-            let bytes: Arc<[u8]> = stored.bytes.into();
-            let result = ready(&bytes, mime);
-            {
-                let mut state = lock(&self.state);
-                state.insert_ready(uri.to_owned(), bytes, mime);
-                state.evict_to_budget(self.max_memory_bytes);
-            }
-            if stale {
-                self.spawn_fetch(ctx, uri, Mode::Refresh);
-            }
-            return result;
-        }
-        self.spawn_fetch(ctx, uri, Mode::Load);
-        Ok(BytesPoll::Pending { size: None })
-    }
-
-    fn spawn_fetch(self: &Arc<Self>, ctx: &egui::Context, uri: &str, mode: Mode) {
-        // Read before the download: a `clear` while it runs makes the write below drop.
         let generation = self.disk.generation();
-        let inner = Arc::clone(self);
+        let viewport = ctx.viewport_id();
+        let inner = self.clone();
         let ctx = ctx.clone();
         let uri = uri.to_owned();
         (self.spawn)(Box::new(move || {
-            let fetched = (inner.fetch)(&uri).and_then(|bytes| {
-                sniff_mime(&bytes)
-                    .map(|mime| (bytes, mime))
-                    .ok_or_else(|| "not an image".to_owned())
-            });
-            match fetched {
-                Ok((bytes, mime)) => {
-                    inner
-                        .disk
-                        .write(Kind::Images, &digest_name(&uri), &bytes, generation);
-                    if mode == Mode::Load {
-                        inner.settle_ready(&uri, bytes.into(), mime);
-                    }
+            let wake = || {
+                if !token.wake() {
+                    ctx.request_repaint_of(viewport);
                 }
-                // A failed refresh leaves the stale copy showing.
-                Err(message) if mode == Mode::Load => {
-                    let retry_at = Instant::now() + inner.failure_retry;
-                    inner.settle(&uri, |entry| {
-                        *entry = Entry::Failed { retry_at, message };
-                    });
-                }
-                Err(_) => {}
-            }
-            ctx.request_repaint();
+            };
+            inner.read(&uri, &token, generation, &wake);
+            wake();
         }));
+        Ok(BytesPoll::Pending { size: None })
     }
 
-    fn settle_ready(&self, uri: &str, bytes: Arc<[u8]>, mime: &'static str) {
-        let mut state = lock(&self.state);
-        if matches!(state.entries.get(uri), Some(Entry::Pending)) {
-            state.insert_ready(uri.to_owned(), bytes, mime);
-            state.evict_to_budget(self.max_memory_bytes);
+    fn current(&self, uri: &str, token: &Arc<display::Delivery>) -> bool {
+        lock(&self.entries)
+            .get(uri)
+            .is_some_and(|entry| entry.matches(token))
+    }
+
+    fn read(&self, uri: &str, token: &Arc<display::Delivery>, generation: u64, wake: &dyn Fn()) {
+        let name = digest_name(uri);
+        let mut refresh = false;
+        if let Some(stored) = self.disk.read_bounded(Kind::Images, &name, MAX_IMAGE_BYTES)
+            && let Some(mime) = sniff_mime(&stored.bytes)
+        {
+            refresh = stored.age(SystemTime::now()) > SOFT_TTL;
+            self.publish(uri, token, stored.bytes, mime);
+            if !refresh {
+                return;
+            }
+            wake();
+        }
+        if !self.current(uri, token) {
+            return;
+        }
+        let result = (self.fetch)(uri).and_then(|bytes| {
+            sniff_mime(&bytes)
+                .filter(|_| bytes.len() as u64 <= MAX_IMAGE_BYTES)
+                .map(|mime| (bytes, mime))
+                .ok_or_else(|| "not an image".to_owned())
+        });
+        match result {
+            Ok((bytes, mime)) => {
+                {
+                    let _writing = lock(&self.writing);
+                    if !self.current(uri, token) {
+                        return;
+                    }
+                    self.disk.write(Kind::Images, &name, &bytes, generation);
+                }
+                if !refresh {
+                    self.publish(uri, token, bytes, mime);
+                }
+            }
+            Err(message) if !refresh => {
+                let mut entries = lock(&self.entries);
+                if let Some(entry) = entries.get_mut(uri)
+                    && entry.matches(token)
+                {
+                    *entry = Entry::Failed {
+                        retry_at: Instant::now() + self.failure_retry,
+                        message: self.pool.keep(
+                            Class::Text,
+                            uri.len() + message.capacity() + size_of::<String>(),
+                            Arc::new(message),
+                        ),
+                    };
+                }
+            }
+            Err(_) => {}
         }
     }
 
-    /// Applies `update` to a request still waiting for its answer. If the entry is gone (the
-    /// cache was cleared, or the image forgotten) the answer is no longer wanted.
-    fn settle(&self, uri: &str, update: impl FnOnce(&mut Entry)) {
-        let mut state = lock(&self.state);
-        if let Some(entry) = state.entries.get_mut(uri)
-            && matches!(entry, Entry::Pending)
+    fn publish(
+        &self,
+        uri: &str,
+        token: &Arc<display::Delivery>,
+        bytes: Vec<u8>,
+        mime: &'static str,
+    ) {
+        let size = bytes.len();
+        let encoded = Arc::new(Encoded {
+            bytes: bytes.into(),
+            mime,
+        });
+        let mut entries = lock(&self.entries);
+        if let Some(entry) = entries.get_mut(uri)
+            && entry.matches(token)
         {
-            update(entry);
+            token.hold(&encoded);
+            let value = self.pool.keep(
+                Class::Pictures,
+                size + uri.len() + size_of::<Encoded>(),
+                encoded,
+            );
+            *entry = Entry::Ready {
+                request: Arc::downgrade(token),
+                value,
+                size,
+            };
         }
     }
 }
@@ -447,12 +433,16 @@ mod tests {
     }
 
     #[test]
-    fn a_relaunch_paints_from_disk_on_the_first_call_without_the_network() {
+    fn a_relaunch_reads_from_disk_off_the_frame_without_the_network() {
         let fixture = Fixture::new();
         let ctx = egui::Context::default();
         fixture.loader(false).load(&ctx, URL).ok();
 
-        let relaunched = fixture.loader(false);
+        let relaunched = fixture.loader(true);
+        assert!(is_pending(&relaunched.load(&ctx, URL)));
+        assert!(is_pending(&relaunched.load(&ctx, URL)));
+        assert_eq!(lock(&fixture.deferred).len(), 1);
+        fixture.run_deferred();
         assert!(is_ready(&relaunched.load(&ctx, URL)));
         assert_eq!(fixture.fetches(), 1, "no second download");
     }
@@ -466,6 +456,7 @@ mod tests {
         *fixture.reply.lock().unwrap() = Ok(b"GIF89anew".to_vec());
 
         let relaunched = fixture.loader(false);
+        assert!(is_pending(&relaunched.load(&ctx, URL)));
         assert!(is_ready(&relaunched.load(&ctx, URL)));
         assert_eq!(fixture.fetches(), 2, "one refresh");
         // The renewed copy is what the next launch sees.
@@ -487,6 +478,7 @@ mod tests {
         *fixture.reply.lock().unwrap() = Err("offline".to_owned());
 
         let relaunched = fixture.loader(false);
+        assert!(is_pending(&relaunched.load(&ctx, URL)));
         assert!(is_ready(&relaunched.load(&ctx, URL)));
         assert!(is_ready(&relaunched.load(&ctx, URL)));
         let stored = relaunched
@@ -574,8 +566,10 @@ mod tests {
         assert!(loader.byte_size() > 0);
         loader.forget_all();
         assert_eq!(loader.byte_size(), 0);
+        assert!(is_pending(&loader.load(&ctx, URL)));
         assert!(is_ready(&loader.load(&ctx, URL)));
         loader.forget(URL);
+        assert!(is_pending(&loader.load(&ctx, URL)));
         assert!(is_ready(&loader.load(&ctx, URL)));
         assert_eq!(fixture.fetches(), 1);
     }
@@ -591,7 +585,11 @@ mod tests {
         loader.inner.forget_all();
         fixture.run_deferred();
 
-        assert_eq!(fixture.fetches(), 1);
+        assert_eq!(
+            fixture.fetches(),
+            0,
+            "an invalidated job never needs the network"
+        );
         assert!(
             loader
                 .inner
@@ -630,7 +628,8 @@ mod tests {
     fn memory_eviction_drops_oldest_ready_entries_while_disk_still_serves_them() {
         let fixture = Fixture::new();
         let mut loader = fixture.loader(false);
-        Arc::get_mut(&mut loader.inner).unwrap().max_memory_bytes = PNG.len() * 2;
+        Arc::get_mut(&mut loader.inner).unwrap().pool =
+            Budget::new((PNG.len() + "https://cdn.example/1.png".len() + size_of::<Encoded>()) * 2);
         let ctx = egui::Context::default();
         let (u1, u2, u3) = (
             "https://cdn.example/1.png",
@@ -638,17 +637,141 @@ mod tests {
             "https://cdn.example/3.png",
         );
         for url in [u1, u2, u3] {
-            let _ = loader.load(&ctx, url);
+            assert!(is_pending(&loader.load(&ctx, url)));
+            assert!(is_ready(&loader.load(&ctx, url)));
         }
         assert_eq!(loader.byte_size(), PNG.len() * 2);
-        let state = lock(&loader.inner.state);
-        assert!(!state.entries.contains_key(u1));
-        assert!(state.entries.contains_key(u2));
-        assert!(state.entries.contains_key(u3));
-        drop(state);
+        loader.end_pass(0);
+        let entries = lock(&loader.inner.entries);
+        assert!(!entries.contains_key(u1));
+        assert!(entries.contains_key(u2));
+        assert!(entries.contains_key(u3));
+        drop(entries);
 
         // Evicted image reloads from disk without another network fetch.
+        assert!(is_pending(&loader.load(&ctx, u1)));
         assert!(is_ready(&loader.load(&ctx, u1)));
         assert_eq!(fixture.fetches(), 3);
+    }
+
+    /// Use real loaders with a local PNG behind every URI. Repeated symbols
+    /// on the chart and watchlist should share both decoded pixels and texture.
+    #[test]
+    #[ignore = "offline desk benchmark, run with --nocapture --test-threads=1"]
+    fn light_bench_logos() {
+        use egui::load::{SizeHint, TexturePoll};
+
+        let fixture = Fixture::new();
+        *lock(&fixture.reply) =
+            Ok(include_bytes!("../../../assets/source_logos/alpaca.png").to_vec());
+        let ctx = egui::Context::default();
+        egui_extras::install_image_loaders(&ctx);
+        let mut loader = fixture.loader(false);
+        Arc::get_mut(&mut loader.inner).unwrap().spawn =
+            Box::new(|job| work_queue::IMAGES.submit(job));
+        ctx.add_bytes_loader(Arc::new(loader));
+        crate::ui::kit::logo_loader::install(&ctx);
+        let urls: Vec<_> = (0..60)
+            .map(|n| format!("https://example.invalid/{n}.png"))
+            .collect();
+        let load = |uri: &str| match ctx
+            .try_load_texture(uri, egui::TextureOptions::LINEAR, SizeHint::Width(24))
+            .unwrap()
+        {
+            TexturePoll::Pending { .. } => None,
+            TexturePoll::Ready { texture } => Some(texture.id),
+        };
+        let start = Instant::now();
+        let mut first = Vec::new();
+        for uri in &urls {
+            std::hint::black_box(load(uri));
+        }
+        let first_frame = start.elapsed();
+        work_queue::wait_until("logo textures", || {
+            first = urls.iter().filter_map(|uri| load(uri)).collect();
+            first.len() == urls.len()
+        });
+        let initial = start.elapsed();
+        for _ in 0..100 {
+            for (uri, id) in urls.iter().zip(&first) {
+                assert_eq!(load(uri), Some(*id));
+            }
+        }
+        assert_eq!(fixture.fetches(), urls.len());
+        let loaders = ctx.loaders();
+        let bytes = loaders
+            .bytes
+            .lock()
+            .iter()
+            .map(|l| l.byte_size())
+            .sum::<usize>();
+        let images = loaders
+            .image
+            .lock()
+            .iter()
+            .map(|l| l.byte_size())
+            .sum::<usize>();
+        let textures = loaders
+            .texture
+            .lock()
+            .iter()
+            .map(|l| l.byte_size())
+            .sum::<usize>();
+        eprintln!(
+            "60 logos: {bytes} encoded, {images} decoded, {textures} texture bytes, submitted {first_frame:?}, all ready {initial:?}"
+        );
+    }
+
+    #[test]
+    fn forgetting_and_reasking_for_the_same_uri_retires_the_old_worker() {
+        let fixture = Fixture::new();
+        let ctx = egui::Context::default();
+        let loader = fixture.loader(true);
+        assert!(is_pending(&loader.load(&ctx, URL)));
+        let first = lock(&fixture.deferred).pop().unwrap();
+        let token = match &lock(&loader.inner.entries)[URL] {
+            Entry::Pending(token) => token.clone(),
+            _ => panic!("the first read should be pending"),
+        };
+        loader.forget(URL);
+        assert!(is_pending(&loader.load(&ctx, URL)));
+        first();
+        loader.inner.publish(URL, &token, PNG.to_vec(), "image/png");
+        assert_eq!(loader.byte_size(), 0);
+        assert!(is_pending(&loader.load(&ctx, URL)));
+        *lock(&fixture.reply) = Ok(b"GIF89anew".to_vec());
+        fixture.run_deferred();
+        let Ok(BytesPoll::Ready { bytes, .. }) = loader.load(&ctx, URL) else {
+            panic!("not ready")
+        };
+        assert_eq!(bytes.as_ref(), b"GIF89anew");
+        assert_eq!(fixture.fetches(), 1);
+    }
+
+    #[test]
+    fn closing_the_first_window_during_a_read_still_serves_the_other_once() {
+        let fixture = Fixture::new();
+        let mut loader = fixture.loader(true);
+        let pool = Budget::new(0);
+        Arc::get_mut(&mut loader.inner).unwrap().pool = pool.clone();
+        let ctx = egui::Context::default();
+        let (wake, calls) = crate::service::notify::counting::counter();
+        let mut first = display::Window::default();
+        let mut second = display::Window::default();
+        for view in [&mut first, &mut second] {
+            view.begin(wake.clone());
+            assert!(is_pending(&loader.load(&ctx, URL)));
+            view.end();
+        }
+        drop(first);
+        fixture.run_deferred();
+        pool.trim();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        second.begin(wake);
+        assert!(is_ready(&loader.load(&ctx, URL)));
+        second.end();
+        pool.trim();
+        assert_eq!(loader.byte_size(), 0);
+        assert_eq!(fixture.fetches(), 1);
     }
 }

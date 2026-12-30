@@ -9,7 +9,7 @@
 use super::{How, Outcome, Pick, Request, Screener, Seat};
 use crate::i18n::tr;
 use crate::model::screener::SOURCES;
-use crate::model::screener::place::{self, Destination, Docked, Fit, Place};
+use crate::model::screener::place::{self, Docked, Fit, Place};
 use crate::model::tab::choice::ChartTab;
 use crate::ui::kit::{focus, split};
 use crate::ui::theme;
@@ -106,38 +106,20 @@ impl ChartWorkspace {
             .filter(|source| SOURCES.contains(source))
     }
 
-    /// The sidebar's icon: always this tab's dock, whatever place it was in.
-    pub(in crate::workspace) fn dock_or_hide_screener(&mut self) {
-        if self.screener.docked_in(self.id) {
-            self.screener.hide();
-        } else {
-            self.bring_screener_here(false);
-        }
-    }
-
     /// Docks it here. `keys` gives it the keyboard.
     pub fn dock_screener(&mut self, keys: bool) {
         self.screener.dock_in(self.id, self.screener_feed());
         self.screener_dock.keys = keys;
     }
 
-    fn bring_screener_here(&mut self, keys: bool) {
-        let before = self.screener.placement();
-        self.dock_screener(keys);
-        if before.open && before.last != Place::Docked {
-            // Its own tab is empty now, and the app's to close.
-            self.ask_app_for_screener(Request::Move(Destination::Dock(Some(self.id))));
-        }
-    }
-
-    /// The toolbar's button and the shortcut: shows it where it was last, or puts it away.
+    /// The toolbar, Quick Access and the keyboard shortcut share the last placement.
     pub fn toggle_screener(&mut self, keys: bool) {
         if self.screener.placement().last != Place::Docked {
             self.ask_app_for_screener(Request::Toggle { keys });
         } else if self.screener.docked_in(self.id) {
             self.screener.hide();
         } else {
-            self.bring_screener_here(keys);
+            self.dock_screener(keys);
         }
     }
 

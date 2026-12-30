@@ -41,7 +41,7 @@ fn run(
             ..Default::default()
         };
         let mut output = ctx.run_ui(input, |ui| {
-            if let Some(action) = dialogs(ui.ctx(), state, store, card) {
+            if let Some(action) = dialogs(ui.ctx(), state, store, card, Preview::default()) {
                 result = Some(action);
             }
         });
@@ -123,6 +123,29 @@ fn a_duplicate_or_empty_name_keeps_the_dialog_open_with_the_reason() {
 }
 
 #[test]
+fn a_covered_template_dialog_keeps_its_draft() {
+    let (store, mut state, mut card) = (shared(), TemplateState::default(), styled_card());
+    for (name, dialog) in [
+        ("min-templates", Dialog::Manage(Manage::default())),
+        (
+            "min-save-template",
+            Dialog::Save {
+                name: "My chart".into(),
+                description: String::new(),
+                focus: false,
+                error: None,
+            },
+        ),
+    ] {
+        state.dialog = Some(dialog);
+        sheet::under_another_sheet(name, vec2(960.0, 620.0), |ctx| {
+            dialogs(ctx, &mut state, &store, &mut card, Preview::default());
+            assert!(state.has_dialog());
+        });
+    }
+}
+
+#[test]
 fn escape_closes_a_dialog_and_changes_nothing() {
     let (store, mut state, mut card) = (shared(), TemplateState::default(), styled_card());
     let before = card.appearance();
@@ -168,6 +191,8 @@ fn every_dialog_draws() {
                 focus: true,
             }),
             error: Some("nope".into()),
+            selected: Some(id),
+            reveal: true,
         }),
         Dialog::Update(id),
         Dialog::Delete(id),
@@ -319,4 +344,150 @@ fn the_manager_draws_with_a_template_chosen_for_new_charts() {
     state.dialog = Some(Dialog::Manage(Manage::default()));
     run(&mut state, &store, &mut card, None);
     assert!(state.has_dialog());
+}
+
+#[test]
+fn manager_previews_without_applying_until_enter() {
+    let (store, mut state, mut card) = (shared(), TemplateState::default(), styled_card());
+    let before = card.appearance();
+    let presets = state.entries(&store);
+    state.open_manage();
+    run(&mut state, &store, &mut card, Some(egui::Key::ArrowDown));
+    assert_eq!(card.appearance(), before);
+    assert!(state.applied.is_none());
+    run(&mut state, &store, &mut card, Some(egui::Key::Enter));
+    assert_eq!(state.applied, Some(state.scope));
+    assert_eq!(
+        card.appearance(),
+        state.scope.merge(&before, &presets[1].appearance)
+    );
+    assert!(!state.has_dialog());
+}
+
+#[test]
+#[ignore = "offline pictures"]
+fn template_gallery() {
+    use crate::ui::render_tests::Screen;
+    let (store, mut state, mut card) = (shared(), TemplateState::default(), ChartCard::default());
+    state
+        .templates(&store)
+        .save("Afternoon tape", "Fine grid", &card.appearance())
+        .unwrap();
+    let _restore = theme::RestoreDefaultTheme;
+    let candles = super::super::style_preview::sample_candles();
+    let preview = Preview::new(
+        "TEST",
+        local_charts_market_core::Timeframe::HOUR_1,
+        &candles,
+    );
+    for (look, palette) in [
+        ("dark", theme::AppTheme::Dark),
+        ("light", theme::AppTheme::Light),
+    ] {
+        for (width, height) in [(1536., 832.), (760., 520.)] {
+            for scale in [1., 1.5] {
+                let mut screen = Screen::new(vec2(width, height));
+                screen.run(vec![], |_| {});
+                screen.ctx.set_pixels_per_point(scale);
+                theme::apply(&screen.ctx, palette);
+                for name in ["manage", "save"] {
+                    if name == "save" {
+                        state.open_save()
+                    } else {
+                        state.open_manage()
+                    }
+                    let mut draw = |ui: &mut Ui| {
+                        dialogs(ui.ctx(), &mut state, &store, &mut card, preview);
+                    };
+                    for _ in 0..4 {
+                        screen.run(vec![], &mut draw);
+                    }
+                    let frame = screen.run(vec![], &mut draw);
+                    screen.save(&format!("templates-{name}-{width}-{look}-{scale}"), frame);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn clicking_a_preview_does_not_change_the_chart_and_scope_applies_to_the_selection() {
+    use crate::ui::render_tests::Clicker;
+    let (store, mut state, mut card) = (shared(), TemplateState::default(), styled_card());
+    let before = card.appearance();
+    let presets = state.entries(&store);
+    let target = &presets[1];
+    state.open_manage();
+    let mut screen = Clicker::new(vec2(1100., 720.));
+    let mut draw = |ui: &mut Ui| {
+        dialogs(ui.ctx(), &mut state, &store, &mut card, Preview::default());
+    };
+    for _ in 0..3 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.click_text(&target.name, &mut draw);
+    screen.click_text(ApplyScope::ColorsAndCanvas.label(), &mut draw);
+    screen.click_text("Cancel", &mut draw);
+    drop(draw);
+    assert!(!state.has_dialog());
+    assert_eq!(card.appearance(), before);
+    assert_eq!(state.scope, ApplyScope::ColorsAndCanvas);
+    state.open_manage();
+    let mut draw = |ui: &mut Ui| {
+        dialogs(ui.ctx(), &mut state, &store, &mut card, Preview::default());
+    };
+    for _ in 0..3 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.click_text(&target.name, &mut draw);
+    screen.click_top_text("Apply", &mut draw);
+    drop(draw);
+    assert_eq!(
+        card.appearance(),
+        state.scope.merge(&before, &target.appearance)
+    );
+    assert_eq!(card.appearance().style.chart_type, ChartType::Bars);
+    assert!(!state.has_dialog());
+}
+
+#[test]
+fn a_template_preview_reads_the_last_source_price_and_no_future_bar() {
+    use crate::ui::render_tests::Screen;
+    let bars = super::super::style_preview::sample_candles();
+    let mut screen = Screen::new(vec2(600., 280.));
+    let look = ChartAppearance::default();
+    let preview = Preview::new(
+        "TEST",
+        local_charts_market_core::Timeframe::HOUR_1,
+        &bars[..20],
+    );
+    let output = screen.run(vec![], |ui| preview.show(ui, &look, 220.));
+    let words = Screen::words(&output);
+    assert!(
+        words.contains(&look.price_format().format(bars[19].close)),
+        "{words:?}"
+    );
+    assert!(!words.contains(&look.price_format().format(bars[25].close)));
+}
+
+#[test]
+fn saving_a_look_without_bars_does_not_suggest_market_data() {
+    use crate::ui::render_tests::Screen;
+    let (store, mut state, mut card) = (shared(), TemplateState::default(), styled_card());
+    state.open_save();
+    let mut screen = Screen::new(vec2(720., 540.));
+    let mut draw = |ui: &mut Ui| {
+        dialogs(ui.ctx(), &mut state, &store, &mut card, Preview::default());
+    };
+    for _ in 0..3 {
+        screen.run(vec![], &mut draw);
+    }
+    let words = Screen::words(&screen.run(vec![], &mut draw));
+    assert!(
+        words.iter().any(|word| word == "No bars on the chart yet"),
+        "{words:?}"
+    );
+    screen.run(vec![egui::Event::Text("Evening".into())], &mut draw);
+    screen.run(vec![press(egui::Key::Enter)], &mut draw);
+    assert_eq!(state.templates(&store).book().saved()[0].name, "Evening");
 }

@@ -782,6 +782,7 @@ fn the_running_version_stays_in_the_strip_beside_a_ready_update_and_opens_its_pa
         seen.borrow_mut().extend(output.events);
     };
     let mut screen = Clicker::new(vec2(900.0, HEIGHT));
+    egui_extras::install_image_loaders(&screen.context());
     for _ in 0..3 {
         screen.frame(Vec::new(), &mut draw);
     }
@@ -790,6 +791,28 @@ fn the_running_version_stays_in_the_strip_beside_a_ready_update_and_opens_its_pa
     assert!(seen.borrow().contains(&TabBarEvent::VersionClicked));
     screen.click_text("Restart", &mut draw);
     assert!(seen.borrow().contains(&TabBarEvent::UpdateClicked));
+
+    // Check the ready action beside the version, with the real window controls.
+    let _restore = theme::RestoreDefaultTheme;
+    for (name, app_theme) in [
+        ("dark", theme::AppTheme::Dark),
+        ("light", theme::AppTheme::Light),
+    ] {
+        for width in [520, 900] {
+            let mut screen = Clicker::new(vec2(width as f32, HEIGHT));
+            let ctx = screen.context();
+            egui_extras::install_image_loaders(&ctx);
+            theme::apply(&ctx, app_theme);
+            theme::sync(&ctx);
+            for _ in 0..3 {
+                screen.frame(Vec::new(), &mut draw);
+            }
+            screen.save(&format!("tab-restart-{name}-{width}"), &mut draw);
+            seen.borrow_mut().clear();
+            screen.click_text("Restart", &mut draw);
+            assert_eq!(seen.borrow().as_slice(), &[TabBarEvent::UpdateClicked]);
+        }
+    }
 }
 
 #[test]

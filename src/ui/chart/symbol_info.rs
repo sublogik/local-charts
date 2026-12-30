@@ -102,7 +102,7 @@ pub(crate) fn show(ctx: &Context, info: &Info<'_>) -> bool {
         ctx,
         Id::unique(("symbol-info", info.chart_id, &info.instrument)),
     );
-    let (close, outside) = kit::sheet::show_dismissable(ctx, id, width, |ui| {
+    let (close, dismissed) = kit::sheet::show_dismissable(ctx, id, width, |ui| {
         let close = egui::Frame::new()
             .inner_margin(egui::Margin {
                 left: margin,
@@ -163,9 +163,7 @@ pub(crate) fn show(ctx: &Context, info: &Info<'_>) -> bool {
             });
         close
     });
-    !(outside
-        || close
-        || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))
+    !(dismissed || close)
 }
 
 /// Descriptions sit above their values. Only cells backed by a real
@@ -473,6 +471,9 @@ mod tests {
     fn symbol_info_copies_display_symbols_and_identifiers_separately() {
         let snapshot = fundamentals::sample::snapshot();
         let sample = stock(&snapshot);
+        kit::sheet::under_another_sheet("min-symbol-info", egui::vec2(960.0, 620.0), |ctx| {
+            assert!(show(ctx, &sample));
+        });
         let mut rig = Clicker::new(egui::vec2(760., 990.));
         let mut copied = Vec::new();
         let mut open = true;

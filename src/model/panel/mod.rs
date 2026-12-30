@@ -1,0 +1,158 @@
+//! Panels: what a slot of the chart grid, a tab or a window can hold besides a chart.
+//!
+//! Pure: which kinds there are, how slots hold and stack them ([`slot`]), how layouts that use them
+//! are written ([`record`]) and what a hidden one keeps ([`sleep`]). See `docs/panels.md`.
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "Used by the independent trading panel host")
+)]
+pub mod options;
+pub mod record;
+pub mod sleep;
+pub mod slot;
+
+use crate::i18n::tr;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// Every kind of panel the format knows. The names are part of the file format: never rename one.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(from = "String", into = "String")]
+pub enum PanelKind {
+    Positions,
+    Orders,
+    Trades,
+    Balances,
+    OrderTicket,
+    OptionChain,
+    BookTrader,
+    Depth,
+    TimeAndSales,
+    News,
+    Futures,
+    Performance,
+    Watchlist,
+    Screener,
+    /// A kind a newer version made: kept as it is, and shown as not supported here.
+    Unknown(String),
+}
+
+impl PanelKind {
+    /// The kinds this version can draw, in menu order. The others exist in the format only and are
+    /// offered nowhere.
+    pub const OFFERED: &[Self] = &[Self::Watchlist, Self::Screener, Self::Performance];
+
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Positions => "positions",
+            Self::Orders => "orders",
+            Self::Trades => "trades",
+            Self::Balances => "balances",
+            Self::OrderTicket => "order_ticket",
+            Self::OptionChain => "option_chain",
+            Self::BookTrader => "book_trader",
+            Self::Depth => "depth",
+            Self::TimeAndSales => "time_and_sales",
+            Self::News => "news",
+            Self::Futures => "futures",
+            Self::Performance => "performance",
+            Self::Watchlist => "watchlist",
+            Self::Screener => "screener",
+            Self::Unknown(key) => key,
+        }
+    }
+
+    pub fn is_offered(&self) -> bool {
+        Self::OFFERED.contains(self)
+    }
+
+    /// Whether a link carries a market to and from it. Performance is about an account.
+    pub fn has_market(&self) -> bool {
+        matches!(self, Self::Watchlist | Self::Screener)
+    }
+
+    pub fn title(&self) -> &str {
+        match self {
+            Self::Watchlist => tr!("Watchlist"),
+            Self::Screener => tr!("Screener"),
+            Self::Performance => tr!("Performance"),
+            _ => tr!("Unsupported panel"),
+        }
+    }
+}
+
+impl From<String> for PanelKind {
+    fn from(key: String) -> Self {
+        match key.as_str() {
+            "positions" => Self::Positions,
+            "orders" => Self::Orders,
+            "trades" => Self::Trades,
+            "balances" => Self::Balances,
+            "order_ticket" => Self::OrderTicket,
+            "option_chain" => Self::OptionChain,
+            "book_trader" => Self::BookTrader,
+            "depth" => Self::Depth,
+            "time_and_sales" => Self::TimeAndSales,
+            "news" => Self::News,
+            "futures" => Self::Futures,
+            "performance" => Self::Performance,
+            "watchlist" => Self::Watchlist,
+            "screener" => Self::Screener,
+            _ => Self::Unknown(key),
+        }
+    }
+}
+
+impl From<PanelKind> for String {
+    fn from(kind: PanelKind) -> Self {
+        kind.key().to_owned()
+    }
+}
+
+/// One panel as it is written. `settings` belong to the kind: a key this version does not know
+/// stays in the map, and so does a whole kind.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Panel {
+    /// Unique in its tab, among charts and slots too, and never handed out again.
+    pub id: u64,
+    pub kind: PanelKind,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub settings: Map<String, Value>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+impl Panel {
+    pub fn new(id: u64, kind: PanelKind) -> Self {
+        Self {
+            id,
+            kind,
+            settings: Map::new(),
+            rest: Map::new(),
+        }
+    }
+
+    /// One setting, if it is there and reads as `T`.
+    pub fn setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
+        T::deserialize(self.settings.get(key)?).ok()
+    }
+
+    /// Writes one setting. Returns whether that changed it.
+    pub fn set(&mut self, key: &str, value: impl Serialize) -> bool {
+        let Ok(value) = serde_json::to_value(value) else {
+            return false;
+        };
+        if self.settings.get(key) == Some(&value) {
+            return false;
+        }
+        if value.is_null() {
+            return self.settings.remove(key).is_some();
+        }
+        self.settings.insert(key.to_owned(), value);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests;

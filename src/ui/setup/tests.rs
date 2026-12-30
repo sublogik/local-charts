@@ -21,6 +21,7 @@ pub(super) struct Fixture {
     pub sync: SyncHost,
     pub sync_view: SyncView,
     pub inputs: FormInputs,
+    pub link: LinkPage,
 }
 
 impl Fixture {
@@ -40,6 +41,7 @@ impl Fixture {
             sync,
             sync_view,
             inputs: FormInputs::default(),
+            link: crate::ui::settings::link::tests::off(),
         }
     }
 }
@@ -75,6 +77,7 @@ pub(super) fn view<'a>(
         inputs: &fixture.inputs,
         sync: &fixture.sync,
         sync_view: &fixture.sync_view,
+        link: &fixture.link,
         now_ms: 0,
         changed_at: f64::NEG_INFINITY,
         opened_at: 0.0,
@@ -393,6 +396,8 @@ fn return_does_not_press_a_button_the_page_does_not_have() {
     scene.done = done_steps(&[StepKey::Alpaca]);
     scene.settle();
     scene.frame(press(Key::Enter));
+    // The step is drawn once more, so that its fields save what they hold.
+    scene.frame(Vec::new());
     assert_eq!(scene.take(), [SetupAction::Next]);
 }
 
@@ -444,6 +449,7 @@ fn the_keyboard_reaches_the_progress_before_the_buttons() {
     scene.frame(press(Key::Tab));
     scene.frame(Vec::new());
     scene.frame(press(Key::Enter));
+    scene.frame(Vec::new());
     let asked = scene.take();
     assert!(
         matches!(asked.as_slice(), [SetupAction::Show(StepKey::Alpaca)]),
@@ -529,10 +535,11 @@ fn the_progress_header_lines_up_with_the_body_and_the_footer() {
     for page in [Page::Step(StepKey::Alpaca), Page::Finish] {
         let mut scene = scene(Occasion::First, page);
         scene.done = done_steps(&[StepKey::Alpaca, StepKey::Oanda]);
+        let progress = format!("Step 1 of {}", ALL.len());
         let caption = if page == Page::Finish {
             "Summary"
         } else {
-            "Step 1 of 12"
+            &progress
         };
         let left = scene.rects(caption);
         let right = scene.rects("2 set up");
@@ -615,6 +622,60 @@ fn a_step_that_is_passed_by_is_told_from_one_not_reached() {
     assert_eq!(visited(&ctx, id, &later), done_steps(&[StepKey::Tiingo]));
 }
 
+/// The step is the Settings page's own form: what is pressed there reaches the link.
+#[test]
+fn the_phone_step_pairs_a_phone() {
+    let plan = Plan::new(Occasion::New, vec![StepKey::PhoneLink]);
+    let mut scene = Scene::new(plan);
+    scene.settle();
+    let words = scene.words().join("\n");
+    assert!(words.contains("never signs in to Interactive Brokers"));
+    scene.fixture.link = crate::ui::settings::link::tests::on();
+    // The phones are the last of the page.
+    scene.frame(vec![
+        Event::PointerMoved(Pos2::ZERO + WINDOW / 2.0),
+        Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -5_000.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        },
+    ]);
+    for _ in 0..60 {
+        scene.frame(Vec::new());
+    }
+    assert_eq!(
+        scene.answer("Add phone"),
+        [SetupAction::Link(LinkAction::AddPhone)]
+    );
+    // The code lies over the assistant, and its button is the code's.
+    scene.fixture.link =
+        crate::ui::settings::link::tests::pairing(crate::model::link::CodeState::Expired);
+    assert_eq!(
+        scene.answer("New code"),
+        [SetupAction::Link(LinkAction::AddPhone)]
+    );
+    scene.done = done_steps(&[StepKey::PhoneLink]);
+    scene.fixture.link = crate::ui::settings::link::tests::on();
+    assert_eq!(scene.answer("Done"), [SetupAction::Next]);
+}
+
+/// Esc and Return belong to the pairing sheet while it lies over the assistant.
+#[test]
+fn the_pairing_sheet_over_the_assistant_takes_the_keys() {
+    let mut scene = Scene::new(Plan::new(Occasion::Opened, vec![StepKey::PhoneLink]));
+    scene.plan.show(StepKey::PhoneLink);
+    scene.done = done_steps(&[StepKey::PhoneLink]);
+    scene.fixture.link =
+        crate::ui::settings::link::tests::pairing(crate::model::link::CodeState::Expired);
+    scene.settle();
+    scene.frame(press(Key::Escape));
+    assert_eq!(scene.take(), [SetupAction::Link(LinkAction::EndCode)]);
+    scene.frame(press(Key::Enter));
+    assert!(!scene.take().contains(&SetupAction::Next));
+}
+
 // MARK: The pseudo-locale
 
 /// Every page the sheet has: its name, the plan on it and what is set up.
@@ -681,13 +742,17 @@ pub(super) fn every_page() -> Vec<(String, Plan, StepSet)> {
 }
 
 /// Names that are data or products, which no catalog translates.
-const KNOWN: [&str; 18] = [
+const KNOWN: [&str; 22] = [
+    "Maple 5G",
+    "Cafe Guest",
+    "Tailscale",
     "IBKR Desktop",
     "localApi.cer",
     "Alpaca",
     "Charles Schwab",
     "Trader API",
     "Massive (Polygon)",
+    "Finnhub",
     crate::service::equity_access::REDIRECT,
     "Oanda",
     "Tiingo",

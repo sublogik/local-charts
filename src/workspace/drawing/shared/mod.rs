@@ -6,8 +6,8 @@
 
 use crate::model::drawings::synced::{Reach, Scope, SyncedDrawing};
 use crate::model::{Drawing, DrawingCommand};
-use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::drawing_sets::{SharedChanges, is_shared};
+use crate::workspace::{ChartWorkspace, TabDrawings};
 use local_charts_market_core::InstrumentId;
 use std::collections::{HashMap, HashSet};
 
@@ -21,6 +21,8 @@ pub(in crate::workspace) struct SharedDrawings {
     revision: Option<i64>,
     /// What is shared within the layout this tab has not saved.
     pub(in crate::workspace) unsaved: Vec<SyncedDrawing>,
+    /// Tab-local only. Unknown scopes cannot safely be promoted, copied or edited.
+    kept: Vec<(usize, serde_json::Value)>,
     /// Opt-in projection only. No stored drawing key is ever changed by it.
     pub(in crate::workspace) match_us_stocks: bool,
     listing_revision: u64,
@@ -29,10 +31,18 @@ pub(in crate::workspace) struct SharedDrawings {
 }
 
 impl SharedDrawings {
-    pub(in crate::workspace) fn with_unsaved(unsaved: Vec<SyncedDrawing>) -> Self {
+    pub(in crate::workspace) fn with_unsaved(rows: TabDrawings) -> Self {
         Self {
-            unsaved,
+            unsaved: rows.known,
+            kept: rows.kept,
             ..Self::default()
+        }
+    }
+
+    pub(in crate::workspace) fn persisted(&self) -> TabDrawings {
+        TabDrawings {
+            known: self.unsaved.clone(),
+            kept: self.kept.clone(),
         }
     }
 
@@ -43,6 +53,25 @@ impl SharedDrawings {
             .iter()
             .chain(&self.stored)
             .any(|row| row.id == id)
+    }
+
+    /// Raised whenever something about the shared drawings changes.
+    pub(in crate::workspace) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The rows last read of a saved layout.
+    pub(in crate::workspace) fn stored_within(&self, layout: u64) -> Vec<SyncedDrawing> {
+        let rows = self.stored.iter();
+        rows.filter(|row| row.scope == Scope::Layout(layout))
+            .cloned()
+            .collect()
+    }
+
+    /// Whether the drawing `id` is one of `scope`, a layout.
+    pub(in crate::workspace) fn holds_within(&self, id: u64, scope: Scope) -> bool {
+        let mut rows = self.unsaved.iter().chain(&self.stored);
+        rows.any(|row| row.id == id && row.scope == scope)
     }
 
     fn changed(&mut self) {
@@ -83,17 +112,18 @@ impl ChartWorkspace {
         if let Some(gone) = self.read_shared_drawings() {
             // Deleted by another tab or Mac. Its rows went with it; this tab keeps copies of
             // those it had read, under ids of their own, as others may keep theirs too.
-            let carried = self
-                .shared
-                .stored
-                .iter()
-                .filter(|row| row.scope == Scope::Layout(gone))
-                .cloned()
-                .collect();
-            self.become_unnamed(copied(carried));
+            if self.layout.active_view_id().is_some() {
+                let carried = self.shared.stored_within(gone);
+                self.become_unnamed(copied(carried));
+            } else if self.drawings_are_at_home() {
+                // The tab this slot left keeps them, and says so before the next frame.
+                return;
+            } else {
+                self.leave_home();
+            }
             self.read_shared_drawings();
         }
-        let layout = self.layout.active_view_id();
+        let layout = self.sharing_layout();
         let here = Scope::Layout(layout.unwrap_or(UNSAVED));
         // How far a new drawing is shared is one choice for every tab.
         self.sync_drawing_prefs();
@@ -145,7 +175,7 @@ impl ChartWorkspace {
     /// open layout is not stored any more: what is held of it is still wanted.
     fn read_shared_drawings(&mut self) -> Option<u64> {
         let store = self.store.lock().ok()?;
-        if let Some(id) = self.layout.active_view_id()
+        if let Some(id) = self.sharing_layout()
             && matches!(store.has_saved_view(id), Ok(false))
         {
             return Some(id);
@@ -161,7 +191,7 @@ impl ChartWorkspace {
         }
         let revision = store.synced_revision().ok();
         if revision != self.shared.revision
-            && let Ok(rows) = store.synced_drawings()
+            && let Ok(rows) = store.shared_drawings()
         {
             self.shared.stored = rows;
             self.shared.revision = revision;
@@ -260,11 +290,11 @@ impl ChartWorkspace {
                 let store = local_charts_market_core::lock::lock(&self.store);
                 match (stored.is_empty(), gone.is_empty()) {
                     (false, false) => store.in_transaction(|| {
-                        store.put_synced_drawings(&stored)?;
-                        store.remove_synced_drawings(&gone)
+                        store.put_shared_drawings(&stored)?;
+                        store.remove_shared_drawings(&gone)
                     }),
-                    (true, _) => store.remove_synced_drawings(&gone),
-                    (_, true) => store.put_synced_drawings(&stored),
+                    (true, _) => store.remove_shared_drawings(&gone),
+                    (_, true) => store.put_shared_drawings(&stored),
                 }
             };
             if let Err(error) = result {
@@ -275,9 +305,15 @@ impl ChartWorkspace {
                 return false;
             }
         }
+        let mut dropped = Vec::new();
         self.shared.unsaved.retain(|row| {
-            !remove.contains(&row.id) && unsaved.iter().chain(&stored).all(|new| new.id != row.id)
+            let stays = !remove.contains(&row.id) && stored.iter().all(|new| new.id != row.id);
+            if !stays {
+                dropped.push(row.id);
+            }
+            stays && unsaved.iter().all(|new| new.id != row.id)
         });
+        self.note_for_home(&unsaved, &dropped);
         self.shared.unsaved.extend(unsaved);
         self.shared.changed();
         self.follow_shared_drawings();
@@ -291,7 +327,7 @@ impl ChartWorkspace {
         id: u64,
     ) -> rusqlite::Result<Vec<SyncedDrawing>> {
         Ok(store
-            .synced_drawings()?
+            .shared_drawings()?
             .into_iter()
             .filter(|row| row.scope == Scope::Layout(id))
             .collect())
@@ -303,20 +339,16 @@ impl ChartWorkspace {
         &self,
         saved: &mut crate::workspace::PersistedWorkspace,
     ) {
-        let rows = match saved.active_view {
+        let rows = match self.sharing_layout() {
             // Duplicate the tab as seen, including its last known drawings
             // if a transient read error prevented refreshing the cache.
-            Some(id) => self
-                .shared
-                .stored
-                .iter()
-                .filter(|row| row.scope == Scope::Layout(id))
-                .cloned()
-                .collect(),
-            None => std::mem::take(&mut saved.shared),
+            Some(id) => self.shared.stored_within(id),
+            None => std::mem::take(&mut saved.shared.known),
         };
-        saved.shared = copied(rows);
-        for row in &mut saved.shared {
+        // Unknown scopes stay with the original tab under their original ids.
+        saved.shared.kept.clear();
+        saved.shared.known = copied(rows);
+        for row in &mut saved.shared.known {
             row.scope = Scope::Layout(UNSAVED);
         }
     }
@@ -328,16 +360,24 @@ impl ChartWorkspace {
         &self,
         store: &crate::store::Store,
         id: u64,
+        source: Option<u64>,
     ) -> rusqlite::Result<()> {
-        let mut rows = match self.layout.active_view_id() {
-            Some(previous) => copied(Self::shared_within(store, previous)?),
+        let copy = |rows: Vec<SyncedDrawing>| -> rusqlite::Result<Vec<SyncedDrawing>> {
+            let mut taken = store.known_synced_ids()?;
+            taken.extend(rows.iter().map(|row| row.id));
+            Ok(rows.into_iter().map(|row| row.copied(&mut taken)).collect())
+        };
+        let mut rows = match source {
+            Some(previous) => copy(Self::shared_within(store, previous)?)?,
+            // The originals are those of the layout this slot left.
+            None if self.link_home() != self.id() => copy(self.shared.unsaved.clone())?,
             None => self.shared.unsaved.clone(),
         };
         for row in &mut rows {
             row.scope = Scope::Layout(id);
         }
         if !rows.is_empty() {
-            store.put_synced_drawings(&rows)?;
+            store.put_shared_drawings(&rows)?;
         }
         Ok(())
     }
@@ -361,17 +401,10 @@ impl ChartWorkspace {
     }
 }
 
-/// The drawings of `rows` again, under ids of their own. A newer version's drawing cannot be given
-/// another id, and is left out.
-fn copied(rows: Vec<SyncedDrawing>) -> Vec<SyncedDrawing> {
-    rows.into_iter()
-        .filter(|row| row.drawing.tool().is_some())
-        .map(|mut row| {
-            row.id = SyncedDrawing::new_id();
-            row.drawing = row.drawing.with_id(row.id);
-            row
-        })
-        .collect()
+/// The drawings of an unnamed tab, under ids of their own.
+pub(in crate::workspace) fn copied(rows: Vec<SyncedDrawing>) -> Vec<SyncedDrawing> {
+    let mut taken = rows.iter().map(|row| row.id).collect();
+    rows.into_iter().map(|row| row.copied(&mut taken)).collect()
 }
 
 #[cfg(test)]

@@ -19,6 +19,11 @@ pub(crate) struct Revision {
 }
 
 impl Store {
+    /// A session only trusts rows it validated at its last successful commit.
+    pub(crate) fn tab_revision(&self) -> Option<Revision> {
+        self.revision("tab")
+    }
+
     /// Where `table` stands; `None` when its changes are not being counted. Not to be kept from
     /// inside a transaction, which may roll back and leave its number to another change.
     pub(in crate::store) fn revision(&self, table: &str) -> Option<Revision> {
@@ -64,14 +69,25 @@ mod tests {
             last_opened_at_ms: None,
             autosave: None,
             sync: Default::default(),
+            panels: None,
         }
     }
 
     /// The index as it was built before anything about it was kept: every layout decoded whole.
     fn uncached(store: &Store) -> LayoutIndex {
-        let views = store.saved_views();
+        let views = store.layouts();
         LayoutIndex {
-            layouts: views.iter().map(|v| (v.id, v.name.clone())).collect(),
+            layouts: views.iter().map(SavedView::preview).collect(),
+            autosave: views
+                .iter()
+                .filter(|v| v.autosave == Some(true))
+                .map(|v| v.id)
+                .collect(),
+            templates: store
+                .layout_templates()
+                .into_iter()
+                .map(|v| v.preview())
+                .collect(),
         }
     }
 
@@ -180,7 +196,7 @@ mod tests {
             let Some(stamp) = self.store.layouts_stamp() else {
                 return;
             };
-            let views = self.store.saved_views();
+            let views = self.store.layouts();
             if let Some((seen, before)) = &self.last
                 && *seen == stamp
             {
@@ -378,7 +394,7 @@ mod tests {
                 .execute("INSERT INTO saved_view VALUES ('3', 0, ?1)", [payload])
                 .unwrap();
             for store in &stores {
-                assert_eq!(store.layout_index().layouts, [(3, "Three".to_owned())]);
+                assert_eq!(store.layout_index().layouts, [view(3, "Three").preview()]);
             }
         }
         let _ = std::fs::remove_dir_all(path.parent().unwrap());

@@ -95,6 +95,10 @@ pub struct Proposal {
     pub base: String,
     pub script: String,
     pub changes: DiffSnapshot,
+    /// Returning to the editor leaves the choices with this proposal alone.
+    paused: Option<Review>,
+    /// The explanation travels with this proposal, even if chat history changes.
+    explanation: Option<String>,
     pub errors: usize,
     pub warnings: usize,
     /// Set when the work is not all of what was asked: the assistant stopped, ran out of steps or
@@ -178,12 +182,12 @@ pub struct Assistant {
     /// The tools the latest request called, and what the model said between them.
     pub steps: Vec<Entry>,
     pub proposal: Option<Proposal>,
-    /// The request that made `proposal` was sent with Auto on, so the host may apply it.
+    /// The request that made `proposal` was sent with Auto on, so the host may open its review.
     pub auto_requested: bool,
     /// The plan waiting for the user to approve, revise or discard it. Like a proposal it is kept in
     /// memory only; the plan's words are in the conversation either way.
     pub plan: Option<Plan>,
-    /// The review sheet over `proposal`, while it is open.
+    /// The open review for `proposal`, while it is open.
     pub review: Option<Review>,
     pub notice: Option<Notice>,
     /// The input box takes the keyboard on the next frame.
@@ -602,8 +606,22 @@ impl Assistant {
             .iter()
             .filter(|d| d.severity == DiagnosticSeverity::Error)
             .count();
+        let explanation = match self.turns.last() {
+            Some(Turn::Assistant {
+                text,
+                mode: Mode::Edit,
+            }) if note.is_none() => prompt::split_reply(text)
+                .prose
+                .lines()
+                .next()
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_owned),
+            _ => None,
+        };
         self.proposal = Some(Proposal {
-            changes: DiffSnapshot::compute(&base, &script),
+            explanation,
+            changes: DiffSnapshot::for_review(&base, &script),
+            paused: None,
             base,
             script,
             errors,
@@ -613,12 +631,8 @@ impl Assistant {
     }
 }
 
-/// Whether Auto may apply `proposal` to an editor holding `editor_source`, or why it must wait for
-/// the user. Auto applies only what is clean: the request finished normally, the result has no
-/// compile errors (warnings are fine), and the editor still holds the text it was made from (a
-/// manual Apply would be refused otherwise, so there is nothing to apply). The reason finishes the
-/// sentence "Not applied automatically: …".
-pub fn auto_apply_check(proposal: &Proposal, editor_source: &str) -> Result<(), String> {
+/// A partial or stale proposal stays on the card. Even a clean one still needs review.
+pub fn auto_review_check(proposal: &Proposal, editor_source: &str) -> Result<(), String> {
     if proposal.note.is_some() {
         return Err(tr!("it did not finish.").to_owned());
     }

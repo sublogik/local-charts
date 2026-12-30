@@ -658,8 +658,7 @@ pub const SYSTEM_ACCENT: Color32 = Color32::from_rgb(10, 132, 255);
 /// system monospace font (SF Mono) first in the monospace one. The fonts egui ships stay as glyph
 /// fallbacks, and a machine without SF Mono simply keeps them. STIX Two Math and Apple Symbols go last
 /// in both families so characters the others lack — "𝓑𝓾𝔂" and other math alphanumerics, arrows,
-/// geometric shapes — draw instead of showing tofu squares. A language written in Han characters adds
-/// the system's font for them, and the languages' own names have a bundled one (`cjk`). Devanagari
+/// geometric shapes — draw instead of showing tofu squares. The languages' own names have a bundled face (`cjk`). Devanagari
 /// (Hindi) has a bundled font, whatever the language, so a name typed in it draws too.
 fn base_fonts() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
@@ -703,21 +702,20 @@ fn base_fonts() -> egui::FontDefinitions {
             }
         }
     }
-    if let Some(data) = cjk::system_font(crate::i18n::current(), INTER) {
-        fonts
-            .font_data
-            .insert("han".to_owned(), std::sync::Arc::new(data));
-        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts
-                .families
-                .entry(family)
-                .or_default()
-                .push("han".to_owned());
-        }
-    }
     add_language_names_fallback(&mut fonts);
     add_devanagari_fallback(&mut fonts);
     add_symbol_fallback(&mut fonts);
+    // Inter and egui's proportional fonts lack some mathematical
+    // symbols in the catalogs (including ⋯). The bundled editor font
+    // supplies them even before installed fonts have been enumerated.
+    fonts
+        .font_data
+        .insert(EDITOR_FALLBACK.to_owned(), bundled_editor_font());
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .push(EDITOR_FALLBACK.to_owned());
     fonts
 }
 
@@ -787,9 +785,6 @@ fn font_definitions(editor: &EditorFontSource) -> egui::FontDefinitions {
         // A font a person picked comes first and the built-in one next, so a character it lacks
         // draws in the font the editor is meant to look like before the system's fallbacks.
         if matches!(editor, EditorFontSource::File(_)) {
-            fonts
-                .font_data
-                .insert(EDITOR_FALLBACK.to_owned(), bundled_editor_font());
             chain.insert(0, EDITOR_FALLBACK.to_owned());
         }
         fonts.font_data.insert(EDITOR_FONT.to_owned(), data);
@@ -812,11 +807,8 @@ fn install_fonts(ctx: &egui::Context) {
     install_font_fallbacks(ctx);
 }
 
-/// The system's fonts for the characters no installed font has, found when one is first drawn:
-/// Han, kana and Hangul in the regional form the system writes (`han_fallback`), then every other
-/// writing system, such as Arabic, Hebrew or Thai (`system_fallback`). Replaces the context's
-/// providers, so installing again changes nothing; fonts the editor's choice changes keep it, which
-/// only `set_fonts` does.
+/// Ask for a regional catalog face first, then for a mapped system font.
+/// Changing the editor font keeps both providers.
 fn install_font_fallbacks(ctx: &egui::Context) {
     ctx.set_font_providers(vec![han_fallback::provider(), system_fallback::provider()]);
 }

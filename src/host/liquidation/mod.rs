@@ -3,7 +3,9 @@
 //! without blocking or recomputing it when nothing changed.
 
 use crate::clock::now_ms;
+use crate::host::Watchers;
 use crate::service::liquidation::{Lease, LiquidationFeed};
+use crate::service::notify::Notify;
 use eframe::egui;
 use local_charts_market_core::liquidation::{MinSize, Snapshot, Tape};
 use local_charts_market_core::lock::lock;
@@ -20,6 +22,7 @@ const REFRESH: Duration = Duration::from_secs(1);
 #[derive(Clone)]
 pub struct LiquidationHost {
     inner: Arc<Mutex<Inner>>,
+    watchers: Watchers,
 }
 
 struct Inner {
@@ -46,6 +49,7 @@ impl Default for LiquidationHost {
                 feed: None,
                 cached: None,
             })),
+            watchers: Watchers::default(),
         }
     }
 }
@@ -54,13 +58,32 @@ impl LiquidationHost {
     /// Called by a panel each frame it is drawn: keeps the sockets open (opening them, with an
     /// empty tape, if they are not) and returns what the tape holds of at least `minimum`.
     pub fn watch(&self, ctx: &egui::Context, minimum: MinSize) -> Arc<Snapshot> {
+        self.watch_with(ctx, minimum, LiquidationFeed::start)
+    }
+
+    fn watch_with(
+        &self,
+        ctx: &egui::Context,
+        minimum: MinSize,
+        start: impl FnOnce(Arc<Mutex<Tape>>, Lease, Notify) -> LiquidationFeed,
+    ) -> Arc<Snapshot> {
+        self.watchers.add(ctx);
         let mut inner = lock(&self.inner);
-        inner.lease.renew(LEASE);
         if inner.feed.as_ref().is_none_or(|feed| !feed.is_running()) {
-            lock(&inner.tape).clear();
-            let feed =
-                LiquidationFeed::start(Arc::clone(&inner.tape), inner.lease.clone(), ctx.into());
+            // A stopped feed may still hold a thread writing to the old tape; start fresh so
+            // stale updates cannot leak into the restarted panel or reuse its expired lease.
+            inner.tape = Arc::default();
+            inner.lease = Lease::default();
+            inner.cached = None;
+            inner.lease.renew(LEASE);
+            let feed = start(
+                Arc::clone(&inner.tape),
+                inner.lease.clone(),
+                self.watchers.notify(ctx),
+            );
             inner.feed = Some(feed);
+        } else {
+            inner.lease.renew(LEASE);
         }
         ctx.request_repaint_after(REFRESH);
         snapshot(&mut inner, now_ms(), minimum)
@@ -136,5 +159,30 @@ mod tests {
         let added = snapshot(&mut inner, NOW + 1_000, MinSize::Thousand);
         assert!(!Arc::ptr_eq(&later, &added));
         assert_eq!(added.latest.len(), 1);
+    }
+
+    #[test]
+    fn restarting_a_stopped_liquidation_feed_uses_a_fresh_tape() {
+        let host = LiquidationHost::default();
+        let old_tape = {
+            let mut inner = lock(&host.inner);
+            lock(&inner.tape).push(liquidation(5_000.0), NOW);
+            inner.feed = Some(LiquidationFeed::stopped());
+            let _ = snapshot(&mut inner, NOW, MinSize::Any);
+            Arc::clone(&inner.tape)
+        };
+        let ctx = egui::Context::default();
+        let mut started = 0;
+        let seen = host.watch_with(&ctx, MinSize::Any, |_, _, _| {
+            started += 1;
+            LiquidationFeed::stopped()
+        });
+        let restarted_tape = Arc::clone(&lock(&host.inner).tape);
+        assert_eq!(started, 1);
+        assert!(!Arc::ptr_eq(&old_tape, &restarted_tape));
+        assert!(
+            seen.latest.is_empty(),
+            "stale cached snapshot must be cleared"
+        );
     }
 }

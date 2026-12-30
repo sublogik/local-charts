@@ -609,8 +609,8 @@ fn newest(updates: Vec<ExecutionUpdate>) -> Vec<String> {
         let values: Vec<_> = plots
             .map(|plot| {
                 plot.values
-                    .last()
-                    .copied()
+                    .iter()
+                    .next_back()
                     .flatten()
                     .map(|value| (value * 1e6).round())
             })

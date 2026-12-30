@@ -259,6 +259,8 @@ const FORWARDED_ENV: &[&str] = &[
     "NUMBER_OF_PROCESSORS",
     // Non-secret switches of ours.
     "DEGENVIEW_CACHE_DIR",
+    "DEGENVIEW_DATA_DIR",
+    "WGPU_BACKEND",
     "DEGENVIEW_NO_KEYCHAIN",
     "DEGENVIEW_NO_NOTIFICATIONS",
 ];
@@ -621,6 +623,8 @@ mod tests {
             ("LOCALAPPDATA", r"C:\Users\me\AppData\Local"),
             ("SystemRoot", r"C:\Windows"),
             ("DEGENVIEW_CACHE_DIR", r"C:\cache"),
+            ("DEGENVIEW_DATA_DIR", r"C:\data"),
+            ("WGPU_BACKEND", "dx12"),
             ("DEGENVIEW_ALPACA_KEY_ID", "canary-id"),
             ("DEGENVIEW_ALPACA_SECRET_KEY", "canary-secret"),
             ("DEGENVIEW_CMC_API_KEY", "canary-cmc"),
@@ -640,9 +644,17 @@ mod tests {
                 "LOCALAPPDATA",
                 "SystemRoot",
                 "DEGENVIEW_CACHE_DIR",
+                "DEGENVIEW_DATA_DIR",
+                "WGPU_BACKEND",
             ]
         } else {
-            vec!["LOCALAPPDATA", "SystemRoot", "DEGENVIEW_CACHE_DIR"]
+            vec![
+                "LOCALAPPDATA",
+                "SystemRoot",
+                "DEGENVIEW_CACHE_DIR",
+                "DEGENVIEW_DATA_DIR",
+                "WGPU_BACKEND",
+            ]
         };
         assert_eq!(names, expected);
     }

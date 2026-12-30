@@ -4,6 +4,7 @@ use super::columns::{self, Columns};
 use super::dashboards;
 use super::list::{self, RowState};
 use super::lookup::{self, Lookup};
+use super::markets::View;
 use super::notice::{self, NOTICE_HEIGHT, Pressed, show_notice};
 use super::offer::{self, Offer, Primary};
 use super::options::{
@@ -32,6 +33,7 @@ impl SymbolPicker {
         listing: &Listing,
         rows: &Rows,
         env: &Env,
+        view: View,
     ) -> Option<(Pick, PickKind)> {
         let mut picked = None;
         let lookup = self.lookup();
@@ -59,14 +61,14 @@ impl SymbolPicker {
             && !lookup.searched(self.scope).is_empty();
         // The bar that leads back stays whatever the chain turns out to hold.
         if self.in_chain() {
+            body.spacing_mut().item_spacing = Vec2::ZERO;
             self.chain_bar(&mut body);
         }
-        if rows.items.is_empty() && rows.note.is_none() && !topics {
+        if rows.is_empty() && rows.note.is_none() && !topics {
             self.empty_state(&mut body, listing, &lookup);
             return None;
         }
         let pointer_moved = ui.input(|input| input.pointer.delta() != Vec2::ZERO);
-        let reveal = std::mem::take(&mut self.reveal);
         let replacing = self.replacing(env);
         kit::scroll::keep_bars_visible(&mut body);
         let width = body.available_width() - body.spacing().scroll.allocated_width();
@@ -76,7 +78,10 @@ impl SymbolPicker {
             env.can_overlay && self.mode != PickMode::Watchlist,
         );
         let strikes = Geometry::new(width);
-        if self.in_chain() {
+        if view != View::Other {
+            body.spacing_mut().item_spacing = Vec2::ZERO;
+            picked = self.market_header(&mut body, view, rows, env, width);
+        } else if self.in_chain() {
             options::rows::header(&mut body, &strikes);
             if self.options.source() == Some(DataSource::Ibkr)
                 && crate::service::ibkr::reads_desktop()
@@ -92,157 +97,184 @@ impl SymbolPicker {
                 );
             }
         } else if self.shows_header()
-            && !rows.items.is_empty()
-            && !matches!(rows.items.first(), Some(Item::Family(_)))
+            && !rows.is_empty()
+            && !matches!(rows.get(0), Some(Item::Family(_)))
         {
             column_header(&mut body, &columns, width);
         }
-        let center = std::mem::take(&mut self.center);
-        let scrolled = egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(&mut body, |ui| {
-                ui.spacing_mut().item_spacing = Vec2::ZERO;
-                ui.set_width(width);
-                if topics {
-                    self.topics(ui, rows);
-                }
-                let mut contracts_end = None;
-                for (index, item) in rows.items.iter().enumerate() {
-                    if let Item::Family(family) = item {
-                        contracts_end =
-                            (family.open && family.count > 0).then_some(index + family.count);
-                    }
-                    let grouped = contracts_end.is_some_and(|last| index <= last);
-                    if grouped
-                        && matches!(item, Item::Market(_))
-                        && matches!(
-                            rows.items.get(index.saturating_sub(1)),
-                            Some(Item::Family(_))
-                        )
-                    {
-                        super::futures::contract_heading(ui);
-                    }
-                    if let Some(head) = rows.head_before(index) {
-                        section_heading(ui, head);
-                    }
-                    let state = self.row_state(index, item, env);
-                    let mut side = None;
-                    let (response, out) = match item {
-                        Item::Family(family) => super::futures::row(ui, family, state, replacing),
-                        Item::Market(result) if super::futures::is_dated(result) => {
-                            super::futures::contract(
-                                ui, result, state, replacing, &columns, grouped,
-                            )
-                        }
-                        Item::Market(result) => {
-                            let names = self.caches.names.of(result);
-                            list::row(ui, result, &names, state, replacing, &columns)
-                        }
-                        Item::Choice(result) => predictions::rows::choice(
-                            ui,
-                            result,
-                            predictions::is_ticked(self.ticked.as_ref(), result),
-                            state,
-                            &columns,
+        let height = body.available_height();
+        let shrank = self
+            .list_height
+            .replace(height)
+            .is_some_and(|old| old > height + 1.);
+        let reveal = std::mem::take(&mut self.reveal) || shrank;
+        let center = std::mem::take(&mut self.center) || (shrank && self.in_chain());
+        let mut scroll = egui::ScrollArea::vertical().auto_shrink([false, false]);
+        if reveal && self.highlight == 0 {
+            scroll = scroll.vertical_scroll_offset(0.);
+        }
+        let scrolled = scroll.show(&mut body, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.set_width(width);
+            if topics {
+                self.topics(ui, rows);
+            }
+            let mut contracts_end = None;
+            let mut max_volume = 0.;
+            let start = ui.cursor().top();
+            let mut range = rows.visible_range(ui, start);
+            range.start = range.start.max(view.first());
+            if rows.virtualized() {
+                if reveal || center {
+                    let offset = rows.offset(self.highlight);
+                    let height = rows.offset(self.highlight + 1) - offset;
+                    ui.scroll_to_rect(
+                        Rect::from_min_size(
+                            pos2(ui.cursor().left(), start + offset),
+                            vec2(width, height),
                         ),
-                        Item::Event(head) => {
-                            predictions::rows::event_header(ui, head, state.highlighted, &columns)
-                        }
-                        Item::Tile(tile) => dashboards::row(ui, tile, state, &columns),
-                        Item::Underlying(result) => {
-                            let names = self.caches.names.of(result);
-                            list::row(ui, result, &names, state, replacing, &columns)
-                        }
-                        Item::Strike(strike) => {
-                            let sides = self.chain_sides(strike, state, env);
-                            let (response, out, chosen) =
-                                options::rows::row(ui, strike, &sides, replacing, &strikes);
-                            side = Some(chosen);
-                            (response, out)
-                        }
-                    };
-                    // A hairline between neighbours, none against the highlighted box or a
-                    // caption.
-                    let next = index + 1;
-                    if next < rows.items.len()
-                        && !contracts_end.is_some_and(|last| next <= last)
-                        && !state.highlighted
-                        && next != self.highlight
-                        && rows.head_before(next).is_none()
-                    {
-                        list::paint_separator(ui, response.rect);
-                    }
-                    if center && state.highlighted {
-                        response.scroll_to_me(Some(egui::Align::Center));
-                    } else if reveal && state.highlighted {
-                        response.scroll_to_me(None);
-                    }
-                    if (out.hovered && pointer_moved) || out.opened_menu || out.pick || out.fold {
-                        self.highlight = index;
-                        if out.opened_menu
-                            || out.pick
-                            || out.fold
-                            || self.selection_intent.manual.is_some()
-                        {
-                            self.chose_row(item);
-                        }
-                        // The cursor goes to the half of the strike the pointer is on.
-                        if let Some(side) = side {
-                            self.options.set_right(side);
-                        }
-                    }
-                    if out.tick {
-                        self.tick(item);
-                    }
-                    if out.fold
-                        && let Item::Family(family) = item
-                    {
-                        self.fold_family(family);
-                    }
-                    if out.fold
-                        && let Item::Event(head) = item
-                    {
-                        self.events.fold(&head.title);
-                    }
-                    let kind = if out.overlay {
-                        Some(PickKind::Overlay)
-                    } else if out.add {
-                        Some(self.add_kind())
-                    } else if out.pick {
-                        // A click on a market already drawn here, while comparing, does nothing.
-                        let overlaid = match (item, side) {
-                            (Item::Strike(strike), Some(side)) => strike
-                                .contract(side)
-                                .is_some_and(|contract| offer::overlaid(env, &contract.result)),
-                            _ => state.overlaid,
-                        };
-                        (!(state.offer.primary == Primary::Compare && overlaid))
-                            .then(|| self.default_kind())
-                    } else {
-                        None
-                    };
-                    let opened = out.pick && self.open_row(item);
-                    if !opened && let Some(kind) = kind {
-                        picked = match item {
-                            Item::Market(result) | Item::Choice(result) => {
-                                Some((Pick::Market(result.clone()), kind))
-                            }
-                            Item::Family(family) => family
-                                .market()
-                                .cloned()
-                                .map(|market| (Pick::Market(market), kind)),
-                            Item::Tile(tile) => Some((Self::tile_pick(tile), kind)),
-                            Item::Strike(strike) => side
-                                .and_then(|side| strike.contract(side))
-                                .map(|contract| (Pick::Market(contract.result.clone()), kind)),
-                            Item::Event(_) | Item::Underlying(_) => None,
-                        };
+                        center.then_some(egui::Align::Center),
+                    );
+                }
+                ui.add_space(rows.offset(range.start));
+            }
+            for index in range {
+                let item = rows.get(index).unwrap();
+                if let Item::Family(family) = item {
+                    contracts_end =
+                        (family.open && family.count > 0).then_some(index + family.count);
+                    if contracts_end.is_some() {
+                        max_volume = self.max_volume(rows, index + 1, family.count);
                     }
                 }
-                if let Some(note) = &rows.note {
-                    note_line(ui, note);
+                let grouped = contracts_end.is_some_and(|last| index <= last);
+                if grouped
+                    && matches!(item, Item::Market(_))
+                    && matches!(rows.get(index.saturating_sub(1)), Some(Item::Family(_)))
+                {
+                    super::futures::contract_heading(ui);
                 }
-            });
+                if view != View::Compare
+                    && let Some(head) = rows.head_before(index)
+                {
+                    section_heading(ui, head);
+                }
+                let state = self.row_state(index, item, env);
+                let mut side = None;
+                let (response, out) = match item {
+                    Item::Family(family) => super::futures::row(ui, family, state, replacing),
+                    Item::Market(result) if super::futures::is_dated(result) => {
+                        self.contract_row(ui, result, state, replacing, grouped, max_volume)
+                    }
+                    Item::Market(result) | Item::Underlying(result) if view != View::Other => {
+                        self.market_row(ui, view, result, state, replacing, index)
+                    }
+                    Item::Market(result) => {
+                        let names = self.caches.names.of(result);
+                        list::row(ui, result, &names, state, replacing, &columns)
+                    }
+                    Item::Choice(result) => predictions::rows::choice(
+                        ui,
+                        result,
+                        predictions::is_ticked(self.ticked.as_ref(), result),
+                        state,
+                        &columns,
+                    ),
+                    Item::Event(head) => {
+                        predictions::rows::event_header(ui, head, state.highlighted, &columns)
+                    }
+                    Item::List(_) => continue,
+                    Item::Tile(tile) => dashboards::row(ui, tile, state, &columns),
+                    Item::Underlying(result) => {
+                        let names = self.caches.names.of(result);
+                        list::row(ui, result, &names, state, replacing, &columns)
+                    }
+                    Item::Strike(strike) => {
+                        let sides = self.chain_sides(strike, state, env);
+                        let (response, out, chosen) =
+                            options::rows::row(ui, strike, &sides, replacing, &strikes);
+                        side = Some(chosen);
+                        (response, out)
+                    }
+                };
+                // A hairline between neighbours, none against the highlighted box or a
+                // caption.
+                let next = index + 1;
+                if next < rows.len()
+                    && !matches!(item, Item::Strike(_))
+                    && !contracts_end.is_some_and(|last| next <= last)
+                    && !state.highlighted
+                    && next != self.highlight
+                    && rows.head_before(next).is_none()
+                {
+                    list::paint_separator(ui, response.rect);
+                }
+                if !rows.virtualized() && state.highlighted && (center || reveal) {
+                    response.scroll_to_me(center.then_some(egui::Align::Center));
+                }
+                if (out.hovered && pointer_moved) || out.opened_menu || out.pick || out.fold {
+                    self.highlight = index;
+                    self.chose_row(item);
+                    // The cursor goes to the half of the strike the pointer is on.
+                    if let Some(side) = side {
+                        self.options.set_right(side);
+                    }
+                }
+                if out.tick {
+                    self.tick(item);
+                }
+                if out.fold
+                    && let Item::Family(family) = item
+                {
+                    self.fold_family(family);
+                }
+                if out.fold
+                    && let Item::Event(head) = item
+                {
+                    self.events.fold(&head.title);
+                }
+                let kind = if out.overlay {
+                    Some(PickKind::Overlay)
+                } else if out.add {
+                    Some(self.add_kind())
+                } else if out.pick {
+                    // A click on a market already drawn here, while comparing, does nothing.
+                    let overlaid = match (item, side) {
+                        (Item::Strike(strike), Some(side)) => strike
+                            .contract(side)
+                            .is_some_and(|contract| offer::overlaid(env, &contract.result)),
+                        _ => state.overlaid,
+                    };
+                    (!(state.offer.primary == Primary::Compare && overlaid))
+                        .then(|| self.default_kind())
+                } else {
+                    None
+                };
+                let opened = out.pick && self.open_row(item);
+                if !opened && let Some(kind) = kind {
+                    picked = match item {
+                        Item::Market(result) | Item::Choice(result) => {
+                            Some((Pick::Market(result.clone()), kind))
+                        }
+                        Item::Family(family) => family
+                            .market()
+                            .cloned()
+                            .map(|market| (Pick::Market(market), kind)),
+                        Item::Tile(tile) => Some((Self::tile_pick(tile), kind)),
+                        Item::Strike(strike) => side
+                            .and_then(|side| strike.contract(side))
+                            .map(|contract| (Pick::Market(contract.result.clone()), kind)),
+                        Item::Event(_) | Item::Underlying(_) | Item::List(_) => None,
+                    };
+                }
+            }
+            if rows.virtualized() {
+                ui.add_space((start + rows.offset(rows.len()) - ui.cursor().top()).max(0.0));
+            }
+            if let Some(note) = &rows.note {
+                note_line(ui, note);
+            }
+        });
         let viewport = scrolled.inner_rect;
         let beyond = Beyond::of(
             scrolled.state.clamped_offset().y,
@@ -276,9 +308,22 @@ impl SymbolPicker {
             return;
         };
         let width = ui.available_width() - ui.spacing().scroll.allocated_width();
+        let source = self.options.source().unwrap_or(options::DEFAULT_SOURCE);
+        let share = SearchResult::new(source, &underlying, &underlying);
+        let name = super::describe::column(&share, &self.caches.names.of(&share));
+        let leg = self
+            .highlighted
+            .as_ref()
+            .and_then(Item::market)
+            .filter(|m| m.source == source && source.option(&m.full_symbol).is_some());
+        let cached = self.prices.read(&super::cells::market(&share));
+        let figures = super::cells::Figures::new(super::cells::market(&share), cached, None);
         let bar = options::rows::Bar {
-            source: self.options.source().unwrap_or(options::DEFAULT_SOURCE),
-            underlying: &underlying,
+            share: &share,
+            name: &name,
+            leg,
+            date: self.options.expiry().map(super::contracts::expiry_label),
+            figures: &figures,
             price: self.options.underlying_price(),
             expires: self
                 .options
@@ -305,8 +350,8 @@ impl SymbolPicker {
             }
         };
         Sides {
-            call: of(strike.call.as_ref()),
-            put: of(strike.put.as_ref()),
+            call: of(strike.call.as_deref()),
+            put: of(strike.put.as_deref()),
             underlying: self.options.underlying().unwrap_or_default(),
             price: self.options.underlying_price(),
             now_ms: crate::clock::now_ms(),
@@ -328,6 +373,14 @@ impl SymbolPicker {
                 &tr!("No options for {symbol}", symbol = underlying),
                 &provider_message::message(error),
             ),
+            Some(Ok(_)) if self.options.requested().is_some() => {
+                let query = self.options.requested().unwrap().name();
+                widgets::no_results(
+                    ui,
+                    &tr!("No Results for “{query}”", query = query),
+                    tr!("Check the spelling or try a new search."),
+                );
+            }
             Some(Ok(chain)) if chain.expiries.is_empty() => widgets::no_results(
                 ui,
                 &tr!("No options for {symbol}", symbol = underlying),
@@ -384,7 +437,7 @@ impl SymbolPicker {
             });
         });
         ui.add_space(8.0);
-        if rows.items.is_empty() {
+        if rows.is_empty() {
             if self.lookup().allows(predictions::TRENDING_PROVIDER) && self.trending.is_loading() {
                 let (area, _) = ui.allocate_exact_size(vec2(width, 100.0), Sense::hover());
                 ui.put(
@@ -402,7 +455,7 @@ impl SymbolPicker {
         }
     }
 
-    pub(super) fn empty_state(&self, ui: &mut Ui, listing: &Listing, lookup: &Lookup) {
+    pub(super) fn empty_state(&mut self, ui: &mut Ui, listing: &Listing, lookup: &Lookup) {
         let query = self.query.trim();
         let empty_query = lookup.is_empty();
         if let Some(underlying) = self.options.underlying().filter(|_| self.in_chain()) {
@@ -410,6 +463,14 @@ impl SymbolPicker {
             return;
         }
         match self.scope {
+            Scope::Watchlists if self.watchlists.loading() => {
+                let area = ui.available_rect_before_wrap();
+                ui.put(
+                    Rect::from_center_size(area.center(), Vec2::splat(40.)),
+                    LoadingIndicator::new().size(40.),
+                );
+                return;
+            }
             Scope::Watchlists => {
                 let (title, detail) = if self.watchlists.is_empty() {
                     (
@@ -539,7 +600,16 @@ impl SymbolPicker {
                     searched = searched
                 ),
             };
-            widgets::no_results(ui, tr!("No results"), &detail);
+            if let Some(retry) = &mut self.retry {
+                let clicked = egui::ScrollArea::vertical()
+                    .id_salt("symbol_retry")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| retry.paint(ui, &detail))
+                    .inner;
+                self.retry_pick = self.retry_pick.or(clicked);
+            } else {
+                widgets::no_results(ui, tr!("No results"), &detail);
+            }
         }
     }
 }
@@ -549,11 +619,36 @@ impl SymbolPicker {
 #[derive(Default)]
 pub(super) struct Rows {
     pub(super) items: Vec<Item>,
+    pub(super) home: Option<super::home::Layout>,
+    pub(super) matches: Option<super::watchlists::Matches>,
+    /// One price marker adds space to the strike row it belongs to.
+    pub(super) price_line: Option<usize>,
     pub(super) heads: Vec<(usize, String)>,
     pub(super) note: Option<String>,
 }
 
 impl Rows {
+    pub(super) fn len(&self) -> usize {
+        self.matches
+            .as_ref()
+            .map_or(self.items.len(), |m| m.offsets.len())
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub(super) fn get(&self, i: usize) -> Option<&Item> {
+        match &self.matches {
+            Some(m) => m.entries.get(*m.offsets.get(i)?),
+            None => self.items.get(i),
+        }
+    }
+
+    pub(super) fn iter(&self) -> impl DoubleEndedIterator<Item = &Item> + ExactSizeIterator {
+        (0..self.len()).map(|i| self.get(i).expect("index from the current list"))
+    }
+
     pub(super) fn of(results: Vec<SearchResult>, head: Option<&str>) -> Self {
         Self::of_items(results.into_iter().map(Item::Market).collect(), head)
     }
@@ -563,11 +658,64 @@ impl Rows {
             .filter(|_| !items.is_empty())
             .map(|head| vec![(0, head.to_owned())])
             .unwrap_or_default();
+        let price_line = matches!(items.first(), Some(Item::Strike(_)))
+            .then(|| {
+                items
+                    .iter()
+                    .position(|item| matches!(item,Item::Strike(row) if row.price_line.is_some()))
+            })
+            .flatten();
         Self {
             items,
+            price_line,
+            matches: None,
+            home: None,
             heads,
             note: None,
         }
+    }
+
+    fn virtualized(&self) -> bool {
+        self.matches.is_some() || matches!(self.items.first(), Some(Item::Strike(_)))
+    }
+
+    fn row_height(&self) -> f32 {
+        if self.matches.is_some() {
+            list::ROW_HEIGHT
+        } else {
+            options::rows::ROW_HEIGHT
+        }
+    }
+
+    // Include section captions and the underlying price marker in the skipped
+    // space so keyboard navigation and pointer hits agree at both ends.
+    fn offset(&self, index: usize) -> f32 {
+        index as f32 * self.row_height()
+            + self.heads.partition_point(|(first, _)| *first < index) as f32 * SECTION_HEIGHT
+            + if self.price_line.is_some_and(|line| line < index) {
+                options::rows::LINE_HEIGHT
+            } else {
+                0.
+            }
+    }
+
+    fn visible_range(&self, ui: &Ui, start: f32) -> std::ops::Range<usize> {
+        if !self.virtualized() {
+            return 0..self.len();
+        }
+        let mut lo = 0;
+        let mut hi = self.len();
+        let top = ui.clip_rect().top() - start;
+        while lo < hi {
+            let middle = (lo + hi) / 2;
+            if self.offset(middle + 1) <= top {
+                lo = middle + 1;
+            } else {
+                hi = middle;
+            }
+        }
+        let count = (ui.clip_rect().height() / self.row_height()).ceil() as usize + 1;
+        lo..(lo + count).min(self.len())
     }
 
     pub(super) fn head_before(&self, row: usize) -> Option<&str> {
@@ -578,9 +726,12 @@ impl Rows {
     }
 }
 
+const SECTION_HEIGHT: f32 = 28.0;
+
 /// A small capitalised caption above a group of rows.
 pub(super) fn section_heading(ui: &mut Ui, title: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), SECTION_HEIGHT), Sense::hover());
     let galley = kit::galley(
         ui,
         &title.to_uppercase(),

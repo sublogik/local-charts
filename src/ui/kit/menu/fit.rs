@@ -93,7 +93,7 @@ pub fn fitted_menu<R>(
 
 /// Whether the menu under `response` is open or opens in this frame. For a menu whose rows take
 /// some reading: ask before gathering them.
-pub fn menu_wanted(ui: &Ui, response: &egui::Response) -> bool {
+fn menu_wanted(ui: &Ui, response: &egui::Response) -> bool {
     response.clicked()
         || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(response))
 }

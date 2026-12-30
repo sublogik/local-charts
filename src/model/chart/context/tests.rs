@@ -1008,7 +1008,6 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         has_source: false,
         others: OtherCharts::SomeLackIt,
         favorite: Some(false),
-        has_intervals: false,
     };
     assert_eq!(
         labels(IndicatorKey::BuiltIn(BuiltIn::Ema), ema.clone()),
@@ -1016,6 +1015,7 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
             "Add to other charts…",
             "Add to favorites",
             "EMA period",
+            "Visibility on intervals…",
             "Hide",
             "Remove",
             "Object tree",
@@ -1026,7 +1026,6 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         ema_period: None,
         others: OtherCharts::None,
         favorite: Some(true),
-        has_intervals: true,
         ..ema.clone()
     };
     assert_eq!(
@@ -1055,6 +1054,7 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
             "Create Alert",
             "Add to other charts…",
             "Visual order",
+            "Visibility on intervals…",
             "Source code",
             "Reset points…",
             "Pine logs",
@@ -1097,7 +1097,6 @@ fn adding_to_other_charts_is_greyed_once_every_chart_has_the_indicator() {
             has_source: false,
             others: OtherCharts::HaveIt,
             favorite: None,
-            has_intervals: false,
         }),
         ..Facts::default()
     };

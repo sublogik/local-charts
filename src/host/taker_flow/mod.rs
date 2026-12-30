@@ -4,7 +4,7 @@
 //! a [`LeaseMap`], one entry per asset.
 
 use crate::clock::now_ms;
-use crate::host::lease_map::{LeaseMap, Running};
+use crate::host::lease_map::{LeaseMap, Running, Terminal};
 use crate::host::memo::Memo;
 use crate::service::taker_flow::{EuroRate, TakerFlowFeed, lists_traditional};
 use eframe::egui;
@@ -37,6 +37,7 @@ pub struct TakerFlowHost {
     feeds: Arc<Mutex<Feeds<TakerFlowFeed>>>,
     kinds: Kinds,
     euro: EuroRate,
+    watchers: Arc<Mutex<HashMap<FlowAsset, crate::host::Watchers>>>,
 }
 
 impl Running for TakerFlowFeed {
@@ -45,6 +46,8 @@ impl Running for TakerFlowFeed {
     }
 }
 
+impl Terminal for Flow {}
+
 impl TakerFlowHost {
     /// `euro` is the rate its feeds convert euro markets by.
     pub fn new(euro: EuroRate) -> Self {
@@ -52,7 +55,25 @@ impl TakerFlowHost {
             feeds: Arc::new(Mutex::new(LeaseMap::default())),
             kinds: Kinds::default(),
             euro,
+            watchers: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    fn watchers_for(
+        &self,
+        feeds: &Feeds<TakerFlowFeed>,
+        asset: &FlowAsset,
+    ) -> crate::host::Watchers {
+        let mut watchers = lock(&self.watchers);
+        if let Some(existing) = watchers.get(asset) {
+            let found = existing.clone();
+            if watchers.len() > feeds.len() {
+                watchers.retain(|key, _| key == asset || feeds.contains(key));
+            }
+            return found;
+        }
+        watchers.retain(|key, _| feeds.contains(key));
+        watchers.entry(asset.clone()).or_default().clone()
     }
 
     /// Called by a panel each frame it is drawn for a chart of `symbol` on `source`: keeps the
@@ -66,15 +87,29 @@ impl TakerFlowHost {
         symbol: &str,
     ) -> Option<Arc<Snapshot>> {
         let traditional = match perpetual_of(source, symbol) {
-            Some(perpetual) => self.traditional(ctx, perpetual)?,
+            Some(perpetual) => match self.traditional(ctx, perpetual) {
+                Some(traditional) => traditional,
+                None => {
+                    ctx.request_repaint_after(REFRESH);
+                    return None;
+                }
+            },
             None => false,
         };
         let asset = FlowAsset::of_chart(source, symbol, traditional)?;
         let mut feeds = lock(&self.feeds);
+        let watchers = self.watchers_for(&feeds, &asset);
+        watchers.add(ctx);
         let now = now_ms();
         let entry = feeds.entry_for(&asset, now, Flow::default, |flow, lease| {
             let euro = Arc::clone(&self.euro);
-            TakerFlowFeed::start(&asset, Arc::clone(flow), euro, lease.clone(), ctx.into())
+            TakerFlowFeed::start(
+                &asset,
+                Arc::clone(flow),
+                euro,
+                lease.clone(),
+                watchers.notify(ctx),
+            )
         });
         ctx.request_repaint_after(REFRESH);
         Some(snapshot(&entry.record, &mut entry.cache, now))
@@ -88,7 +123,7 @@ impl TakerFlowHost {
             return *known;
         }
         kinds.insert(perpetual.clone(), None);
-        let (kinds, ctx) = (Arc::clone(&self.kinds), ctx.clone());
+        let (kinds, ctx, viewport) = (Arc::clone(&self.kinds), ctx.clone(), ctx.viewport_id());
         std::thread::spawn(move || {
             match lists_traditional(perpetual.0, &perpetual.1) {
                 Some(traditional) => {
@@ -100,7 +135,7 @@ impl TakerFlowHost {
                     lock(&kinds).remove(&perpetual);
                 }
             }
-            ctx.request_repaint();
+            crate::host::repaint_live(&ctx, viewport);
         });
         None
     }

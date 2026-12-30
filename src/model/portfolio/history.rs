@@ -8,7 +8,8 @@
 use crate::model::portfolio::accounting::HistoryReplay;
 use crate::model::portfolio::gaps::{HistoryGap, KeyState};
 use crate::model::portfolio::{
-    PortfolioAsset, PortfolioLedgerSnapshot, PortfolioSnapshot, PortfolioTransaction,
+    PortfolioAsset, PortfolioCurrency, PortfolioLedgerSnapshot, PortfolioSnapshot,
+    PortfolioTransaction,
 };
 use local_charts_market_core::{DataSource, Kline};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -290,6 +291,36 @@ pub struct IntradayBars {
     pub bars: Vec<Kline>,
     /// The length of one candle.
     pub span_ms: i64,
+}
+
+/// Whether every asset held in `portfolio_id` during the trailing 1D window (including any
+/// purchase after the last 30-minute boundary up to `now_ms`) is quoted in `currency`.
+pub fn intraday_uses_only_currency(
+    transactions: &[PortfolioTransaction],
+    portfolio_id: u64,
+    currency: PortfolioCurrency,
+    now_ms: i64,
+) -> bool {
+    let mut replay = HistoryReplay::new(portfolio_id, transactions);
+    if replay.next_timestamp().is_none() {
+        return true;
+    }
+    let end = now_ms.div_euclid(INTRADAY_STEP_MS) * INTRADAY_STEP_MS;
+    let mut slot = end - INTRADAY_WINDOW_MS;
+    while slot <= end {
+        replay.advance_positions(slot);
+        if !replay.holds_only(currency) {
+            return false;
+        }
+        slot += INTRADAY_STEP_MS;
+    }
+    if now_ms > end {
+        replay.advance_positions(now_ms);
+        if !replay.holds_only(currency) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Portfolio value at every `step` boundary of the trailing `window`, replaying the holdings of

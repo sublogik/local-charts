@@ -1,0 +1,4 @@
+6d6a86c1ff6313c5f22b05acc9883af9003d3da610b87e5e384016beff3d6810  arm64-v8a/libtailnet.so
+ed4d9cf45e0c5dd6932a5b87d6db128245b070c402dbd77aed2f31ce4b3b931e  armeabi-v7a/libtailnet.so
+53e70a773aa6ac58f3c9f97d26e0f9f609dc4e59dac686c9b101810fadb9a7ce  x86/libtailnet.so
+9da8571016b5e4882c2215e22518459a45b47bca7cfe8c3a6c8980b52a0bbb7b  x86_64/libtailnet.so

@@ -15,6 +15,14 @@ pub fn label(response: Response, text: impl Into<String>) -> Response {
     label_as(response, Role::Button, text)
 }
 
+/// A hand-painted button may listen for hover alone to show why it is unavailable.
+/// Its action and the surrounding UI both have to be enabled.
+pub fn button(response: Response, text: &str, available: bool) -> Response {
+    let enabled = available && response.enabled();
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
+    response
+}
+
 /// [`label`] with an explicit [`Role`], for panels, images, links and other regions.
 pub fn label_as(response: Response, role: Role, text: impl Into<String>) -> Response {
     let text = text.into();
@@ -32,8 +40,19 @@ pub fn selected_as(
     text: impl Into<String>,
     selected: bool,
 ) -> Response {
+    selected_as_with_availability(response, role, text, selected, true)
+}
+
+/// Like [`selected_as`] for controls that can be unavailable while still responding to hover.
+pub fn selected_as_with_availability(
+    response: Response,
+    role: Role,
+    text: impl Into<String>,
+    selected: bool,
+    available: bool,
+) -> Response {
     let text = text.into();
-    let enabled = response.enabled();
+    let enabled = available && response.enabled();
     response.widget_info(move || WidgetInfo::selected(role, enabled, selected, text.clone()));
     response
 }
@@ -64,10 +83,15 @@ impl AccessNodes {
     }
 
     /// The node an app named `label` (its toggled state is `node.toggled()`). A [`Role::Label`]
-    /// carries its text as its value, which is matched as well.
+    /// carries its text as its value, which is matched as well. A control beside a text of the
+    /// same words is the control.
     pub(crate) fn find(&self, label: &str) -> Option<&eframe::egui::accesskit::Node> {
         self.nodes
             .values()
-            .find(|node| node.label() == Some(label) || node.value() == Some(label))
+            .filter(|node| node.label() == Some(label) || node.value() == Some(label))
+            .min_by_key(|node| {
+                use eframe::egui::accesskit::Role;
+                matches!(node.role(), Role::Label | Role::TextRun)
+            })
     }
 }

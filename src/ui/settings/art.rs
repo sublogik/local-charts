@@ -38,6 +38,7 @@ pub fn paint(ui: &Ui, rect: Rect, section: SettingsSection) {
         SettingsSection::Snapshots => art.snapshots(),
         SettingsSection::Mcp => art.mcp(),
         SettingsSection::Sync => art.sync(),
+        SettingsSection::PhoneLink => art.phone_link(),
         SettingsSection::Network => art.network(),
         SettingsSection::Storage => art.storage(),
         SettingsSection::About => art.about(),
@@ -543,6 +544,44 @@ impl Art<'_> {
                 self.arrow_head(*last, *last - *before, 7.0, theme::text_secondary());
             }
         }
+    }
+
+    /// A chart on this computer, and the same chart on a phone before it.
+    fn phone_link(&self) {
+        let card = self.scene();
+        let line = |frame: Rect, color: Color32, width: f32| {
+            let heights = [0.25, 0.5, 0.38, 0.72, 0.6, 0.9];
+            let points = heights
+                .into_iter()
+                .enumerate()
+                .map(|(index, height)| {
+                    pos2(
+                        frame.left() + frame.width() * index as f32 / 5.0,
+                        frame.bottom() - frame.height() * height,
+                    )
+                })
+                .collect();
+            self.painter
+                .add(Shape::line(points, Stroke::new(width, color)));
+        };
+        let screen = Rect::from_min_max(
+            card.min + vec2(8.0, 8.0),
+            pos2(card.right() - 30.0, card.bottom() - 9.0),
+        );
+        line(screen, ghost(), 1.6);
+        let phone = Rect::from_center_size(
+            pos2(card.right() - 15.0, card.center().y + 1.0),
+            vec2(19.0, 33.0),
+        );
+        self.painter.rect_filled(phone, 4.0, theme::chrome());
+        self.painter
+            .rect_stroke(phone, 4.0, Stroke::new(1.6, self.tint), StrokeKind::Inside);
+        self.painter.hline(
+            phone.center().x - 2.5..=phone.center().x + 2.5,
+            phone.bottom() - 3.6,
+            Stroke::new(1.2, self.tint),
+        );
+        line(phone.shrink2(vec2(4.0, 9.0)), self.tint, 1.6);
     }
 
     /// This Mac sending to the internet on a dashed path, with the proxy riding it.

@@ -4,8 +4,11 @@ pub mod art;
 pub mod banner;
 pub mod center;
 mod delivery;
+pub(crate) mod dock;
+pub(crate) mod drawing;
 pub mod editor;
 pub(in crate::ui) mod lines;
+mod monitor;
 pub mod pine_editor;
 pub mod script_list;
 

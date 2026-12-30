@@ -1,19 +1,20 @@
 //! Broker futures are grouped from returned contract metadata. A family is not a market:
 //! only a genuine continuous series can open from its header. Dated rows retain their IDs.
-use super::columns::{self, Columns};
+use super::cells::{band, heading, label, market, paint, right, slice};
+use super::contracts::{self, Kind, ibkr_listing};
+use super::graph;
 use super::list::{self, RowOutput, RowState};
 use super::{Item, Keys, PickMode, Rows, SymbolPicker};
-use crate::i18n::{datetime, tr};
+use crate::i18n::tr;
+use crate::model::watchlist::quote;
+use crate::ui::chart::picker_kit::artwork::result_icon;
 use crate::ui::{
     icons::{self, Icon},
     kit, theme,
 };
 use eframe::egui::{self, Key as Arrow, Modifiers, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use local_charts_market::venue::search::SearchResult;
-use local_charts_market_core::{
-    DataSource,
-    market::ibkr_listing::{self, FutureExpiry, Kind},
-};
+use local_charts_market_core::DataSource;
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -77,22 +78,6 @@ impl Family {
             tr!("Dated contracts")
         }
     }
-
-    fn point(&self) -> Option<String> {
-        let id = &self.example.full_symbol;
-        let source = self.example.source;
-        let point = source.money_point_value(id);
-        if !point.is_finite() || point <= 0.0 {
-            return None;
-        }
-        let amount = if (point * 100.).fract().abs() < 1e-8 {
-            format!("{point:.2}")
-        } else {
-            point.to_string()
-        };
-        let value = crate::format::in_currency(&amount, Some(&source.money_currency(id)));
-        Some(tr!("1 pt = {value}", value = value))
-    }
 }
 
 pub(super) fn is_dated(hit: &SearchResult) -> bool {
@@ -110,17 +95,6 @@ fn date_order(hit: &SearchResult) -> (u32, &str) {
         .and_then(|f| f.expiry.or_else(|| f.month?.checked_mul(100)))
         .unwrap_or(u32::MAX);
     (date, &hit.full_symbol)
-}
-
-fn expiry(details: &FutureExpiry) -> String {
-    if let Some(day) = details.expiry {
-        let day = i64::from(day);
-        datetime::date(day / 10000, day / 100 % 100, day % 100)
-    } else if let Some(month) = details.month {
-        datetime::month_year(i64::from(month / 100), i64::from(month % 100))
-    } else {
-        tr!("Expiry unavailable").to_owned()
-    }
 }
 
 pub(super) fn group(
@@ -363,6 +337,8 @@ impl SymbolPicker {
         };
         if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, key)) {
             self.highlight = parent;
+            self.chose_row(&rows.items[parent]);
+            self.highlighted = Some(rows.items[parent].clone());
             self.fold_family(family);
             ctx.request_repaint();
         }
@@ -418,350 +394,350 @@ impl SymbolPicker {
     }
 }
 
-/// Keep the exchange and the feed on the parent. A contract only needs its
-/// code, expiry and time remaining. Never draw a tree over the results.
-const ACTIONS: f32 = columns::END + 2. * columns::MARK + 8.;
-const INDENT: f32 = columns::PAD + columns::ICON + 10.;
-
-fn text_at(
-    ui: &Ui,
-    at: egui::Pos2,
-    text: &str,
-    width: f32,
-    size: f32,
-    weight: f32,
-    secondary: bool,
-) -> f32 {
-    let color = if secondary {
-        theme::text_secondary()
-    } else {
-        theme::text_primary()
-    };
-    let line = kit::galley(ui, text, size, weight, color, width.max(1.));
-    let right = at.x + line.size().x;
-    ui.painter()
-        .galley(at - vec2(0., line.size().y / 2.), line, color);
-    right
-}
-
+/// The family is a heading, followed by the continuous series only when one exists.
+/// Keep the disclosure distinct from the historical market's own hit target.
 pub(super) fn row(
     ui: &mut Ui,
     family: &Family,
     state: RowState,
     replacing: Option<&str>,
 ) -> (Response, RowOutput) {
-    let history = if family.pick_continuous {
-        tr!("Periodic updates")
-    } else {
-        tr!("Choose a dated contract to see quotes.")
-    };
-    let venue = format!("{} · IBKR · {}", family.key.exchange, family.key.currency);
-    let width = ui.available_width();
-    let narrow = width < 665.;
-    let height = if narrow { 74. } else { 62. };
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let w = ui.available_width();
+    let (_, area) = ui.allocate_space(vec2(w, 126.));
+    let r = band(area, 78., 126.);
+    let response = ui.interact(
+        r,
+        ui.scope_id()
+            .with(("series", &family.key, &family.example.full_symbol)),
+        Sense::click(),
+    );
     let response = crate::ui::accessibility::label(
         response,
         format!(
-            "{} · {} · {} · {} · {history}",
+            "{} · {} · {} · {}",
             family.key.root,
             family.name(),
-            venue,
+            family.key.exchange,
             family.description()
         ),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand);
+    );
     let mut out = RowOutput {
         hovered: response.hovered(),
-        ..RowOutput::default()
+        ..Default::default()
     };
-    list::paint_background(ui, rect, state.highlighted, response.hovered());
-    if let Some(hit) = family.market() {
-        out.opened_menu = response.secondary_clicked();
-        list::context_menu(ui, &response, replacing, state, &mut out);
-        list::marks(ui, rect, hit, state, &mut out);
+    if !ui.is_rect_visible(area) {
+        return (response, out);
     }
-    let mid = rect.center().y;
-    let count = format!("+{}", family.count);
-    let right = rect.right() - ACTIONS;
-    let fold_width = if family.count == 0 {
-        0.
+    let head = band(area, 0., 78.);
+    let icon = Rect::from_center_size(pos2(head.left() + 34., head.center().y), Vec2::splat(40.));
+    result_icon(ui, icon, &family.example);
+    let compact = w < 700.;
+    let main = slice(head, 69., if compact { w - 15. } else { w * 0.72 - 8. });
+    let ticker = paint(
+        ui,
+        band(main, 11., 42.),
+        &family.key.root,
+        18.,
+        kit::SEMIBOLD,
+        theme::text_primary(),
+        egui::Align::Min,
+    );
+    let mut title = band(main, 11., 42.);
+    title.min.x = ticker.right() + 14.;
+    paint(
+        ui,
+        title,
+        family.name(),
+        15.,
+        kit::REGULAR,
+        theme::text_primary(),
+        egui::Align::Min,
+    );
+    let venue = format!("{} · {} · IBKR", family.key.exchange, family.key.currency);
+    let mut line = band(main, 40., 65.);
+    if compact {
+        line.max.x = head.left() + w * 0.66;
+    }
+    line.min.x = label(ui, line, &venue).right() + 12.;
+    if let Some(terms) = contracts::terms(&family.example) {
+        let amount = crate::format::in_currency(&terms.point.to_string(), Some(&terms.currency));
+        label(ui, line, &tr!("1 pt = {value}", value = amount));
+        let price = quote::market_price_text(
+            family.example.source,
+            &family.example.full_symbol,
+            terms.tick,
+        );
+        let value = crate::format::in_currency(
+            &(terms.tick * terms.point).to_string(),
+            Some(&terms.currency),
+        );
+        let ticks = format!("{}  {price}  ·  {value}", tr!("Tick size"));
+        let tick_slot = if compact {
+            slice(band(head, 40., 65.), w * 0.67, w - 15.)
+        } else {
+            slice(head, w * 0.72, w - 18.)
+        };
+        right(ui, tick_slot, &ticks);
+    }
+    list::paint_separator(ui, head);
+    list::paint_background(ui, r, state.highlighted, response.hovered());
+    let end = if family.market().is_some() {
+        w - 74.
     } else {
-        kit::digits(
-            ui,
-            &count,
-            13.,
-            kit::MEDIUM,
-            theme::text_primary(),
-            f32::INFINITY,
-        )
-        .size()
-        .x + 34.
+        w - 10.
     };
-    if family.count != 0 {
-        let button =
-            Rect::from_min_size(pos2(right - fold_width, mid - 17.), vec2(fold_width, 34.));
-        let expand = ui.interact(
+    let count = format!("+{}", family.count);
+    let fold_width = if family.count > 0 {
+        let text = if compact {
+            0.
+        } else {
+            kit::galley(
+                ui,
+                family.action(),
+                12.,
+                kit::REGULAR,
+                theme::text_primary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x
+        };
+        (text + 74.).min(w * 0.31)
+    } else {
+        0.
+    };
+    if family.count > 0 {
+        let button = slice(r, end - fold_width, end).shrink2(vec2(0., 5.));
+        let fold = ui.interact(
             button,
             ui.scope_id().with(("family", &family.key)),
             Sense::click(),
         );
-        let expand = crate::ui::accessibility::label(expand, family.action())
-            .on_hover_text(family.action())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        out.fold = expand.clicked();
-        out.hovered |= expand.hovered();
-        if expand.hovered() || expand.has_focus() {
-            ui.painter().rect_filled(button, 5., theme::ink(16));
+        let fold =
+            crate::ui::accessibility::label(fold, family.action()).on_hover_text(family.action());
+        out.fold = fold.clicked();
+        out.hovered |= fold.hovered();
+        if fold.hovered() {
+            ui.painter().rect_filled(button, 6., theme::ink(16));
         }
-        text_at(
-            ui,
-            pos2(button.left() + 6., mid),
-            &count,
-            fold_width - 27.,
-            13.,
-            kit::MEDIUM,
-            false,
-        );
+        label(ui, slice(button, 4., 41.), &count);
+        if !compact {
+            label(ui, slice(button, 43., fold_width - 22.), family.action());
+        }
         icons::paint(
             ui.painter(),
-            Rect::from_center_size(pos2(button.right() - 12., mid), Vec2::splat(12.)),
+            Rect::from_center_size(
+                pos2(button.right() - 12., button.center().y),
+                Vec2::splat(13.),
+            ),
             if family.open {
-                Icon::ChevronUp
-            } else {
                 Icon::ChevronDown
+            } else {
+                Icon::ChevronRight
             },
             theme::text_secondary(),
         );
     }
-    let logo = Rect::from_center_size(
-        pos2(rect.left() + columns::PAD + columns::ICON * 0.5, mid),
-        Vec2::splat(22.),
-    );
-    kit::source_logo::paint(ui, DataSource::Ibkr, logo);
-    let left = rect.left() + INDENT;
-    let edge = right - fold_width - 12.;
-    let point = family.point();
-    let meta = if narrow {
-        venue
-    } else {
-        point
-            .as_ref()
-            .map_or_else(|| venue.clone(), |pt| format!("{venue}  ·  {pt}"))
-    };
-    let y = mid - if narrow { 18. } else { 10. };
-    let ticker_end = text_at(
-        ui,
-        pos2(left, y),
-        &family.key.root,
-        (edge - left) * 0.4,
-        15.,
-        kit::SEMIBOLD,
-        false,
-    );
-    let label = family.description();
-    let end = text_at(
-        ui,
-        pos2(ticker_end + 10., y),
-        label,
-        (edge - ticker_end - 10.).max(0.),
-        13.,
-        kit::MEDIUM,
-        true,
-    );
-    if !narrow {
-        text_at(
+    let left = if compact { 12. } else { 26. };
+    let right = end - fold_width - 7.;
+    if let Some(hit) = family.market() {
+        out.opened_menu = response.secondary_clicked();
+        list::context_menu(ui, &response, replacing, state, &mut out);
+        list::marks(ui, r, hit, state, &mut out);
+        heading(ui, slice(r, left, w * 0.16), hit.ticker());
+        paint(
             ui,
-            pos2(end + 16., y),
-            family.name(),
-            edge - end - 16.,
-            13.,
-            kit::REGULAR,
-            false,
+            slice(r, w * 0.165, w * 0.325),
+            family.description(),
+            13.5,
+            kit::MEDIUM,
+            theme::text_primary(),
+            egui::Align::Min,
         );
+        let info = slice(r, w * 0.33, right);
+        let end = label(ui, info, tr!("Historical"));
+        let mut cadence = info;
+        cadence.min.x = end.right() + 10.;
+        label(ui, cadence, tr!("Periodic updates"));
     } else {
-        text_at(
+        heading(ui, slice(r, left, w * 0.31), family.description());
+        label(
             ui,
-            pos2(left, mid),
-            family.name(),
-            edge - left,
-            12.,
-            kit::REGULAR,
-            false,
+            slice(r, w * 0.32, right),
+            tr!("Choose a dated contract to see quotes."),
         );
     }
-    let y2 = mid + if narrow { 18. } else { 10. };
-    let meta_end = text_at(
-        ui,
-        pos2(left, y2),
-        &meta,
-        (edge - left) * 0.56,
-        12.,
-        kit::REGULAR,
-        true,
-    );
-    text_at(
-        ui,
-        pos2(meta_end + 14., y2),
-        history,
-        edge - meta_end - 14.,
-        12.,
-        kit::REGULAR,
-        true,
-    );
-    out.pick |= response.clicked() && !out.fold && !out.add && !out.overlay;
-    let tip = [family.name(), point.as_deref().unwrap_or(""), history]
-        .into_iter()
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    (response.on_hover_text(tip), out)
+    out.pick |= response.clicked() && !out.fold && !out.overlay && !out.add;
+    (response, out)
 }
 
-/// One column layout for the heading and all the contracts below it.
-fn contract_cells(ui: &Ui, rect: Rect, row: Option<(&str, &str, &str)>) {
-    let left = rect.left() + INDENT;
-    let right = rect.right() - ACTIONS - 8.;
-    let width = right - left;
-    let show_days = width > 288.;
-    let expiry = left
-        + if show_days {
-            width * 0.37
-        } else {
-            width * 0.45
-        };
-    let y = rect.center().y;
-    let (symbol, date, days) =
-        row.unwrap_or_else(|| (tr!("Symbol"), tr!("Expiry date"), tr!("Days")));
-    let heading = row.is_none();
-    let size = if heading { 11.5 } else { 13. };
-    text_at(
-        ui,
-        pos2(left, y),
-        symbol,
-        expiry - left - 8.,
-        size,
-        if heading { kit::MEDIUM } else { kit::SEMIBOLD },
-        heading,
-    );
-    text_at(
-        ui,
-        pos2(expiry, y),
-        date,
-        right - expiry - if show_days { 70. } else { 0. },
-        size,
-        kit::REGULAR,
-        heading,
-    );
-    if show_days {
-        let ink = theme::text_secondary();
-        let line = kit::digits(ui, days, size, kit::MEDIUM, ink, 65.);
-        ui.painter().galley(
-            pos2(right - line.size().x, y - line.size().y / 2.),
-            line,
-            ink,
-        );
+struct MonthColumns {
+    symbol: Rect,
+    delivery: Rect,
+    expiry: Rect,
+    days: Rect,
+    volume: Rect,
+    last: Rect,
+    change: Rect,
+    spark: Rect,
+}
+
+impl MonthColumns {
+    fn new(r: Rect) -> Self {
+        let width = r.width() - 74.;
+        let cell = |a: f32, b: f32| slice(r, width * a, width * b - 5.);
+        if width < 665. {
+            // On a small chart, keep the full month and the actual last trade date.
+            // Putting the two dates on separate lines also leaves room for the year.
+            let with_days = width >= 400.;
+            let dates = cell(0.195, if with_days { 0.49 } else { 0.58 });
+            return Self {
+                symbol: slice(r, 12., width * 0.19 - 4.),
+                delivery: dates.translate(vec2(0., -8.)),
+                expiry: dates.translate(vec2(0., 9.)),
+                days: if with_days {
+                    cell(0.49, 0.59)
+                } else {
+                    Rect::NOTHING
+                },
+                volume: Rect::NOTHING,
+                last: cell(0.60, 0.81),
+                change: cell(0.82, 1.),
+                spark: Rect::NOTHING,
+            };
+        }
+        Self {
+            symbol: slice(r, 26., width * 0.16 - 4.),
+            delivery: cell(0.16, 0.34),
+            expiry: cell(0.345, 0.485),
+            days: cell(0.485, 0.55),
+            volume: cell(0.565, 0.73),
+            last: cell(0.73, 0.84),
+            change: cell(0.84, 0.925),
+            spark: cell(0.935, 1.),
+        }
     }
 }
 
 pub(super) fn contract_heading(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::hover());
-    contract_cells(ui, rect, None);
+    let w = ui.available_width();
+    let (_, r) = ui.allocate_space(vec2(w, 37.));
+    let c = MonthColumns::new(r);
+    label(ui, c.symbol, tr!("Symbol"));
+    label(ui, c.delivery, tr!("Delivery"));
+    label(ui, c.expiry, tr!("Expiry date"));
+    right(ui, c.days, tr!("Days"));
+    if w >= 739. {
+        right(ui, c.volume, tr!("Volume"));
+        right(ui, c.spark, tr!("Today"));
+    }
+    right(ui, c.last, tr!("Last"));
+    right(ui, c.change, tr!("Change"));
 }
 
-/// Dated rows use the same comparison, context-menu and plus actions as ordinary markets.
-pub(super) fn contract(
-    ui: &mut Ui,
-    hit: &SearchResult,
-    state: RowState,
-    replacing: Option<&str>,
-    columns: &Columns,
-    grouped: bool,
-) -> (Response, RowOutput) {
-    let details = hit.future.as_deref().expect("a dated future");
-    let listing = ibkr_listing::parse(&hit.full_symbol).expect("a qualified future");
-    let date = expiry(details);
-    let different = details
-        .month
-        .zip(details.expiry)
-        .is_some_and(|(month, day)| month != day / 100);
-    let height = if different || !grouped { 48. } else { 35. };
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-    let response = crate::ui::accessibility::label(
-        response,
-        format!("{} · {date} · {}", hit.ticker(), listing.exchange),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let mut out = RowOutput {
-        hovered: response.hovered(),
-        opened_menu: response.secondary_clicked(),
-        ..RowOutput::default()
-    };
-    list::context_menu(ui, &response, replacing, state, &mut out);
-    if !ui.is_rect_visible(rect) {
-        return (response, out);
+impl SymbolPicker {
+    pub(super) fn max_volume(&self, rows: &Rows, index: usize, count: usize) -> f64 {
+        (index..index + count)
+            .filter_map(|n| {
+                let hit = rows.get(n)?.market()?;
+                let quote = self.prices.read(&market(hit))?;
+                let volume = quote.volume?;
+                (volume.is_finite() && volume > 0. && quote.freshness.is_current())
+                    .then_some(volume)
+            })
+            .fold(0., f64::max)
     }
-    list::paint_background(ui, rect, state.highlighted, response.hovered());
-    list::marks(ui, rect, hit, state, &mut out);
-    out.pick |= response.clicked() && !out.add && !out.overlay;
-    let month = details
-        .month
-        .filter(|_| different)
-        .map(|month| datetime::month_year(i64::from(month / 100), i64::from(month % 100)));
-    if grouped {
-        let remaining = details.expiry.map_or_else(
-            || "—".to_owned(),
-            |date| {
-                use local_charts_market_core::{calendar::days_from_civil, market::session};
-                let date = i64::from(date);
-                let day = days_from_civil(date / 10000, date / 100 % 100, date % 100);
-                (day - session::local_day(crate::clock::now_ms()))
-                    .max(0)
-                    .to_string()
-            },
-        );
-        let body = if let Some(month) = month.as_ref() {
-            text_at(
-                ui,
-                pos2(rect.left() + INDENT, rect.center().y + 9.),
-                month,
-                rect.width() * 0.28,
-                11.5,
-                kit::REGULAR,
-                true,
-            );
-            rect.translate(vec2(0., -8.))
-        } else {
-            rect
-        };
-        contract_cells(ui, body, Some((hit.ticker(), &date, &remaining)));
-    } else {
-        let x = rect.left() + columns.symbol;
-        let under = if columns.description.is_none() {
-            &date
-        } else {
-            month.as_deref().unwrap_or_default()
-        };
-        list::two_lines(ui, rect, x, columns.symbol_width, hit.ticker(), under);
-        if let Some(offset) = columns.description {
-            text_at(
-                ui,
-                pos2(rect.left() + offset, rect.center().y),
-                &date,
-                columns.description_width,
-                13.,
-                kit::REGULAR,
-                false,
-            );
+
+    pub(super) fn contract_row(
+        &mut self,
+        ui: &mut Ui,
+        hit: &SearchResult,
+        state: RowState,
+        replacing: Option<&str>,
+        grouped: bool,
+        max: f64,
+    ) -> (Response, RowOutput) {
+        let details = hit.future.as_deref().expect("dated contract");
+        let w = ui.available_width();
+        let (_, r) = ui.allocate_space(vec2(w, 46.));
+        let response = ui.interact(r, list::row_id(ui, hit, "month"), Sense::click());
+        let mut out = RowOutput::default();
+        if !ui.is_rect_visible(r) {
+            return (response, out);
         }
-        list::venue_block(
-            ui,
-            rect,
-            columns,
-            (DataSource::Ibkr, listing.exchange),
-            &format!("IBKR · {}", listing.currency),
+        let dates = contracts::dates(details, crate::clock::now_ms());
+        let expiry = dates.expiry.as_deref().unwrap_or("—");
+        let delivery = dates.delivery.as_deref().unwrap_or("—");
+        let days = dates
+            .remaining
+            .map_or_else(|| "—".to_owned(), |n| n.to_string());
+        let response = crate::ui::accessibility::label(
+            response,
+            format!("{} · {delivery} · {expiry}", hit.ticker()),
         );
+        out.hovered = response.hovered();
+        out.opened_menu = response.secondary_clicked();
+        list::context_menu(ui, &response, replacing, state, &mut out);
+        list::paint_background(ui, r, state.highlighted, out.hovered);
+        list::marks(ui, r, hit, state, &mut out);
+        out.pick |= response.clicked() && !out.add && !out.overlay;
+        let c = MonthColumns::new(r);
+        let wide = w >= 739.;
+        let f = self.figures(ui, market(hit), wide);
+        if grouped {
+            heading(ui, c.symbol, hit.ticker());
+        } else {
+            heading(ui, c.symbol.translate(vec2(0., -8.)), hit.ticker());
+            if let Some(listing) = super::describe::listing(hit) {
+                label(ui, c.symbol.translate(vec2(0., 9.)), &listing);
+            }
+        }
+        paint(
+            ui,
+            c.delivery,
+            delivery,
+            13.,
+            kit::REGULAR,
+            theme::text_primary(),
+            egui::Align::Min,
+        );
+        label(ui, c.expiry, expiry);
+        right(ui, c.days, &days);
+        if wide {
+            let volume = f
+                .quote
+                .as_ref()
+                .and_then(|q| q.volume)
+                .filter(|n| n.is_finite() && *n >= 0. && f.status.is_current());
+            let number = volume.map_or_else(
+                || "—".to_owned(),
+                |n| crate::format::group_thousands(&n.to_string()),
+            );
+            let text = right(ui, c.volume, &number);
+            if let Some(volume) = volume.filter(|v| *v > 0. && max > 0.) {
+                let width = (text.left() - c.volume.left() - 10.).clamp(0., 47.);
+                if width > 5. {
+                    let track = Rect::from_min_size(
+                        pos2(c.volume.left(), r.center().y - 3.),
+                        vec2(width, 6.),
+                    );
+                    ui.painter().rect_filled(track, 1., theme::ink(22));
+                    ui.painter().rect_filled(
+                        slice(track, 0., width * (volume / max).min(1.) as f32),
+                        1.,
+                        theme::ink(155),
+                    );
+                }
+            }
+            graph::spark(ui, c.spark.shrink2(vec2(0., 10.)), &f);
+        }
+        f.last(ui, c.last, 13.5, true);
+        f.percent(ui, c.change, 12.5);
+        let tip = format!(
+            "{}\n{delivery} · {expiry}\n{}",
+            hit.symbol,
+            f.status.label()
+        );
+        (response.on_hover_text(tip), out)
     }
-    (response, out)
 }

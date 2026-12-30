@@ -171,7 +171,8 @@ impl WatchlistColumn {
             Self::ChangePercent => Some(WatchlistSortKey::ChangePercent),
             Self::Volume => Some(WatchlistSortKey::Volume),
             Self::ExtendedHours => Some(WatchlistSortKey::ExtendedHours),
-            Self::Exchange | Self::Status => None,
+            Self::Exchange => Some(WatchlistSortKey::Exchange),
+            Self::Status => Some(WatchlistSortKey::Status),
         }
     }
 }
@@ -187,10 +188,20 @@ pub enum WatchlistSortKey {
     ChangePercent,
     Volume,
     ExtendedHours,
+    Exchange,
+    Status,
 }
 
 impl WatchlistSortKey {
-    pub const ALL: [Self; 7] = [
+    fn first_ascending(self) -> bool {
+        matches!(self, Self::Symbol | Self::Exchange | Self::Status)
+    }
+
+    pub fn live(self) -> bool {
+        !matches!(self, Self::Manual | Self::Symbol | Self::Exchange)
+    }
+
+    pub const ALL: [Self; 9] = [
         Self::Manual,
         Self::Symbol,
         Self::Last,
@@ -198,6 +209,8 @@ impl WatchlistSortKey {
         Self::ChangePercent,
         Self::Volume,
         Self::ExtendedHours,
+        Self::Exchange,
+        Self::Status,
     ];
 
     pub fn title(self) -> &'static str {
@@ -209,6 +222,8 @@ impl WatchlistSortKey {
             Self::ChangePercent => tr!("Change %"),
             Self::Volume => tr!("Volume"),
             Self::ExtendedHours => tr!("Extended hours"),
+            Self::Exchange => tr!("Exchange"),
+            Self::Status => tr!("Status"),
         }
     }
 }
@@ -232,15 +247,15 @@ impl WatchlistSort {
     };
 
     /// A click on a column heading: first click sorts (largest first for numbers,
-    /// A to Z for symbols), the next flips, the next returns to Manual.
+    /// A to Z for text), the next flips, the next returns to Manual.
     pub fn after_clicking(self, key: WatchlistSortKey) -> Self {
         if self.key != key {
             return Self {
                 key,
-                ascending: key == WatchlistSortKey::Symbol,
+                ascending: key.first_ascending(),
             };
         }
-        let first_ascending = key == WatchlistSortKey::Symbol;
+        let first_ascending = key.first_ascending();
         if self.ascending == first_ascending {
             Self {
                 key,
@@ -306,6 +321,8 @@ impl WatchlistSymbolDisplay {
     }
 }
 
+pub use crate::model::pages::PageSettings;
+
 /// How one watchlist looks. Sorting lives here but never rewrites the manual order.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(from = "StoredDisplay", into = "StoredDisplay")]
@@ -318,6 +335,7 @@ pub struct WatchlistDisplaySettings {
     pub shows_chart: bool,
     /// Whether rows lead with the company name (default) or only the ticker symbol.
     pub symbol_display: WatchlistSymbolDisplay,
+    pub pages: PageSettings,
 }
 
 impl Default for WatchlistDisplaySettings {
@@ -328,6 +346,7 @@ impl Default for WatchlistDisplaySettings {
             shows_description: true,
             shows_chart: true,
             symbol_display: WatchlistSymbolDisplay::default(),
+            pages: PageSettings::default(),
         }
     }
 }
@@ -367,6 +386,9 @@ struct StoredDisplay {
     /// Ascending or not, while the list is sorted by extended hours; `sort` is then Manual.
     #[serde(skip_serializing_if = "Option::is_none")]
     extended_hours_ascending: Option<bool>,
+    /// Older readers must see a sort they understand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extra_sort: Option<WatchlistSort>,
 }
 
 impl Default for StoredDisplay {
@@ -381,10 +403,16 @@ impl From<WatchlistDisplaySettings> for StoredDisplay {
         let shown = columns.len();
         columns.retain(|column| *column != WatchlistColumn::ExtendedHours);
         let by_extended = display.sort.key == WatchlistSortKey::ExtendedHours;
+        let extra_sort = matches!(
+            display.sort.key,
+            WatchlistSortKey::Exchange | WatchlistSortKey::Status
+        )
+        .then_some(display.sort);
         Self {
             shows_extended_hours: columns.len() != shown,
             columns,
-            sort: if by_extended {
+            extra_sort,
+            sort: if by_extended || extra_sort.is_some() {
                 WatchlistSort::MANUAL
             } else {
                 display.sort
@@ -404,6 +432,9 @@ impl From<StoredDisplay> for WatchlistDisplaySettings {
                 key: WatchlistSortKey::ExtendedHours,
                 ascending,
             },
+            _ if stored.sort.key == WatchlistSortKey::Manual => {
+                stored.extra_sort.unwrap_or(stored.sort)
+            }
             _ => stored.sort,
         };
         let mut display = Self {
@@ -411,6 +442,7 @@ impl From<StoredDisplay> for WatchlistDisplaySettings {
             sort,
             shows_description: stored.shows_description,
             shows_chart: stored.shows_chart,
+            pages: PageSettings::default(),
             // Persisted separately in the `watchlist.symbolDisplay` setting so older builds never
             // strip it when re-saving a watchlist.
             symbol_display: WatchlistSymbolDisplay::default(),

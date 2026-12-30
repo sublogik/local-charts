@@ -16,7 +16,7 @@ own API key**. This page records what exists, why it is shaped this way, and wha
 | Agent loop, private draft, `read_script`/`compile`/`edit_script`/`write_script`, tool steps in the panel | Done (agent PR 2) |
 | `profile` tool (profile the draft on frozen bars) | Done (agent PR 3) |
 | Plan mode (`submit_plan`, plan card with Approve / Revise / Discard) | Done (agent PR 4) |
-| Manual and Auto: apply a clean change without a review click | Done (agent PR 5) |
+| Manual and Auto control when review opens | Done (agent PR 5) |
 | Compile-and-repair loop, runtime-error context, selection edits | Superseded by the agent loop |
 
 ## The settings page
@@ -205,10 +205,8 @@ answers and asks again until it stops calling. It runs on the request's own thre
 
 - **The assistant never touches the editor.** `ai_send` copies the open script into a `Draft`
   (`ai_tools`); every tool reads or changes that copy. When the request ends the draft is compared with
-  the script the request started from and becomes the usual `Proposal`: summary card, review sheet, Apply
-  as one undo step, refused if the editor no longer holds `proposal.base`. In Manual (the default),
-  "nothing changes until Apply" and "Ask never edits" are unchanged; Auto (below) is the one way a change
-  reaches the editor without that click, and only for a clean result.
+  the script the request started from and becomes a proposal. It can reach the editor only
+  through review and an explicit Apply, while the editor still holds that script and text.
 - **Tools** (`ToolBox::new(mode, …)` offers and runs only the mode's own): `read_script(start?, end?)` (numbered
   lines of the draft, 400 at a time), `compile()` (the draft's diagnostics, as the compiler words them),
   and in Edit `edit_script(old, new)` and `write_script(text)`. A call to a tool the mode does not have is
@@ -306,33 +304,16 @@ the editor's Profile column or tab and a profile the user made is not disturbed.
 
 ## Manual and Auto
 
-An Edit request ends in a `Proposal` either way. The **Manual | Auto** switch (composer, shown in Edit
-only, disabled while a request runs) decides who applies it.
+The switch in the Edit composer controls when to open review. Manual is the default.
+The old local key `ai.prefs.autoApply` still holds the choice. It is read on send and the
+switch stays locked while the request runs. Neither value grants permission to edit.
 
-- **Manual** (the default): the user reviews and applies, as described above.
-- **Auto**: when the request finishes, a *clean* proposal is applied to the editor straight away, through
-  the same `apply_proposal` the Apply button uses (`ai_host`): one undo step, caret on the first changed
-  line, a compile requested, **not saved** (the editor is dirty, as after Apply). The notice says what
-  happened: "Applied automatically · 2 changes (+3 −1). Undo brings the old script back."
-- **Clean** is one pure rule, `ai::auto_apply_check`: the request finished normally (the proposal has no
-  note: not "Incomplete", not "Stopped"), the result has **no compile errors** (warnings do not hold it),
-  and the editor still holds exactly the text the request started from. Anything else stays a proposal
-  on the card exactly as in Manual, and its note gains "Not applied automatically: it has 2 compile
-  errors." / "…it did not finish." / "…the script changed while the assistant worked." Text typed
-  meanwhile is never overwritten (a manual Apply would be refused as well).
-- **The setting is read when the request is sent** (`Run.auto`, `Assistant::auto_requested`): flipping the
-  switch cannot change a request already running. It is the local `ai.prefs` setting (`autoApply`,
-  absent reads as Manual) and **never syncs**: it is a safety choice about this user's scripts on this
-  Mac.
-- **Only Edit proposes**, so Ask and Plan are unaffected. **Approve and implement** on a plan is still a
-  click; the Edit request it starts follows the switch, so with Auto on a plan ends applied.
-- **What Auto trades**: the pause in which a person could notice a bad change. It is opt-in, never
-  applies what does not compile, is one undo, and the editor's change markers (gutter) still show what
-  differs from the saved file. A script comment that talks the model into a harmful edit would be applied
-  without a look (prompt injection through script text); that is the cost of the switch.
-- Tests cover the rule, the window (apply, one undo restores it, held for errors /
-  incomplete / typed meanwhile, saved and reloaded, locked while running, Ask and Plan untouched, a plan
-  that ends applied) and pictures (`ai_gallery`: `auto-on`, `auto-applied`, `auto-held`).
+- **Manual** leaves the proposal on its summary card.
+- **Auto** opens the review for a complete proposal that compiles against an unchanged
+  editor. Warnings are allowed. The card explains why a partial, invalid or stale result
+  stayed there. Closing the panel, using another view or typing takes priority over Auto.
+- Approving a plan starts the Edit request. Its result still needs review and a separate
+  Apply. Closing review retains the selection on its proposal. Discard removes both.
 
 ## Ask, Plan and Edit modes
 
@@ -340,8 +321,8 @@ only, disabled while a request runs) decides who applies it.
   sits in the composer; it is locked while a request runs or a proposal or plan waits, so Ask can never
   sit beside an Apply button. Start over keeps the mode.
 - **Ask and Plan never change the script, in code and not only in the prompt.** `Assistant::finish` makes
-  no `Proposal` for either, even if the model returns a whole script; `ai_accept` and the review sheet
-  refuse unless the mode is Edit; and neither mode is offered a writing tool (`ToolBox` offers and runs
+  no `Proposal` for either, even if the model returns a whole script. Only Edit can open
+  review or apply. Neither mode is offered a writing tool (`ToolBox` offers and runs
   only the mode's own, so a call to `edit_script` in Ask or Plan is an error answer, never an edit).
 - **Ask** answers questions and may look: `read_script`, `compile`, `profile`. A script the model writes
   in Ask shows as a code block with a Copy button. `ai_prompt::agent_system_prompt(Ask)` tells it to
@@ -368,22 +349,21 @@ only, disabled while a request runs) decides who applies it.
 - The user's message shows from the moment it is sent (`Assistant::pending_request`), not only
   when the reply ends, and the transcript scrolls to the end when a request starts or finishes.
 
-## The review sheet
+## Reviewing changes
 
-A proposal is a whole new script, but it is reviewed as separate changes. The panel's card is a
-summary (counts, whether it compiles, up to three changes) with **Review changes**, **Apply all** and
-**Discard**. Review changes opens a large sheet (`ai_review_view`, drawn by `sheets_ui`):
+The proposal card shows up to three changes, counts, the compile result, **Review changes**
+and **Discard**. Review temporarily replaces the editor. When there is room the chart
+continues to show the editor's version. The proposed script never runs on it.
 
-- A list of changes on the left (hidden under about 760 pt of sheet width) with an accept box each,
-  and the whole file's diff on the right: old and new line numbers, syntax colour, the changed words
-  marked, and unchanged stretches folded (three lines of context; a fold must hide at least four).
-- Each change can be accepted or rejected. **Apply N of M** applies only the accepted ones
-  (`diff::merge_selected`) as one undo step through `editor::apply_script`, refused if the editor no
-  longer holds `proposal.base`. The footer says whether *the current selection* compiles, recompiled on
-  every toggle. With nothing selected Apply does nothing.
-- Keys: ↑ ↓ or K J move between changes, Space toggles the current one, ⌘↩ applies, Esc closes (the
-  proposal stays). The editor and composer give up the keyboard when the sheet opens, because they
-  draw before it and would otherwise get those keys.
+- Each change has its own checkbox in the diff. Consecutive one-for-one line replacements
+  can be chosen independently. Wide reviews also have a navigation list. Both line numbers,
+  syntax colours and word changes stay visible. Long unchanged stretches fold away.
+- The footer reports what the current selection compiles to. **Apply N of M** merges the
+  selection as one undo step and requests compilation. Saving remains a separate action.
+  An empty selection, a different script or a changed source cannot be applied.
+- ↑ ↓ or K J move, Space toggles, ⌘↩ applies and Esc returns to the editor. Apply requires
+  a displayed selection. A held key, the opening frame, a toggle and Apply together, or
+  closing and applying together cannot accept unseen text.
 - `ai_review` is pure (rows, folds, `Review` state); `diff::word_ranges` marks words with
   `capture_diff_slices` on tokens (no new `similar` feature), skipped for lines over 300 characters and
   for lines that changed almost entirely.

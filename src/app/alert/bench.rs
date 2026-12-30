@@ -320,6 +320,7 @@ fn workspace(store: &SharedStore, layouts: u64) -> ChartWorkspace {
             charts: desk.charts.clone(),
             columns: Some(desk.columns.clone()),
             sync: desk.sync,
+            panels: None,
             created_at_ms: 1_000,
             last_opened_at_ms: None,
             candle_count: 0,

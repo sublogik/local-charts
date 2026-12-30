@@ -67,7 +67,7 @@ pub(super) fn live_run(
             .output
             .plots
             .iter()
-            .map(|plot| plot.values.last().copied().flatten().expect("a value"))
+            .map(|plot| plot.values.iter().next_back().flatten().expect("a value"))
             .collect()
     };
     let mut seen = vec![last(&controller.update(

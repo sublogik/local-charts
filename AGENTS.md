@@ -11,6 +11,7 @@ Always read [Core guidance](docs/agent-guides/core.md), then every guide whose s
 | Providers, symbols, timeframes, prediction markets, caches, icons, live data, or watchlists | [Market data](docs/agent-guides/market-data.md) |
 | Live trading, brokers, broker credentials, or Settings ▸ Brokers | [Live trading](docs/broker-trading.md) |
 | Interactive Brokers, Trader Workstation, IB Gateway, `ports::gateway`, `ibapi`, or Settings ▸ Market Data ▸ Interactive Brokers | [Interactive Brokers](docs/interactive-brokers.md) |
+| The IBKR account pages (Positions, Orders, Trades, Balances), `trading::ibkr`, `gateway_trading`, Flex reports, the trades table | [Account pages](docs/account-pages.md) |
 | dxFeed, dxLink, `ports::dxlink`, or Settings ▸ Market Data ▸ dxFeed | [dxFeed](docs/dxfeed.md) |
 | Custom data sources: the user's own series (files, web APIs, streams, databases, push), the `custom` market, `crates/data*`, Settings ▸ Custom Sources | [Custom data sources](docs/custom-data.md), [push API](docs/push-api.md) |
 | The symbol picker (⌘K, Add Chart and a watchlist's plus: markets, prediction markets, indices and portfolio cards), symbol search ranking, or how markets are named | [Symbol picker](docs/symbol-picker.md) |
@@ -49,6 +50,7 @@ Always read [Core guidance](docs/agent-guides/core.md), then every guide whose s
 | The AI assistant, LLM providers, or the AI API keys | [AI assistant](docs/ai-assistant.md) |
 | Doji, the floating assistant: its window, chats, modes, tools or backends | [Doji](docs/doji.md) |
 | Price/Pine alerts or webhooks | [Alerts and webhooks](docs/agent-guides/alerts-webhooks.md) |
+| Panels in slots, tabs or windows: slots and stacked contents, slot links and groups, layouts and templates with panels, sleep of hidden views | [Panels](docs/panels.md) |
 | Tab Linking: colour-tagged tabs that share symbol, interval, time or date range across windows | [Tab Linking](docs/tab-linking.md) |
 | Proxies, VPN "system proxy", `HTTP(S)_PROXY`, DNS over HTTPS, host-name lookups, building an HTTP agent, WebSocket connections, or Settings ▸ Network | [Network proxy and DNS](docs/network-proxy.md) |
 | Tabs, windows, workspaces, saved layouts, session state, or app-wide state | [Tabs and state](docs/agent-guides/tabs-state.md) |

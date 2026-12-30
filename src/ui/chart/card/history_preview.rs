@@ -7,7 +7,12 @@ use crate::ui::{kit, theme};
 use eframe::egui::{Color32, FontId, Painter, Rect, Stroke, pos2, vec2};
 
 impl ChartCard {
-    pub(super) fn paint_history_preview(&self, painter: &Painter, plot: Rect) -> bool {
+    pub(super) fn paint_history_preview(
+        &self,
+        painter: &Painter,
+        plot: Rect,
+        updating: bool,
+    ) -> bool {
         if self.replay_end.is_some()
             || self.series_cutoff.is_some()
             || self.preview
@@ -18,11 +23,17 @@ impl ChartCard {
         let Some(picture) = self.opening_preview.as_ref().and_then(|p| p.picture()) else {
             return false;
         };
-        paint(self, painter, self.below_header(plot), picture)
+        paint(self, painter, self.below_header(plot), picture, updating)
     }
 }
 
-fn paint(chart: &ChartCard, painter: &Painter, plot: Rect, picture: &Picture) -> bool {
+fn paint(
+    chart: &ChartCard,
+    painter: &Painter,
+    plot: Rect,
+    picture: &Picture,
+    updating: bool,
+) -> bool {
     let area = plot.shrink2(vec2(12., 10.));
     if area.width() < 110. || area.height() < 68. {
         return false;
@@ -31,7 +42,11 @@ fn paint(chart: &ChartCard, painter: &Painter, plot: Rect, picture: &Picture) ->
     let age = kit::time_text::relative_time(crate::clock::now_ms(), picture.saved_ms);
     let fg = theme::text_secondary();
     let label = painter.layout(
-        tr!("Saved preview · {age} · Updating…", age = age),
+        if updating {
+            tr!("Saved preview · {age} · Updating…", age = age)
+        } else {
+            tr!("Preview: {message}", message = age)
+        },
         FontId::proportional(12.),
         fg,
         area.width(),
@@ -105,7 +120,7 @@ mod tests {
                 last = Some(screen.run(vec![], |ui| {
                     let rect = ui.max_rect();
                     ui.painter().rect_filled(rect, 0., theme::chart_surface());
-                    assert!(paint(&card, ui.painter(), rect, &picture));
+                    assert!(paint(&card, ui.painter(), rect, &picture, true));
                 }));
             }
             screen.save(name, last.unwrap());

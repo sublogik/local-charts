@@ -10,6 +10,7 @@ mod i18n;
 mod ingest;
 #[cfg(test)]
 mod layout_tests;
+mod link;
 mod mcp;
 mod model;
 mod native_bridge;
@@ -27,6 +28,7 @@ use app::LocalChartsApp;
 use eframe::egui;
 
 pub use crash_report::{install_panic_hook, note as note_startup};
+pub use host::news;
 pub use sync::transport::native::{CloudKitFactory, NativeApi};
 pub use sync::transport::{EventSink, TransportFactory};
 
@@ -105,6 +107,8 @@ pub fn run_gui_with(
     if !build_info::LOCAL_CHARTS {
         service::work_queue::submit(service::update::install::cleanup_stale);
         service::work_queue::submit(service::update::install::sync_installed_version);
+    } else {
+        service::work_queue::submit(service::update::desktop::cleanup_stale);
     }
     // macOS rounds and insets the square art itself (`inset_macos_icon`); elsewhere the file is
     // drawn as it is, so it comes with its corners (`tools/round-icon.py`).

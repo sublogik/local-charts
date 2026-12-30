@@ -1382,13 +1382,21 @@ impl Session {
     }
 
     /// The chart's bars now: `tail` came in place of the newest seen, `last`.
-    pub(super) fn note_update(&mut self, last: &Kline, tail: &[Kline]) {
-        let is_current = tail.last().zip(self.now_ms).is_none_or(|(newest, now)| {
-            let now = self.symbol.market_time_ms(now) - MATCH_MS;
-            !self.trades_between(self.chart_end(newest.open_time), now)
-        });
+    pub(super) fn note_update<'a>(
+        &mut self,
+        last: &Kline,
+        tail: impl DoubleEndedIterator<Item = &'a Kline> + Clone,
+    ) {
+        let is_current = tail
+            .clone()
+            .next_back()
+            .zip(self.now_ms)
+            .is_none_or(|(newest, now)| {
+                let now = self.symbol.market_time_ms(now) - MATCH_MS;
+                !self.trades_between(self.chart_end(newest.open_time), now)
+            });
         if let Some(chart) = &mut self.chart_now {
-            chart.volume += tail.iter().map(|bar| bar.volume).sum::<f64>() - last.volume;
+            chart.volume += tail.map(|bar| bar.volume).sum::<f64>() - last.volume;
             chart.is_updated = true;
             chart.is_current = is_current;
         }
@@ -2948,7 +2956,7 @@ mod tests {
         run(&source, three_symbols(), &chart)
             .plots
             .iter()
-            .map(|plot| plot.values.last().copied().flatten())
+            .map(|plot| plot.values.iter().next_back().flatten())
             .collect()
     }
 
@@ -3216,7 +3224,11 @@ mod tests {
                 session.fixed_bar_seconds = Some(seconds);
             }
             assert!(session.load_history(bars, None, None).is_ok());
-            session.output().plots[0].values.last().copied().flatten()
+            session.output().plots[0]
+                .values
+                .iter()
+                .next_back()
+                .flatten()
         };
         let standard = local_charts_bars::ChartKind::Standard;
         let days = 86_400.0;
@@ -3327,7 +3339,7 @@ mod tests {
             let bars: Vec<Kline> = dates.iter().map(|date| weekday(*date)).collect();
             assert!(chart.load_history(&bars, None, None).is_ok(), "{request}");
             let ends = ends.lock().unwrap().clone();
-            (chart.output().plots[0].values.clone(), ends)
+            (chart.output().plots[0].values.to_vec(), ends)
         };
         let to_monday = [MONDAY - 4, MONDAY - 3, MONDAY];
         let ahead = "lookahead=barmerge.lookahead_on";
@@ -3471,7 +3483,11 @@ mod tests {
                 assert!(loaded.is_ok(), "{grid:?} {length} {last_date}: {loaded:?}");
                 let asked = ends.lock().unwrap().clone();
                 (
-                    session.output().plots[0].values.last().copied().flatten(),
+                    session.output().plots[0]
+                        .values
+                        .iter()
+                        .next_back()
+                        .flatten(),
                     asked,
                 )
             };
@@ -3500,14 +3516,20 @@ mod tests {
             let mut chart = daily_chart(SessionMode::ExtendedDays, &request, provider);
             let bars = [weekday(MONDAY - 3), weekday(MONDAY)];
             assert!(chart.load_history(&bars, None, None).is_ok());
-            assert_eq!(chart.output().plots[0].values, [Some(7.0), Some(10.0)]);
+            assert_eq!(
+                chart.output().plots[0].values.to_vec(),
+                [Some(7.0), Some(10.0)]
+            );
             // A replay steps on to Tuesday.
             let event = BarEvent {
                 candle: weekday(MONDAY + 1),
                 phase: BarPhase::Historical,
             };
             assert!(chart.execute(event, true, None).is_ok());
-            assert_eq!(chart.output().plots[0].values.last(), Some(&Some(11.0)));
+            assert_eq!(
+                chart.output().plots[0].values.iter().next_back(),
+                Some(Some(11.0))
+            );
         }
     }
 
@@ -3539,8 +3561,8 @@ mod tests {
                         .unwrap();
                 }
                 assert_eq!(
-                    chart.output().plots[0].values.last(),
-                    Some(&Some(expected)),
+                    chart.output().plots[0].values.iter().next_back(),
+                    Some(Some(expected)),
                     "{session:?} {expression}"
                 );
             }
@@ -3565,7 +3587,7 @@ mod tests {
             &chart,
         );
         assert_eq!(output.plots.len(), 1);
-        assert_eq!(output.plots[0].values.last(), Some(&Some(120.0)));
+        assert_eq!(output.plots[0].values.iter().next_back(), Some(Some(120.0)));
     }
 
     /// The engine hands the provider the symbol as the script wrote it, and the host reads it with
@@ -3595,7 +3617,7 @@ mod tests {
             );
             assert_eq!(output.plots.len(), 1, "{symbol}");
             // The chart closes 1: what is plotted is the market cap's, a day behind or not.
-            let plotted: Vec<f64> = output.plots[0].values.iter().flatten().copied().collect();
+            let plotted: Vec<f64> = output.plots[0].values.iter().flatten().collect();
             assert!(!plotted.is_empty(), "{symbol}");
             assert!(plotted.iter().all(|value| (900.0..903.0).contains(value)));
         }
@@ -3620,8 +3642,8 @@ mod tests {
         let body = format!("//@version=6\nindicator(\"T\")\n{source}\nplot(x)");
         run(&body, eth_provider(), &chart).plots[0]
             .values
-            .last()
-            .copied()
+            .iter()
+            .next_back()
             .flatten()
     }
 
@@ -3638,7 +3660,7 @@ mod tests {
         let body = format!("//@version=6\nindicator(\"T\")\n{source}");
         run(&body, TestProvider::default(), chart).plots[0]
             .values
-            .clone()
+            .to_vec()
     }
 
     #[test]
@@ -3773,7 +3795,7 @@ mod tests {
                 )
                 .expect("tick");
         }
-        session.output().plots[0].values.clone()
+        session.output().plots[0].values.to_vec()
     }
 
     #[test]
@@ -3843,7 +3865,7 @@ mod tests {
         for (index, (candle, phase)) in bars.enumerate() {
             let _ = session.execute(BarEvent { candle, phase }, index + 1 == count, None);
         }
-        session.output().plots[0].values.clone()
+        session.output().plots[0].values.to_vec()
     }
 
     /// The first plot of `source` after each tick of the live bar `live`, which follows `history`.
@@ -3885,7 +3907,11 @@ mod tests {
                     true,
                     None,
                 );
-                session.output().plots[0].values.last().copied().flatten()
+                session.output().plots[0]
+                    .values
+                    .iter()
+                    .next_back()
+                    .flatten()
             })
             .collect()
     }
@@ -3992,7 +4018,7 @@ mod tests {
             None,
         );
         session.evaluate(chart).expect("runs");
-        session.output().plots[0].values.clone()
+        session.output().plots[0].values.to_vec()
     }
 
     #[test]
@@ -4064,7 +4090,7 @@ mod tests {
         );
         session.fixed_bar_seconds = Some(2_592_000.0);
         session.load_history(chart, None, None).expect("runs");
-        session.output().plots[0].values.clone()
+        session.output().plots[0].values.to_vec()
     }
 
     #[test]
@@ -4215,7 +4241,7 @@ mod tests {
             true,
             None,
         );
-        let values = &session.output().plots[0].values;
+        let values = &session.output().plots[0].values.to_vec();
         assert_eq!(values.last(), Some(&Some(0.0)));
     }
 
@@ -4779,7 +4805,11 @@ x = result.price"#;
     /// The last value of the first plot after each tick.
     fn plotted_after_each_tick(source: &str) -> Vec<Option<f64>> {
         after_each_tick(source, |session| {
-            session.output().plots[0].values.last().copied().flatten()
+            session.output().plots[0]
+                .values
+                .iter()
+                .next_back()
+                .flatten()
         })
     }
 
@@ -4857,15 +4887,15 @@ x = result.price"#;
         let source = "//@version=6\nindicator(\"T\")\nx = request.security(syminfo.tickerid, \"15S\", close)\nplot(x)";
         let output = run(source, provider, &chart);
         // The second bar's last 15s intrabar closes at 4; the first bar has none.
-        assert_eq!(output.plots[0].values.last(), Some(&Some(4.0)));
-        assert_eq!(output.plots[0].values.first(), Some(&None));
+        assert_eq!(output.plots[0].values.iter().next_back(), Some(Some(4.0)));
+        assert_eq!(output.plots[0].values.iter().next(), Some(None));
         // Without finer candles the run fails (the helper swallows the error): nothing is plotted.
         let missing = run(source, TestProvider::default(), &chart);
         assert!(
             missing
                 .plots
                 .iter()
-                .all(|plot| plot.values.iter().all(Option::is_none))
+                .all(|plot| plot.values.iter().all(|v| v.is_none()))
         );
     }
 
@@ -4910,7 +4940,7 @@ x = result.price"#;
         let chart = [minute(0, 10.0), minute(60_000, 11.0)];
         assert!(session.load_history(&chart, None, None).is_ok());
         let output = session.output();
-        assert_eq!(output.plots[0].values, [Some(0.0), Some(3.0)]);
+        assert_eq!(output.plots[0].values.to_vec(), [Some(0.0), Some(3.0)]);
         // From the first bar's open to the end of the last (60 s spacing), asked once per run.
         assert_eq!(
             *seen.lock().unwrap(),
@@ -5001,12 +5031,18 @@ x = result.price"#;
         );
         let chart = [bar(0, 10.0), bar(60_000, 11.0)];
         session.load_history(&chart, None, None).expect("runs");
-        assert_eq!(session.output().plots[0].values.last(), Some(&Some(3.0)));
+        assert_eq!(
+            session.output().plots[0].values.iter().next_back(),
+            Some(Some(3.0))
+        );
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
         candles.lock().unwrap().push(bar(90_000, 4.0));
         session.load_history(&chart, None, None).expect("runs");
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
-        assert_eq!(session.output().plots[0].values.last(), Some(&Some(7.0)));
+        assert_eq!(
+            session.output().plots[0].values.iter().next_back(),
+            Some(Some(7.0))
+        );
     }
 
     #[test]
@@ -5065,7 +5101,7 @@ x = result.price"#;
             provider,
             &chart,
         );
-        assert_eq!(output.plots[0].values, [Some(0.0), Some(18.0)]);
+        assert_eq!(output.plots[0].values.to_vec(), [Some(0.0), Some(18.0)]);
     }
 
     #[test]
@@ -5170,7 +5206,7 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             Ok(out) => out,
             Err(other) => panic!("expected Ok with ignore_invalid_symbol = true, got {other:?}"),
         };
-        assert_eq!(output.plots[0].values, [Some(0.0), Some(0.0)]);
+        assert_eq!(output.plots[0].values.to_vec(), [Some(0.0), Some(0.0)]);
 
         // Provider returning Some([]) is a valid empty answer, NOT PINE4022.
         let mut empty_provider = TestProvider::default();
@@ -5187,7 +5223,7 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             Ok(out) => out,
             Err(other) => panic!("expected Ok for valid empty series, got {other:?}"),
         };
-        assert_eq!(output.plots[0].values, [Some(0.0), Some(0.0)]);
+        assert_eq!(output.plots[0].values.to_vec(), [Some(0.0), Some(0.0)]);
     }
 
     #[test]
@@ -5215,8 +5251,8 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             &chart,
         );
         // The first bar has no intrabars: both arrays are empty. The second sums 1 + 2 + 3 + 4 and double.
-        assert_eq!(output.plots[0].values, [Some(0.0), Some(10.0)]);
-        assert_eq!(output.plots[1].values, [Some(0.0), Some(20.0)]);
+        assert_eq!(output.plots[0].values.to_vec(), [Some(0.0), Some(10.0)]);
+        assert_eq!(output.plots[1].values.to_vec(), [Some(0.0), Some(20.0)]);
     }
 
     #[test]
@@ -5242,7 +5278,7 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             &chart,
         );
         // On the second bar the four 15s intrabars sum to 1 + 2 + 3 + 4.
-        assert_eq!(output.plots[0].values.last(), Some(&Some(10.0)));
+        assert_eq!(output.plots[0].values.iter().next_back(), Some(Some(10.0)));
     }
     /// Every plot of `source` over `chart` loaded as the app loads a history: with the chart's bar
     /// length fixed at `seconds`, and when `live` is given (a bar and the wall-clock time) with that
@@ -5336,7 +5372,7 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             .output()
             .plots
             .iter()
-            .map(|plot| plot.values.clone())
+            .map(|plot| plot.values.to_vec())
             .collect()
     }
 
@@ -5373,13 +5409,16 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             )
         };
         let off = run(&source(""), provider(), &chart);
-        assert_eq!(off.plots[0].values.last(), Some(&Some(105_000.0)));
+        assert_eq!(
+            off.plots[0].values.iter().next_back(),
+            Some(Some(105_000.0))
+        );
         let on = run(
             &source(", lookahead = barmerge.lookahead_on"),
             provider(),
             &chart,
         );
-        assert_eq!(on.plots[0].values.last(), Some(&Some(60_000.0)));
+        assert_eq!(on.plots[0].values.iter().next_back(), Some(Some(60_000.0)));
     }
 
     #[test]
@@ -5969,6 +6008,6 @@ plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
             TestProvider::default(),
             &chart,
         );
-        assert_eq!(output.plots[0].values.last(), Some(&Some(11.0)));
+        assert_eq!(output.plots[0].values.iter().next_back(), Some(Some(11.0)));
     }
 }

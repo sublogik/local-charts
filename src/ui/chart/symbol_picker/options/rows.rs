@@ -4,32 +4,40 @@
 //! the pointer, a click and the context menu act on the half they are over.
 
 use super::super::columns::{END, MARK, PAD};
-use super::super::list::{self, RowOutput, RowState};
-use super::super::offer::{Offer, Overlay};
-use super::{ContractRow, StrikeRow};
-use crate::format;
-use crate::i18n::{tr, tr_c, tr_n};
-use crate::ui::icons::{self, Icon};
-use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
-use crate::ui::theme;
-use eframe::egui::{self, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
-use local_charts_market::venue::options::OptionQuote;
-use local_charts_market_core::DataSource;
-use local_charts_market_core::market::option::{Right, strike_text};
-use local_charts_market_core::market::option_price::{
+use super::super::contracts::OptionQuote;
+use super::super::contracts::option::{Right, strike_text};
+use super::super::contracts::option_price::{
     Priced, RISK_FREE_RATE, black_scholes, days_to_expiry, implied_volatility, mid_price,
     quoted_at_ms, years_to_expiry,
 };
+use super::super::list::{self, RowOutput, RowState};
+use super::super::offer::{Offer, Overlay};
+use super::super::{
+    SearchResult,
+    cells::{self, Figures, band, slice},
+};
+use super::{ContractRow, StrikeRow};
+use crate::format;
+use crate::i18n::{tr, tr_c, tr_n};
+use crate::model::watchlist::quote::Freshness;
+use crate::ui::chart::picker_kit::artwork::result_icon;
+use crate::ui::icons::{self, Icon};
+use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
+use crate::ui::theme;
+use eframe::egui::Align;
+use eframe::egui::{self, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+#[cfg(test)]
+use local_charts_market_core::DataSource;
 
-pub const ROW_HEIGHT: f32 = 44.0;
-pub const BAR_HEIGHT: f32 = 44.0;
+pub const ROW_HEIGHT: f32 = 40.0;
+pub const BAR_HEIGHT: f32 = 76.0;
 /// The room the price line takes above (or under) the row it is next to.
-const LINE_HEIGHT: f32 = 30.0;
+pub(in crate::ui::chart::symbol_picker) const LINE_HEIGHT: f32 = 22.0;
 const TITLE_HEIGHT: f32 = 28.0;
 const CAPTION_HEIGHT: f32 = 24.0;
 /// The column the strikes stand in, between the two sides.
-const STRIKE_WIDTH: f32 = 72.0;
-const STRIKE_PILL: Vec2 = vec2(62.0, 26.0);
+const STRIKE_WIDTH: f32 = 94.0;
+const STRIKE_PILL: Vec2 = vec2(82.0, 32.0);
 /// From a row's outer edge to the mark (the plus or the check) of its side.
 const EDGE: f32 = 4.0;
 /// From a column's edge to its figures.
@@ -69,15 +77,13 @@ impl Column {
     ];
 
     /// The order a narrowing list keeps them in: the first is the last to go.
-    const BY_NEED: [Self; 9] = [
+    const BY_NEED: [Self; 7] = [
         Self::Bid,
         Self::Ask,
         Self::OpenInterest,
         Self::Volume,
         Self::Delta,
         Self::Volatility,
-        Self::Breakeven,
-        Self::Distance,
         Self::Last,
     ];
 
@@ -123,18 +129,14 @@ impl Geometry {
         let mut kept = Vec::new();
         let mut used = 0.0;
         for column in Column::BY_NEED {
-            if used + column.width() <= room {
+            // A spread is a pair. Keep both sides at every width, even if that
+            // leaves a little less space for each number on a compact display.
+            if matches!(column, Column::Bid | Column::Ask) || used + column.width() <= room {
                 used += column.width();
                 kept.push(column);
             }
         }
-        // The least the narrowest picker leaves still holds the prices.
-        if kept.is_empty() {
-            kept.extend([Column::Bid, Column::Ask]);
-            used = Column::Bid.width() + Column::Ask.width();
-        }
-        // What the columns do not need is shared out in proportion to what they do.
-        let share = room.max(used) / used;
+        let share = room.max(0.) / used;
         let columns = Column::OUTWARD_IN
             .into_iter()
             .filter(|column| kept.contains(column))
@@ -408,8 +410,11 @@ pub fn time_left(expiry_day: i64, now_ms: i64) -> String {
 /// What the bar above the strikes names: the chain's stock, its price, the date on screen and who
 /// lists it.
 pub struct Bar<'a> {
-    pub source: DataSource,
-    pub underlying: &'a str,
+    pub share: &'a SearchResult,
+    pub name: &'a str,
+    pub leg: Option<&'a SearchResult>,
+    pub date: Option<String>,
+    pub(in crate::ui::chart::symbol_picker) figures: &'a Figures,
     pub price: Option<f64>,
     /// When the date shown ends.
     pub expires: Option<String>,
@@ -418,13 +423,8 @@ pub struct Bar<'a> {
 /// The bar above the strikes: back to the stocks, what the chain is on, its price, when it expires
 /// and who lists it. True when back was pressed.
 pub fn bar(ui: &mut Ui, width: f32, chain: &Bar) -> bool {
-    let Bar {
-        source,
-        underlying,
-        price,
-        expires,
-    } = chain;
-    let (source, price) = (*source, *price);
+    let source = chain.share.source;
+    let underlying = chain.share.ticker();
     let (rect, _) = ui.allocate_exact_size(vec2(width, BAR_HEIGHT), Sense::hover());
     let back = Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(28.0));
     let response = ui
@@ -446,69 +446,83 @@ pub fn bar(ui: &mut Ui, width: f32, chain: &Bar) -> bool {
         theme::text_secondary(),
     );
 
-    let by = kit::galley(
-        ui,
-        source.option_venue_name(),
-        12.5,
-        REGULAR,
-        theme::text_secondary(),
-        width * 0.4,
-    );
-    let by_left = rect.right() - END - by.size().x;
-    ui.painter().galley(
-        pos2(by_left, rect.center().y - by.size().y / 2.0),
-        by,
-        theme::text_secondary(),
-    );
-
-    let mut right = by_left;
-    if let Some(text) = expires {
-        let galley = kit::galley(
-            ui,
-            text,
-            12.5,
-            REGULAR,
-            theme::text_secondary(),
-            (width * 0.4).max(40.0),
-        );
-        right = by_left - 20.0 - galley.size().x;
-        ui.painter().galley(
-            pos2(right, rect.center().y - galley.size().y / 2.0),
-            galley,
-            theme::text_secondary(),
-        );
+    let wide = width >= 830.;
+    let left = if wide { 84. } else { 40. };
+    let end = if wide { width * 0.29 } else { width * 0.49 };
+    let p1 = if wide { width * 0.47 } else { width * 0.68 };
+    let p2 = if wide { width * 0.72 } else { width - 4. };
+    if wide {
+        let icon =
+            Rect::from_center_size(pos2(rect.left() + 58., rect.center().y), Vec2::splat(38.));
+        result_icon(ui, icon, chain.share);
     }
-    let mut x = back.right() + 8.0;
-    let name = kit::galley(
+    let title = band(rect, 10., 39.);
+    let sub = band(rect, 39., 64.);
+    let ticker = cells::paint(
         ui,
+        slice(title, left, end - 8.),
         underlying,
-        16.0,
+        17.,
         SEMIBOLD,
         theme::text_primary(),
-        (right - x - 16.0).max(40.0),
+        Align::Min,
     );
-    let name_width = name.size().x;
-    ui.painter().galley(
-        pos2(x, rect.center().y - name.size().y / 2.0),
-        name,
-        theme::text_primary(),
-    );
-    x += name_width + 10.0;
-    if let Some(price) = price {
-        let galley = kit::digits(
+    if wide {
+        cells::label(
             ui,
-            &premium(price),
-            14.0,
-            MEDIUM,
-            theme::text_secondary(),
-            (right - x - 12.0).max(0.0),
-        );
-        ui.painter().galley(
-            pos2(x, rect.center().y - galley.size().y / 2.0),
-            galley,
-            theme::text_secondary(),
+            slice(title, ticker.right() - rect.left() + 12., end - 8.),
+            chain.name,
         );
     }
+    let status = super::super::contracts::chain_status(chain.leg, chain.price);
+    let venue = format!("{} · {}", source.option_venue_name(), status.label());
+    cells::label(ui, slice(sub, left, end - 6.), &venue);
+    let price = chain
+        .price
+        .map(premium)
+        .unwrap_or_else(|| MISSING.to_owned());
+    let quote = cells::paint(
+        ui,
+        slice(rect, end, p1 - 6.),
+        &price,
+        if wide { 22. } else { 16. },
+        SEMIBOLD,
+        theme::text_primary(),
+        Align::Min,
+    );
+    if wide
+        && chain.price.is_some()
+        && chain.figures.quote.as_ref().and_then(|q| q.shown().last) == chain.price
+        && matches!(chain.figures.status, Freshness::Live | Freshness::Delayed)
+    {
+        chain.figures.percent(
+            ui,
+            slice(rect, quote.right() - rect.left() + 8., p1 - 10.),
+            14.,
+        );
+    }
+    let expiry = slice(rect, p1, p2 - 4.);
+    if let Some(day) = &chain.date {
+        cells::heading(ui, band(expiry, 10., 39.), day);
+    }
+    if let Some(expires) = &chain.expires {
+        cells::label(ui, band(expiry, 39., 64.), expires);
+    }
+    if wide
+        && let Some(leg) = chain.leg
+        && let Some(contract) = source.option(&leg.full_symbol)
+    {
+        cells::paint(
+            ui,
+            slice(rect, p2, width - 6.),
+            &format!("{} · {}", leg.full_symbol, contract.strike_name()),
+            13.5,
+            SEMIBOLD,
+            theme::text_primary(),
+            Align::Max,
+        );
+    }
+    list::paint_separator(ui, rect);
     response.clicked()
 }
 
@@ -670,6 +684,23 @@ pub fn row(
             ..RowOutput::default()
         };
         list::context_menu(ui, &half_response, replacing, state, &mut half_out);
+        // Keep the supplementary figures and full labels available even at the
+        // smallest width, without charging a quote or history read to a hover.
+        if visible && half_response.hovered() {
+            half_response.clone().on_hover_ui(|ui| {
+                ui.strong(contract.result.company().unwrap_or(&contract.result.symbol));
+                egui::Grid::new("contract quotes")
+                    .num_columns(2)
+                    .show(ui, |ui| {
+                        for column in Column::OUTWARD_IN {
+                            let value = cell(column, contract, half_side, measure);
+                            ui.label(column.caption());
+                            ui.label(value.main);
+                            ui.end_row();
+                        }
+                    });
+            });
+        }
         if visible {
             let on_cursor = state.highlighted && half_side == active;
             if contract.quote.in_the_money && !on_cursor {
@@ -677,6 +708,14 @@ pub fn row(
                     .rect_filled(half.shrink2(vec2(0.0, 1.0)), 8.0, theme::ink(7));
             }
             list::paint_background(ui, half, on_cursor, half_response.hovered());
+            if on_cursor {
+                ui.painter().rect_stroke(
+                    half.shrink(0.5),
+                    6.,
+                    Stroke::new(1., theme::ink(95)),
+                    StrokeKind::Inside,
+                );
+            }
             // The plus is the chain's only button: comparing is in the menu, the keys and the
             // preview.
             let marked = RowState {
@@ -723,7 +762,7 @@ pub fn row(
         out.opened_menu |= half_out.opened_menu;
     }
     if visible {
-        paint_strike(ui, strike, rect, geometry);
+        paint_strike(ui, strike, rect, geometry, sides.of(active).highlighted);
         if let Some(line) = line {
             paint_price_line(ui, line.price, sides.underlying, full, rect, geometry);
         }
@@ -791,27 +830,29 @@ fn paint_cell(ui: &Ui, cell: &Cell, column: Column, side: Right, span: (f32, f32
 }
 
 /// The strike in its little plate at the middle of the row.
-fn paint_strike(ui: &Ui, strike: &StrikeRow, rect: Rect, geometry: &Geometry) {
+fn paint_strike(ui: &Ui, strike: &StrikeRow, rect: Rect, geometry: &Geometry, highlighted: bool) {
     let center = pos2(rect.left() + geometry.strike_center(), rect.center().y);
     let plate = Rect::from_center_size(center, STRIKE_PILL);
-    ui.painter()
-        .rect_filled(plate, 7.0, theme::card_fill(false));
-    ui.painter().rect_stroke(
-        plate,
-        7.0,
-        Stroke::new(1.0, theme::card_border(false)),
-        StrokeKind::Inside,
-    );
+    let color = if highlighted {
+        theme::chrome()
+    } else {
+        theme::text_primary()
+    };
+    let lane = Rect::from_center_size(center, vec2(STRIKE_WIDTH - 6., rect.height()));
+    ui.painter().rect_filled(lane, 0., theme::ink(10));
+    if highlighted {
+        ui.painter().rect_filled(plate, 4., theme::text_primary());
+    }
     let galley = kit::digits(
         ui,
         &strike_text(strike.strike),
         FIGURE,
         SEMIBOLD,
-        theme::text_primary(),
+        color,
         plate.width() - 6.0,
     );
     ui.painter()
-        .galley(center - galley.size() / 2.0, galley, theme::text_primary());
+        .galley(center - galley.size() / 2.0, galley, color);
 }
 
 /// The share's price: a hairline across the table with its figure in a plate on the strikes'
@@ -845,10 +886,9 @@ fn paint_price_line(
     );
     let plate = Rect::from_center_size(
         pos2(strip.left() + geometry.strike_center(), y),
-        galley.size() + vec2(18.0, 8.0),
+        galley.size() + vec2(12.0, 4.0),
     );
-    ui.painter()
-        .rect_filled(plate, plate.height() / 2.0, theme::text_primary());
+    ui.painter().rect_filled(plate, 4.0, theme::text_primary());
     ui.painter().galley(
         plate.center() - galley.size() / 2.0,
         galley,
@@ -885,6 +925,13 @@ mod tests {
         assert!(kept.contains(&Column::OpenInterest), "{kept:?}");
         let widest = Geometry::new(760.0);
         assert!(widest.columns().count() > kept.len());
+        for width in (300..=1320).step_by(5) {
+            let shown = Geometry::new(width as f32);
+            assert!(
+                shown.columns().any(|c| c == Column::Bid)
+                    && shown.columns().any(|c| c == Column::Ask)
+            );
+        }
         let narrow = Geometry::new(380.0);
         assert_eq!(
             narrow.columns().collect::<Vec<_>>(),
@@ -893,17 +940,17 @@ mod tests {
     }
 
     #[test]
-    fn the_bid_comes_before_the_ask_on_both_sides_and_the_iv_outlasts_the_breakeven() {
+    fn the_bid_comes_before_the_ask_on_both_sides_and_the_iv_outlasts_the_last_trade() {
         let geometry = Geometry::new(1000.0);
         for side in [Right::Call, Right::Put] {
             let order: Vec<_> = geometry.cells(side).iter().map(|c| c.0).collect();
             let at = |column| order.iter().position(|c| *c == column).expect("kept");
             assert_eq!(at(Column::Ask), at(Column::Bid) + 1, "{side:?} {order:?}");
         }
-        // The columns left after the prices go in the order of need: IV before the breakeven.
-        let left: Vec<_> = Geometry::new(740.0).columns().collect();
+        // IV has priority over the last trade in limited space.
+        let left: Vec<_> = Geometry::new(900.0).columns().collect();
         assert!(
-            !left.contains(&Column::Breakeven) || left.contains(&Column::Volatility),
+            !left.contains(&Column::Last) && left.contains(&Column::Volatility),
             "{left:?}"
         );
     }
@@ -1013,7 +1060,7 @@ mod tests {
 
     #[test]
     fn the_volatility_is_what_the_bid_and_ask_imply_else_what_the_source_quotes() {
-        use local_charts_market_core::market::option_price::{black_scholes, expiry_close_ms};
+        use super::super::contracts::option_price::{black_scholes, expiry_close_ms};
         let expiry = contract(Right::Call, None).expiry;
         // Mid-session a month out, so the model's clock is now.
         let now = expiry_close_ms(expiry) - 30 * 86_400_000;

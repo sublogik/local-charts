@@ -695,10 +695,11 @@ fn fillgaps_reaches_the_output_with_the_gap_and_the_colours_it_bridges() {
         [true, false]
     );
     assert_eq!(
-        output.plots[0].values[2], None,
+        output.plots[0].values.at(2),
+        None,
         "the gap is kept for the renderer to bridge"
     );
-    assert_eq!(output.plots[0].values[3], Some(10.0));
+    assert_eq!(output.plots[0].values.at(3), Some(10.0));
     let colours = &output.fills[0].colors;
     assert_eq!(colours.len(), 6);
     assert_ne!(colours[1], colours[2], "the colour changes after bar 1");
@@ -1399,7 +1400,7 @@ fn time_close_inside_request_security_uses_the_requested_markets_exchange_zone()
         .load_history(std::slice::from_ref(&bar), None, Some(1800.0))
         .expect("runs");
     assert_eq!(
-        session.output().plots[0].values,
+        session.output().plots[0].values.to_vec(),
         vec![Some((open + HALF_HOUR) as f64)]
     );
 
@@ -1433,7 +1434,7 @@ fn time_close_inside_request_security_uses_the_requested_markets_exchange_zone()
     session
         .load_history(std::slice::from_ref(&bar), None, Some(1800.0))
         .expect("runs");
-    assert_eq!(session.output().plots[0].values, vec![None]);
+    assert_eq!(session.output().plots[0].values.to_vec(), vec![None]);
 }
 
 #[test]
@@ -2441,13 +2442,13 @@ fn a_plot_offset_shifts_the_values_and_keeps_those_past_the_last_bar() {
     // close is 101, 102, 103, 104. Two bars later: the first two bars are empty, the last two hold
     // 101 and 102, and 103 and 104 stand past the last bar.
     assert_eq!(
-        output.plots[0].values,
+        output.plots[0].values.to_vec(),
         [None, None, Some(101.0), Some(102.0)]
     );
     // One bar earlier: bar 0's value is gone, the rest move left.
     assert_eq!(output.plots[0].ahead.values, [Some(103.0), Some(104.0)]);
     assert_eq!(
-        output.plots[1].values,
+        output.plots[1].values.to_vec(),
         [Some(102.0), Some(103.0), Some(104.0), None]
     );
     assert!(output.plots[1].ahead.values.is_empty());
@@ -2858,7 +2859,7 @@ fn an_infinite_series_reaches_no_output_as_a_non_finite_number() {
     let finite = |values: &[Option<f64>]| values.iter().flatten().all(|v| v.is_finite());
     assert!(!output.plots.is_empty());
     for plot in &output.plots {
-        assert!(finite(&plot.values), "plot {:?}", plot.title);
+        assert!(finite(&plot.values.to_vec()), "plot {:?}", plot.title);
         assert!(plot.hist_base.is_finite());
     }
     assert!(output.hlines.iter().all(|line| line.value.is_finite()));
@@ -3411,7 +3412,7 @@ fn plot_values(body: &str, count: usize, title: &str) -> Vec<Option<f64>> {
         .plots
         .iter()
         .find(|plot| plot.title.as_deref() == Some(title))
-        .map(|plot| plot.values.clone())
+        .map(|plot| plot.values.to_vec())
         .unwrap_or_else(|| panic!("no plot {title}"))
 }
 
@@ -8351,7 +8352,7 @@ fn math_random_in_a_request_draws_once_per_requested_candle() {
     .with_timeframe(local_charts_market_core::Timeframe::DAY_1);
     let update = chart.update(&candles(21, 1), None, monday + 30 * DAY_MS);
     assert!(update.error.is_none(), "{:?}", update.error);
-    let plot = |index: usize| -> Vec<Option<f64>> { update.output.plots[index].values.clone() };
+    let plot = |index: usize| -> Vec<Option<f64>> { update.output.plots[index].values.to_vec() };
     assert_eq!(plot(1), plot(0), "the chart's own timeframe");
     let drawn = |values: &[Option<f64>], bar: usize, expected: f64| {
         assert!(
@@ -8444,7 +8445,7 @@ fn non_finite_results_become_na_for_maps_and_array_includes() {
         6,
     );
     assert_eq!(
-        session.output().plots[0].values[5],
+        session.output().plots[0].values.at(5),
         Some(1.0),
         "all three values must compare equal as na inside array.includes"
     );
@@ -8460,7 +8461,7 @@ fn non_finite_results_become_na_for_maps_and_array_includes() {
         4,
     );
     assert_eq!(
-        kc.output().plots[0].values[3],
+        kc.output().plots[0].values.at(3),
         Some(1.0),
         "ta.kc(close, 3, float(na)) and array.standardize([1e308, 1e308]) must yield na"
     );

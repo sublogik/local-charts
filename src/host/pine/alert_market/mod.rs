@@ -324,7 +324,19 @@ impl Series {
                 let from = self.snapshot.bars[0].open_time;
                 snapshot.bars.partition_point(|bar| bar.open_time < from)
             };
-            if start < snapshot.bars.len() {
+            // A complete chart publication is already bounded by SCRIPT_DEPTH + PAGE.
+            // Only merge when the alert has an older prefix to preserve, needs a shorter
+            // window or must reset its warm-up after a restatement.
+            if start == 0
+                && !restated
+                && self
+                    .snapshot
+                    .bars
+                    .first()
+                    .is_none_or(|held| held.open_time >= snapshot.bars[0].open_time)
+            {
+                self.snapshot.bars = snapshot.bars;
+            } else if start < snapshot.bars.len() {
                 self.replace(key, snapshot.bars[start..].to_vec(), restated);
                 self.snapshot.restated = snapshot.restated;
             }

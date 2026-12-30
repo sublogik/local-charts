@@ -1,0 +1,7 @@
+<resources>
+    <item name="home_scroll" type="id" />
+    <item name="sector_toggle" type="id" />
+    <item name="settings_scroll" type="id" />
+    <item name="layouts_scroll" type="id" />
+    <item name="watchlist_scroll" type="id" />
+</resources>

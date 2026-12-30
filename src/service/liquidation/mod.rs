@@ -51,6 +51,13 @@ impl LiquidationFeed {
     pub fn is_running(&self) -> bool {
         self.stream.is_running()
     }
+
+    #[cfg(test)]
+    pub(crate) fn stopped() -> Self {
+        Self {
+            stream: Stream::stopped(),
+        }
+    }
 }
 
 fn follow(worker: &Worker, tape: &Mutex<Tape>, session: &Session, parse: LiquidationParser) {

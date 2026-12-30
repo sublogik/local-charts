@@ -119,4 +119,4 @@ pub fn restore(row: &mut Value, record: &Value) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

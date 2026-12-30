@@ -1,4 +1,4 @@
-//! Inputs and Style for one applied Pine script. By default edits wait for Apply, so the script
+//! Inputs, Style and Visibility for an applied Pine script. By default edits wait for Apply, so the script
 //! does not rerun on every keystroke; "Auto apply" sends each one to the chart as it is made. The
 //! title drags the popover away from its chip (it then stays until closed), and the pin docks it
 //! as a panel beside the charts, as TradingView's settings dialog does, where edits always apply
@@ -57,6 +57,7 @@ fn page_height(window_height: f32, switcher: bool) -> f32 {
 enum Page {
     Inputs,
     Style,
+    Visibility,
 }
 
 /// What the popover wants after a frame.
@@ -92,6 +93,8 @@ pub struct PineSettingsPopover {
     style: HashMap<String, String>,
     /// `style` as the popover opened.
     opened_style: HashMap<String, String>,
+    intervals: crate::model::indicators::intervals::Intervals,
+    opened_intervals: crate::model::indicators::intervals::Intervals,
     page: Page,
     presets: Option<Box<presets::Editor>>,
     /// Inputs as slim rows without descriptions: the user's choice, which the opener saves.
@@ -100,8 +103,10 @@ pub struct PineSettingsPopover {
     auto_apply: bool,
     /// Docked beside the charts, drawn by `show_docked`.
     docked: bool,
-    /// Whether the opener has a place to dock it: the title then carries the pin.
+    /// Chart settings can be pinned. Studio and the template editor cannot.
     dockable: bool,
+    /// A template can edit timeframe choices but has no layout or pin.
+    in_template: bool,
     /// How far the title has dragged the popover from its chip.
     offset: Vec2,
     /// A drag of the title this frame, taken in by the next.
@@ -135,12 +140,21 @@ impl PineSettingsPopover {
             inputs: values,
             style: instance.style_overrides.clone(),
             opened_style: instance.style_overrides.clone(),
+            intervals: instance
+                .rule()
+                .map(|r| r.intervals.clone())
+                .unwrap_or_default(),
+            opened_intervals: instance
+                .rule()
+                .map(|r| r.intervals.clone())
+                .unwrap_or_default(),
             page: Page::Inputs,
             presets: None,
             compact: false,
             auto_apply: false,
             docked: false,
             dockable: true,
+            in_template: false,
             offset: Vec2::ZERO,
             drag: Vec2::ZERO,
             undocked_now: false,
@@ -163,9 +177,19 @@ impl PineSettingsPopover {
         self.auto_apply = auto_apply;
     }
 
-    /// Leaves the pin out, for an opener with nowhere to dock it.
     pub fn set_undockable(&mut self) {
         self.dockable = false;
+    }
+
+    pub fn edit_template(&mut self) {
+        self.set_undockable();
+        self.in_template = true;
+        self.docked = true;
+        self.compact = true;
+    }
+
+    fn has_visibility(&self) -> bool {
+        self.in_template || self.strip().is_some()
     }
 
     pub fn is_docked(&self) -> bool {
@@ -194,6 +218,14 @@ impl PineSettingsPopover {
         let mut saved = instance.input_values();
         self.schema.type_values(&mut saved);
         self.follow_baseline(instance, &saved);
+        let now = instance
+            .rule()
+            .map(|r| r.intervals.clone())
+            .unwrap_or_default();
+        if self.intervals == self.opened_intervals {
+            self.intervals.clone_from(&now);
+        }
+        self.opened_intervals = now;
         rebase(&mut self.inputs, &mut self.opened, saved);
         rebase(
             &mut self.style,
@@ -268,9 +300,31 @@ impl PineSettingsPopover {
             && kit::focus::return_applies(ctx, self.id())
     }
 
+    pub(crate) fn show_visibility(&mut self) {
+        self.page = Page::Visibility;
+    }
+
+    pub(crate) fn apply_intervals(&self, draft: &mut PineInstance) {
+        if self.intervals != self.opened_intervals {
+            let mut rule = draft.rule().cloned().unwrap_or_default();
+            rule.intervals.clone_from(&self.intervals);
+            draft.set_rule(rule);
+        }
+    }
+
+    pub(crate) fn changing_link(&self) -> bool {
+        self.strip().is_some_and(|strip| strip.changing_link)
+    }
+
+    fn has_edits(&self) -> bool {
+        self.changing_link()
+            || self.intervals != self.opened_intervals
+            || self.edits() != (None, None)
+    }
+
     /// Whether something edited here has reached neither the chart nor the presets.
     pub(crate) fn has_unapplied(&self) -> bool {
-        !self.is_live() && (self.edits() != (None, None) || self.pending_presets().is_some())
+        !self.is_live() && (self.has_edits() || self.pending_presets().is_some())
     }
 
     /// What the title says: the script's own title.
@@ -291,10 +345,9 @@ impl PineSettingsPopover {
         Id::unique(("pine-settings-popover", self.chart_id, self.instance_id))
     }
 
-    /// Whether a page switcher is shown: only a script with both kinds of setting gets one; one with
-    /// a single kind opens straight on it.
+    /// An applied indicator always offers visibility. Studio previews have no layout.
     fn switcher(&self) -> bool {
-        self.has_inputs() && self.has_style()
+        self.has_visibility() || (self.has_inputs() && self.has_style())
     }
 
     /// Whether edits go to the chart as they are made: chosen, or a docked panel, which has no
@@ -314,7 +367,9 @@ impl PineSettingsPopover {
             return outcome;
         }
         match self.edits() {
-            (None, None) => Outcome::Open,
+            (None, None) if self.intervals == self.opened_intervals && !self.changing_link() => {
+                Outcome::Open
+            }
             (inputs, style) => Outcome::Live { inputs, style },
         }
     }
@@ -344,35 +399,48 @@ impl PineSettingsPopover {
         let strip = self.strip_height();
         let strip = strip + if strip > 0. { 12. } else { 0. };
         let page_height = page_height.map(|h| (h - bar - strip).max(MIN_PAGE_HEIGHT));
-        // Only a script with both kinds of setting gets the page switcher.
         self.page = self.visible_page();
         if self.switcher() {
-            // The app's icon tab bar: a tall track with a raised plate under the page in view,
-            // and how many settings each page holds.
-            kit::tab_bar(
-                ui,
-                id.with("page"),
-                &[
-                    kit::TabItem {
-                        value: Page::Inputs,
-                        title: tr!("Inputs"),
-                        icon: Icon::Sliders,
-                        count: self.schema.inputs.len(),
-                    },
-                    kit::TabItem {
-                        value: Page::Style,
-                        title: tr!("Style"),
-                        icon: Icon::Palette,
-                        count: self.rows.len(),
-                    },
-                ],
-                &mut self.page,
-            );
+            let mut pages = Vec::with_capacity(3);
+            if self.has_inputs() {
+                pages.push(kit::TabItem {
+                    value: Page::Inputs,
+                    title: tr!("Inputs"),
+                    icon: Icon::Sliders,
+                    count: self.schema.inputs.len(),
+                });
+            }
+            if self.has_style() {
+                pages.push(kit::TabItem {
+                    value: Page::Style,
+                    title: tr!("Style"),
+                    icon: Icon::Palette,
+                    count: self.rows.len(),
+                });
+            }
+            if self.has_visibility() {
+                pages.push(kit::TabItem {
+                    value: Page::Visibility,
+                    title: tr!("Visibility"),
+                    icon: Icon::Eye,
+                    count: 0,
+                });
+            }
+            // Keep the full-width hit targets. Long translated titles in a
+            // narrow dock can share the remaining width with ellipses.
+            if kit::tab_bar_regular_width(ui, &pages) <= ui.available_width() {
+                kit::tab_bar(ui, id.with("page"), &pages, &mut self.page);
+            } else {
+                kit::tab_bar_tight(ui, id.with("page"), &pages, &mut self.page);
+            }
             ui.add_space(12.0);
         }
         let height = page_height.unwrap_or_else(|| {
             (ui.available_height() - DOCKED_FOOTER_HEIGHT - strip).max(MIN_PAGE_HEIGHT)
         });
+        if self.page == Page::Visibility {
+            kit::scroll::keep_bars_visible(ui);
+        }
         let mut area = ScrollArea::vertical()
             .id_salt(("pine-settings-page", self.page as u8))
             .max_height(height)
@@ -382,7 +450,11 @@ impl PineSettingsPopover {
             area = area.min_scrolled_height(height);
         }
         let page = area.show(ui, |ui| {
-            ui.set_width(content_width);
+            ui.set_width(if self.page == Page::Visibility {
+                ui.available_width()
+            } else {
+                content_width
+            });
             self.page_content(ui);
         });
         let surface = if self.docked {
@@ -495,8 +567,13 @@ impl PineSettingsPopover {
     }
 
     /// The page to show: the chosen one when the script has it, else the one it does have.
-    /// A script with neither shows the (empty) inputs page.
+    /// For a chart script with neither, Visibility is the only page.
     fn visible_page(&self) -> Page {
+        if self.has_visibility()
+            && (self.page == Page::Visibility || !self.has_inputs() && !self.has_style())
+        {
+            return Page::Visibility;
+        }
         match (self.has_inputs(), self.has_style()) {
             (false, true) => Page::Style,
             (true, false) | (false, false) => Page::Inputs,
@@ -505,7 +582,7 @@ impl PineSettingsPopover {
     }
 
     fn page_content(&mut self, ui: &mut Ui) {
-        if !self.has_inputs() && !self.has_style() {
+        if !self.has_inputs() && !self.has_style() && !self.has_visibility() {
             ui.label(kit::text(
                 tr!("This script has no inputs or style options."),
                 kit::size::BODY,
@@ -515,6 +592,22 @@ impl PineSettingsPopover {
             return;
         }
         match self.page {
+            Page::Visibility => {
+                if let Some(strip) = self.strip_mut() {
+                    strip.layout_switch(ui, true);
+                }
+                let frames: Vec<_> = self
+                    .strip()
+                    .into_iter()
+                    .flat_map(Strip::timeframes)
+                    .collect();
+                crate::ui::chart::scope::intervals::show(
+                    ui,
+                    &mut self.intervals,
+                    frames.into_iter(),
+                    !self.in_template,
+                );
+            }
             Page::Style => {
                 if let Some(next) = style_view::show(ui, &self.rows, &self.style) {
                     self.style = next;
@@ -585,7 +678,7 @@ impl PineSettingsPopover {
                     }
                     // These charts run the script again only once it is applied, unlike the
                     // built-in indicators, which show an edit at once.
-                    if self.edits() != (None, None) {
+                    if self.has_edits() {
                         let note = kit::text(
                             tr!("Shown after Apply"),
                             kit::size::CALLOUT,
@@ -875,9 +968,19 @@ mod tests {
         changed
             .style_overrides
             .insert("plot.0.visible".into(), "false".into());
+        use crate::model::indicators::intervals::{Intervals, Rule};
+        use local_charts_market_core::Timeframe;
+        changed.set_rule(Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_4].into()),
+            link: std::num::NonZeroU64::new(5),
+        });
         let mut popover = PineSettingsPopover::open(1, &changed, Vec::new(), anchor());
         let undone = instance(source);
         popover.follow(&undone);
+        let mut applied = undone.clone();
+        popover.apply_intervals(&mut applied);
+        assert!(!popover.has_unapplied());
+        assert_eq!(applied, undone);
         assert_eq!(
             popover.applied(),
             Outcome::Apply {
@@ -888,7 +991,16 @@ mod tests {
 
         let mut popover = PineSettingsPopover::open(1, &changed, Vec::new(), anchor());
         popover.inputs.insert("b".to_owned(), InputValue::Int(7));
+        let edit = Intervals::Only([Timeframe::MINUTE_10].into());
+        popover.intervals = edit.clone();
         popover.follow(&undone);
+        popover.apply_intervals(&mut applied);
+        assert_eq!(applied.rule().unwrap().intervals, edit);
+        assert_eq!(
+            applied.link(),
+            None,
+            "an interval edit cannot undo a detach"
+        );
         assert_eq!(
             popover.applied(),
             Outcome::Apply {

@@ -472,7 +472,10 @@ fn draw_arrow_extras(
 /// however often the chart is panned, and dropped when nothing shows it any more.
 #[derive(Default)]
 pub(super) struct Textures {
-    held: std::collections::HashMap<String, egui::TextureHandle>,
+    // Reusing a texture skips the host request. Pin its decoded pixels
+    // for snapshots until the picture actually leaves the view.
+    held:
+        std::collections::HashMap<String, (egui::TextureHandle, std::sync::Arc<egui::ColorImage>)>,
     used: std::collections::HashSet<String>,
 }
 
@@ -485,7 +488,7 @@ impl Textures {
     /// The texture of a picture, to tell a reused one from a new upload.
     #[cfg(test)]
     pub(super) fn id_of(&self, asset: &str) -> Option<egui::TextureId> {
-        self.held.get(asset).map(egui::TextureHandle::id)
+        self.held.get(asset).map(|(handle, _)| handle.id())
     }
 
     /// Starts a frame: nothing is in use yet.
@@ -501,7 +504,7 @@ impl Textures {
 
     fn get(&mut self, painter: &Painter, asset: &str) -> Option<egui::TextureId> {
         self.used.insert(asset.to_owned());
-        if let Some(texture) = self.held.get(asset) {
+        if let Some((texture, _)) = self.held.get(asset) {
             return Some(texture.id());
         }
         let crate::service::annotation::asset_host::AssetImage::Ready(pixels) =
@@ -511,11 +514,11 @@ impl Textures {
         };
         let texture = painter.ctx().load_texture(
             format!("drawing-picture-{asset}"),
-            (*pixels).clone(),
+            pixels.clone(),
             egui::TextureOptions::LINEAR,
         );
         let id = texture.id();
-        self.held.insert(asset.to_owned(), texture);
+        self.held.insert(asset.to_owned(), (texture, pixels));
         Some(id)
     }
 }

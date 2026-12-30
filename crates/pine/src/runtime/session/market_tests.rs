@@ -42,7 +42,7 @@ fn session(script: &str, symbol: SymbolInfo) -> Session {
 fn plotted(script: &str, symbol: SymbolInfo) -> Vec<Option<f64>> {
     let mut session = session(script, symbol);
     let result = session.evaluate(&hours()).unwrap();
-    result.output.plots[0].values.clone()
+    result.output.plots[0].values.to_vec()
 }
 
 fn figures() -> SymbolInfo {

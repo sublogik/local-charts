@@ -301,7 +301,7 @@ impl Series {
             return false;
         }
         self.candles = Arc::new(new);
-        self.revision += 1;
+        self.revision = crate::model::chart::next_series_revision();
         true
     }
 
@@ -657,7 +657,9 @@ impl super::ChartWorkspace {
     pub(super) fn tick_overlays(&mut self, ctx: &egui::Context) {
         let shared = self.shared_timeframe;
         for chart in &self.charts {
-            if chart.is_market() {
+            if chart.resting {
+                self.overlay_hub.forget_chart(chart.id);
+            } else if chart.is_market() {
                 let first = chart.candles.first().map(|candle| candle.open_time);
                 let cut = Cut {
                     timeframe: chart.timeframe_in(shared),
@@ -672,7 +674,8 @@ impl super::ChartWorkspace {
         // overlays and hub entries are as the card last saw them costs a comparison.
         let version = self.overlay_hub.version();
         for chart in &mut self.charts {
-            if !chart.is_market()
+            if chart.resting
+                || !chart.is_market()
                 || (chart.overlays.is_empty() && chart.chart.overlay_list().is_empty())
             {
                 continue;
@@ -914,7 +917,7 @@ fn receive_older(series: &mut Series, now: Instant) -> bool {
             series.older.arrived(added);
             if added > 0 {
                 series.candles = Arc::new(candles);
-                series.revision += 1;
+                series.revision = crate::model::chart::next_series_revision();
             }
         }
         Err(_) => series.older.failed(now),

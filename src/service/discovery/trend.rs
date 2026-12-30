@@ -3,8 +3,12 @@
 //! day).
 
 use crate::model::session_stats::MarketHours;
-use crate::service::{self};
+use crate::service::{
+    self,
+    cache::{display, memory},
+};
 use local_charts_market::error::ProviderError;
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::trend::{self, DayVolume, Trend};
 use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe};
@@ -27,19 +31,36 @@ pub const MONTH_DAYS: u32 = 30;
 const MAX_SLOTS: usize = 512;
 
 struct Slot {
-    /// What the last read found; `None` until the first one ends.
-    trend: Option<Trend>,
+    closes: Option<Resident<Vec<f32>>>,
+    /// Retry timing survives eviction and protects the provider too.
+    unavailable: bool,
     /// The volume the last daily read gave; a market may report none.
     volume: Option<DayVolume>,
     /// When that read ended (or began, before it has).
     at: Instant,
-    reading: bool,
+    reading: Option<Arc<display::Delivery>>,
+}
+
+impl Slot {
+    fn held(&self) -> Option<Arc<Vec<f32>>> {
+        self.closes.as_ref()?.get()
+    }
+
+    fn trend(&self) -> Option<Trend> {
+        if self.unavailable {
+            return Some(Trend::Unavailable);
+        }
+        self.held().map(|prices| Trend::Ready((*prices).clone()))
+    }
+
+    fn pinned(&self) -> bool {
+        self.reading.is_some() || self.closes.as_ref().is_some_and(Resident::is_pinned)
+    }
 }
 
 /// Where a loader's candles come from: the providers, or canned ones under test.
 pub type Fetch = fn(DataSource, &str, Timeframe, u32) -> Result<Vec<Kline>, ProviderError>;
 
-/// What a loader reads of each market.
 /// What one read of a market gave.
 struct Read {
     closes: Vec<f32>,
@@ -59,7 +80,8 @@ enum Span {
 struct State {
     slots: HashMap<String, Slot>,
     /// Cached snapshot rebuilt only after a change to any slot's `trend`.
-    snapshot: Option<Arc<HashMap<String, Trend>>>,
+    snapshot: Option<Resident<HashMap<String, Trend>>>,
+    revision: u64,
 }
 
 /// Shared with the reading threads, so cloning it is cheap and every clone sees the same closes.
@@ -67,6 +89,7 @@ struct State {
 pub struct TrendLoader {
     span: Span,
     fetch: Fetch,
+    pool: Budget,
     state: Arc<Mutex<State>>,
 }
 
@@ -85,19 +108,32 @@ impl TrendLoader {
         Self {
             span,
             fetch,
+            pool: memory().clone(),
             state: Arc::default(),
         }
     }
 
     /// What is known of one market.
     pub fn get(&self, key: &str) -> Option<Trend> {
-        lock(&self.state).slots.get(key)?.trend.clone()
+        let state = lock(&self.state);
+        let slot = state.slots.get(key)?;
+        if slot.unavailable {
+            return Some(Trend::Unavailable);
+        }
+        let prices = slot.held()?;
+        display::show(&prices);
+        Some(Trend::Ready((*prices).clone()))
     }
 
     /// The market's newest daily volume and its average; `None` until read, from a loader of the
     /// last day, or for a market that reports no volume.
     pub fn volume(&self, key: &str) -> Option<DayVolume> {
-        lock(&self.state).slots.get(key)?.volume
+        let state = lock(&self.state);
+        let slot = state.slots.get(key)?;
+        if let Some(value) = slot.held() {
+            display::show(&value);
+        }
+        slot.volume
     }
 
     /// Like [`Self::request`] for one market whose read is only worth making while `wanted` says
@@ -147,12 +183,16 @@ impl TrendLoader {
         let Some(slot) = state.slots.get_mut(key) else {
             return;
         };
-        if slot.trend.is_none() {
+        let reading = slot.reading.take();
+        if !slot.unavailable && slot.held().is_none() {
             state.slots.remove(key);
-        } else {
-            slot.reading = false;
         }
         state.snapshot = None;
+        drop(state);
+        // A second window may still want the read that the first cancelled.
+        if let Some(job) = reading {
+            job.wake();
+        }
     }
 
     /// Asks again for the markets that gave nothing, without waiting out their pause: what was
@@ -162,7 +202,7 @@ impl TrendLoader {
         let before = state.slots.len();
         state
             .slots
-            .retain(|_, slot| slot.reading || slot.trend != Some(Trend::Unavailable));
+            .retain(|_, slot| slot.reading.is_some() || !slot.unavailable);
         if state.slots.len() != before {
             state.snapshot = None;
         }
@@ -172,19 +212,45 @@ impl TrendLoader {
     /// it. Cached as an `Arc` and rebuilt only when a slot changes, so frame loops never clone the
     /// whole map.
     pub fn snapshot(&self) -> Arc<HashMap<String, Trend>> {
+        self.snapshot_with_revision().0
+    }
+
+    /// Read the stamp under the snapshot lock so an arrival between frames cannot be
+    /// attributed to the old map. A replacement loader gets its own stamp too.
+    pub(crate) fn snapshot_with_revision(&self) -> (Arc<HashMap<String, Trend>>, u64) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         let mut state = lock(&self.state);
-        if let Some(cached) = &state.snapshot {
-            return Arc::clone(cached);
+        if let Some(cached) = state.snapshot.as_ref().and_then(Resident::get) {
+            display::show(&cached);
+            return (cached, state.revision);
         }
-        let built = Arc::new(
+        let built: Arc<HashMap<String, Trend>> = Arc::new(
             state
                 .slots
                 .iter()
-                .filter_map(|(key, slot)| Some((key.clone(), slot.trend.clone()?)))
+                .filter_map(|(key, slot)| Some((key.clone(), slot.trend()?)))
                 .collect(),
         );
-        state.snapshot = Some(Arc::clone(&built));
-        built
+        let bytes = built.capacity() * size_of::<(String, Trend)>()
+            + built
+                .iter()
+                .map(|(key, trend)| {
+                    key.capacity()
+                        + match trend {
+                            Trend::Ready(rows) => rows.capacity() * size_of::<f32>(),
+                            Trend::Unavailable => 0,
+                        }
+                })
+                .sum::<usize>();
+        state.snapshot = Some(self.pool.keep(
+            Class::Parsed,
+            bytes + size_of::<HashMap<String, Trend>>(),
+            built.clone(),
+        ));
+        display::show(&built);
+        state.revision = NEXT.fetch_add(1, Ordering::Relaxed);
+        (built, state.revision)
     }
 
     /// Starts reading every market of `wanted` that has no closes yet or whose closes have gone
@@ -206,35 +272,33 @@ impl TrendLoader {
                     let evicted = state
                         .slots
                         .iter()
-                        .filter(|(_, slot)| !slot.reading)
+                        .filter(|(_, slot)| !slot.pinned())
                         .min_by_key(|(_, slot)| slot.at)
-                        .or_else(|| state.slots.iter().min_by_key(|(_, slot)| slot.at))
                         .map(|(k, _)| k.clone());
                     let Some(evicted) = evicted else {
                         break;
                     };
-                    if state
-                        .slots
-                        .remove(&evicted)
-                        .is_some_and(|slot| slot.trend.is_some())
-                    {
-                        state.snapshot = None;
-                    }
+                    state.slots.remove(&evicted);
+                    state.snapshot = None;
                 }
             }
             let slot = state.slots.entry(key).or_insert_with(|| Slot {
-                trend: None,
+                closes: None,
+                unavailable: false,
                 volume: None,
                 at: now,
-                reading: false,
+                reading: None,
             });
-            let due = match &slot.trend {
-                None => true,
-                Some(Trend::Ready(_)) => now.duration_since(slot.at) >= self.fresh_for(),
-                Some(Trend::Unavailable) => now.duration_since(slot.at) >= RETRY_AFTER,
+            let due = if let Some(prices) = slot.held() {
+                display::show(&prices);
+                now.saturating_duration_since(slot.at) >= self.fresh_for()
+            } else {
+                !slot.unavailable || now.saturating_duration_since(slot.at) >= RETRY_AFTER
             };
-            if due && !slot.reading {
-                slot.reading = true;
+            if let Some(job) = &slot.reading {
+                job.join();
+            } else if due {
+                slot.reading = Some(Arc::new(display::requested()));
                 claimed.push(instrument.clone());
             }
         }
@@ -249,30 +313,46 @@ impl TrendLoader {
     }
 
     /// Records what a read found. A failed refresh keeps the closes already shown.
-    fn finish(&self, key: &str, result: Result<Read, ProviderError>, now: Instant) {
+    fn finish(
+        &self,
+        key: &str,
+        result: Result<Read, ProviderError>,
+        now: Instant,
+    ) -> Option<Arc<Vec<f32>>> {
         let mut state = lock(&self.state);
-        let Some(slot) = state.slots.get_mut(key) else {
-            return;
-        };
-        slot.reading = false;
+        let slot = state.slots.get_mut(key)?;
+        let delivery = slot.reading.take();
         slot.at = now;
         if let Ok(read) = &result {
             slot.volume = read.volume;
         }
-        let changed = match result {
+        let rows = match result {
             Ok(Read { closes, .. }) if closes.len() >= 2 => {
-                slot.trend = Some(Trend::Ready(closes));
-                true
+                let bytes = closes.capacity() * size_of::<f32>() + key.len() + size_of::<Slot>();
+                let prices = Arc::new(closes);
+                slot.closes = Some(self.pool.keep(Class::Candles, bytes, prices.clone()));
+                slot.unavailable = false;
+                Some(prices)
             }
-            _ if matches!(slot.trend, Some(Trend::Ready(_))) => false,
             _ => {
-                slot.trend = Some(Trend::Unavailable);
-                true
+                if let Some(old) = slot.held() {
+                    Some(old)
+                } else {
+                    slot.closes = None;
+                    slot.unavailable = true;
+                    None
+                }
             }
         };
-        if changed {
-            state.snapshot = None;
+        state.snapshot = None;
+        drop(state);
+        if let Some(delivery) = delivery {
+            if let Some(rows) = &rows {
+                delivery.hold(rows);
+            }
+            delivery.wake();
         }
+        rows
     }
 
     fn read(&self, instrument: &InstrumentId) -> Result<Read, ProviderError> {
@@ -291,22 +371,32 @@ impl TrendLoader {
                 })
             }
             Span::LastDay => fetch(DAY_CANDLE, DAY_CANDLES).map(|bars| {
-                let closes = match MarketHours::for_market(instrument.source, &symbol) {
-                    MarketHours::UsStock | MarketHours::TorontoStock => {
-                        trend::last_session_line(&bars)
-                    }
-                    MarketHours::ListingDays(grid) => trend::last_trading_day_line(&bars, grid),
-                    MarketHours::ExchangeDays
-                    | MarketHours::SaudiDays
-                    | MarketHours::ColombianDays => trend::last_utc_day_line(&bars),
-                    _ => trend::last_day_line(&bars),
-                };
+                let (hours_source, hours_symbol) = instrument.source.hours_market(&symbol);
+                let closes = last_day_closes(
+                    hours_source,
+                    MarketHours::for_market(hours_source, &hours_symbol),
+                    &bars,
+                );
                 Read {
                     closes,
                     volume: None,
                 }
             }),
         }
+    }
+}
+
+fn last_day_closes(source: DataSource, hours: MarketHours, bars: &[Kline]) -> Vec<f32> {
+    if source == DataSource::MetaTrader {
+        return trend::last_day_line(bars);
+    }
+    match hours {
+        MarketHours::UsStock | MarketHours::TorontoStock => trend::last_session_line(bars),
+        MarketHours::ListingDays(grid) => trend::last_trading_day_line(bars, grid),
+        MarketHours::ExchangeDays | MarketHours::SaudiDays | MarketHours::ColombianDays => {
+            trend::last_utc_day_line(bars)
+        }
+        _ => trend::last_day_line(bars),
     }
 }
 
@@ -372,13 +462,17 @@ mod tests {
         let btc = market("BTCUSDT");
         let now = Instant::now();
         loader.claim(std::slice::from_ref(&btc), now);
+        let (_, initial) = loader.snapshot_with_revision();
         let read = Read {
             closes: vec![1.0, 2.0, 3.0],
             volume: None,
         };
         loader.finish(&btc.key(), Ok(read), now);
+        let (shown, loaded) = loader.snapshot_with_revision();
+        assert_ne!(initial, loaded);
+        assert_eq!(loader.snapshot_with_revision().1, loaded);
         assert_eq!(
-            loader.snapshot().get(&btc.key()),
+            shown.get(&btc.key()),
             Some(&Trend::Ready(vec![1.0, 2.0, 3.0]))
         );
         assert!(loader.claim(std::slice::from_ref(&btc), now).is_empty());
@@ -567,5 +661,133 @@ mod tests {
         let after = loader.snapshot();
         assert!(!Arc::ptr_eq(&first, &after));
         assert!(after.len() <= MAX_SLOTS);
+    }
+
+    #[test]
+    fn eviction_allows_a_reread_but_never_orphans_a_read_or_a_display() {
+        let mut loader = TrendLoader::new(7, no_candles);
+        loader.pool = Budget::new(0);
+        let now = Instant::now();
+        let first = market("first");
+        loader.claim(std::slice::from_ref(&first), now);
+        for i in 0..MAX_SLOTS {
+            loader.claim(&[market(&format!("S{i}"))], now);
+        }
+        let mut window = display::Window::default();
+        let (wake, calls) = crate::service::notify::counting::counter();
+        window.begin(wake.clone());
+        assert!(loader.claim(std::slice::from_ref(&first), now).is_empty());
+        window.end();
+        let held = loader
+            .finish(
+                &first.key(),
+                Ok(Read {
+                    closes: vec![1., 2.],
+                    volume: None,
+                }),
+                now,
+            )
+            .unwrap();
+        drop(held);
+        loader.pool.trim();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        window.begin(wake.clone());
+        assert!(loader.claim(std::slice::from_ref(&first), now).is_empty());
+        let snapshot = loader.snapshot();
+        window.end();
+        loader.pool.trim();
+        loader.claim(&[market("another")], now);
+        assert!(loader.get(&first.key()).is_some());
+        window.begin(wake);
+        window.end();
+        loader.pool.trim();
+        assert!(loader.get(&first.key()).is_none());
+        assert!(
+            snapshot.contains_key(&first.key()),
+            "the reader still owns this frame"
+        );
+        assert_eq!(loader.claim(&[first], now).len(), 1);
+    }
+
+    #[test]
+    #[ignore = "Run in isolation because the synthetic server clock is process-wide"]
+    fn lane_d2_terminal_formula_preview_keeps_the_same_span_as_its_legs() {
+        use local_charts_market_core::market::{bucket::MOSCOW_ZONE, metatrader};
+        metatrader::publish_clock(&MOSCOW_ZONE);
+        let loader = TrendLoader::last_day(|_, _, _, _| {
+            // Two quarter-hour bars either side of server midnight, Tuesday January 6.
+            let midnight = 1_767_646_800_000;
+            let quarter = 900_000;
+            Ok([midnight - quarter, midnight]
+                .into_iter()
+                .enumerate()
+                .map(|(i, open_time)| Kline {
+                    open_time,
+                    close_time: open_time + quarter - 1,
+                    open: 1.0 + i as f64,
+                    high: 2.0 + i as f64,
+                    low: 1.0 + i as f64,
+                    close: 2.0 + i as f64,
+                    volume: 1.0,
+                })
+                .collect())
+        });
+        let direct = InstrumentId::new(DataSource::MetaTrader, "EURUSD");
+        let formula = InstrumentId::new(DataSource::Formula, "MT5:EURUSD/MT5:GBPUSD");
+        assert_eq!(
+            formula.source.hours_market(&formula.symbol).0,
+            DataSource::MetaTrader
+        );
+        assert_eq!(loader.read(&direct).unwrap().closes, vec![1.0, 2.0, 3.0]);
+        assert_eq!(loader.read(&formula).unwrap().closes, vec![1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn metatrader_zoned_listing_days_keep_the_trailing_24_hours() {
+        use local_charts_market_core::market::bucket::{Grid, MOSCOW_ZONE};
+
+        let grid = Grid::Zoned(&MOSCOW_ZONE);
+        let hour = 3_600_000;
+        let base = 1_767_564_000_000; // 2026-01-04T22:00:00Z (01:00 Mon in Moscow, Sun in UTC)
+        let bars: Vec<Kline> = (0..12)
+            .map(|i| Kline {
+                open_time: base + i * hour,
+                close_time: base + (i + 1) * hour - 1,
+                open: i as f64,
+                high: i as f64,
+                low: i as f64,
+                close: i as f64,
+                volume: 1.0,
+            })
+            .collect();
+        let mt = last_day_closes(
+            DataSource::MetaTrader,
+            MarketHours::ListingDays(grid),
+            &bars,
+        );
+        let listing = last_day_closes(DataSource::Yahoo, MarketHours::ListingDays(grid), &bars);
+        assert_eq!(mt, trend::last_day_line(&bars));
+        assert_eq!(listing, trend::last_trading_day_line(&bars, grid));
+        // Add a bar 21 hours before the newest close (Sunday afternoon in Moscow), so the trailing
+        // 24h line includes 99.0 while the Moscow trading day (starting Monday 00:00) excludes it.
+        let mut extended = vec![Kline {
+            open_time: base - 10 * hour,
+            close_time: base - 9 * hour - 1,
+            open: 99.0,
+            high: 99.0,
+            low: 99.0,
+            close: 99.0,
+            volume: 1.0,
+        }];
+        extended.extend(bars);
+        let mt = last_day_closes(
+            DataSource::MetaTrader,
+            MarketHours::ListingDays(grid),
+            &extended,
+        );
+        let listing = last_day_closes(DataSource::Yahoo, MarketHours::ListingDays(grid), &extended);
+        assert_eq!(mt, trend::last_day_line(&extended));
+        assert_eq!(listing, trend::last_trading_day_line(&extended, grid));
+        assert_ne!(mt, listing);
     }
 }

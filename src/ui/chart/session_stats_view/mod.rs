@@ -54,6 +54,13 @@ pub struct Input<'a> {
     pub replay: bool,
 }
 
+/// Whether the cached answer tracks an owner-supplied revision or a bar-content digest.
+#[derive(Clone, Debug, PartialEq)]
+enum SeriesStamp {
+    Revision(u64),
+    Digest(u64),
+}
+
 /// What identifies an answer: when none of it changed, the cached answer stands.
 #[derive(Clone, Debug, PartialEq)]
 struct Fingerprint {
@@ -62,11 +69,25 @@ struct Fingerprint {
     first_open: i64,
     last_open: i64,
     last_close_bits: u64,
+    series: SeriesStamp,
     bar_ms: i64,
     hours: MarketHours,
     session: SessionMode,
     outcome: Outcome,
     filter: Filter,
+}
+
+fn hash_bars(bars: &[Kline]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for bar in bars {
+        bar.open_time.hash(&mut hasher);
+        bar.close_time.hash(&mut hasher);
+        for value in [bar.open, bar.high, bar.low, bar.close, bar.volume] {
+            value.to_bits().hash(&mut hasher);
+        }
+    }
+    hasher.finish()
 }
 
 struct Cached {
@@ -110,13 +131,29 @@ fn parse_percent(text: &str) -> Option<f64> {
 
 impl StatsViewState {
     /// The answer for `input` and the current question, worked again only when something changed.
+    #[cfg(test)]
     fn answer(&mut self, input: &Input) -> Arc<Result<Stats, Unavailable>> {
+        self.answer_with_revision(input, None)
+    }
+
+    /// Like [`Self::answer`], using an O(1) owner `revision` when available instead of hashing
+    /// every bar on each frame.
+    fn answer_with_revision(
+        &mut self,
+        input: &Input,
+        revision: Option<u64>,
+    ) -> Arc<Result<Stats, Unavailable>> {
+        let series = match revision {
+            Some(revision) => SeriesStamp::Revision(revision),
+            None => SeriesStamp::Digest(hash_bars(input.bars)),
+        };
         let fingerprint = Fingerprint {
             chart_id: input.chart_id,
             len: input.bars.len(),
             first_open: input.bars.first().map_or(0, |bar| bar.open_time),
             last_open: input.bars.last().map_or(0, |bar| bar.open_time),
             last_close_bits: input.bars.last().map_or(0, |bar| bar.close.to_bits()),
+            series,
             bar_ms: input.bar_ms,
             hours: input.hours,
             session: input.session,
@@ -158,16 +195,29 @@ impl StatsViewState {
 
 // MARK: Panel
 
+#[cfg(test)]
 pub fn show(
     ui: &mut Ui,
     state: &mut StatsViewState,
     title: &str,
     input: Option<Input>,
 ) -> Option<Action> {
+    show_with_revision(ui, state, title, input, None)
+}
+
+pub fn show_with_revision(
+    ui: &mut Ui,
+    state: &mut StatsViewState,
+    title: &str,
+    input: Option<Input>,
+    revision: Option<u64>,
+) -> Option<Action> {
     let mut action = None;
     // The content fills the panel however short it is.
     ui.set_min_height(ui.available_height());
-    let answer = input.as_ref().map(|input| state.answer(input));
+    let answer = input
+        .as_ref()
+        .map(|input| state.answer_with_revision(input, revision));
     let bar_ms = input.as_ref().map_or(0, |input| input.bar_ms);
     let copyable = match answer.as_deref() {
         Some(Ok(stats)) => Some(stats),

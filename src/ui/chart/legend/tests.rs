@@ -47,6 +47,26 @@ fn a_script_row_tooltip_can_open_with_the_visibility_button_present() {
     output.textures_delta.clear();
     let row_id = Id::unique(("legend-row", 1_u64, row.key));
     assert!(egui::Tooltip::was_tooltip_open_last_frame(&ctx, row_id));
+
+    let mut nodes = crate::ui::accessibility::AccessNodes::start(&ctx);
+    let mut row = row;
+    row.mark = Some(Mark::HiddenOnTimeframe);
+    let output = ctx.run_ui(Default::default(), |ui| {
+        let painter = ui.painter().clone();
+        show_row(
+            ui,
+            &painter,
+            1,
+            &row,
+            place,
+            look,
+            live,
+            &mut Outcome::default(),
+        );
+    });
+    nodes.absorb(output);
+    assert!(nodes.find("Test indicator, hidden").is_some());
+    assert!(nodes.find("Test indicator, shown").is_none());
 }
 
 #[test]

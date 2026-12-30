@@ -565,3 +565,12 @@ fn gallery_of_the_picker() {
         rig.screen.save(name, last);
     }
 }
+
+#[test]
+fn a_covered_indicator_picker_waits_for_its_own_escape() {
+    let mut rig = Rig::new(960.0);
+    crate::ui::kit::sheet::under_another_sheet("min-indicators", vec2(960.0, 620.0), |ctx| {
+        assert!(indicator_host::show(&mut rig.picker, ctx, rig.target.as_ref()).is_none());
+        assert!(rig.picker.is_open());
+    });
+}

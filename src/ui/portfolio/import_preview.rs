@@ -2,12 +2,14 @@
 //! A pure view over a `CsvPreview`; the host runs the import and reports a failure back through
 //! `ImportPreviewState::failed`.
 
+use super::dialog;
 use crate::i18n::{tr, tr_n};
 use crate::model::portfolio::accounting::unique_assets;
 use crate::model::portfolio::csv::CsvPreview;
 use crate::model::portfolio::format::{PortfolioValueFormatter, QuantitySign};
-use crate::model::portfolio::{PortfolioCurrency, PortfolioTransaction};
+use crate::model::portfolio::{PortfolioCurrency, PortfolioTransaction, PortfolioTransactionType};
 use crate::ui::icons::Icon;
+use crate::ui::kit;
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::sheet;
 use crate::ui::kit::sheet_parts::{card_background, problem_card, status_dot};
@@ -19,10 +21,6 @@ use crate::ui::portfolio::transactions::{
     paint_type_tick, quantity_sign, type_mix, type_name,
 };
 use crate::ui::theme;
-use crate::ui::{
-    chart::picker_kit::{art, widgets},
-    kit,
-};
 use eframe::egui::{self, Align2, Color32, Id, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
 pub const SIZE: Vec2 = Vec2::new(720.0, 680.0);
@@ -33,6 +31,7 @@ pub struct ImportPreviewState {
     pub failure: Option<String>,
     selected: Option<usize>,
     navigation: Navigation,
+    index: Option<std::sync::Arc<PreviewIndex>>,
 }
 
 impl ImportPreviewState {
@@ -56,15 +55,29 @@ pub enum ImportPreviewOutcome {
 
 // MARK: Pure text
 
-/// Newest first, as the table lists them.
-pub fn sorted_rows(preview: &CsvPreview) -> Vec<&PortfolioTransaction> {
-    let mut rows: Vec<&PortfolioTransaction> = preview.transactions.iter().collect();
-    rows.sort_by_key(|transaction| std::cmp::Reverse(transaction.timestamp));
-    rows
+/// The host creates a new state alongside every immutable CSV preview, including
+/// one converted from CoinMarketCap. A failed import keeps the same preview.
+struct PreviewIndex {
+    rows: Vec<usize>,
+    assets: usize,
+    kinds: Vec<(PortfolioTransactionType, usize)>,
 }
 
-pub fn asset_count(preview: &CsvPreview) -> usize {
-    unique_assets(&preview.transactions).len()
+impl ImportPreviewState {
+    fn index(&mut self, preview: &CsvPreview) -> std::sync::Arc<PreviewIndex> {
+        self.index
+            .get_or_insert_with(|| {
+                let transactions = &preview.transactions;
+                let mut rows: Vec<_> = (0..transactions.len()).collect();
+                rows.sort_by_key(|&i| std::cmp::Reverse(transactions[i].timestamp));
+                std::sync::Arc::new(PreviewIndex {
+                    rows,
+                    assets: unique_assets(transactions).len(),
+                    kinds: kind_counts(transactions.iter().map(|tx| tx.kind)),
+                })
+            })
+            .clone()
+    }
 }
 
 pub fn can_import(preview: &CsvPreview, state: &ImportPreviewState) -> bool {
@@ -151,9 +164,6 @@ pub fn failure_detail(message: &str) -> String {
 
 // MARK: View
 
-const HEADER_PADDING: f32 = 24.0;
-/// The footer's hairline, padding and 28 pt buttons.
-const FOOTER_HEIGHT: f32 = 58.0;
 const BAND_HEIGHT: f32 = 92.0;
 const ROW_HEIGHT: f32 = 48.0;
 /// The table keeps at least this tall, however many notices sit above it.
@@ -176,75 +186,51 @@ pub fn show(
 ) -> Option<ImportPreviewOutcome> {
     let mut outcome = None;
     let preview = input.preview;
-    sheet::show(ctx, Id::unique("portfolio-import-preview"), SIZE.x, |ui| {
-        let height = sheet::fit_height(ctx, SIZE.y);
-        ui.set_height(height);
-        let top = ui.cursor().top();
-        ui.add_space(HEADER_PADDING);
-        sheet::inset(ui, |ui| {
-            widgets::header(
-                ui,
-                art::Scene::Portfolio,
-                tr!("Import Preview"),
-                subtitle(preview),
-            );
-            ui.add_space(16.0);
-            summary_band(ui, preview);
-            ui.add_space(12.0);
-            // A failed import can have a long explanation as well as warnings. Leave room for
-            // the table and the buttons even when the notices need to scroll.
-            let remaining = height - (ui.cursor().top() - top) - FOOTER_HEIGHT - 16.0;
-            egui::ScrollArea::vertical()
-                .id_salt("import-notices")
-                .max_height((remaining - TABLE_MIN_HEIGHT).max(0.0))
-                .min_scrolled_height(0.0)
-                .show(ui, |ui| notices(ui, preview, state));
-        });
-        let used = ui.cursor().top() - top;
-        let height = (height - used - FOOTER_HEIGHT - 16.0).max(TABLE_MIN_HEIGHT);
-        sheet::inset(ui, |ui| {
-            let (outer, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-            table(ui, outer, state, preview, input.utc_offset_secs);
-        });
-        ui.add_space(16.0);
-        let importing = state.is_importing;
-        sheet::footer_split(
-            ui,
-            |ui| status(ui, importing, preview),
-            |ui| {
-                let title = import_button_title(preview.transactions.len());
-                if kit::footer_button(
+    let index = state.index(preview);
+    let size = dialog::size(ctx, SIZE);
+    let (_, escaped) =
+        sheet::show_escapable(ctx, Id::unique("portfolio-import-preview"), size.x, |ui| {
+            let title = import_button_title(preview.transactions.len());
+            let buttons = dialog::Buttons::new(&title);
+            dialog::body(ui, size.y - buttons.height(ui), |ui, available| {
+                let top = ui.cursor().top();
+                dialog::heading(ui, tr!("Import Preview"), subtitle(preview));
+                ui.add_space(16.);
+                summary_band(ui, &index);
+                ui.add_space(12.);
+                // Keep the table visible beside a long list of warnings. On
+                // very short screens the outer body still scrolls as a whole.
+                let remaining = available - (ui.cursor().top() - top);
+                egui::ScrollArea::vertical()
+                    .id_salt("import-notices")
+                    .max_height((remaining - TABLE_MIN_HEIGHT - 32.).max(64.))
+                    .min_scrolled_height(0.)
+                    .show(ui, |ui| notices(ui, preview, state));
+                ui.horizontal_wrapped(|ui| status(ui, state.is_importing, preview));
+                ui.add_space(10.);
+                let height = (available - (ui.cursor().top() - top)).max(TABLE_MIN_HEIGHT);
+                let (outer, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                table(
                     ui,
-                    &title,
-                    kit::FooterButton::Primary,
-                    can_import(preview, state),
-                    170.0,
-                )
-                .clicked()
-                {
+                    outer,
+                    state,
+                    preview,
+                    &index.rows,
+                    input.utc_offset_secs,
+                );
+            });
+            match buttons.show(ui, can_import(preview, state), state.is_importing) {
+                Some(dialog::Action::Accept) => {
                     state.is_importing = true;
                     state.failure = None;
                     outcome = Some(ImportPreviewOutcome::Import);
                 }
-                if kit::footer_button(
-                    ui,
-                    tr!("Cancel"),
-                    kit::FooterButton::Secondary,
-                    !state.is_importing,
-                    0.0,
-                )
-                .clicked()
-                {
-                    outcome = Some(ImportPreviewOutcome::Cancel);
-                }
-            },
-        );
-    });
-    if outcome.is_none()
-        && !state.is_importing
-        && ctx.input(|input| input.key_pressed(egui::Key::Escape))
-    {
+                Some(dialog::Action::Cancel) => outcome = Some(ImportPreviewOutcome::Cancel),
+                None => {}
+            }
+        });
+    if outcome.is_none() && !state.is_importing && escaped {
         outcome = Some(ImportPreviewOutcome::Cancel);
     }
     outcome
@@ -252,13 +238,13 @@ pub fn show(
 
 /// How many transactions come in, from how many assets and of what kind: the figure, a
 /// buys-and-sells line, and one bar of the mix by type.
-fn summary_band(ui: &mut Ui, preview: &CsvPreview) {
+fn summary_band(ui: &mut Ui, index: &PreviewIndex) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAND_HEIGHT), Sense::hover());
     card_background(ui, rect, None);
     let inner = rect.shrink2(vec2(18.0, 14.0));
     let secondary = theme::text_secondary();
-    let count = preview.transactions.len();
-    let by_kind = kind_counts(preview.transactions.iter().map(|tx| tx.kind));
+    let count = index.rows.len();
+    let by_kind = &index.kinds;
     let count_of = |kind| {
         by_kind
             .iter()
@@ -298,7 +284,7 @@ fn summary_band(ui: &mut Ui, preview: &CsvPreview) {
                 count_of(crate::model::portfolio::PortfolioTransactionType::Buy),
                 count_of(crate::model::portfolio::PortfolioTransactionType::Sell)
             ),
-            tr_n!(asset_count(preview), "{count} asset", "{count} assets")
+            tr_n!(index.assets, "{count} asset", "{count} assets")
         ),
         kit::size::CAPTION + 0.5,
         kit::REGULAR,
@@ -324,7 +310,7 @@ fn summary_band(ui: &mut Ui, preview: &CsvPreview) {
         kit::REGULAR,
         secondary,
     );
-    type_mix(ui, area, &by_kind, count);
+    type_mix(ui, area, by_kind, count);
 }
 
 fn notices(ui: &mut Ui, preview: &CsvPreview, state: &ImportPreviewState) {
@@ -373,10 +359,10 @@ fn table(
     outer: Rect,
     state: &mut ImportPreviewState,
     preview: &CsvPreview,
+    rows: &[usize],
     utc_offset_secs: i64,
 ) {
     grid::paint_frame(ui, outer);
-    let rows = sorted_rows(preview);
     if rows.is_empty() {
         empty::compact(
             ui,
@@ -413,7 +399,15 @@ fn table(
             has_footer: false,
         },
         &mut state.navigation,
-        |ui, row| preview_row(ui, rows[row.index], row, &formatter, utc_offset_secs),
+        |ui, row| {
+            preview_row(
+                ui,
+                &preview.transactions[rows[row.index]],
+                row,
+                &formatter,
+                utc_offset_secs,
+            )
+        },
     );
     if let Some(index) = output.row_clicked.or(output.moved_to) {
         state.selected = Some(index);
@@ -555,9 +549,19 @@ mod tests {
             transaction(2, "ETHUSDT", 300),
             transaction(3, "BTCUSDT", 200),
         ]);
-        let ids: Vec<u64> = sorted_rows(&preview).iter().map(|t| t.id).collect();
+        let mut state = ImportPreviewState::default();
+        let index = state.index(&preview);
+        let ids: Vec<_> = index
+            .rows
+            .iter()
+            .map(|&i| preview.transactions[i].id)
+            .collect();
         assert_eq!(ids, [2, 3, 1]);
-        assert_eq!(asset_count(&preview), 2);
+        assert_eq!(index.assets, 2);
+        assert_eq!(index.kinds, [(PortfolioTransactionType::Buy, 3)]);
+        state.failed("retry");
+        assert!(std::sync::Arc::ptr_eq(&index, &state.index(&preview)));
+        assert_eq!(preview.transactions[0].id, 1, "import order stays intact");
     }
 
     #[test]

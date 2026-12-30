@@ -187,7 +187,7 @@ fn stock_charts_with_gateway_history() {
                                 .output
                                 .plots
                                 .iter()
-                                .all(|p| p.values.last().copied().flatten().is_some()))
+                                .all(|p| p.values.iter().next_back().flatten().is_some()))
                 })
             }) {
                 break;

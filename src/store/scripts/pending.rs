@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(60);
 
 /// Ends the name of the mark for a folder to remove.
-const DELETED: &str = ".deleted";
+pub(super) const DELETED: &str = ".deleted";
 
 /// The notes that cannot be read, and since when. A library is opened more than once.
 static UNREADABLE: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);

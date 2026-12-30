@@ -19,6 +19,8 @@ use crate::ui::{kit, theme};
 use eframe::egui;
 use local_charts_market::error::{ErrorKind, ProviderError};
 
+pub(super) const TITLE: &str = "IBKR Desktop";
+
 /// What is saved, as a frame knows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
@@ -150,7 +152,7 @@ pub fn body(ui: &mut egui::Ui, state: &mut IbkrDesktopState, saved: &Saved) -> O
         );
     }
     let mut change = None;
-    section(ui, "IBKR Desktop", None, |ui| {
+    section(ui, TITLE, None, |ui| {
         ui.add(
             egui::Label::new(kit::text(
                 tr!(

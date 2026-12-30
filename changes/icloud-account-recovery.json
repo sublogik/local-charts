@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 7,
+    "text": {
+      "en": "iCloud Sync now checks your account again when you reconnect or click Sync Now, and pending changes keep syncing after you sign back in.",
+      "de": "iCloud Sync prüft dein Konto jetzt erneut, wenn du dich wieder verbindest oder „Jetzt synchronisieren“ wählst, und ausstehende Änderungen werden nach der erneuten Anmeldung weiter synchronisiert.",
+      "es": "iCloud Sync ahora vuelve a comprobar tu cuenta cuando te reconectas o pulsas Sincronizar ahora, y los cambios pendientes se siguen sincronizando al volver a iniciar sesión.",
+      "hi": "iCloud Sync अब दोबारा जुड़ने या अभी सिंक करें चुनने पर आपका खाता फिर से जाँचता है, और साइन इन करने के बाद लंबित बदलाव सिंक होते रहते हैं।",
+      "pl": "iCloud Sync sprawdza teraz ponownie Twoje konto po ponownym połączeniu lub kliknięciu Synchronizuj teraz, a oczekujące zmiany synchronizują się dalej po ponownym zalogowaniu.",
+      "ru": "iCloud Sync теперь снова проверяет вашу учётную запись при переподключении или нажатии «Синхронизировать сейчас», а ожидающие изменения продолжают синхронизироваться после повторного входа.",
+      "zh": "iCloud 同步现在会在重新联网或点击“立即同步”时重新检查你的账户，重新登录后待同步的更改也会继续同步。",
+      "zh-Hant": "iCloud 同步現在會在重新連線或點擊「立即同步」時重新檢查你的帳號，重新登入後待同步的變更也會繼續同步。"
+    }
+  }
+]

@@ -4,7 +4,7 @@ use super::{PNL_COMPACT, PNL_ROW_MAX, PNL_ROW_MIN};
 use crate::i18n::tr;
 use crate::model::portfolio::PortfolioAsset;
 use crate::model::portfolio::format::PortfolioValueFormatter;
-use crate::model::portfolio::statistics::{AssetResult, pnl_bars};
+use crate::model::portfolio::statistics::{AssetResult, PnlBar};
 use crate::ui::accessibility;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, MEDIUM, REGULAR};
@@ -17,6 +17,7 @@ use eframe::egui::{self, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 pub(super) fn pnl_panel(
     ui: &mut Ui,
     results: &[AssetResult],
+    series: &(Vec<PnlBar>, f64),
     f: PortfolioValueFormatter,
     content_height: f32,
 ) {
@@ -26,13 +27,16 @@ pub(super) fn pnl_panel(
         Icon::BarChart,
         tr!("P&L by Asset"),
         |header, ui| {
-            header.label(kit::text(
-                tr!("Total, in {currency}", currency = f.currency.code()),
-                kit::size::SUBHEADLINE,
-                REGULAR,
-                caption_color(),
-            ));
-            pnl_bars_view(ui, results, f, content_height);
+            header.add(
+                egui::Label::new(kit::text(
+                    tr!("Total, in {currency}", currency = f.currency.code()),
+                    kit::size::SUBHEADLINE,
+                    REGULAR,
+                    caption_color(),
+                ))
+                .truncate(),
+            );
+            pnl_bars_view(ui, results, series, f, content_height);
         },
     );
 }
@@ -42,6 +46,7 @@ pub(super) fn pnl_panel(
 fn pnl_bars_view(
     ui: &mut egui::Ui,
     results: &[AssetResult],
+    series: &(Vec<PnlBar>, f64),
     f: PortfolioValueFormatter,
     content_height: f32,
 ) {
@@ -56,17 +61,25 @@ fn pnl_bars_view(
         );
         return;
     }
-    let (bars, zero) = pnl_bars(results);
+    let (bars, zero) = series;
     let secondary = caption_color();
     let row_height = (content_height / results.len() as f32).clamp(PNL_ROW_MIN, PNL_ROW_MAX);
     ui.spacing_mut().item_spacing.y = 0.0;
     let compact = ui.available_width() < PNL_COMPACT;
-    for (result, bar) in results.iter().zip(&bars) {
+    for (result, bar) in results.iter().zip(bars) {
         let (row, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), row_height), Sense::hover());
+        if !ui.is_rect_visible(row) {
+            continue;
+        }
+        ui.painter().hline(
+            row.x_range(),
+            row.bottom() - 0.5,
+            Stroke::new(1., theme::ink(18)),
+        );
         if response.hovered() {
             ui.painter()
-                .rect_filled(row.expand2(vec2(8.0, -1.0)), 8.0, theme::ink(10));
+                .rect_filled(row.expand2(vec2(8.0, -1.0)), 0., theme::ink(10));
         }
         let middle = row.center().y;
 
@@ -90,7 +103,7 @@ fn pnl_bars_view(
         let tone = f.tone(Some(result.total_pnl));
         let mut figures_left = row.right();
         if !compact {
-            let percent = kit::galley(
+            let percent = kit::galley_fitted(
                 ui,
                 &result
                     .pnl_percent
@@ -110,7 +123,7 @@ fn pnl_bars_view(
             );
             figures_left -= 76.0 + 10.0;
         }
-        let amount = kit::galley(
+        let amount = kit::galley_fitted(
             ui,
             &f.signed_money(result.total_pnl),
             kit::size::SUBHEADLINE,
@@ -133,8 +146,8 @@ fn pnl_bars_view(
             pos2(figures_left - 110.0 - 14.0, middle + 5.0),
         );
         if track.width() > 20.0 {
-            ui.painter().rect_filled(track, 5.0, theme::ink(8));
-            let zero_x = track.left() + track.width() * zero as f32;
+            ui.painter().rect_filled(track, 1., theme::ink(18));
+            let zero_x = track.left() + track.width() * *zero as f32;
             // Neutral while values are hidden: red and green would give each sign away.
             let colour = tone_option(tone).map_or(theme::ink(80), |c| c.gamma_multiply(0.9));
             let from = track.left() + track.width() * bar.start as f32;

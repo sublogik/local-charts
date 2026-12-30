@@ -98,7 +98,7 @@ impl NavAction {
             Self::ZoomOut => Icon::Minus,
             Self::ScrollLeft => Icon::ChevronLeft,
             Self::ScrollRight => Icon::ChevronRight,
-            Self::Reset => Icon::Undo,
+            Self::Reset => Icon::ResetView,
             Self::ScrollToLatest => Icon::ChevronsRight,
         }
     }

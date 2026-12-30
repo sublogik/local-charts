@@ -5,10 +5,10 @@ use crate::model::forecast::style::{MAX_ROW_TICKS, ProfileVolume, RowsLayout};
 use crate::model::forecast::volume_profile::MAX_ROWS;
 use crate::model::indicators::{VisibleProfile, profile::LevelLine};
 mod library;
+use crate::model::indicators::intervals::Rule;
 use crate::model::indicators::native::NativeStyle;
-use crate::model::{
-    BuiltIn, EMA_LENGTHS, IndicatorConfig, VOLUME_FOLLOW_ALPHA, Visibility, VisibilityRow,
-};
+use crate::model::{BuiltIn, EMA_LENGTHS, IndicatorConfig, VOLUME_FOLLOW_ALPHA};
+use crate::ui::chart::scope::intervals;
 use crate::ui::chart::{canvas, scope::strip::Strip, settings::style::number_field_sized};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, size};
@@ -27,6 +27,7 @@ pub(crate) enum ProfilePage {
 pub(crate) struct ProfilePanel {
     pub library: library::Library,
     pub original: NativeStyle,
+    pub original_rule: Rule,
     pub candles: ([u8; 3], [u8; 3]),
     pub page: ProfilePage,
     pub docked: bool,
@@ -324,19 +325,6 @@ fn style(ui: &mut Ui, id: Id, p: &mut VisibleProfile) {
     toggle(ui, tr!("Inputs in status line"), &mut p.status_inputs);
 }
 
-fn visibility(ui: &mut Ui, p: &mut VisibleProfile) {
-    if kit::sheet_button(ui, tr!("All timeframes"), false, !p.visibility.is_all()).clicked() {
-        p.visibility = Visibility::ALL;
-    }
-    divide(ui);
-    for choice in VisibilityRow::ALL {
-        let mut on = p.visibility.shows_row(choice);
-        let locked = on && p.visibility.with_row(choice, false) == p.visibility;
-        ui.add_enabled_ui(!locked, |ui| toggle(ui, choice.label(), &mut on));
-        p.visibility = p.visibility.with_row(choice, on);
-    }
-}
-
 fn pages() -> [kit::TabItem<ProfilePage>; 3] {
     use ProfilePage::*;
     [
@@ -361,17 +349,23 @@ fn pages() -> [kit::TabItem<ProfilePage>; 3] {
     ]
 }
 
-fn controls(ui: &mut Ui, id: Id, page: ProfilePage, p: &mut VisibleProfile) {
+fn controls(ui: &mut Ui, id: Id, page: ProfilePage, p: &mut IndicatorConfig) {
     ui.spacing_mut().item_spacing.y = 2.;
     match page {
-        ProfilePage::Inputs => inputs(ui, id, p),
-        ProfilePage::Style => style(ui, id, p),
-        ProfilePage::Visibility => visibility(ui, p),
+        ProfilePage::Inputs => inputs(ui, id, &mut p.profile),
+        ProfilePage::Style => style(ui, id, &mut p.profile),
+        ProfilePage::Visibility => {
+            let mut rule = BuiltIn::Vrvp.rule(p);
+            intervals::show(ui, &mut rule.intervals, std::iter::empty(), false);
+            if rule != BuiltIn::Vrvp.rule(p) {
+                BuiltIn::Vrvp.set_rule(p, rule);
+            }
+        }
         ProfilePage::Presets => {}
     }
 }
 
-pub fn profile_controls(ui: &mut Ui, profile: &mut VisibleProfile) {
+pub fn profile_controls(ui: &mut Ui, profile: &mut IndicatorConfig) {
     let id = ui.make_persistent_id("vrvp-template");
     let page = ui
         .data(|d| d.get_temp::<ProfilePage>(id))
@@ -385,7 +379,8 @@ pub fn profile_controls(ui: &mut Ui, profile: &mut VisibleProfile) {
         ui.ctx().request_repaint();
     }
     if kit::sheet_button(ui, tr!("Reset"), false, true).clicked() {
-        *profile = Default::default();
+        profile.profile = Default::default();
+        BuiltIn::Vrvp.forget_rule(profile);
     }
 }
 
@@ -397,10 +392,7 @@ fn tabs(ui: &mut Ui, selected: ProfilePage, kind: BuiltIn) -> ProfilePage {
         .map(|p| (p.value, p.title.to_owned()))
         .collect();
     if kind != BuiltIn::Vrvp {
-        items.truncate(1);
-    }
-    if items.len() == 1 {
-        return selected;
+        items.retain(|(page, _)| *page != ProfilePage::Style);
     }
     let mut next = selected;
     let galleys: Vec<_> = items
@@ -568,11 +560,13 @@ fn native_inputs(
 impl ProfilePanel {
     pub fn new(
         original: NativeStyle,
+        original_rule: Rule,
         candles: ([u8; 3], [u8; 3]),
         book: Result<crate::model::pine::presets::IndicatorPresets, String>,
     ) -> Self {
         Self {
             original,
+            original_rule,
             candles,
             library: library::Library::new(book),
             page: Default::default(),
@@ -589,6 +583,7 @@ impl ProfilePanel {
 
     fn restyled(&self, draft: &IndicatorConfig) -> bool {
         NativeStyle::of(self.original.kind(), draft) != self.original
+            || self.original.kind().rule(draft) != self.original_rule
     }
 
     /// Takes in a change made to the chart while this is up (its menu, an undo, MCP): what was not
@@ -596,13 +591,23 @@ impl ProfilePanel {
     pub(crate) fn follow(&mut self, draft: &mut IndicatorConfig, now: &IndicatorConfig) {
         let kind = self.original.kind();
         let edited = NativeStyle::of(kind, draft);
-        *draft = *now;
+        let choice = kind.rule(draft).intervals;
+        *draft = now.clone();
         edited.apply(draft, Some(self.original));
+        let mut rule = kind.rule(now);
+        if choice != self.original_rule.intervals {
+            rule.intervals = choice;
+            kind.set_rule(draft, rule);
+        }
         self.original = NativeStyle::of(kind, now);
+        self.original_rule = kind.rule(now);
     }
 
     pub(crate) fn forget_edits(&mut self, draft: &mut IndicatorConfig) {
         self.original.apply(draft, None);
+        self.original
+            .kind()
+            .set_rule(draft, self.original_rule.clone());
         self.library = library::Library::new(Ok(Default::default()));
     }
 
@@ -630,7 +635,8 @@ impl ProfilePanel {
         let mut answer = None;
         // A press on the chart to look at it must not throw the edits away, nor what is still
         // being typed, which only becomes one as the field lets go.
-        let keep = self.edited(p) || strip.is_choosing() || ctx.text_edit_focused();
+        let keep =
+            self.edited(p) || strip.changing_link || strip.is_choosing() || ctx.text_edit_focused();
         let (dismissed, offset) = kit::popover::show_moved(
             ctx,
             id,
@@ -795,6 +801,9 @@ impl ProfilePanel {
         let footer = 55.;
         let above = ui.cursor().top() - body_top;
         let available = (height - above - footer - strip_height).max(66.);
+        if self.page == ProfilePage::Visibility {
+            kit::scroll::keep_bars_visible(ui);
+        }
         let page = egui::ScrollArea::vertical()
             .id_salt(id.with(("profile", self.page as u8)))
             .max_height(available)
@@ -807,8 +816,15 @@ impl ProfilePanel {
                         strip.only_changes = false;
                         next = ProfilePage::Inputs;
                     }
+                } else if self.page == ProfilePage::Visibility {
+                    strip.layout_switch(ui, false);
+                    let mut rule = kind.rule(p);
+                    intervals::show(ui, &mut rule.intervals, strip.timeframes(), false);
+                    if kind.rule(p) != rule {
+                        kind.set_rule(p, rule);
+                    }
                 } else if kind == BuiltIn::Vrvp {
-                    controls(ui, id, self.page, &mut p.profile);
+                    controls(ui, id, self.page, p);
                 } else {
                     native_inputs(ui, id, kind, p, self.candles);
                 }

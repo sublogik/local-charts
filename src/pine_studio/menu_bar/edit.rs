@@ -110,7 +110,7 @@ fn lines(state: &EditorMenuState) -> Vec<Entry> {
         .into(),
         edit(
             tr!("Duplicate Line Up"),
-            Icon::CopyDoc,
+            Icon::Duplicate,
             EditAction::DuplicateLineUp,
             &shortcut::DUPLICATE_LINE_UP,
         )
@@ -118,7 +118,7 @@ fn lines(state: &EditorMenuState) -> Vec<Entry> {
         .into(),
         edit(
             tr!("Duplicate Line Down"),
-            Icon::CopyDoc,
+            Icon::Duplicate,
             EditAction::DuplicateLineDown,
             &shortcut::DUPLICATE_LINE_DOWN,
         )

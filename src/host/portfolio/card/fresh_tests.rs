@@ -12,7 +12,7 @@ use crate::i18n::{Locale, with_locale};
 use crate::model::portfolio::accounting::{ClosedPosition, holdings_and_closed, net_contributions};
 use crate::model::portfolio::card::AssetMove;
 use crate::model::portfolio::history::{
-    DAY_MS, INTRADAY_STEP_MS, intraday_snapshots, sum_intraday,
+    DAY_MS, INTRADAY_STEP_MS, intraday_snapshots, intraday_uses_only_currency, sum_intraday,
 };
 use crate::model::portfolio::statistics::PortfolioStatistics;
 use crate::model::portfolio::{
@@ -314,10 +314,10 @@ fn intraday(
         .iter()
         .filter(|portfolio| scope.contains(&portfolio.id))
         .collect();
-    if covered
-        .iter()
-        .any(|portfolio| portfolio.base_currency != PortfolioCurrency::Usd)
-    {
+    if covered.iter().any(|portfolio| {
+        portfolio.base_currency != PortfolioCurrency::Usd
+            || !intraday_uses_only_currency(transactions, portfolio.id, PortfolioCurrency::Usd, now)
+    }) {
         return Vec::new();
     }
     let rate = if currency == PortfolioCurrency::Usd {

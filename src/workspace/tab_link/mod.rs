@@ -10,8 +10,9 @@ use super::ChartWorkspace;
 use super::undo::Snapshot;
 use crate::host::tab::link::TabLinkHost;
 use crate::i18n::tr;
-use crate::model::chart::sync::{ChartSyncSettings, SyncHub};
-use crate::model::tab::link::{LinkKind, LinkOutbox, LinkSignal, Member};
+use crate::model::chart::sync::{ChartSyncSettings, HorizontalChange, SyncHub};
+use crate::model::panel::slot::SlotLink;
+use crate::model::tab::link::{GroupKey, LinkKind, LinkOutbox, LinkSignal, Member, MemberId};
 use crate::model::watchlist::WatchlistInstrument;
 use eframe::egui;
 use local_charts_market_core::InstrumentId;
@@ -43,6 +44,8 @@ pub(super) struct LinkState {
     pub(super) hub: SyncHub,
     /// What the hub was last told to carry; a change resets it so nothing stale is replayed.
     pub(super) view_settings: ChartSyncSettings,
+    /// The market the group is on, for a panel to mark in its rows.
+    pub(super) followed: Option<InstrumentId>,
 }
 
 #[cfg(test)]
@@ -69,6 +72,26 @@ impl LinkState {
         }
     }
 
+    /// Whether a newer delivery of the kind was applied already.
+    pub(super) fn is_stale(&self, sequence: u64, kind: LinkKind) -> bool {
+        sequence <= self.applied[slot(kind)]
+    }
+
+    pub(super) fn note_applied(&mut self, sequence: u64, kind: LinkKind) {
+        self.applied[slot(kind)] = sequence;
+    }
+
+    /// Has the chart that follows the group make its move before it next draws. An event under
+    /// other switches than the last one starts the hub afresh, so a half-finished zoom of the old
+    /// kind is never finished under the new.
+    pub(super) fn carry_view(&mut self, settings: ChartSyncSettings, change: HorizontalChange) {
+        if settings != self.view_settings {
+            self.view_settings = settings;
+            self.hub.reset();
+        }
+        self.hub.publish(LINK_ORIGIN, change);
+    }
+
     /// The tab's series changed (another market, another timeframe): what the hub was carrying
     /// was about the old one, and the chart is back at its newest bars.
     pub(super) fn series_changed(&mut self) {
@@ -85,21 +108,32 @@ fn slot(kind: LinkKind) -> usize {
 }
 
 impl ChartWorkspace {
-    /// The user put `item` on the focused chart. A tab with no colour says nothing.
+    /// Where the focused chart speaks: the group of its slot, or the tab's colour. `None` when it
+    /// is linked to nothing.
+    fn focused_outbox(&mut self) -> Option<&mut LinkOutbox> {
+        let focused = self.resolved_focused_id();
+        match focused.map_or(SlotLink::AsTab, |id| self.panels.slots.link_of(id)) {
+            SlotLink::Unlinked => None,
+            SlotLink::AsTab => self.link.is_some().then_some(&mut self.link_state.outbox),
+            SlotLink::Group(_) => {
+                let slot = self.panels.slots.slot_of(focused?)?.id;
+                Some(&mut self.panels.links.entry(slot).or_default().outbox)
+            }
+        }
+    }
+
+    /// The user put `item` on the focused chart. One that is linked to nothing says nothing.
     pub(super) fn announce_market(&mut self, item: &WatchlistInstrument) {
-        if self.link.is_some() {
-            self.link_state
-                .outbox
-                .push(LinkSignal::Market(Box::new(item.clone())));
+        if let Some(outbox) = self.focused_outbox() {
+            outbox.push(LinkSignal::Market(Box::new(item.clone())));
         }
     }
 
     /// The user moved the tab to its current timeframe.
     pub(super) fn announce_timeframe(&mut self) {
-        if self.link.is_some() {
-            self.link_state
-                .outbox
-                .push(LinkSignal::Timeframe(self.timeframe()));
+        let timeframe = self.timeframe();
+        if let Some(outbox) = self.focused_outbox() {
+            outbox.push(LinkSignal::Timeframe(timeframe));
         }
     }
 
@@ -112,7 +146,7 @@ impl ChartWorkspace {
 
     /// Whether the user did something the app has not collected yet.
     pub fn has_link_signals(&self) -> bool {
-        !self.link_state.outbox.is_empty()
+        !self.link_state.outbox.is_empty() || self.slots_said_something()
     }
 
     /// What a pan or zoom carries across tabs for this tab: Time is the position, Date range the
@@ -140,13 +174,13 @@ impl ChartWorkspace {
     /// a colour.
     pub fn link_member(&self) -> Member {
         Member {
-            tab: self.id,
-            color: self.link,
+            id: MemberId::Tab(self.id),
+            group: self.link.map(GroupKey::Color),
             market: self.link.and_then(|_| {
-                self.focused_market_chart()
+                self.chart_for_tab()
                     .map(|chart| Box::new(self.favorite_item(chart)))
             }),
-            timeframe: self.timeframe(),
+            timeframe: Some(self.tab_timeframe()),
         }
     }
 
@@ -202,63 +236,37 @@ impl ChartWorkspace {
                 if self.replay.is_bar_visible() {
                     return false;
                 }
+                self.link_state.followed = Some(item.instrument.clone());
                 // With symbols linked a gauge or a card keeps what it shows and the linked
                 // charts move.
                 let addressed = self
-                    .linked_target(item.instrument.source)
-                    .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
-                    .or_else(|| self.focused_market_chart());
-                let Some(chart) = addressed else {
-                    return false;
-                };
-                let chart_id = chart.id;
-                let previous = self.favorite_item(chart).name;
-                let before = Snapshot::market_of(chart);
-                let shows_it = chart.source == item.instrument.source
-                    && local_charts_market_core::InstrumentId::new(chart.source, &chart.symbol)
-                        .is_same_market(&item.instrument);
-                if !shows_it {
-                    // A delivery moves no focus, even when it goes past the focused gauge.
-                    let focused = self.focused;
-                    self.switch_chart_outside_undo(chart_id, item, ctx);
-                    self.focused = focused;
+                    .shared_target(item.instrument.source)
+                    .or_else(|| self.chart_for_tab().map(|chart| chart.id));
+                match addressed {
+                    Some(chart_id) => {
+                        let (changed, probation) = self.show_linked_market(chart_id, item, ctx);
+                        if probation.is_some() {
+                            self.link_state.probation = probation;
+                        }
+                        changed
+                    }
+                    // Panels alone: their rows mark it.
+                    None if self.has_panels() => true,
+                    None => return false,
                 }
-                // Linked charts come along, even to a market the addressed one already shows.
-                let followers = self.follow_symbol(chart_id, ctx);
-                for (follower, _) in &followers {
-                    self.forget_steps_of_a_left_market(*follower);
-                }
-                let changed = !shows_it || !followers.is_empty();
-                // A market already on screen has proved itself.
-                if !shows_it {
-                    let mut charts = vec![(chart_id, before)];
-                    charts.extend(followers);
-                    self.link_state.probation = Some(Probation {
-                        market: item.instrument.clone(),
-                        previous,
-                        charts,
-                    });
-                }
-                changed
             }
             LinkSignal::Timeframe(timeframe) => {
-                if self.replay.is_bar_visible() || self.timeframe() == *timeframe {
+                if self.replay.is_bar_visible() || self.tab_timeframe() == *timeframe {
                     false
                 } else {
-                    self.apply_timeframe(*timeframe, ctx)
+                    self.apply_linked_timeframe(*timeframe, ctx)
                 }
             }
             // The focused chart follows it before it next draws (`follow_sync`), once it has bars:
             // a chart still loading keeps the event until there is something to move.
             LinkSignal::View(change) => {
-                // An event under other switches than the last one starts the hub afresh, so a
-                // half-finished zoom of the old kind is never finished under the new.
                 let settings = self.link_view_settings();
-                if settings != self.link_state.view_settings {
-                    self.link_state.view_settings = settings;
-                    self.link_state.hub.reset();
-                }
-                self.link_state.hub.publish(LINK_ORIGIN, *change);
+                self.link_state.carry_view(settings, *change);
                 true
             }
         };
@@ -269,13 +277,72 @@ impl ChartWorkspace {
         changed
     }
 
-    /// Watches a symbol the group asked for: once it has candles it is accepted; if its first
+    /// Shows a group's market on `chart_id` and on what follows it. Returns whether anything
+    /// changed, and what to go back to if the market cannot be loaded.
+    pub(super) fn show_linked_market(
+        &mut self,
+        chart_id: u64,
+        item: &WatchlistInstrument,
+        ctx: &egui::Context,
+    ) -> (bool, Option<Probation>) {
+        let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
+            return (false, None);
+        };
+        if !chart.is_market() {
+            return (false, None);
+        }
+        let previous = self.favorite_item(chart).name;
+        let before = Snapshot::market_of(chart);
+        let shows_it = chart.source == item.instrument.source
+            && InstrumentId::new(chart.source, &chart.symbol).is_same_market(&item.instrument);
+        if !shows_it {
+            // A delivery moves no focus, even when it goes past the focused gauge.
+            let focused = self.focused;
+            self.switch_chart_outside_undo(chart_id, item, ctx);
+            self.focused = focused;
+        }
+        // Linked charts come along, even to a market the addressed one already shows.
+        let followers = self.follow_symbol(chart_id, ctx);
+        for (follower, _) in &followers {
+            self.forget_steps_of_a_left_market(*follower);
+        }
+        let changed = !shows_it || !followers.is_empty();
+        // A market already on screen has proved itself.
+        let probation = (!shows_it).then(|| {
+            let mut charts = vec![(chart_id, before)];
+            charts.extend(followers);
+            Probation {
+                market: item.instrument.clone(),
+                previous,
+                charts,
+            }
+        });
+        (changed, probation)
+    }
+
+    /// Watches the symbols groups asked for: once one has candles it is accepted; if its first
     /// fetch fails with none, the charts go back to what they showed. Called every frame, after
     /// the fetches were received.
     pub(super) fn tick_link_probation(&mut self, ctx: &egui::Context) {
-        let Some(probation) = &self.link_state.probation else {
-            return;
-        };
+        if let Some(probation) = self.link_state.probation.take() {
+            self.link_state.probation = self.judge(probation, ctx);
+        }
+        let on_trial: Vec<(u64, Probation)> = self
+            .panels
+            .links
+            .iter_mut()
+            .filter_map(|(slot, state)| Some((*slot, state.probation.take()?)))
+            .collect();
+        for (slot, probation) in on_trial {
+            let undecided = self.judge(probation, ctx);
+            if let Some(state) = self.panels.links.get_mut(&slot) {
+                state.probation = undecided;
+            }
+        }
+    }
+
+    /// Hands the probation back while it is undecided.
+    fn judge(&mut self, probation: Probation, ctx: &egui::Context) -> Option<Probation> {
         let shows_it = |id: u64| {
             self.charts.iter().find(|chart| {
                 chart.id == id
@@ -284,42 +351,39 @@ impl ChartWorkspace {
             })
         };
         // The first of them still on the market answers for all: the others asked for the same.
-        let Some(chart) = probation.charts.iter().find_map(|(id, _)| shows_it(*id)) else {
-            // The user moved on, or removed them, before it settled.
-            self.link_state.probation = None;
-            return;
-        };
+        // None is when the user moved on, or removed them, before it settled.
+        let chart = probation.charts.iter().find_map(|(id, _)| shows_it(*id))?;
         if !chart.candles.is_empty() {
-            self.link_state.probation = None;
-        } else if chart.error.is_some() && !chart.loading {
-            let Some(Probation {
-                market,
-                previous,
-                charts,
-            }) = self.link_state.probation.take()
-            else {
-                return;
-            };
-            // Not announced: this is putting back what the tab had, not a choice of the user's.
-            for (chart_id, before) in charts {
-                let still_there = self.charts.iter().any(|chart| {
-                    chart.id == chart_id
-                        && InstrumentId::new(chart.source, &chart.symbol).is_same_market(&market)
-                });
-                if still_there {
-                    self.put_back(chart_id, before.returning_from(market.source), ctx);
-                    self.forget_steps_of_a_left_market(chart_id);
-                }
-            }
-            self.say(
-                tr!(
-                    "Couldn\u{2019}t load {symbol}. This tab kept {previous}.",
-                    symbol = market.symbol,
-                    previous = previous
-                ),
-                true,
-            );
+            return None;
         }
+        if chart.error.is_none() || chart.loading {
+            return Some(probation);
+        }
+        let Probation {
+            market,
+            previous,
+            charts,
+        } = probation;
+        // Not announced: this is putting back what the tab had, not a choice of the user's.
+        for (chart_id, before) in charts {
+            let still_there = self.charts.iter().any(|chart| {
+                chart.id == chart_id
+                    && InstrumentId::new(chart.source, &chart.symbol).is_same_market(&market)
+            });
+            if still_there {
+                self.put_back(chart_id, before.returning_from(market.source), ctx);
+                self.forget_steps_of_a_left_market(chart_id);
+            }
+        }
+        self.say(
+            tr!(
+                "Couldn\u{2019}t load {symbol}. This tab kept {previous}.",
+                symbol = market.symbol,
+                previous = previous
+            ),
+            true,
+        );
+        None
     }
 }
 

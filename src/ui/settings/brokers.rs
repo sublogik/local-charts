@@ -574,7 +574,7 @@ fn setup_body(
                     None,
                     broker_words::field_hint(descriptor, credential),
                     value,
-                    credential.secret,
+                    true,
                 );
             }
         });
@@ -914,8 +914,6 @@ pub(in crate::ui) fn secret_block_id(
 }
 
 fn secret_block(ui: &mut egui::Ui, edit_id: egui::Id, title: &str, hint: &str, text: &mut String) {
-    let revealed_id = edit_id.with("revealed");
-    let mut revealed: bool = ui.data(|data| data.get_temp(revealed_id)).unwrap_or(false);
     ui.label(kit::text(
         title,
         kit::size::SUBHEADLINE + 1.0,
@@ -932,9 +930,10 @@ fn secret_block(ui: &mut egui::Ui, edit_id: egui::Id, title: &str, hint: &str, t
             ui.set_width(ui.available_width());
             // The box stays while it has focus: swapping it for the hidden summary after the
             // first typed character would drop the rest of what is being typed.
-            if text.is_empty() || revealed || ui.memory(|memory| memory.has_focus(edit_id)) {
+            if text.is_empty() || ui.memory(|memory| memory.has_focus(edit_id)) {
                 ui.add(
                     crate::ui::kit::TextEdit::multiline(text)
+                        .password(true)
                         .id(edit_id)
                         .frame(egui::Frame::NONE)
                         .font(egui::FontId::monospace(kit::size::CAPTION + 0.5))
@@ -963,24 +962,9 @@ fn secret_block(ui: &mut egui::Ui, edit_id: egui::Id, title: &str, hint: &str, t
         });
     if !text.is_empty() {
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
-            if kit::sheet_button(
-                ui,
-                if revealed { tr!("Hide") } else { tr!("Show") },
-                false,
-                true,
-            )
-            .clicked()
-            {
-                revealed = !revealed;
-                ui.data_mut(|data| data.insert_temp(revealed_id, revealed));
-            }
-            if kit::sheet_button(ui, tr!("Clear"), false, true).clicked() {
-                text.clear();
-                ui.data_mut(|data| data.insert_temp(revealed_id, false));
-            }
-        });
+        if kit::sheet_button(ui, tr!("Clear"), false, true).clicked() {
+            text.clear();
+        }
     }
     ui.add_space(6.0);
     muted(ui, crate::platform::credential_stored_hint());
@@ -988,6 +972,27 @@ fn secret_block(ui: &mut egui::Ui, edit_id: egui::Id, title: &str, hint: &str, t
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_pasted_private_key_stays_hidden_while_the_field_has_focus() {
+        use crate::ui::render_tests::Screen;
+        let mut screen = Screen::new(egui::vec2(360.0, 240.0));
+        let id = egui::Id::unique("sample-pem");
+        let mut draft = String::new();
+        screen.ctx.memory_mut(|m| m.request_focus(id));
+        for events in [
+            vec![egui::Event::Paste("sample-private\nmaterial".into())],
+            vec![],
+        ] {
+            let output = screen.run(events, |ui| secret_block(ui, id, "Key", "", &mut draft));
+            assert!(draft == "sample-private\nmaterial");
+            assert!(
+                !Screen::words(&output)
+                    .iter()
+                    .any(|w| w.contains("sample-private"))
+            );
+        }
+    }
+
     use super::*;
     use crate::trading::task::Task;
     use degenview_brokers::{BrokerId, ClientIdRules, CredentialField};

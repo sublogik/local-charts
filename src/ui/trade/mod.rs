@@ -9,6 +9,11 @@ pub mod order_sheet;
 pub mod panel_header;
 pub mod stats_strip;
 pub mod tables;
+#[allow(
+    dead_code,
+    reason = "Mounted by the panels host in a separate integration"
+)]
+pub mod ticket;
 pub mod venue_pill;
 
 #[cfg(test)]

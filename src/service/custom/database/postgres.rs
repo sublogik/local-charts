@@ -85,6 +85,12 @@ pub(super) fn run(
     })
 }
 
+fn should_close_gracefully(table: &Result<Table, ImportError>) -> bool {
+    table
+        .as_ref()
+        .is_ok_and(|table| !table.cut && !table.too_large)
+}
+
 /// Runs the query on a connection just made, and ends it.
 async fn session<S, T>(
     client: Client,
@@ -100,7 +106,7 @@ where
     let connection = tokio::spawn(connection);
     let table = ask(&client, sql, gate, most).await;
     // Told goodbye where the answer was read to its end; otherwise cut off, not read out.
-    if table.as_ref().is_ok_and(|table| !table.cut) {
+    if should_close_gracefully(&table) {
         drop(client);
         let _ = connection.await;
     } else {
@@ -132,13 +138,14 @@ async fn ask(client: &Client, sql: &str, gate: &Gate, most: usize) -> Result<Tab
             if gate.is_closed() {
                 return Err(ImportError::Stopped);
             }
-            let values = (0..row.len())
-                .map(|index| {
-                    row.try_get(index)
-                        .map(|text| text.map_or(serde_json::Value::Null, Into::into))
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(said)?;
+            let mut values = Vec::with_capacity(row.len());
+            for index in 0..row.len() {
+                let text = row.try_get(index).map_err(said)?;
+                if text.is_some_and(|text| text.len() > super::MAX_LINE_BYTES) {
+                    return Err(ImportError::Query("a value is too large".to_owned()));
+                }
+                values.push(text.map_or(serde_json::Value::Null, Into::into));
+            }
             if !table.push(values, most) {
                 break;
             }
@@ -234,5 +241,23 @@ impl AsyncWrite for Encrypted {
 
     fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut self.0).poll_shutdown(context)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_aborts_connection_when_a_row_is_too_large() {
+        let mut table = Table::new(vec!["a".to_owned(), "b".to_owned()]);
+        let big = "x".repeat(super::super::MAX_LINE_BYTES / 2 + 100);
+        assert!(!table.push(vec![big.clone().into(), big.into()], 100));
+        assert!(table.too_large);
+        assert!(!table.cut);
+        assert!(
+            !should_close_gracefully(&Ok(table)),
+            "too_large must abort the connection instead of draining unread rows"
+        );
     }
 }

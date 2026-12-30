@@ -221,11 +221,10 @@ verification are in [Translation](agent-guides/translation.md). The steps for th
    `Plural-Forms` is the standard GNU one for the language. Translate every message before adding the
    row: the tests fail on a shipped catalog with a gap.
 3. Add the language's formula to `the_plural_formulas_translators_write_agree_with_cldr`.
-4. **Fonts.** Latin, Cyrillic, Greek and Devanagari need nothing. Text of any other script that a
-   person or a script writes already draws with the system's font (`ui::theme::han_fallback`, then
-   `ui::theme::system_fallback`). A catalog in such a script may still want its font installed at
-   start in `ui::theme::base_fonts`, as Chinese has, to choose the face and not to depend on what
-   the machine has.
+4. **Fonts.** Verify the new catalog on the first frame without installed fonts.
+   Add a licensed subset for any script the app lacks. Regenerate the Chinese
+   subsets when a translation introduces new characters. See
+   [the font instructions](../assets/fonts/README.md).
 5. Draw Settings and a chart screen in the language and in the pseudo-locale at the smallest window
    size, in both themes, and look at the pictures.
 6. Add the language to the packaging that names languages (below) once those carry translations.
@@ -288,46 +287,25 @@ Long, Short, Stop and Take profit in Chinese (做多, 做空, 止损, 止盈), s
 translated; Webhook, VWAP, TPO, Pine and MCP stay in English. Vocabulary is kept by reading the
 catalog.
 
-The font is the system's, found and read by `ui::theme::cjk` only when the language in use is
-Chinese (Hiragino Sans GB on macOS, Microsoft YaHei on Windows, and on Linux the first font of
-fontconfig's ranking (`fc-match -s`) that declares zh-cn, or another Chinese language, because each
-distribution puts Noto Sans CJK, WenQuanYi or Droid under another name and the best match for
-`:lang=zh-cn` can be a font with no Han characters; inside the Flatpak sandbox the ranking lists the
-host's fonts under `/run/host/fonts`, which the app can read. Checked with the real Flatpak build on
-Fedora (Noto Sans CJK) and Kali (Droid Sans Fallback only)). A machine with none of them shows the
-missing-glyph box for every Han character; no font for the catalog is bundled because one with its
-characters is megabytes.
+A translated first frame uses the small Noto Sans CJK subsets in
+[`assets/fonts`](../assets/fonts/README.md). Both Chinese catalogs and the calendar
+characters fit in either subset. The six characters in the language names are
+already in the initial fallback chain. `ui::theme::han_fallback` supplies the
+regional subset only on the first character that needs it. This works on a
+machine without any installed Chinese fonts. The catalog test lays out the
+characters of every language with system fallback disabled.
 
-**Han, kana and Hangul under any interface language.** A watchlist or script name, a label, a note
-or a Japanese or Korean market is written in whatever language its author used, so these characters
-draw whatever the interface is. `ui::theme::han_fallback` is an egui `FontProvider`, installed with
-the fonts: egui asks it once for each character no installed font has, and it takes the first face
-that has the character from the machine's fonts (`cjk::faces_for`), reads that file once for the
-whole run and appends it to the fallback chain, on Inter's baseline like the Chinese interface's
-font. Nothing is read until such a character is drawn; the first one costs a read of the file (20 MB
-and more) and, on Linux, a run of `fc-match`. Which regional form draws a Han character is the
-system's: the first of the system's languages (`service::system::language`) that is Chinese,
-Japanese or Korean (Traditional for `zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO` and Cantonese; Simplified
-when none is). Kana ask for the Japanese faces first and Hangul for the Korean ones. The faces are
-Hiragino Sans GB, Heiti TC, Hiragino Sans (Kaku Gothic) and Apple SD Gothic Neo with Arial Unicode
-as the last resort on macOS; Microsoft YaHei, JhengHei, Yu Gothic and Malgun Gothic on Windows;
-fontconfig's pick for `zh-cn`, `zh-tw`, `ja` and `ko` on Linux. A face serves only the characters it
-has, so a missing Korean font does not leave Hangul in a Chinese font's boxes. Checked on macOS
-only (a test draws Han, kana and Hangul through egui); the Windows file names and the Linux
-fontconfig path are not yet looked at on a real machine. A string that mixes scripts takes each
-character from the first face found for it, so which regional form its Han characters take can
-depend on which script was drawn first.
+For a market, label, watchlist or script containing other characters, the shared
+`egui_system_font_provider` maps installed fonts on demand. A Chinese interface
+selects its own region. Otherwise the first Chinese, Japanese or Korean language
+in the system preferences determines the Han region, defaulting to Simplified.
+Kana prefer Japanese and Hangul prefer Korean. For collections with regional
+labels, the app uses a matching face only when it contains the character. As in
+other scripts, a character outside the bundled fonts needs an installed font
+that can draw it. egui reuses faces in the order they join the family.
 
-The language picker lists each language by its own name whatever language is in use, so `简体中文` must
-draw in an English interface, which reads no Chinese font. Its four characters are bundled as a 4 KB
-subset of Noto Sans SC (`assets/fonts`), after the system's font in the chain. A test draws every
-language's own name with the app's fonts.
-
-egui centres each font's line box in the line and a Chinese font's line gap is large, so its
-characters sit about 0.23 em above Inter's; the font is shifted by the difference of the two
-fonts' own `ascent - height / 2` (read from their tables, `cjk::baseline_offset`), whichever Chinese
-font the machine has. Han characters a person types or a provider sends (a watchlist name, a
-Chinese market) draw in any interface language through the fallback above.
+Every fallback uses `ui::theme::baseline::baseline_offset` to align with Inter
+using the two fonts’ vertical metrics.
 
 ### Traditional Chinese
 
@@ -353,10 +331,7 @@ rewritten by a model under a shared glossary (the terms above are its core), the
 `msgfmt`, the placeholder tests and a search for characters only Simplified writes. No native speaker
 has read it; ask for one before a release candidate. The Windows installer has its own message file
 (`ChineseTraditional.isl`, language id `$0404`, which like the other Windows installers addresses the
-reader with 您), the macOS bundle lists `zh-Hant` and the Flatpak entries have `zh_TW`. The system's
-font draws it (`ui::theme::cjk` asks for the Traditional faces: Heiti TC on macOS, Microsoft JhengHei
-on Windows, fontconfig's `zh-tw` pick on Linux), and the six characters of the two Chinese names in the
-language picker are in the bundled subset.
+reader with 您), the macOS bundle lists `zh-Hant` and the Flatpak entries have `zh_TW`. The Traditional subset supplies the Taiwan forms of the characters on all platforms.
 
 ### German
 

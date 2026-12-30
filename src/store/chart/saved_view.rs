@@ -1,10 +1,11 @@
 //! Persistence for named saved layouts, under the `saved_view` document table.
 
 use super::kept_timeframes;
-use crate::model::SavedView;
+use crate::model::panel::record::{self, LAYOUTS, TEMPLATES};
+use crate::model::{LayoutPreview, SavedView};
 use crate::store::frame_cache::ChangeStamp;
 use crate::store::revision::Revision;
-use crate::store::{Document, Records, Store, Writer, restore_kept};
+use crate::store::{Document, Kept, Store, Writer, restore_kept};
 use rusqlite::OptionalExtension;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
@@ -18,12 +19,15 @@ impl Document for SavedView {
     }
 }
 
-/// The layouts the workspace toolbar's menu lists. Reading it must not parse every layout's charts
+/// The layouts the switcher lists. Reading it must not parse every layout's charts
 /// and drawings each time.
 #[derive(Debug, Default, PartialEq)]
 pub struct LayoutIndex {
-    /// `(id, name)` in saved order.
-    pub layouts: Vec<(u64, String)>,
+    /// Lightweight previews in saved order.
+    pub layouts: Vec<LayoutPreview>,
+    pub autosave: Vec<u64>,
+    /// Templates share the same preview format and have no link to the active layout.
+    pub templates: Vec<LayoutPreview>,
 }
 
 /// Everything a read of the saved layouts is made from: while it is the same, so are they.
@@ -32,24 +36,33 @@ pub(crate) enum LayoutsStamp {
     /// The rows, and the setting that puts back what an older build dropped from them.
     Rows {
         revision: Revision,
+        panels: Revision,
+        templates: Revision,
         kept: Option<String>,
+        studies: Option<String>,
     },
     /// Changes to the rows are not being counted: any write may have been one.
     Database(ChangeStamp),
 }
 
-/// The id and name of the layouts last read, by the length and hash of the stored text; `None` for a row
+/// Previews of the layouts last read, by the length and hash of the stored text; `None` for a row
 /// this build cannot read, which only decoding all of it tells.
 #[derive(Default)]
 pub(in crate::store) struct LayoutHeads {
     hasher: RandomState,
     /// The records the rows were read with, which are a part of what they say.
-    kept: Option<Records>,
-    heads: HashMap<(usize, u64), Option<(u64, String)>>,
+    kept: Option<Kept>,
+    heads: HashMap<(bool, usize, u64), Option<LayoutHead>>,
+}
+
+#[derive(Clone)]
+struct LayoutHead {
+    preview: LayoutPreview,
+    autosave: bool,
 }
 
 /// A layout from its stored text, or `None` when this build cannot read it.
-fn decode(payload: &str, kept: Option<&Records>) -> Option<SavedView> {
+fn decode(payload: &str, kept: Option<&Kept>) -> Option<SavedView> {
     let Some(kept) = kept else {
         return serde_json::from_str(payload).ok();
     };
@@ -59,6 +72,7 @@ fn decode(payload: &str, kept: Option<&Records>) -> Option<SavedView> {
 }
 
 impl Store {
+    /// The layouts of charts alone, which every version reads. [`Store::layouts`] has all of them.
     pub fn saved_views(&self) -> Vec<SavedView> {
         self.documents("saved_view")
     }
@@ -66,21 +80,39 @@ impl Store {
     /// Read just the open layout, even when the library holds many other charts.
     /// Like `saved_views`, restore timeframes stripped by an older build and skip
     /// unreadable rows. A write still needs a strict read of the full collection.
+    ///
+    /// A layout with panels is found too, and before a chart layout of the same id.
     pub fn saved_view(&self, id: u64) -> Option<SavedView> {
+        if let Some(view) = self.panel_layout(id) {
+            return Some(view);
+        }
         let payload = self
             .connection
             .prepare_cached("SELECT payload FROM saved_view WHERE id = ?1")
             .ok()?
             .query_row([id.to_string()], |row| row.get::<_, String>(0))
             .ok()?;
-        let view = decode(&payload, self.kept_of(TABLE).as_ref())?;
+        let view = decode(&payload, self.kept_for_read(TABLE).as_ref())?;
         (view.id == id).then_some(view)
+    }
+
+    /// Read under the write lock. Never recreate a missing row or treat an unreadable
+    /// layout as one with Autosave off. Report a decoding error when there is one.
+    pub(crate) fn saved_view_for_edit(&self, id: u64) -> rusqlite::Result<SavedView> {
+        if let Some(view) = self.saved_view(id) {
+            return Ok(view);
+        }
+        self.documents_strict::<SavedView>(TABLE)?;
+        Err(rusqlite::Error::QueryReturnedNoRows)
     }
 
     /// Whether the layout `id` is stored. A row this build cannot read still counts.
     pub fn has_saved_view(&self, id: u64) -> rusqlite::Result<bool> {
         self.connection
-            .prepare_cached("SELECT EXISTS(SELECT 1 FROM saved_view WHERE id = ?1)")?
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM saved_view WHERE id = ?1
+                 UNION ALL SELECT 1 FROM panel_layout WHERE id = ?1)",
+            )?
             .query_row([id.to_string()], |row| row.get(0))
     }
 
@@ -105,10 +137,23 @@ impl Store {
             .query_row([kept_timeframes::KEY], |row| row.get(0))
             .optional()
             .ok()?;
-        Some(LayoutsStamp::Rows { revision, kept })
+        let studies = self
+            .connection
+            .prepare_cached("SELECT value FROM setting WHERE key = ?1")
+            .ok()?
+            .query_row([super::kept_studies::KEY], |row| row.get(0))
+            .optional()
+            .ok()?;
+        Some(LayoutsStamp::Rows {
+            revision,
+            panels: self.revision(LAYOUTS)?,
+            templates: self.revision(TEMPLATES)?,
+            kept,
+            studies,
+        })
     }
 
-    /// The saved layouts' index, rebuilt only after a write to them: the open layout menu asks
+    /// The saved layouts' index, rebuilt only after a write to them: the open switcher asks
     /// every frame, and parsing every layout each time would keep the UI thread busy.
     pub fn layout_index(&self) -> Arc<LayoutIndex> {
         self.frame_caches
@@ -116,53 +161,93 @@ impl Store {
             .get(self.layouts_stamp(), || self.read_layout_index())
     }
 
-    /// Lists exactly the layouts [`Self::saved_views`] reads. Only those whose text was not there
+    /// Lists exactly the layouts [`Self::layouts`] reads. Only those whose text was not there
     /// the last time are decoded. SQLite does not sort them: it would copy every layout whole to
     /// do so.
     fn read_layout_index(&self) -> LayoutIndex {
         let mut index = LayoutIndex::default();
-        let kept = self.kept_of(TABLE);
+        let kept = self.kept_for_read(TABLE);
         let mut known = self.frame_caches.layout_heads.borrow_mut();
         if known.kept != kept {
             known.heads.clear();
         }
         let mut before = std::mem::take(&mut known.heads);
-        let Ok(mut statement) = self
-            .connection
-            .prepare_cached("SELECT payload, position FROM saved_view")
-        else {
-            return index;
-        };
-        let Ok(mut rows) = statement.query([]) else {
-            return index;
-        };
-        let mut found = Vec::new();
-        while let Ok(Some(row)) = rows.next() {
-            let Some(payload) = row.get_ref(0).ok().and_then(|value| value.as_str().ok()) else {
-                continue;
+        // Panel layouts and templates have the same encoding, distinct from chart rows.
+        let mut read = |table: &str| {
+            let panel = table != TABLE;
+            let mut found = Vec::new();
+            let ordering = if panel { " ORDER BY id" } else { "" };
+            let Ok(mut statement) = self.connection.prepare_cached(&format!(
+                "SELECT payload, position, id FROM {table}{ordering}"
+            )) else {
+                return Vec::new();
             };
-            let key = (payload.len(), known.hasher.hash_one(payload));
-            known.heads.entry(key).or_insert_with(|| {
-                before.remove(&key).unwrap_or_else(|| {
-                    decode(payload, kept.as_ref()).map(|view| (view.id, view.name))
-                })
-            });
-            found.push((row.get(1).unwrap_or(i64::MAX), key));
-        }
-        // Stable: rows of the same position stay in the order they are stored in, as in SQL.
-        found.sort_by_key(|(position, _)| *position);
-        for (_, key) in found {
-            if let Some(Some(head)) = known.heads.get(&key) {
-                index.layouts.push(head.clone());
+            let Ok(mut rows) = statement.query([]) else {
+                return Vec::new();
+            };
+            while let Ok(Some(row)) = rows.next() {
+                let Some(payload) = row.get_ref(0).ok().and_then(|value| value.as_str().ok())
+                else {
+                    continue;
+                };
+                let key = (panel, payload.len(), known.hasher.hash_one(payload));
+                let head = known.heads.entry(key).or_insert_with(|| {
+                    before.remove(&key).unwrap_or_else(|| {
+                        let view = if panel {
+                            record::decode(&serde_json::from_str(payload).ok()?)
+                        } else {
+                            decode(payload, kept.as_ref())
+                        }?;
+                        Some(LayoutHead {
+                            preview: view.preview(),
+                            autosave: view.autosave == Some(true),
+                        })
+                    })
+                });
+                if let Some(head) = head {
+                    if panel
+                        && !row
+                            .get::<_, String>(2)
+                            .is_ok_and(|id| id == head.preview.id.to_string())
+                    {
+                        continue;
+                    }
+                    found.push((row.get::<_, i64>(1).unwrap_or(i64::MAX), head.clone()));
+                }
             }
+            // Stable ties: chart layouts stay in stored order, panel rows in id order.
+            found.sort_by_key(|(position, _)| *position);
+            found.into_iter().map(|(_, head)| head).collect::<Vec<_>>()
+        };
+        let mut charts = read(TABLE);
+        let panels = read(LAYOUTS);
+        let replaced: HashSet<_> = panels.iter().map(|head| head.preview.id).collect();
+        charts.retain(|head| !replaced.contains(&head.preview.id));
+        for head in charts.into_iter().chain(panels) {
+            if head.autosave {
+                index.autosave.push(head.preview.id);
+            }
+            index.layouts.push(head.preview);
         }
+        index.templates = read(TEMPLATES)
+            .into_iter()
+            .map(|head| head.preview)
+            .collect();
         known.kept = kept;
         index
     }
 
     /// Replaces the saved layouts. What is shared within a layout that is not among them any more
     /// goes with it.
+    ///
+    /// Only layouts of charts alone belong here: one with panels would lose them.
     pub fn replace_saved_views(&self, views: &[SavedView]) -> rusqlite::Result<()> {
+        if let Some(view) = views.iter().find(|view| view.panels.is_some()) {
+            return Err(rusqlite::Error::InvalidParameterName(format!(
+                "layout {} has panels",
+                view.id
+            )));
+        }
         self.in_transaction(|| {
             let gone = self.replace_reporting(TABLE, views, Writer::App)?;
             self.remove_synced_of_layouts(&layout_ids(&gone))
@@ -178,7 +263,17 @@ impl Store {
         edit: impl FnOnce(Option<SavedView>) -> Option<SavedView>,
     ) -> rusqlite::Result<()> {
         self.in_transaction(|| {
-            let gone = self.edit_document(TABLE, &id.to_string(), edit)?;
+            let gone = self.edit_document(TABLE, &id.to_string(), |current| {
+                let edited = edit(current);
+                // The chart-only encoding skips panels. Refuse a misplaced edit before
+                // any rows or their recovery records can be written.
+                if edited.as_ref().is_some_and(|view| view.panels.is_some()) {
+                    return Err(rusqlite::Error::InvalidParameterName(format!(
+                        "layout {id} has panels"
+                    )));
+                }
+                Ok(edited)
+            })?;
             self.remove_synced_of_layouts(&layout_ids(&gone))
         })
     }
@@ -205,6 +300,7 @@ mod tests {
             last_opened_at_ms: None,
             autosave: None,
             sync: Default::default(),
+            panels: None,
         }
     }
 
@@ -438,10 +534,7 @@ mod tests {
             .replace_saved_views(&[view(7), view(9)])
             .expect("write");
         let first = store.layout_index();
-        assert_eq!(
-            first.layouts,
-            [(7, "BTC watch".to_string()), (9, "BTC watch".to_string())]
-        );
+        assert_eq!(first.layouts, [view(7).preview(), view(9).preview()]);
         assert!(Arc::ptr_eq(&first, &store.layout_index()));
 
         store.replace_saved_views(&[view(7)]).expect("write");
@@ -462,7 +555,7 @@ mod tests {
         assert!(reader.layout_index().layouts.is_empty());
 
         writer.replace_saved_views(&[view(3)]).expect("write");
-        assert_eq!(reader.layout_index().layouts[0].0, 3);
+        assert_eq!(reader.layout_index().layouts[0].id, 3);
 
         drop((reader, writer));
         for suffix in ["", "-wal", "-shm"] {

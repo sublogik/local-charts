@@ -30,7 +30,12 @@ pub(super) struct Editor {
 impl Editor {
     pub(super) fn price(&mut self, ui: &mut Ui, store: &SharedStore, draft: &mut PriceAlertDraft) {
         let mut settings = AlertPreset::price(draft);
-        if let Some(picked) = self.show(ui, store, &mut settings) {
+        if let Some(picked) = self.show(
+            ui,
+            store,
+            &mut settings,
+            draft.watch.scheduled || draft.is_new() || draft.schedule.is_none(),
+        ) {
             picked.apply_price(draft);
         } else {
             draft.schedule = settings.schedule;
@@ -44,7 +49,7 @@ impl Editor {
         draft: &mut PineAlertSnapshot,
     ) {
         let mut settings = AlertPreset::script(draft);
-        if let Some(picked) = self.show(ui, store, &mut settings) {
+        if let Some(picked) = self.show(ui, store, &mut settings, false) {
             picked.apply_script(draft);
         } else {
             draft.schedule = settings.schedule;
@@ -56,6 +61,7 @@ impl Editor {
         ui: &mut Ui,
         store: &SharedStore,
         settings: &mut AlertPreset,
+        gated: bool,
     ) -> Option<AlertPreset> {
         self.typing = false;
         let id = ui.make_persistent_id("alert-delivery");
@@ -76,7 +82,7 @@ impl Editor {
             &mut enabled,
             &mut self.hours_open,
             |ui| {
-                self.typing = hours(ui, &mut self.hours);
+                self.typing = hours(ui, &mut self.hours, gated);
             },
         );
         settings.schedule = enabled.then_some(self.hours);
@@ -316,14 +322,18 @@ fn summary(schedule: &NotificationSchedule) -> String {
     )
 }
 
-fn hours(ui: &mut Ui, schedule: &mut NotificationSchedule) -> bool {
+fn hours(ui: &mut Ui, schedule: &mut NotificationSchedule, gated: bool) -> bool {
     ui.spacing_mut().item_spacing = egui::vec2(8., 5.);
     let mut typing = false;
     note(
         ui,
-        tr!(
-            "Outside these hours, sounds, banners and desktop notifications are muted. Alerts still trigger, including one-time alerts. History and webhooks continue."
-        ),
+        if gated {
+            tr!("Only prices during these hours can trigger this alert.")
+        } else {
+            tr!(
+                "Outside these hours, sounds, banners and desktop notifications are muted. Alerts still trigger, including one-time alerts. History and webhooks continue."
+            )
+        },
     );
     ui.add_space(4.);
     note(ui, tr!("Time zone"));

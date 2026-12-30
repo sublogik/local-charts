@@ -27,6 +27,7 @@ const AREAS_ALONE: [Area; 2] = [Area::FullChart, Area::Portion];
 /// A capture and the choices made about it, held by the workspace while the Studio is open.
 pub(super) struct StudioSession {
     pub(super) capture: Capture,
+    frozen_at: i64,
     pub(super) config: StudioConfig,
     /// The look as it was last remembered: saved again only when the controls move it.
     remembered: StudioPrefs,
@@ -40,6 +41,7 @@ impl StudioSession {
     pub(super) fn new(capture: Capture, config: StudioConfig) -> Self {
         Self {
             capture,
+            frozen_at: now_ms(),
             remembered: config.look(),
             config,
             previews: Previews::default(),
@@ -86,6 +88,7 @@ impl StudioSession {
     /// A new capture of another area: the picture on screen waits for the next one.
     fn replace_capture(&mut self, capture: Capture, area: Area) {
         self.capture = capture;
+        self.frozen_at = now_ms();
         self.config.area = area;
         self.config.framing = Framing::default();
         self.drag = None;
@@ -168,6 +171,11 @@ impl ChartWorkspace {
             ctx,
             Id::unique(("snapshot-studio", self.id)),
             &Input {
+                symbol: match &session.capture {
+                    Capture::Single(chart) => Some(chart.symbol()),
+                    Capture::Layout(_) => None,
+                },
+                frozen_at: session.frozen_at,
                 config: &session.config,
                 areas,
                 has_indicators: session.capture.has_indicators(),

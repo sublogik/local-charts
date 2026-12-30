@@ -23,8 +23,6 @@ impl PineStudio {
             if let Some(choice) = unsaved::show(ctx, &prompt) {
                 self.resolve_exit(&prompt, choice);
             }
-        } else if self.ai.review.is_some() {
-            self.ai_review_sheet(ctx);
         } else if let Some(sheet) = self.sheet.take() {
             self.sheet = match sheet {
                 Sheet::New {
@@ -48,7 +46,7 @@ impl PineStudio {
     fn error_alert(&mut self, ctx: &egui::Context) {
         let message = self.error.clone().unwrap_or_default();
         let mut dismiss = false;
-        sheet::show(
+        let (_, escaped) = sheet::show_escapable(
             ctx,
             egui::Id::unique("pine-studio-alert"),
             SHEET_WIDTH,
@@ -63,7 +61,7 @@ impl PineStudio {
                 });
             },
         );
-        if dismiss || ctx.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Escape)) {
+        if dismiss || escaped || ctx.input(|i| i.key_pressed(Key::Enter)) {
             self.error = None;
         }
     }
@@ -295,7 +293,7 @@ fn name_sheet(
     let mut cancel = false;
     let mut submit = false;
     let field_id = egui::Id::unique(("pine-studio-name-field", spec.salt));
-    sheet::show(
+    let (_, escaped) = sheet::show_escapable(
         ctx,
         egui::Id::unique(("pine-studio-name", spec.salt)),
         SHEET_WIDTH,
@@ -359,7 +357,7 @@ fn name_sheet(
             });
         },
     );
-    if ctx.input(|i| i.key_pressed(Key::Escape)) {
+    if escaped {
         cancel = true;
     } else if can_submit && ctx.input(|i| i.key_pressed(Key::Enter)) {
         submit = true;
@@ -371,4 +369,33 @@ fn name_sheet(
     } else {
         NameEvent::Editing
     }
+}
+
+#[test]
+fn a_covered_script_name_sheet_keeps_its_draft() {
+    let mut name = "Example".to_owned();
+    let mut focus = false;
+    let spec = NameSheet {
+        salt: "new",
+        title: "New script",
+        subtitle: "Name",
+        icon: Icon::AngleBrackets,
+        action: "Create",
+    };
+    sheet::under_another_sheet("min-studio-name", egui::vec2(620.0, 448.0), |ctx| {
+        assert!(matches!(
+            name_sheet(ctx, &spec, &mut name, &mut focus, NameLine::Empty, true),
+            NameEvent::Editing
+        ));
+    });
+}
+
+#[test]
+fn a_covered_script_error_waits_for_its_own_escape() {
+    let mut rig = super::debug::studio_tests::Rig::new("error-covered");
+    rig.manager.error = Some("The name is already in use".to_owned());
+    kit::sheet::under_another_sheet("min-studio-error", egui::vec2(620.0, 448.0), |ctx| {
+        rig.manager.error_alert(ctx);
+        assert!(rig.manager.error.is_some());
+    });
 }

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Live market flow panels now refresh the window they are open in and restart with a fresh liquidation feed after stopping.",
+      "de": "Live-Marktfluss-Panels aktualisieren jetzt das Fenster, in dem sie geöffnet sind, und starten nach dem Stoppen mit einem frischen Liquidations-Feed neu.",
+      "es": "Los paneles de flujo de mercado en vivo ahora actualizan la ventana en la que están abiertos y se reinician con un feed de liquidaciones nuevo tras detenerse.",
+      "hi": "लाइव मार्केट फ्लो पैनल अब उसी विंडो को रिफ्रेश करते हैं जिसमें वे खुले हैं और रुकने के बाद नए लिक्विडेशन फीड के साथ फिर से शुरू होते हैं।",
+      "pl": "Panele przepływu rynku na żywo odświeżają teraz okno, w którym są otwarte, i po zatrzymaniu uruchamiają się ponownie ze świeżym strumieniem likwidacji.",
+      "ru": "Панели рыночного потока в реальном времени теперь обновляют именно то окно, в котором они открыты, и после остановки перезапускаются со свежим потоком ликвидаций.",
+      "zh": "实时市场流面板现在会刷新其所在的窗口，并在停止后使用全新的强平数据流重新启动。",
+      "zh-Hant": "即時市場流面板現在會重新整理其所在的視窗，並在停止後使用全新的強平資料流重新啟動。"
+    }
+  }
+]

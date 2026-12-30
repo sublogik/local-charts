@@ -2,11 +2,13 @@
 //! plus a per-device transport that behaves like `CKSyncEngine` as far as the core can tell.
 //! Faults are injected explicitly so each failure path is deterministic.
 
+use super::portable::memory::{Line, Trouble, Workspace};
 use super::{
     AccountChange, AccountStatus, ErrorKind, RawRecord, SendFailure, SentDeleted, SentSaved,
     StagedChange, StagedOp, SyncTransport, TransportCommand, TransportEvent, ZoneEvent,
 };
 use crate::sync::record::RecordName;
+use crate::sync::record::policy::EntityKind;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -16,6 +18,8 @@ pub enum Fault {
     Send(ErrorKind, Option<u64>),
     /// The next send throws before the engine reports any record: only a `SendFailed` follows.
     SendThrows(ErrorKind),
+    /// The next send is carried out, but the connection drops before the answer.
+    ReplyLost,
     /// Only these record names fail on the next send.
     Partial(Vec<String>, ErrorKind),
     /// The next request to delete the zone fails.
@@ -56,6 +60,8 @@ struct Inner {
 #[derive(Clone, Default)]
 pub struct MockCloud {
     inner: Arc<Mutex<Inner>>,
+    /// The devices use the real session and journal, and this holds their packets.
+    workspace: Option<Workspace>,
 }
 
 impl MockCloud {
@@ -63,6 +69,27 @@ impl MockCloud {
         let cloud = Self::default();
         cloud.inner.lock().unwrap().zone_exists = true;
         cloud
+    }
+
+    /// Devices that share a workspace through the real session and journal instead of this cloud.
+    /// Only its faults are used.
+    pub fn journal() -> Self {
+        Self {
+            workspace: Some(Workspace::new()),
+            ..Self::new()
+        }
+    }
+
+    /// Run each device on a separate copy of the journal until both have written.
+    pub fn separate_mirrors(&self, first: impl FnOnce(), second: impl FnOnce()) {
+        self.workspace
+            .as_ref()
+            .expect("journal")
+            .separate_mirrors(first, second);
+    }
+
+    pub fn is_journal(&self) -> bool {
+        self.workspace.is_some()
     }
 
     pub fn inject(&self, fault: Fault) {
@@ -197,6 +224,11 @@ pub struct MockTransport {
     pub manual: bool,
     /// Nothing reaches the cloud.
     pub offline: bool,
+    pub upload_interval_ms: i64,
+    /// A delete is refused when the record was saved again since this Mac last saw it, as by a
+    /// shared workspace. iCloud carries it out.
+    pub checks_deletes: bool,
+    line: Option<Line>,
     queued: VecDeque<TransportCommand>,
 }
 
@@ -214,6 +246,9 @@ impl MockTransport {
             commands: Vec::new(),
             manual: false,
             offline: false,
+            upload_interval_ms: 0,
+            checks_deletes: false,
+            line: cloud.workspace.as_ref().map(Line::new),
             queued: VecDeque::new(),
         }
     }
@@ -240,6 +275,10 @@ impl MockTransport {
 
     pub fn take_events(&mut self) -> Vec<TransportEvent> {
         self.events.drain(..).collect()
+    }
+
+    pub fn set_user_hash(&mut self, user_hash: Option<&str>) {
+        self.user_hash = user_hash.map(str::to_owned);
     }
 
     pub fn sign_out(&mut self) {
@@ -293,6 +332,7 @@ impl MockTransport {
         let fault = self.cloud.inner.lock().unwrap().faults.pop_front();
         let mut partial: Vec<String> = Vec::new();
         let mut partial_kind = ErrorKind::Unknown;
+        let mut reply_lost = false;
         match fault {
             Some(Fault::Send(kind, retry)) => return self.fail_all(kind, retry),
             Some(Fault::SendThrows(kind)) => {
@@ -303,6 +343,7 @@ impl MockTransport {
                 });
                 return;
             }
+            Some(Fault::ReplyLost) => reply_lost = true,
             Some(Fault::Partial(names, kind)) => {
                 partial = names;
                 partial_kind = kind;
@@ -320,6 +361,10 @@ impl MockTransport {
         let mut deleted = Vec::new();
         let mut failed = Vec::new();
         let mut inner = self.cloud.inner.lock().unwrap();
+        // Layouts whose deletion is refused, and with it that of all that is on them.
+        let mut kept: Vec<String> = Vec::new();
+        self.staged
+            .sort_by_key(|change| change.name.kind != EntityKind::Layout);
         for change in std::mem::take(&mut self.staged) {
             let name = change.name.render();
             let fail = |kind: ErrorKind, server: Option<RawRecord>| SendFailure {
@@ -335,8 +380,19 @@ impl MockTransport {
                 continue;
             }
             match &change.op {
-                StagedOp::Delete => {
+                StagedOp::Delete { system_fields } => {
                     inner.delete_attempts += 1;
+                    if self.checks_deletes
+                        && let Some(server) = inner.records.get(&name)
+                        && (system_fields.as_ref() != Some(&server.raw.system_fields)
+                            || layout_of(&change.name, &server.raw)
+                                .is_some_and(|layout| kept.contains(&layout)))
+                    {
+                        kept.push(name.clone());
+                        let server = server.raw.clone();
+                        failed.push(fail(ErrorKind::ServerRecordChanged, Some(server)));
+                        continue;
+                    }
                     inner.records.remove(&name);
                     inner
                         .log
@@ -394,6 +450,13 @@ impl MockTransport {
             }
         }
         drop(inner);
+        if reply_lost {
+            self.events.push_back(TransportEvent::SendFailed {
+                kind: ErrorKind::Network,
+                message: "no answer".into(),
+            });
+            return;
+        }
         self.events.push_back(TransportEvent::Sent {
             saved,
             deleted,
@@ -476,6 +539,14 @@ impl MockTransport {
 }
 
 impl SyncTransport for MockTransport {
+    fn explicit_deletions_only(&self) -> bool {
+        self.line.is_some()
+    }
+
+    fn upload_interval_ms(&self) -> i64 {
+        self.upload_interval_ms
+    }
+
     fn send(&mut self, command: TransportCommand) {
         self.commands.push(command.clone());
         if self.manual {
@@ -487,13 +558,39 @@ impl SyncTransport for MockTransport {
 
     /// The mock's tag is its server time.
     fn server_modified(&self, system_fields: &[u8]) -> Option<i64> {
+        if self.line.is_some() {
+            return super::portable::generation(system_fields);
+        }
         let tag = u64::from_le_bytes(system_fields.try_into().ok()?);
         i64::try_from(tag).ok()
     }
 }
 
 impl MockTransport {
+    /// What becomes of `command` on the way to the workspace, as [`Fault`] says.
+    fn trouble(&self, command: &TransportCommand) -> Trouble {
+        if self.offline {
+            return Trouble::Offline;
+        }
+        let mut inner = self.cloud.inner.lock().unwrap();
+        let trouble = match (command, inner.faults.front()) {
+            (TransportCommand::Send, Some(Fault::ReplyLost)) => Trouble::ReplyLost,
+            (TransportCommand::Send, Some(Fault::Send(..) | Fault::SendThrows(_)))
+            | (TransportCommand::Fetch { .. }, Some(Fault::Fetch(_))) => Trouble::Offline,
+            _ => return Trouble::None,
+        };
+        inner.faults.pop_front();
+        trouble
+    }
+
     fn execute(&mut self, command: TransportCommand) {
+        if !matches!(command, TransportCommand::AccountCheck) && self.line.is_some() {
+            let trouble = self.trouble(&command);
+            if let Some(line) = &mut self.line {
+                self.events.extend(line.run(command, trouble));
+            }
+            return;
+        }
         match command {
             TransportCommand::Send if self.offline => self.fail_all(ErrorKind::Network, None),
             TransportCommand::Fetch { id } if self.offline => {
@@ -552,6 +649,19 @@ impl MockTransport {
             TransportCommand::Stop => {}
         }
     }
+}
+
+/// The record of the layout a drawing is on.
+fn layout_of(name: &RecordName, raw: &RawRecord) -> Option<String> {
+    let layout = match name.kind {
+        EntityKind::LayoutDrawing => name.layout_drawing_parts()?.0,
+        EntityKind::SyncedDrawing => serde_json::from_slice::<serde_json::Value>(&raw.payload)
+            .ok()?
+            .pointer("/scope/layout")?
+            .as_u64()?,
+        _ => return None,
+    };
+    Some(format!("layout.{layout}"))
 }
 
 pub fn name_of(kind: crate::sync::record::policy::EntityKind, id: &str) -> String {

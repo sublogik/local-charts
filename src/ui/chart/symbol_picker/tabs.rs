@@ -205,6 +205,9 @@ fn filter_button(ui: &mut Ui, area: Rect, menu: &FilterMenu, compact: bool) -> O
         .interact(rect, Id::unique("symbol_picker_venue"), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     let response = crate::ui::accessibility::label(response, menu.tip);
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::V)) {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
+    }
     let response = if compact {
         response.on_hover_text(&menu.label)
     } else {

@@ -191,14 +191,12 @@ impl Ingest {
     ) -> Result<Result<(), E>, IngestError> {
         let mut refused = None;
         table.read(|row| {
-            // The whole row, borrowed as a document would be.
-            let row = serde_json::Value::Object(row.clone());
             let taken = take(
                 &mut self.routes,
                 &self.aliases,
                 self.by_symbol,
                 &mut self.report,
-                &Record::Json(&row),
+                &Record::Flat(row),
                 now_ms,
             );
             trim_times(&mut self.routes, self.remembered);
@@ -369,6 +367,122 @@ mod tests {
         }
         ingest.finish(1, &mut sink).unwrap().unwrap();
         written
+    }
+
+    #[test]
+    fn lane_d3_stream_and_parallel_history_read_the_same_slash_column() {
+        let stream = crate::detect::detect_lines(br#"{"time":1709596801,"/price":105}"#).unwrap();
+        let mapping = stream.mapping.unwrap();
+        assert_eq!(mapping.values.kind(), DataKind::Ticks);
+        let history = r#"{"time":[1709596800],"/price":[100],"/~1price":[999]}"#;
+        let found = crate::detect::detect(history.as_bytes(), true).unwrap();
+        assert!(found.columns.contains(&mapping.time));
+        let mut ingest =
+            Ingest::new(&found.format, &mapping, &BTreeMap::new(), &ticks(&["TEST"])).unwrap();
+        let store = MemoryStore::new();
+        assert_eq!(run(&mut ingest, &store, history), 1);
+        let held = store.read(&code("TEST"), Range::default()).unwrap();
+        assert_eq!(held[0].values, Values::Tick { price: 100.0 });
+    }
+
+    #[test]
+    fn lane_d4_saved_parallel_source_keeps_its_literal_slash_price_after_upgrade() {
+        let source: crate::source::SourceDefinition = serde_json::from_str(
+            r#"{
+            "id":"s","name":"prices.json",
+            "connector":{"type":"file","path":"prices.json","format":{"type":"json"},"watch":true},
+            "mapping":{"time":"time","values":{"kind":"ticks","price":"/price"}}
+        }"#,
+        )
+        .unwrap();
+        let input = r#"{"time":["2024-03-01"],"/price":[100],"price":[999]}"#;
+        let mut ingest = Ingest::new(
+            source.connector.format(),
+            &source.mapping,
+            &source.aliases,
+            &ticks(&["TEST"]),
+        )
+        .unwrap();
+        let store = MemoryStore::new();
+        assert_eq!(run(&mut ingest, &store, input), 1);
+        let held = store.read(&code("TEST"), Range::default()).unwrap();
+        assert_eq!(held[0].values, Values::Tick { price: 100.0 });
+    }
+
+    #[test]
+    fn lane_d4_version_one_setup_keeps_a_parallel_column_that_looks_escaped() {
+        // Older builds stored the literal column name, even if it looked like a pointer.
+        let text = serde_json::json!({
+            "version": 1, "format": {"type":"json"}, "watch": false,
+            "mapping": {"time":"time", "values":{"kind":"ticks", "price":"/~1price"}},
+            "series": ticks(&["TEST"])
+        });
+        let setup = crate::source::Setup::parse(&text.to_string()).unwrap();
+        let input = r#"{"time":["2024-03-01"],"/~1price":[100],"/price":[999]}"#;
+        let mut ingest =
+            Ingest::new(&setup.format, &setup.mapping, &setup.aliases, &setup.series).unwrap();
+        let store = MemoryStore::new();
+        assert_eq!(run(&mut ingest, &store, input), 1);
+        let held = store.read(&code("TEST"), Range::default()).unwrap();
+        assert_eq!(held[0].values, Values::Tick { price: 100.0 });
+    }
+
+    #[test]
+    fn newly_detected_parallel_source_and_setup_round_trip_slash_columns() {
+        let sample = r#"{"time":[1709596800],"/price":[100]}"#;
+        let input = r#"{"time":[1709596800],"/price":[100],"/~1price":[999]}"#;
+        let found = crate::detect::detect(sample.as_bytes(), true).unwrap();
+        let mapping = found.mapping.unwrap();
+        assert_eq!(mapping.values.kind(), DataKind::Ticks);
+        assert!(mapping.parallel_pointers);
+        let source = crate::source::SourceDefinition {
+            id: "s".to_owned(),
+            name: "prices.json".to_owned(),
+            enabled: true,
+            connector: crate::source::Connector::File {
+                path: "prices.json".to_owned(),
+                format: found.format.clone(),
+                watch: false,
+            },
+            mapping,
+            aliases: BTreeMap::new(),
+        };
+        let series = ticks(&["TEST"]);
+        // Round-trip SourceDefinition JSON.
+        let restored_source: crate::source::SourceDefinition =
+            serde_json::from_str(&serde_json::to_string(&source).unwrap()).unwrap();
+        assert!(restored_source.mapping.parallel_pointers);
+        let mut ingest = Ingest::new(
+            restored_source.connector.format(),
+            &restored_source.mapping,
+            &restored_source.aliases,
+            &series,
+        )
+        .unwrap();
+        let store = MemoryStore::new();
+        assert_eq!(run(&mut ingest, &store, input), 1);
+        assert_eq!(
+            store.read(&code("TEST"), Range::default()).unwrap()[0].values,
+            Values::Tick { price: 100.0 }
+        );
+
+        // Round-trip Setup JSON.
+        let setup_json = crate::source::Setup::of(&source, &series).to_json();
+        let restored_setup = crate::source::Setup::parse(&setup_json).unwrap();
+        assert!(restored_setup.mapping.parallel_pointers);
+        let mut ingest = Ingest::new(
+            &restored_setup.format,
+            &restored_setup.mapping,
+            &restored_setup.aliases,
+            &restored_setup.series,
+        )
+        .unwrap();
+        let store = MemoryStore::new();
+        assert_eq!(run(&mut ingest, &store, input), 1);
+        assert_eq!(
+            store.read(&code("TEST"), Range::default()).unwrap()[0].values,
+            Values::Tick { price: 100.0 }
+        );
     }
 
     #[test]

@@ -78,6 +78,13 @@ fn the_language_names_font_is_the_file_the_readme_describes() {
     );
     assert!(FONTS_README.contains("4,752 bytes"));
     assert_eq!(NOTO_SC.len(), 4_752);
+    for (file, bytes) in [
+        ("NotoSansCJKSC-ui.otf", theme::cjk::SIMPLIFIED),
+        ("NotoSansCJKTC-ui.otf", theme::cjk::TRADITIONAL),
+    ] {
+        let line = format!("sha256  {}  {file}", sha256(bytes));
+        assert!(FONTS_README.contains(&line), "{line}");
+    }
 }
 
 #[test]
@@ -176,6 +183,8 @@ fn every_file_the_readmes_point_at_exists() {
         "assets/fonts/NotoSansSymbols2-subset.ttf",
         "assets/fonts/Inter-Regular.ttf",
         "assets/fonts/NotoSansSC-language-names.otf",
+        "assets/fonts/NotoSansCJKSC-ui.otf",
+        "assets/fonts/NotoSansCJKTC-ui.otf",
         "assets/fonts/OFL-NotoSansSC.txt",
         "assets/fonts/NotoSansDevanagari-Regular.ttf",
         "assets/fonts/OFL-NotoSansDevanagari.txt",
@@ -365,4 +374,109 @@ fn every_language_s_own_name_draws_whatever_the_interface_language() {
 #[test]
 fn the_ui_font_is_not_hinted() {
     assert_eq!(theme::bundled_ui_font().tweak.hinting, Some(false));
+}
+
+#[test]
+fn every_catalog_draws_in_the_first_frame_without_a_system_font_provider() {
+    use std::collections::BTreeSet;
+    for locale in Locale::all().filter(|locale| locale.is_natural()) {
+        let tag = locale.tag();
+        let name = if locale == Locale::ENGLISH {
+            "messages.pot".to_owned()
+        } else {
+            format!("{tag}.po")
+        };
+        let catalog = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets/locales")
+                .join(name),
+        )
+        .unwrap();
+        let chars: String = catalog
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        crate::i18n::with_locale(locale, || {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(theme::font_definitions(&theme::EditorFontSource::Bundled));
+            // A headless machine with no installed CJK faces. No queued
+            // discovery or second frame can help this layout.
+            ctx.set_font_providers(vec![theme::han_fallback::provider()]);
+            ctx.run_ui(Default::default(), |ui| {
+                for family in [
+                    egui::FontFamily::Proportional,
+                    egui::FontFamily::Monospace,
+                    egui::FontFamily::Name(EDITOR_FAMILY.into()),
+                ] {
+                    let font = egui::FontId::new(14.0, family.clone());
+                    ctx.fonts_mut(|fonts| {
+                        for c in chars.chars() {
+                            fonts.glyph_width(&font, c);
+                        }
+                        let coverage = fonts.characters(&family);
+                        let missing: String = chars
+                            .chars()
+                            .filter(|c| !coverage.contains_key(c))
+                            .collect();
+                        assert!(missing.is_empty(), "{tag} {family:?} lacks {missing:?}");
+                    });
+                }
+                // Exercise shaping as well as character lookup.
+                if tag.starts_with("zh") {
+                    let text = if tag == "zh" {
+                        "价格 · 均线测试"
+                    } else {
+                        "價格 · 均線測試"
+                    };
+                    ui.label(text);
+                    assert!(ctx.fonts_mut(|fonts| {
+                        fonts.has_glyphs(&egui::FontId::proportional(14.0), text)
+                    }));
+                }
+            })
+            .textures_delta
+            .clear();
+        });
+    }
+}
+
+#[test]
+fn the_installed_provider_borrows_only_the_requested_first_frame_face() {
+    for (tag, bytes) in [
+        ("zh", theme::cjk::SIMPLIFIED),
+        ("zh-Hant", theme::cjk::TRADITIONAL),
+    ] {
+        crate::i18n::with_locale(Locale::from_tag(tag).unwrap(), || {
+            let ctx = egui::Context::default();
+            theme::install_fonts(&ctx);
+            ctx.run_ui(Default::default(), |ui| {
+                ui.label("ABC 123");
+                ctx.fonts_mut(|fonts| {
+                    assert!(fonts.discovered_fonts().is_empty());
+                    assert!(
+                        !fonts
+                            .definitions()
+                            .font_data
+                            .values()
+                            .any(|font| font.bytes() == bytes)
+                    );
+                });
+                ui.label("市场 · 價格");
+                ctx.fonts_mut(|fonts| {
+                    let [found] = fonts.discovered_fonts() else {
+                        panic!("expected exactly one fallback")
+                    };
+                    assert!(
+                        std::ptr::eq(found.data.bytes(), bytes),
+                        "{tag}: {}",
+                        found.name
+                    );
+                });
+            })
+            .textures_delta
+            .clear();
+        });
+    }
 }

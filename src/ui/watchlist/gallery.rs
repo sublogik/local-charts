@@ -10,7 +10,7 @@ use crate::model::watchlist::{
 use crate::ui::render_tests::Screen;
 use crate::ui::theme;
 use crate::ui::watchlist::sidebar::{self, WatchlistSidebarInput, WatchlistSidebarState};
-use crate::ui::watchlist::style;
+use crate::ui::watchlist::values::Extra;
 use eframe::egui::{self, Vec2};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::InstrumentId;
@@ -241,7 +241,11 @@ fn gallery_of_the_sidebar() {
         list.display.shows_chart = case.shows_chart;
         list.display.shows_description = case.shows_description;
         list.display.symbol_display = case.symbol_display;
-        let width = style::minimum_panel_width(&list.display) + case.extra;
+        let width = if list.display.columns.len() > 3 {
+            612.0
+        } else {
+            390.0
+        } + case.extra;
         let lists = vec![list];
         for light in [false, true] {
             let mut screen = Screen::new(Vec2::new(width, 520.0));
@@ -253,6 +257,7 @@ fn gallery_of_the_sidebar() {
             let mut state = WatchlistSidebarState::default();
             state.selected_entry = second;
             let input = WatchlistSidebarInput {
+                extra: Default::default(),
                 volume: &|_| None,
                 fundamentals: &|_| None,
                 today: crate::model::chart::events::new_york(0).0,
@@ -330,7 +335,11 @@ fn the_sidebar_draws_in_the_pseudo_locale() {
             ("filled", full.clone()),
             ("empty", Watchlist::new("Favorites")),
         ] {
-            let width = style::minimum_panel_width(&list.display) + 60.0;
+            let width = if list.display.columns.len() > 3 {
+                612.0
+            } else {
+                390.0
+            } + 60.0;
             let lists = vec![list];
             for light in [false, true] {
                 let mut screen = Screen::new(Vec2::new(width, 520.0));
@@ -341,6 +350,7 @@ fn the_sidebar_draws_in_the_pseudo_locale() {
                 });
                 let mut state = WatchlistSidebarState::default();
                 let input = WatchlistSidebarInput {
+                    extra: Default::default(),
                     volume: &|_| None,
                     fundamentals: &|_| None,
                     today: crate::model::chart::events::new_york(0).0,
@@ -391,6 +401,7 @@ fn list_shortcut_gallery() {
         Watchlist::new("Korean equities"),
     ];
     let input = WatchlistSidebarInput {
+        extra: Default::default(),
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
@@ -424,5 +435,207 @@ fn list_shortcut_gallery() {
         }
         assert!(egui::Popup::is_any_open(&screen.ctx));
         screen.save(&format!("list-choose-{choose}"), last.unwrap());
+    }
+}
+
+/// Real menu, pager and waiting rows, with a local fixture for prices.
+#[test]
+fn page_settings_choose_a_size_and_restore_scrolling() {
+    use crate::model::watchlist::PageSettings;
+    use crate::ui::render_tests::Clicker;
+    use sidebar::WatchlistAction;
+    let _restore = theme::RestoreDefaultTheme;
+    for light in [false, true] {
+        let mut list = Watchlist::new("Favorites");
+        let mut quotes = HashMap::new();
+        for (i, &(source, name, id, last, change, volume, _)) in MARKETS.iter().enumerate() {
+            let item = WatchlistInstrument::from_market(source, name, id);
+            let mut q = quote(last, change, volume);
+            q.timestamp_ms = Some(crate::clock::now_ms() - i as i64 * 20_000);
+            q.waiting_for_line = i == 2;
+            if i != 3 {
+                quotes.insert(item.instrument.key(), q);
+            }
+            list.add(item, None).unwrap();
+        }
+        let lookup = |id: &InstrumentId| quotes.get(&id.key()).cloned();
+        let mut state = WatchlistSidebarState::default();
+        let width = if list.display.columns.len() > 3 {
+            612.0
+        } else {
+            390.0
+        } + if light { 80.0 } else { 0.0 };
+        let mut screen = Clicker::new(Vec2::new(760.0, 550.0));
+        let tag = if light { "light" } else { "dark" };
+        screen.context().set_theme(if light {
+            egui::ThemePreference::Light
+        } else {
+            egui::ThemePreference::Dark
+        });
+        let mut draw = |ui: &mut egui::Ui| {
+            theme::sync(ui.ctx());
+            egui::Panel::right("watchlist")
+                .exact_size(width)
+                .frame(egui::Frame::new().fill(theme::chrome()))
+                .show(ui, |ui| {
+                    let actions = sidebar::show(
+                        ui,
+                        &mut state,
+                        &WatchlistSidebarInput {
+                            extra: Default::default(),
+                            volume: &|_| None,
+                            fundamentals: &|_| None,
+                            today: crate::model::chart::events::new_york(0).0,
+                            lists: std::slice::from_ref(&list),
+                            flags: &Flags::default(),
+                            quote: &lookup,
+                            trends: &HashMap::new(),
+                            focused_market: None,
+                            load_failed: false,
+                            error: None,
+                            import_report: None,
+                        },
+                    );
+                    for action in actions {
+                        if let WatchlistAction::SetPages { pages, .. } = action {
+                            list.display.pages = pages;
+                        }
+                    }
+                });
+        };
+        for _ in 0..3 {
+            screen.frame(vec![], &mut draw);
+        }
+        screen.click("Watchlist options", &mut draw);
+        screen.click_text("View", &mut draw);
+        screen.save(&format!("watch-view-{tag}"), &mut draw);
+        screen.click_text("5", &mut draw);
+        screen.press_key(egui::Key::Escape, &mut draw);
+        screen.press_key(egui::Key::Escape, &mut draw);
+        screen.frame(vec![egui::Event::PointerGone], &mut draw);
+        screen.save(&format!("watch-pages-{tag}"), &mut draw);
+        assert!(
+            screen.words().iter().any(|s| s == "Page 1 of 2"),
+            "{:?}",
+            screen.words()
+        );
+        assert!(
+            screen
+                .words()
+                .iter()
+                .any(|s| s.contains("Waiting for a line"))
+        );
+        screen.click("Next page (Page Down)", &mut draw);
+        assert!(screen.words().iter().any(|s| s == "Page 2 of 2"));
+        screen.click("Watchlist: Favorites", &mut draw);
+        screen.click_text("Watchlist settings", &mut draw);
+        screen.save(&format!("watch-settings-{tag}"), &mut draw);
+        // The heading also answers to "Rows per page". The editable number
+        // is drawn after the preset of the same size.
+        screen.click_top_text("5", &mut draw);
+        assert!(
+            screen.popup_open(),
+            "clicking the number must keep the field open"
+        );
+        screen.frame(vec![egui::Event::Text("3".into())], &mut draw);
+        assert!(
+            screen.words().iter().any(|word| word == "3"),
+            "custom size entry: {:?}",
+            screen.words()
+        );
+        screen.press_key(egui::Key::Enter, &mut draw);
+        screen.press_key(egui::Key::Escape, &mut draw);
+        screen.press_key(egui::Key::Escape, &mut draw);
+        assert!(
+            screen.words().iter().any(|s| s == "Page 1 of 3"),
+            "{:?}",
+            screen.words()
+        );
+        screen.click("Watchlist: Favorites", &mut draw);
+        screen.click_text("Watchlist settings", &mut draw);
+        screen.click_text("Scrolling list", &mut draw);
+        let mut expected = PageSettings::paged(3);
+        expected.enabled = false;
+        assert_eq!(list.display.pages, expected);
+    }
+}
+
+/// The UI pass only. No network, worker, rasterization or file I/O in the timed section.
+/// Run alone with --ignored --nocapture --test-threads=1.
+#[test]
+#[ignore = "reports frame timings"]
+fn thousand_symbol_frames() {
+    use crate::model::watchlist::{PageSettings, WatchlistSortKey};
+    use std::time::Instant;
+    let mut list = Watchlist::new("Thousand");
+    let mut quotes = HashMap::new();
+    for i in 0..1000 {
+        let symbol = format!("SYM{i:04}");
+        let item = WatchlistInstrument::from_market(DataSource::Alpaca, &symbol, &symbol);
+        quotes.insert(
+            item.instrument.key(),
+            quote(100.0 + f64::from(i), 0.5, 900.0),
+        );
+        list.push_unchecked(item);
+    }
+    let flags = Flags::new();
+    let trends = HashMap::new();
+    let lookup = |id: &InstrumentId| quotes.get(&id.key()).cloned();
+    for (name, size, sorted) in [
+        ("scroll", 0, false),
+        ("sorted", 0, true),
+        ("pages", 10, true),
+    ] {
+        if size > 0 {
+            list.display.pages = PageSettings::paged(size);
+        }
+        if sorted {
+            list.display.sort.key = WatchlistSortKey::Last;
+            list.display.sort.ascending = false;
+        }
+        let mut screen = Screen::new(Vec2::new(438.0, 786.0));
+        screen.ctx.set_pixels_per_point(1.0);
+        let mut state = WatchlistSidebarState::default();
+        state.set_shows_detail(false);
+        let input = WatchlistSidebarInput {
+            extra: Extra {
+                revision: Some(Default::default()),
+                ..Default::default()
+            },
+            volume: &|_| None,
+            fundamentals: &|_| None,
+            today: crate::model::chart::events::new_york(0).0,
+            lists: std::slice::from_ref(&list),
+            flags: &flags,
+            quote: &lookup,
+            trends: &trends,
+            focused_market: None,
+            load_failed: false,
+            error: None,
+            import_report: None,
+        };
+        let mut frame = || {
+            screen.run(vec![], |ui| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| {
+                        std::hint::black_box(sidebar::show(ui, &mut state, &input));
+                    });
+            });
+        };
+        for _ in 0..10 {
+            frame();
+        }
+        let mut samples = [0.0; 120];
+        for sample in &mut samples {
+            let started = Instant::now();
+            frame();
+            *sample = started.elapsed().as_secs_f64() * 1_000.0;
+        }
+        samples.sort_by(f64::total_cmp);
+        eprintln!(
+            "{name} 1000 rows, 120 frames, median {:.3} ms, p95 {:.3} ms",
+            samples[60], samples[113]
+        );
     }
 }

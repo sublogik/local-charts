@@ -116,12 +116,6 @@ impl ChartCard {
             && (args.candles.is_empty()
                 || error.kind == local_charts_market::error::ErrorKind::OvernightUnavailable)
         {
-            if error.is_rate_limited()
-                && args.source == DataSource::Ibkr
-                && self.paint_history_preview(painter, rect)
-            {
-                return true;
-            }
             // Waiting for the terminal is not a failure: it shows the busy indicator, not an error.
             if matches!(
                 error.kind,
@@ -145,6 +139,21 @@ impl ChartCard {
                 ) {
                     notice.detail = tr!("The feed did not return complete adjusted prices. Turn off dividend adjustment to see the original bars.").to_owned();
                     notice.retry = true;
+                }
+            }
+            if args.source == DataSource::Ibkr
+                && !self.adjustment_failed
+                && crate::service::ibkr::preview::keeps_preview(error)
+            {
+                if retrying && self.paint_history_preview(painter, rect, true) {
+                    return true;
+                }
+                if !retrying
+                    && let Some(retry) = self.paint_preview_error(ui, rect, &notice, args.chart_id)
+                {
+                    pointer.error_action = retry.then_some(ErrorAction::Retry);
+                    pointer.on_control |= ui.rect_contains_pointer(rect);
+                    return true;
                 }
             }
             pointer.error_action =
@@ -171,7 +180,9 @@ impl ChartCard {
                     theme::text_secondary(),
                 );
             } else if let Some(waited) = args.waited {
-                if args.source == DataSource::Ibkr && self.paint_history_preview(painter, rect) {
+                if args.source == DataSource::Ibkr
+                    && self.paint_history_preview(painter, rect, true)
+                {
                     return true;
                 }
                 let left = loading::SHOWN_AFTER.saturating_sub(waited);

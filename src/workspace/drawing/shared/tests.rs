@@ -9,6 +9,19 @@ use crate::workspace::test_support::{
 use eframe::egui;
 use local_charts_market_core::DataSource;
 
+/// For the app's own tests of tabs that share drawings.
+impl ChartWorkspace {
+    pub(crate) fn share_drawings_in_layout(&mut self) {
+        draw_from_now(self, Some(Reach::Layout));
+    }
+
+    /// Draws a rectangle on the first chart.
+    pub(crate) fn draw_rectangle(&mut self) {
+        let chart = self.charts[0].id;
+        draw(self, chart, 0);
+    }
+}
+
 /// A workspace whose new drawings are shared as `mode`, with one chart holding `own`.
 fn sharing(mode: Reach, own: &[u64]) -> (ChartWorkspace, u64) {
     let mut workspace = empty_workspace(8);
@@ -49,6 +62,10 @@ fn another_chart(workspace: &mut ChartWorkspace) -> u64 {
 
 fn restart(workspace: &ChartWorkspace) -> ChartWorkspace {
     let session = serde_json::to_value(workspace.persisted()).unwrap();
+    restore_row(workspace, session)
+}
+
+fn restore_row(workspace: &ChartWorkspace, session: serde_json::Value) -> ChartWorkspace {
     let saved: PersistedWorkspace = serde_json::from_value(session).unwrap();
     ChartWorkspace::restored(
         saved,
@@ -283,6 +300,37 @@ fn a_layout_deleted_in_another_tab_leaves_each_tab_drawings_of_its_own() {
 }
 
 #[test]
+fn an_unnamed_tab_keeps_an_unrecognized_shared_scope_through_session_saves() {
+    let (mut first, chart) = sharing(Reach::Layout, &[]);
+    let unknown_id = draw(&mut first, chart, 300);
+    let known_id = draw(&mut first, chart, 600);
+    let mut session = serde_json::to_value(first.persisted()).unwrap();
+    let row = session["shared"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == unknown_id)
+        .unwrap();
+    row["scope"] = serde_json::json!({"folder": 3});
+    row["extra"] = serde_json::json!({"alpha": 0.8});
+    let original = row.clone();
+    assert!(stored(&first).is_empty());
+
+    let mut workspace = restore_row(&first, session);
+    workspace.follow_shared_drawings();
+    assert_eq!(ids(&workspace, chart), [known_id]);
+    workspace
+        .watchlist_pane
+        .set_visible(!workspace.watchlist_pane.is_visible());
+    let saved = serde_json::to_value(restart(&workspace).persisted()).unwrap();
+    let rows = saved["shared"].as_array().unwrap();
+    assert!(rows.contains(&original), "the tab holds the only copy");
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().any(|row| row["id"] == known_id));
+    assert!(stored(&workspace).is_empty());
+}
+
+#[test]
 fn a_drawing_shared_in_a_layout_stays_in_it() {
     let (mut workspace, chart) = sharing(Reach::Layout, &[]);
     assert!(workspace.save_named("One".to_owned(), None));
@@ -383,6 +431,38 @@ fn a_copy_of_a_layout_has_its_own_copies() {
     let shown = ids(&workspace, chart);
     assert_eq!(shown.len(), 1);
     assert_ne!(shown[0], drawn, "the copy's own");
+}
+
+#[test]
+fn a_layout_copy_keeps_the_fields_of_a_newer_shared_tool() {
+    let (mut workspace, chart) = sharing(Reach::Layout, &[]);
+    assert!(workspace.save_named("Original".to_owned(), None));
+    let original = draw(&mut workspace, chart, 300);
+    let mut value = serde_json::to_value(&stored(&workspace)[0]).unwrap();
+    value["drawing"] =
+        serde_json::json!({"FutureTool":{"id":original,"since":9999,"shape":"wave"}});
+    let row: SyncedDrawing = serde_json::from_value(value.clone()).unwrap();
+    assert!(row.is_sound());
+    workspace
+        .store
+        .lock()
+        .unwrap()
+        .put_synced_drawings(&[row])
+        .unwrap();
+    assert!(workspace.save_named("Copy".to_owned(), None));
+    let copy = workspace.layout.active_view_id().unwrap();
+    let rows = stored(&workspace);
+    assert_eq!(rows.len(), 2);
+    let other = rows
+        .iter()
+        .find(|d| d.scope == Scope::Layout(copy))
+        .unwrap();
+    assert_ne!(other.id, original);
+    assert!(other.is_sound());
+    value["id"] = other.id.into();
+    value["scope"]["layout"] = copy.into();
+    value["drawing"]["FutureTool"]["id"] = other.id.into();
+    assert_eq!(serde_json::to_value(other).unwrap(), value);
 }
 
 #[test]

@@ -182,6 +182,18 @@ pub fn choose_json(prompt: &str) -> Result<Option<PathBuf>, String> {
     }
 }
 
+/// Asks for an XML file to read.
+pub fn choose_xml(prompt: &str) -> Result<Option<PathBuf>, String> {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        Ok(panel::open(prompt, "XML", &["xml"]))
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        run(&open_script(prompt, &["public.xml"]))
+    }
+}
+
 /// Asks for any one file: the user attaches it to a message and it is read only if it is text.
 pub fn choose_any(prompt: &str) -> Result<Option<PathBuf>, String> {
     #[cfg(any(target_os = "linux", windows))]

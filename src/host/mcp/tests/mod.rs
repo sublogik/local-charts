@@ -376,7 +376,7 @@ fn the_fingerprint_shown_is_that_of_the_identity_the_listener_was_given() {
     host.apply(McpAction::SetBind(lan()));
     let before = host.tls_fingerprint().expect("a fingerprint").to_owned();
 
-    std::fs::remove_file(dir.join(crate::mcp::transport::tls::FILE_NAME)).unwrap();
+    std::fs::remove_file(dir.join(crate::service::tls_identity::MCP.file_name)).unwrap();
     // The stale value is still what the page has until something loads an identity.
     assert_eq!(host.tls_fingerprint(), Some(before.as_str()));
     // `start_server` is what loads it for the listener (the address cannot be bound here, so
@@ -384,9 +384,13 @@ fn the_fingerprint_shown_is_that_of_the_identity_the_listener_was_given() {
     host.settings.enabled = true;
     host.start_server();
     let shown = host.tls_fingerprint().expect("a fingerprint").to_owned();
-    let served = crate::mcp::transport::tls::load_or_create(&dir, "192.0.2.1".parse().unwrap())
-        .unwrap()
-        .fingerprint();
+    let served = crate::service::tls_identity::load_or_create(
+        &crate::service::tls_identity::MCP,
+        &dir,
+        "192.0.2.1".parse::<std::net::IpAddr>().unwrap(),
+    )
+    .unwrap()
+    .fingerprint();
     assert_ne!(shown, before, "a new certificate was made");
     assert_eq!(shown, served, "and the page shows the one that was served");
     let _ = std::fs::remove_dir_all(&dir);
@@ -400,7 +404,11 @@ fn a_certificate_that_cannot_be_loaded_leaves_no_fingerprint_behind() {
     host.tls_dir = Some(dir.clone());
     host.apply(McpAction::SetBind(lan()));
     assert!(host.tls_fingerprint().is_some());
-    std::fs::write(dir.join(crate::mcp::transport::tls::FILE_NAME), "damaged").unwrap();
+    std::fs::write(
+        dir.join(crate::service::tls_identity::MCP.file_name),
+        "damaged",
+    )
+    .unwrap();
     assert!(host.tls_identity().is_err());
     assert_eq!(host.tls_fingerprint(), None, "nothing stale is shown");
     let _ = std::fs::remove_dir_all(&dir);
@@ -434,13 +442,13 @@ fn a_remote_bind_gets_a_saved_certificate_for_its_address_and_loopback_gets_none
     host.tls_dir = Some(dir.clone());
     host.settings = remote_settings();
     let first = host.tls_identity().unwrap().expect("a certificate");
-    assert_eq!(
-        first.address(),
-        "192.0.2.1".parse::<std::net::IpAddr>().unwrap()
-    );
+    assert_eq!(first.address(), "192.0.2.1".parse().ok());
     let again = host.tls_identity().unwrap().expect("the same certificate");
     assert_eq!(first.fingerprint(), again.fingerprint());
-    assert!(dir.join(crate::mcp::transport::tls::FILE_NAME).exists());
+    assert!(
+        dir.join(crate::service::tls_identity::MCP.file_name)
+            .exists()
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

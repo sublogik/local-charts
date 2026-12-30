@@ -59,6 +59,25 @@ impl Sounder for SystemSounder {
     }
 }
 
+/// Measures up to the start of playback, using the real queue with a test
+/// audio device. No audio output or platform player in tests.
+#[cfg(test)]
+pub(crate) fn test_player(play: impl Fn() + Send + 'static) -> impl Sounder {
+    struct Player(queue::Queue);
+    impl Sounder for Player {
+        fn play(&self, _: Sound) {
+            unreachable!()
+        }
+        fn play_alert(&self, choice: AlertSoundChoice) {
+            assert!(self.0.enqueue(queue::Request {
+                sound: choice.sound,
+                count: choice.repeat.count()
+            }));
+        }
+    }
+    Player(queue::Queue::start(move |_| play()))
+}
+
 /// The one line the alert sounds wait in, started by the first of them.
 fn alert_queue() -> &'static queue::Queue {
     static QUEUE: OnceLock<queue::Queue> = OnceLock::new();

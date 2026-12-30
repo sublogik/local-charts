@@ -10,6 +10,15 @@ Choose **Customize** on the start screen or **Templates** above a chart. You can
 4. **Use for new charts** sets the starting point for future charts. **Apply** replaces indicators on the current chart. Open **Charts** first to choose a different chart, several charts or all eligible charts in this layout. Confirm a group replacement to apply it. Undo restores the previous indicators together. Replacing unfinished interactive setups requires confirmation because Undo cannot bring back pending inputs.
 5. In an indicator’s settings, choose **Copy to templates…**. Pick one or more saved templates, or choose **All**. No templates are preselected. Templates with identical settings are hidden. **Add** means the indicator is missing. **Update** replaces its matching copy and preserves other indicators. Select **Review changes** to check the names and actions, then **Copy** to save. **Back** lets you adjust the selection. Open charts and built-in presets stay unchanged. Other unsaved changes in the editor still need to be saved separately.
 
+A template keeps a study's [timeframe choices](indicator-picker.md#layout-and-timeframe-choices).
+It drops the link to its original layout. Applying that template makes independent
+copies. To keep changes in step, use **Whole layout** in the indicator's
+**Visibility** settings or in the chart picker. The template book keeps a
+local recovery copy of these choices in `stock.keptIndicatorRules.v1`, so
+editing a template with an older build cannot erase the choices on the
+others. The normal settings export includes the choices for portable
+indicators and leaves out layout links.
+
 Removing a template does not delete the charts that used it.
 
 Symbols, intervals, drawings and other layouts stay unchanged. On a chart without volume, a template skips the built-in volume studies. A template containing only unavailable volume studies leaves the existing indicators untouched. **Price only** clears indicators on the selected charts.

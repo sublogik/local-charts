@@ -11,8 +11,6 @@ pub mod auth;
 pub mod cancel;
 pub mod limits;
 pub mod seal;
-pub mod tls;
-pub(in crate::mcp) mod tls_protect;
 
 #[cfg(test)]
 pub use crate::http_server::serve;

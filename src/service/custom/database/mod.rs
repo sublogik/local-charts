@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 const RUN_LIMIT: Duration = Duration::from_secs(30);
 /// The most the rows of one run may hold.
 const MAX_BYTES: usize = 64 << 20;
+/// Matches `local_charts_data::decode::MAX_LINE_BYTES`: no row longer than this can be ingested.
+pub(super) const MAX_LINE_BYTES: usize = 1 << 20;
 /// Rows read to propose how to read the rest.
 const SAMPLE_ROWS: usize = 200;
 /// Runs of one pull, each taking up where the one before was cut off.
@@ -33,6 +35,8 @@ struct Table {
     rows: usize,
     /// There were more rows than were taken.
     cut: bool,
+    /// A single row exceeded `MAX_LINE_BYTES`.
+    too_large: bool,
 }
 
 impl Table {
@@ -42,6 +46,7 @@ impl Table {
             lines: Vec::new(),
             rows: 0,
             cut: false,
+            too_large: false,
         }
     }
 
@@ -51,7 +56,19 @@ impl Table {
             self.cut = true;
             return false;
         }
+        let start = self.lines.len();
         database::push_row(&self.columns, values, &mut self.lines);
+        let written = self.lines.len() - start;
+        if written > MAX_LINE_BYTES {
+            self.lines.truncate(start);
+            self.too_large = true;
+            return false;
+        }
+        if self.lines.len() > MAX_BYTES {
+            self.lines.truncate(start);
+            self.cut = true;
+            return false;
+        }
         self.rows += 1;
         true
     }
@@ -86,15 +103,25 @@ fn run(
             if gate.is_closed() {
                 return Err(ImportError::Stopped);
             }
-            Ok(table.unwrap_or_else(|| Table::new(columns)))
+            let table = table.unwrap_or_else(|| Table::new(columns));
+            if table.too_large {
+                return Err(ImportError::Query("a row is too large".to_owned()));
+            }
+            Ok(table)
         }
-        Engine::Postgres { .. } => postgres::run(
-            settings,
-            &query.written(since_ms, now),
-            password,
-            gate,
-            most,
-        ),
+        Engine::Postgres { .. } => {
+            let table = postgres::run(
+                settings,
+                &query.written(since_ms, now),
+                password,
+                gate,
+                most,
+            )?;
+            if table.too_large {
+                return Err(ImportError::Query("a row is too large".to_owned()));
+            }
+            Ok(table)
+        }
     }
 }
 
@@ -156,7 +183,10 @@ fn pull_in_runs(
         // than their time's, series by series say, can hold older ones further on.
         if table.cut && query.asks_since() && sorted.is_none() {
             let time = &source.mapping.time;
-            sorted = Some(query.oldest_first(time.strip_prefix('/').unwrap_or(time)));
+            let column = time
+                .strip_prefix('/')
+                .map_or_else(|| time.clone(), local_charts_data::decode::unescape_pointer);
+            sorted = Some(query.oldest_first(&column));
             continue;
         }
         {

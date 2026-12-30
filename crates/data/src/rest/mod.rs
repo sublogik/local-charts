@@ -668,12 +668,14 @@ impl Pull {
                 rows > 0
             }
             Pagination::Cursor { pointer, .. } => match text_at(body, &pointer)? {
-                Some(cursor) if cursor != self.cursor => {
+                Some(cursor) => {
+                    if !self.visited.insert(cursor.clone()) {
+                        return Err(RestError::Loops);
+                    }
                     self.cursor = cursor;
                     self.next = None;
                     true
                 }
-                Some(_) => return Err(RestError::Loops),
                 None => false,
             },
             Pagination::NextUrl { pointer } => match text_at(body, &pointer)? {

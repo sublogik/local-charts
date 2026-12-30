@@ -18,12 +18,12 @@ use crate::service::net::proxy::{
 use crate::ui::icons::Icon;
 use crate::ui::kit::{Autosave, Tone, destructive_button, field};
 use crate::ui::settings::card::StatusMessage;
-use crate::ui::settings::window::{card, section, status_message};
+use crate::ui::settings::window::{card, reveal, section, status_message};
 use crate::ui::{kit, theme};
 use eframe::egui;
 
 /// What the page asks the host to do.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum NetworkAction {
     SaveProxy {
         config: ProxyConfig,
@@ -32,6 +32,17 @@ pub enum NetworkAction {
     SaveDns(DohConfig),
     /// Try the DNS server of this setting.
     CheckDns(DohConfig),
+}
+
+// Changes may carry a password or API key through the host.
+impl std::fmt::Debug for NetworkAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::SaveProxy { .. } => "SaveProxy",
+            Self::SaveDns(_) => "SaveDns",
+            Self::CheckDns(_) => "CheckDns",
+        })
+    }
 }
 
 pub struct NetworkInput<'a> {
@@ -202,6 +213,14 @@ pub fn body(
     kit::status_badge(ui, &text, tone);
     ui.add_space(18.0);
 
+    // A hidden option leads to the mode switch without changing the current route.
+    if state.draft.mode != ProxyMode::Manual {
+        reveal(ui, tr!("Server"));
+        reveal(ui, tr!("Sign in"));
+    }
+    if state.draft.mode == ProxyMode::Off {
+        reveal(ui, tr!("Skip the proxy"));
+    }
     section(ui, tr!("Proxy"), None, |ui| {
         card(ui, |ui| {
             let options = [

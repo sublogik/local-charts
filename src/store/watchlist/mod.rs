@@ -2,10 +2,12 @@
 //! document table; per-market flags live in `watchlist.flags` and per-list symbol display choices
 //! live in `watchlist.symbolDisplay`.
 
+#[cfg(test)]
+use crate::model::watchlist::WatchlistColumn;
 use crate::model::watchlist::layout::Flags;
 use crate::model::watchlist::text::ImportReport;
 use crate::model::watchlist::{
-    EntryId, MAX_LISTS, Watchlist, WatchlistColumn, WatchlistError, WatchlistFlag,
+    EntryId, MAX_LISTS, PageSettings, Watchlist, WatchlistError, WatchlistFlag,
     WatchlistInstrument, WatchlistSort, WatchlistSymbolDisplay,
 };
 use crate::store::{Document, SharedStore};
@@ -13,7 +15,11 @@ use local_charts_market_core::lock::lock;
 use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::HashMap;
 
-const SYMBOL_DISPLAY_KEY: &str = "watchlist.symbolDisplay";
+// Not on the sync allow-list. A change of device must not change quote demand.
+const PAGES_KEY: &str = "watchlist.pages";
+type PageChoices = HashMap<EntryId, PageSettings>;
+
+pub(crate) const SYMBOL_DISPLAY_KEY: &str = "watchlist.symbolDisplay";
 type SymbolDisplays = HashMap<String, WatchlistSymbolDisplay>;
 
 impl Document for Watchlist {
@@ -148,10 +154,17 @@ pub struct WatchlistStore {
     last_error: Option<String>,
 }
 
-fn apply_symbol_displays(lists: &mut [Watchlist], displays: &SymbolDisplays) {
+fn apply_displays(lists: &mut [Watchlist], displays: &SymbolDisplays, store: &crate::store::Store) {
+    let pages = store.setting::<PageChoices>(PAGES_KEY).unwrap_or_default();
     for list in lists {
-        list.display.symbol_display = displays
-            .get(&list.id.to_string())
+        list.display.pages = pages.get(&list.id).copied().unwrap_or_default();
+        // A new device can receive the setting before it has a Favorites row.
+        let pending = list
+            .is_favorites
+            .then(|| displays.get(crate::sync::record::FAVORITES_ID))
+            .flatten();
+        list.display.symbol_display = pending
+            .or_else(|| displays.get(&list.id.to_string()))
             .copied()
             .unwrap_or_default();
     }
@@ -207,7 +220,7 @@ impl WatchlistStore {
             favorites.is_favorites = true;
             lists.push(favorites);
         }
-        apply_symbol_displays(&mut lists, &symbol_displays);
+        apply_displays(&mut lists, &symbol_displays, &lock(&store));
         let (flags, flags_respelled) = respell_flags(flags);
         let mut this = Self {
             store,
@@ -277,7 +290,7 @@ impl WatchlistStore {
             favorites.is_favorites = true;
             lists.push(favorites);
         }
-        apply_symbol_displays(&mut lists, &self.symbol_displays);
+        apply_displays(&mut lists, &self.symbol_displays, &lock(&self.store));
         self.lists = lists;
         let repaired = self.repair();
         if !had_favorites || repaired {
@@ -333,7 +346,7 @@ impl WatchlistStore {
                             favorites.is_favorites = true;
                             lists.push(favorites);
                         }
-                        apply_symbol_displays(&mut lists, &self.symbol_displays);
+                        apply_displays(&mut lists, &self.symbol_displays, &store);
                         self.lists = lists;
                     }
                     Err(_) => self.load_failed = true,
@@ -369,7 +382,7 @@ impl WatchlistStore {
                 match store.setting_strict::<SymbolDisplays>(SYMBOL_DISPLAY_KEY) {
                     Ok(displays) => {
                         self.symbol_displays = displays.unwrap_or_default();
-                        apply_symbol_displays(&mut self.lists, &self.symbol_displays);
+                        apply_displays(&mut self.lists, &self.symbol_displays, &store);
                     }
                     Err(_) => self.load_failed = true,
                 }
@@ -483,13 +496,15 @@ impl WatchlistStore {
     }
 
     pub fn duplicate_list(&mut self, id: EntryId, name: &str) -> Result<EntryId, WatchlistError> {
-        let copy = self
+        let mut copy = self
             .lists
             .iter()
             .find(|list| list.id == id)
             .map(|list| list.duplicated(name))
             .ok_or(WatchlistError::NotFound)?;
         let display = copy.display.symbol_display;
+        // A copy starts as an independent list on this device.
+        copy.display.pages = PageSettings::default();
         let new_id = self.insert(copy)?;
         if display != WatchlistSymbolDisplay::default() {
             self.symbol_displays.insert(new_id.to_string(), display);
@@ -511,8 +526,12 @@ impl WatchlistStore {
         if list.is_favorites {
             return Ok(false);
         }
+        let had_pages = list.display.pages != PageSettings::default();
         self.lists.retain(|list| list.id != id);
         if self.persist() {
+            if had_pages {
+                let _ = self.save_pages(id, PageSettings::default());
+            }
             if self.symbol_displays.remove(&id.to_string()).is_some() {
                 let _ = self.persist_symbol_displays();
             }
@@ -637,6 +656,7 @@ impl WatchlistStore {
         })
     }
 
+    #[cfg(test)]
     pub fn set_column(
         &mut self,
         list: EntryId,
@@ -649,6 +669,7 @@ impl WatchlistStore {
         })
     }
 
+    #[cfg(test)]
     pub fn set_shows_description(
         &mut self,
         list: EntryId,
@@ -660,6 +681,7 @@ impl WatchlistStore {
         })
     }
 
+    #[cfg(test)]
     pub fn set_shows_chart(&mut self, list: EntryId, shows: bool) -> Result<bool, WatchlistError> {
         self.modify(list, false, |list| {
             list.display.shows_chart = shows;
@@ -667,6 +689,48 @@ impl WatchlistStore {
         })
     }
 
+    pub fn set_pages(
+        &mut self,
+        list: EntryId,
+        pages: PageSettings,
+    ) -> Result<bool, WatchlistError> {
+        if self.load_failed {
+            return Err(WatchlistError::PersistenceUnavailable);
+        }
+        let index = self
+            .lists
+            .iter()
+            .position(|l| l.id == list)
+            .ok_or(WatchlistError::NotFound)?;
+        if self.lists[index].display.pages == pages {
+            return Ok(false);
+        }
+        self.save_pages(list, pages)?;
+        self.lists[index].display.pages = pages;
+        Ok(true)
+    }
+
+    fn save_pages(&mut self, list: EntryId, pages: PageSettings) -> Result<(), WatchlistError> {
+        let store = lock(&self.store);
+        store
+            .in_transaction(|| {
+                let mut choices = store
+                    .setting_strict::<PageChoices>(PAGES_KEY)?
+                    .unwrap_or_default();
+                if pages == PageSettings::default() {
+                    choices.remove(&list);
+                } else {
+                    choices.insert(list, pages);
+                }
+                store.set_setting(PAGES_KEY, &choices)
+            })
+            .map_err(|error| {
+                self.last_error = Some(error.to_string());
+                WatchlistError::SaveFailed
+            })
+    }
+
+    #[cfg(test)]
     pub fn set_symbol_display(
         &mut self,
         list: EntryId,
@@ -684,6 +748,10 @@ impl WatchlistStore {
             return Ok(false);
         }
         self.lists[index].display.symbol_display = display;
+        if self.lists[index].is_favorites {
+            self.symbol_displays
+                .remove(crate::sync::record::FAVORITES_ID);
+        }
         let key = list.to_string();
         if display == WatchlistSymbolDisplay::default() {
             self.symbol_displays.remove(&key);

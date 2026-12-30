@@ -236,6 +236,83 @@ fn the_login_items_heartbeat_is_one_setting_that_the_app_sees_without_reading_th
 }
 
 #[test]
+fn a_busy_alert_view_catches_up_on_quotes_and_completed_bars_without_a_trigger() {
+    use crate::model::alert::health::Coverage;
+    use local_charts_market_core::{Kline, Timeframe};
+
+    let store = Store::open_in_memory().unwrap();
+    let mut host = AlertHost::load(&store, T0);
+    host.watch_view();
+    let view = Mutex::new(AlertHost::load(&store, T0));
+    queue(&store, save(alert(1, btc())), T0);
+    let euro = InstrumentId::new(DataSource::Ibkr, "EUR@IDEALPRO.USD.CASH.1");
+    let fx = alert(2, euro);
+    let market = fx.market();
+    queue(&store, save(fx), T0);
+    host.drain_commands(&store, T0);
+    let start = T0 + 40_000;
+    let now = start + 60_000;
+    host.update_health(AlertRuntimeHealth {
+        owner: AlertRuntimeOwner::App,
+        heartbeat_ms: Some(now),
+        ..Default::default()
+    });
+    assert!(host.save_if_dirty(&store));
+    assert!(host.publish_view(&view, &store, now));
+    let busy = view.lock().unwrap();
+    let initial = busy.chart_rules();
+    for rule in initial.iter() {
+        assert_eq!(busy.health().coverage(rule, now), Coverage::Waiting);
+    }
+
+    let book = WatchlistQuoteBook::default();
+    price(&book, &btc(), 95., now);
+    assert!(
+        host.evaluate_from_book_with_rates(&book, &FxRates::default(), now)
+            .is_empty()
+    );
+    assert!(host.save_if_dirty(&store));
+    assert!(!host.publish_view(&view, &store, now));
+    let candle = Kline {
+        open_time: start,
+        close_time: now - 1,
+        open: 90.,
+        low: 89.,
+        high: 96.,
+        close: 95.,
+        volume: 10.,
+    };
+    assert!(
+        host.engine
+            .replay(&market, Timeframe::MINUTE_1, &[candle], now)
+            .is_empty()
+    );
+    assert!(host.save_if_dirty(&store));
+    drop(busy);
+
+    let expected = [Coverage::Rotating, Coverage::CompletedBars];
+    let coverage = |host: &AlertHost, rules: &[PriceAlert]| {
+        rules
+            .iter()
+            .map(|a| host.health().coverage(a, now))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(coverage(&host, &host.snapshot().alerts), expected);
+    let repaint = host.publish_view(&view, &store, now);
+    let shown = view.lock().unwrap();
+    assert_eq!(coverage(&shown, &shown.snapshot().alerts), expected);
+    assert_eq!(coverage(&shown, &shown.chart_rules()), expected);
+    assert_eq!(coverage(&shown, &initial), [Coverage::Waiting; 2]);
+    assert!(
+        repaint,
+        "a completed evaluation is visible without any event"
+    );
+    assert!(shown.snapshot().history.is_empty());
+    drop(shown);
+    assert!(!host.publish_view(&view, &store, now));
+}
+
+#[test]
 fn a_change_among_many_writes_only_its_own_rows() {
     let store = Store::open_in_memory().unwrap();
     let other = InstrumentId::new(DataSource::Binance, "ETHUSDT");
@@ -257,8 +334,9 @@ fn a_change_among_many_writes_only_its_own_rows() {
     rig.rows_written(&mut seen);
     price(&rig.book, &btc(), 101.0, T0 + 2_000);
     assert_eq!(rig.tick(), 1);
-    // The alert, its trigger and the revision.
-    assert_eq!(rig.rows_written(&mut seen), 3);
+    // The alert, its pending trigger and the revision, then the delivery
+    // outcome and its revision. Effects must follow the first durable commit.
+    assert_eq!(rig.rows_written(&mut seen), 5);
     queue(
         &rig.store.lock().unwrap(),
         AlertRuntimeCommandPayload::Delete(7),
@@ -271,7 +349,112 @@ fn a_change_among_many_writes_only_its_own_rows() {
 }
 
 #[test]
-fn prices_that_cross_nothing_are_saved_every_half_minute_and_before_a_hand_over() {
+fn checkpointed_quotes_are_local_and_block_a_stale_writer() {
+    let store = Store::open_in_memory().unwrap();
+    let mut state = store.ensure_sync_state("PC", "hw").unwrap();
+    state.enabled = true;
+    state.initial_sync_done = true;
+    store.save_sync_state(&state).unwrap();
+    let eth = InstrumentId::new(DataSource::Binance, "ETHUSDT");
+    queue(&store, save(alert(1, btc())), T0);
+    queue(&store, save(alert(2, eth.clone())), T0);
+    let mut owner = AlertHost::load(&store, T0);
+    owner.drain_commands(&store, T0);
+    assert!(owner.save_due(&store, T0));
+    let revision = owner.snapshot().revision;
+    let uploads = store.outbox().unwrap();
+    let mut mirror = AlertHost::load(&store, T0);
+    let mut stale = AlertHost::load(&store, T0);
+    let book = WatchlistQuoteBook::default();
+    price(&book, &btc(), 91., T0 + 1_000);
+    price(&book, &eth, 92., T0 + 1_000);
+    let now = T0 + 2_000;
+    assert!(second(&mut owner, &store, &book, &Post::default(), now).is_empty());
+    assert_eq!(owner.snapshot().revision, revision);
+    assert_eq!(stored(&store).alerts, owner.snapshot().alerts);
+    assert_eq!(store.outbox().unwrap(), uploads);
+    assert!(mirror.reload_from_store(&store, now).is_empty());
+    assert_eq!(mirror.snapshot().alerts, owner.snapshot().alerts);
+
+    let stamp = store.change_stamp();
+    assert!(second(&mut owner, &store, &book, &Post::default(), now + 1).is_empty());
+    assert_eq!(store.change_stamp(), stamp, "no new quotes");
+    let delayed = WatchlistQuoteBook::default();
+    price(&delayed, &btc(), 105., T0 + 500);
+    let old = stale.evaluate_from_book_with_rates(&delayed, &FxRates::default(), now);
+    assert_eq!(old.len(), 1);
+    assert!(!stale.save_due(&store, now));
+    assert!(stored(&store).history.is_empty());
+
+    let rows = || -> i64 {
+        store
+            .raw_connection()
+            .query_row("SELECT count(*) FROM alert_quote_checkpoint", [], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(rows(), 2);
+    queue(&store, AlertRuntimeCommandPayload::Delete(1), now);
+    owner.drain_commands(&store, now);
+    assert!(owner.save_due(&store, now));
+    assert_eq!(rows(), 1);
+    assert!(mirror.reload_from_store(&store, now).is_empty());
+    assert_eq!(mirror.snapshot().alerts, owner.snapshot().alerts);
+    assert_eq!(mirror.snapshot().alerts[0].previous_value, Some(92.));
+    assert!(owner.save_if_dirty(&store));
+    assert_eq!(rows(), 0);
+    assert_eq!(stored(&store).alerts, owner.snapshot().alerts);
+}
+
+#[test]
+fn a_watchlist_checkpoint_follows_the_right_member_across_reordering() {
+    use crate::model::watchlist::{Watchlist, WatchlistInstrument};
+
+    let store = Store::open_in_memory().unwrap();
+    let mut list = Watchlist::new("Pair");
+    let eth = InstrumentId::new(DataSource::Binance, "ETHUSDT");
+    for instrument in [eth.clone(), btc()] {
+        let name = instrument.symbol.clone();
+        list.add(WatchlistInstrument::new(instrument, &name, &name), None)
+            .unwrap();
+    }
+    list.updated_at_ms = T0;
+    let mut rule = alert(1, btc());
+    rule.watch.list = Some(list.id);
+    store
+        .replace_documents("watchlist", &[list.clone()])
+        .unwrap();
+    queue(&store, save(rule), T0);
+    let mut host = AlertHost::load(&store, T0);
+    let book = WatchlistQuoteBook::default();
+    let post = Post::default();
+    price(&book, &eth, 90., T0 + 1_000);
+    price(&book, &btc(), 92., T0 + 1_000);
+    assert!(second(&mut host, &store, &book, &post, T0 + 1_000).is_empty());
+    let revision = host.snapshot().revision;
+    price(&book, &btc(), 95., T0 + 3_000);
+    assert!(second(&mut host, &store, &book, &post, T0 + 3_000).is_empty());
+    assert_eq!(host.snapshot().revision, revision);
+    assert_eq!(stored(&store).alerts, host.snapshot().alerts);
+
+    list.entries.reverse();
+    store.replace_documents("watchlist", &[list]).unwrap();
+    host = AlertHost::load(&store, T0 + 4_000);
+    host.drain_commands(&store, T0 + 4_000);
+    assert!(host.save_due(&store, T0 + 4_000));
+    assert_eq!(stored(&store).alerts, host.snapshot().alerts);
+    host = AlertHost::load(&store, T0 + 4_000);
+    let delayed = WatchlistQuoteBook::default();
+    price(&delayed, &eth, 105., T0 + 2_000);
+    price(&delayed, &btc(), 105., T0 + 2_000);
+    let events = second(&mut host, &store, &delayed, &post, T0 + 5_000);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].asset.instrument, eth);
+}
+
+#[test]
+fn same_side_quotes_checkpoint_only_the_order_between_full_saves() {
     let store = Store::open_in_memory().unwrap();
     queue(&store, save(alert(1, btc())), T0);
     let mut rig = Rig::new(store, AlertRuntimeOwner::App);
@@ -279,14 +462,17 @@ fn prices_that_cross_nothing_are_saved_every_half_minute_and_before_a_hand_over(
     rig.tick();
     let mut seen = 0;
     rig.rows_written(&mut seen);
+    let revision = rig.host.snapshot().revision;
     let mut writes = Vec::new();
     for n in 0..90 {
         price(&rig.book, &btc(), 91.0 + f64::from(n % 5), rig.now + 1_000);
         rig.tick();
         writes.push(rig.rows_written(&mut seen));
     }
-    assert_eq!(writes.iter().filter(|rows| **rows > 0).count(), 2);
-    assert_eq!(writes.iter().sum::<u64>(), 4, "the alert and the revision");
+    assert_eq!(rig.host.snapshot().revision, revision + 2);
+    assert_eq!(writes.iter().filter(|&&rows| rows == 1).count(), 88);
+    // Both complete saves also retire the previous quote row.
+    assert_eq!(writes.iter().filter(|&&rows| rows == 3).count(), 2);
     price(&rig.book, &btc(), 99.0, rig.now + 1_000);
     rig.tick();
     rig.host.save_if_dirty(&rig.store.lock().unwrap());
@@ -300,6 +486,39 @@ fn prices_that_cross_nothing_are_saved_every_half_minute_and_before_a_hand_over(
 }
 
 #[test]
+fn a_late_quote_after_a_crash_does_not_consume_a_one_shot() {
+    for restart in [false, true] {
+        let store = Store::open_in_memory().unwrap();
+        let mut once = alert(1, btc());
+        once.frequency = AlertFrequency::Once;
+        queue(&store, save(once), T0);
+        let mut host = AlertHost::load(&store, T0);
+        let step = |host: &mut AlertHost, last, at: i64, received: i64| {
+            // A fresh book each time so an older message reaches the engine after a restart.
+            let book = WatchlistQuoteBook::default();
+            price(&book, &btc(), last, T0 + at);
+            second(host, &store, &book, &Post::default(), T0 + received)
+        };
+        host.drain_commands(&store, T0);
+        assert!(host.save_due(&store, T0));
+        assert!(step(&mut host, 90., 1_000, 1_000).is_empty());
+        assert!(step(&mut host, 95., 11_000, 11_000).is_empty());
+        if restart {
+            host = AlertHost::load(&store, T0 + 12_000);
+        }
+        assert!(
+            step(&mut host, 105., 6_000, 13_000).is_empty(),
+            "a delayed crossing fired after restart={restart}"
+        );
+        assert_eq!(host.snapshot().alerts[0].state, AlertState::Active);
+        // A genuinely newer quote can arrive late too. The restart clock is not a cutoff.
+        assert_eq!(step(&mut host, 106., 11_500, 14_000).len(), 1);
+        assert_eq!(host.snapshot().alerts[0].state, AlertState::Triggered);
+        assert_eq!(host.snapshot().history.len(), 1);
+    }
+}
+
+#[test]
 fn a_crossing_right_after_a_crash_fires_once() {
     let store = Store::open_in_memory().unwrap();
     queue(&store, save(alert(1, btc())), T0);
@@ -308,7 +527,7 @@ fn a_crossing_right_after_a_crash_fires_once() {
         price(&rig.book, &btc(), last, rig.now + 1_000);
         rig.tick();
     }
-    // 98 is not in the store; that the price is back under the level is.
+    // The full document can still say 99. The local quote checkpoint carries 98.
     let history = rig.host.snapshot().history.len();
     rig.crash();
     price(&rig.book, &btc(), 101.0, rig.now + 1_000);
@@ -433,9 +652,7 @@ fn a_runtime_killed_after_any_second_fires_what_an_unbroken_one_does() {
         let mut own_at = T0;
         for step in 1..=150 {
             let now = T0 + step * 1_000;
-            // An alert resumed between two quotes ignores the one it judged before it was paused,
-            // if it still knows which that was. Up to half a minute of that is what a crash
-            // loses, so here a resume always comes with news.
+            // Exercise edits with a fresh value even on the markets that usually stand still.
             let edits = dice.roll(6) == 0;
             random_quotes(&mut dice, &book, &mut own_at, now, edits);
             if edits {
@@ -707,6 +924,42 @@ fn a_second_process_takes_over_where_the_first_left_off() {
 }
 
 #[test]
+fn simultaneous_watchlist_crossings_choose_the_same_one_shot_market() {
+    use crate::model::watchlist::{Watchlist, WatchlistInstrument};
+    use local_charts_market_core::lock::lock;
+    let mut rig = Rig::new(Store::open_in_memory().unwrap(), AlertRuntimeOwner::App);
+    let mut list = Watchlist::new("Pair");
+    let eth = InstrumentId::new(DataSource::Binance, "ETHUSDT");
+    for instrument in [eth.clone(), btc()] {
+        let name = instrument.symbol.clone();
+        list.add(WatchlistInstrument::new(instrument, &name, &name), None)
+            .unwrap();
+    }
+    list.updated_at_ms = T0;
+    let mut rule = alert(1, btc());
+    rule.frequency = AlertFrequency::Once;
+    rule.watch.list = Some(list.id);
+    lock(&rig.store)
+        .replace_documents("watchlist", &[list])
+        .unwrap();
+    queue(&lock(&rig.store), save(rule), T0);
+    assert_eq!(rig.tick(), 0);
+
+    for (last, fired) in [(95., 0), (105., 1)] {
+        let quote = WatchlistQuote {
+            last: Some(last),
+            timestamp_ms: Some(rig.now + 1_000),
+            freshness: Freshness::Live,
+            ..Default::default()
+        };
+        rig.book
+            .apply([(eth.key(), quote.clone()), (btc().key(), quote)].into());
+        assert_eq!(rig.tick(), fired);
+    }
+    assert_eq!(rig.host.snapshot().history[0].asset.instrument, btc());
+}
+
+#[test]
 fn a_resumed_or_edited_alert_still_crosses_from_the_price_that_stood_there() {
     let path = database("alert-resumed");
     let mut rig = Rig::new(Store::open(&path).unwrap(), AlertRuntimeOwner::App);
@@ -782,4 +1035,57 @@ fn a_resumed_alert_waits_for_a_price_from_after_the_pause() {
     assert_eq!(look(&[], 105.0, T0 + 1_000), 0, "it was there already");
     assert_eq!(look(&[], 99.0, T0 + 2_000), 0);
     assert_eq!(look(&[], 101.0, T0 + 3_000), 1);
+}
+
+#[test]
+fn resumed_ibkr_crossings_require_a_price_confirmed_since_activation() {
+    use local_charts_market_core::lock::lock;
+    use local_charts_market_core::market::quote::{MarketDataKind, QuoteDelivery};
+    for reconfirmed in [false, true] {
+        let mut rig = Rig::new(Store::open_in_memory().unwrap(), AlertRuntimeOwner::App);
+        let aapl = InstrumentId::new(DataSource::Ibkr, "AAPL");
+        let post = |rig: &Rig, price, trade, received| {
+            let quote = WatchlistQuote {
+                last: Some(price),
+                timestamp_ms: Some(trade),
+                freshness: Freshness::Live,
+                delivery: Some(QuoteDelivery {
+                    kind: MarketDataKind::Realtime,
+                    received_at_ms: received,
+                }),
+                ..Default::default()
+            };
+            rig.book.apply(HashMap::from([(aapl.key(), quote)]));
+        };
+        queue(&lock(&rig.store), save(alert(1, aapl.clone())), rig.now);
+        let first = T0 + 1_000;
+        post(&rig, 95., first, first);
+        assert_eq!(rig.tick(), 0);
+        for state in [AlertState::Paused, AlertState::Active] {
+            let change = AlertRuntimeCommandPayload::SetState {
+                id: 1,
+                state,
+                baseline: None,
+            };
+            queue(&lock(&rig.store), change, rig.now);
+            if state == AlertState::Active && reconfirmed {
+                // A new snapshot can confirm the very same trade.
+                post(&rig, 95., first, rig.now + 500);
+            }
+            assert_eq!(rig.tick(), 0);
+        }
+        // A dormant book can still hold a recent price the supplier never reconfirmed.
+        let mut trade = |price| {
+            let at = rig.now + 1_000;
+            post(&rig, price, at, at);
+            rig.tick()
+        };
+        assert_eq!(
+            trade(106.),
+            usize::from(reconfirmed),
+            "reconfirmed={reconfirmed}"
+        );
+        assert_eq!(trade(97.), 0);
+        assert_eq!(trade(107.), 1, "a later actual crossing is still judged");
+    }
 }

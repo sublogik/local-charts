@@ -186,6 +186,124 @@ fn database_without_the_id_tag_column_is_upgraded() {
 }
 
 #[test]
+fn database_without_event_seq_columns_is_upgraded_and_clears_ack_seq_on_reset() {
+    let store = Store::open_in_memory().unwrap();
+    store
+        .connection
+        .execute_batch(
+            "ALTER TABLE sync_entity DROP COLUMN ack_seq;
+             ALTER TABLE sync_inbox DROP COLUMN event_seq;",
+        )
+        .unwrap();
+    store.create_sync_schema().unwrap();
+    let mut state = store.ensure_sync_state("Mac", "hw").unwrap();
+    state.enabled = true;
+    store.save_sync_state(&state).unwrap();
+
+    let kind = EntityKind::PortfolioTransaction;
+    store.queue_entity_upsert(kind, "10", "10").unwrap();
+    let seq = store.outbox().unwrap()[0].seq;
+    store
+        .ack_saved(
+            seq,
+            kind,
+            "10",
+            "hash-1",
+            CloudVersion {
+                system_fields: &[1],
+                server_modified_ms: Some(1_000),
+            },
+            1_000,
+        )
+        .unwrap();
+    assert!(
+        store
+            .entity_meta(kind, "10")
+            .unwrap()
+            .unwrap()
+            .ack_seq
+            .is_some()
+    );
+
+    store
+        .link_entity(&EntityLink {
+            kind,
+            sync_id: "10".into(),
+            local_id: "10".into(),
+            synced_hash: "hash-2".into(),
+            system_fields: vec![2],
+            server_modified_ms: Some(2_000),
+            base_payload: None,
+            revision: 2,
+            origin_device: "other".into(),
+            now_ms: 2_000,
+        })
+        .unwrap();
+    assert_eq!(
+        store.entity_meta(kind, "10").unwrap().unwrap().ack_seq,
+        None
+    );
+
+    store.queue_entity_upsert(kind, "10", "10").unwrap();
+    let seq = store.outbox().unwrap()[0].seq;
+    store
+        .ack_saved(
+            seq,
+            kind,
+            "10",
+            "hash-3",
+            CloudVersion {
+                system_fields: &[3],
+                server_modified_ms: Some(3_000),
+            },
+            3_000,
+        )
+        .unwrap();
+    assert!(
+        store
+            .entity_meta(kind, "10")
+            .unwrap()
+            .unwrap()
+            .ack_seq
+            .is_some()
+    );
+    store.forget_synced(kind, "10").unwrap();
+    assert_eq!(
+        store.entity_meta(kind, "10").unwrap().unwrap().ack_seq,
+        None
+    );
+
+    store.queue_entity_upsert(kind, "10", "10").unwrap();
+    let seq = store.outbox().unwrap()[0].seq;
+    store
+        .ack_saved(
+            seq,
+            kind,
+            "10",
+            "hash-4",
+            CloudVersion {
+                system_fields: &[4],
+                server_modified_ms: Some(4_000),
+            },
+            4_000,
+        )
+        .unwrap();
+    assert!(
+        store
+            .entity_meta(kind, "10")
+            .unwrap()
+            .unwrap()
+            .ack_seq
+            .is_some()
+    );
+    store.tombstone_entity(kind, "10", "10", 5_000).unwrap();
+    assert_eq!(
+        store.entity_meta(kind, "10").unwrap().unwrap().ack_seq,
+        None
+    );
+}
+
+#[test]
 fn state_round_trips() {
     let store = Store::open_in_memory().unwrap();
     let mut state = store.ensure_sync_state("Mac", "hw").unwrap();

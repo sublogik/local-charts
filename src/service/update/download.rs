@@ -45,25 +45,27 @@ pub fn get_within(
     timeout: Duration,
     progress: &dyn Fn(u64),
 ) -> Result<Vec<u8>, DownloadError> {
-    let agent = crate::service::net::agent::for_url(url, |config| {
-        config
-            .timeout_global(Some(timeout))
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .https_only(true)
-    });
-    fetch(&agent, url, max_bytes, &allowed_url, progress)
+    let make_agent = |target: &str| {
+        crate::service::net::agent::for_url(target, |config| {
+            config
+                .timeout_global(Some(timeout))
+                .http_status_as_error(false)
+                .max_redirects(0)
+                .max_redirects_will_error(false)
+                .https_only(true)
+        })
+    };
+    fetch(make_agent, url, max_bytes, &allowed_url, progress)
 }
 
 fn fetch(
-    agent: &ureq::Agent,
+    make_agent: impl Fn(&str) -> ureq::Agent,
     url: &str,
     max_bytes: u64,
     allowed: &dyn Fn(&str) -> bool,
     progress: &dyn Fn(u64),
 ) -> Result<Vec<u8>, DownloadError> {
-    fetch_into(agent, url, max_bytes, allowed, |reader| {
+    fetch_into(make_agent, url, max_bytes, allowed, |reader| {
         read_counting(reader, progress)
     })
 }
@@ -75,19 +77,21 @@ pub(super) fn stream<T>(
     max_bytes: u64,
     write: impl FnOnce(&mut dyn Read) -> Result<T, DownloadError>,
 ) -> Result<T, DownloadError> {
-    let agent = crate::service::net::agent::for_url(url, |config| {
-        config
-            .timeout_global(Some(TIMEOUT))
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .https_only(true)
-    });
-    fetch_into(&agent, url, max_bytes, &allowed_url, write)
+    let make_agent = |target: &str| {
+        crate::service::net::agent::for_url(target, |config| {
+            config
+                .timeout_global(Some(TIMEOUT))
+                .http_status_as_error(false)
+                .max_redirects(0)
+                .max_redirects_will_error(false)
+                .https_only(true)
+        })
+    };
+    fetch_into(make_agent, url, max_bytes, &allowed_url, write)
 }
 
 fn fetch_into<T>(
-    agent: &ureq::Agent,
+    make_agent: impl Fn(&str) -> ureq::Agent,
     url: &str,
     max_bytes: u64,
     allowed: &dyn Fn(&str) -> bool,
@@ -98,6 +102,7 @@ fn fetch_into<T>(
         if !allowed(&url) {
             return Err(DownloadError::UnexpectedAddress);
         }
+        let agent = make_agent(&url);
         let mut response = agent
             .get(&url)
             .header(
@@ -276,8 +281,12 @@ mod tests {
     #[test]
     fn a_checked_redirect_chain_is_followed() {
         let (base, thread) = serve(vec![redirect("/next"), ok("zip-bytes")]);
+        let seen = std::cell::RefCell::new(Vec::new());
         let body = fetch(
-            &agent(),
+            |target| {
+                seen.borrow_mut().push(target.to_owned());
+                agent()
+            },
             &format!("{base}/start"),
             100,
             &local_only,
@@ -285,14 +294,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(body, b"zip-bytes");
+        assert_eq!(
+            seen.into_inner(),
+            vec![format!("{base}/start"), format!("{base}/next")]
+        );
         thread.join().unwrap();
     }
 
     #[test]
     fn a_redirect_to_another_host_is_refused_without_connecting() {
         let (base, thread) = serve(vec![redirect("http://169.254.169.254/latest")]);
+        let seen = std::cell::RefCell::new(Vec::new());
         let error = fetch(
-            &agent(),
+            |target| {
+                seen.borrow_mut().push(target.to_owned());
+                agent()
+            },
             &format!("{base}/start"),
             100,
             &local_only,
@@ -300,6 +317,7 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(error, DownloadError::UnexpectedAddress), "{error}");
+        assert_eq!(seen.into_inner(), vec![format!("{base}/start")]);
         thread.join().unwrap();
     }
 
@@ -309,7 +327,7 @@ mod tests {
         let (base, thread) = serve(vec![ok(&body)]);
         let seen = std::cell::RefCell::new(Vec::new());
         let bytes = fetch(
-            &agent(),
+            |_| agent(),
             &format!("{base}/a"),
             300_000,
             &local_only,
@@ -328,7 +346,7 @@ mod tests {
         let replies = (0..=MAX_HOPS).map(|_| redirect("/again")).collect();
         let (base, thread) = serve(replies);
         let error = fetch(
-            &agent(),
+            |_| agent(),
             &format!("{base}/start"),
             100,
             &local_only,
@@ -345,12 +363,13 @@ mod tests {
         let (base, thread) = serve(vec![
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned(),
         ]);
-        let error = fetch(&agent(), &format!("{base}/a"), 100, &local_only, &|_| {}).unwrap_err();
+        let error =
+            fetch(|_| agent(), &format!("{base}/a"), 100, &local_only, &|_| {}).unwrap_err();
         assert!(matches!(error, DownloadError::Status(404)), "{error}");
         assert_eq!(error.to_string(), "Download failed: HTTP 404.");
         thread.join().unwrap();
         let (base, thread) = serve(vec![ok("0123456789")]);
-        assert!(fetch(&agent(), &format!("{base}/a"), 3, &local_only, &|_| {}).is_err());
+        assert!(fetch(|_| agent(), &format!("{base}/a"), 3, &local_only, &|_| {}).is_err());
         thread.join().unwrap();
     }
 }

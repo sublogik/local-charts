@@ -61,7 +61,7 @@ plot(gated, \"gated\")
             .plots
             .iter()
             .find(|plot| plot.title.as_deref() == Some(title))
-            .map(|plot| plot.values.clone())
+            .map(|plot| plot.values.to_vec())
             .expect("plot")
     };
     (find("always"), find("gated"))

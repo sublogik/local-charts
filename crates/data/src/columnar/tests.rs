@@ -164,6 +164,35 @@ fn a_file_is_proposed_and_read_into_a_series() {
 }
 
 #[test]
+fn lane_d2_parquet_ingests_the_same_literal_price_as_its_preview() {
+    let mut table = Table::open(file(Compression::SNAPPY, 1)).unwrap();
+    // The decoded schema has two distinct flat columns, "price" (0.5) and "/price" (-1.25).
+    table.columns[4] = "/price".to_owned();
+    let found = detect_table(&table).unwrap();
+    let shown = found.rows[0][4].parse::<f64>().unwrap();
+    assert_eq!(shown, -1.25);
+    let mut mapping = found.mapping.unwrap();
+    mapping.values = ValueColumns::Ticks {
+        price: found.columns[4].clone(),
+    };
+    let code = SymbolCode::parse("TRADES").unwrap();
+    let series = [SymbolDefinition::new(code.clone(), "s", DataKind::Ticks)];
+    let mut ingest = Ingest::new(&found.format, &mapping, &Default::default(), &series).unwrap();
+    let store = MemoryStore::new();
+    ingest
+        .table(&table, 0, || true, &mut |code, batch| {
+            store.write(code, batch).map(|_| ())
+        })
+        .unwrap()
+        .unwrap();
+    let held = store.read(&code, Range::default()).unwrap();
+    let Values::Tick { price } = held[0].values else {
+        panic!("expected a tick")
+    };
+    assert_eq!(price, shown);
+}
+
+#[test]
 fn a_damaged_file_is_an_error_and_not_a_crash() {
     let whole = file(Compression::SNAPPY, 50);
     assert!(Table::open(b"PAR1 not really PAR1".to_vec()).is_err());
@@ -219,4 +248,121 @@ fn half_precision_numbers() {
     assert_eq!(half(0xc000), -2.0);
     assert_eq!(half(0x0001), 2f64.powi(-24));
     assert!(half(0x7e00).is_nan());
+}
+
+#[test]
+fn oversized_reads_and_decoded_batches_are_refused() {
+    struct Huge;
+    impl Ranges for Huge {
+        fn size(&self) -> u64 {
+            u64::MAX
+        }
+        fn read(&self, _: u64, _: usize) -> Result<Vec<u8>, String> {
+            Err("must not ask the source for more than the read cap".to_owned())
+        }
+    }
+    let error = Chunks(Arc::new(Huge))
+        .get_bytes(0, MAX_READ_BYTES + 1)
+        .unwrap_err();
+    assert!(
+        !error.to_string().contains("must not ask"),
+        "expected read cap refusal before calling source, got: {error}"
+    );
+
+    struct Bounded;
+    impl Ranges for Bounded {
+        fn size(&self) -> u64 {
+            128 << 20
+        }
+        fn read(&self, _: u64, _: usize) -> Result<Vec<u8>, String> {
+            Err("reached source".to_owned())
+        }
+    }
+    let error = Chunks(Arc::new(Bounded))
+        .get_bytes(0, 80 << 20)
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("reached source"),
+        "expected an 80 MiB read inside an allowed row group to reach source, got: {error}"
+    );
+    let eof = Chunks(Arc::new(Bounded))
+        .get_bytes(100 << 20, 80 << 20)
+        .unwrap_err();
+    assert!(
+        matches!(eof, ParquetError::EOF(_)),
+        "expected EOF past file length without calling source, got: {eof}"
+    );
+
+    // Two 36 KB string columns x 1024 rows compress to a few KB with Zstd, but decode to ~72 MiB.
+    let schema = Arc::new(
+        parse_message_type("message wide { required binary a (UTF8); required binary b (UTF8); }")
+            .unwrap(),
+    );
+    let properties = WriterProperties::builder()
+        .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .build();
+    let mut bytes = Vec::new();
+    let mut writer = SerializedFileWriter::new(&mut bytes, schema, Arc::new(properties)).unwrap();
+    let mut group = writer.next_row_group().unwrap();
+    let cell = ByteArray::from(vec![b'a'; 36 * 1024]);
+    let cells = vec![cell; ROWS];
+    for _ in 0..2 {
+        let mut column = group.next_column().unwrap().unwrap();
+        column
+            .typed::<ByteArrayType>()
+            .write_batch(&cells, None, None)
+            .unwrap();
+        column.close().unwrap();
+    }
+    group.close().unwrap();
+    writer.close().unwrap();
+    let table = Table::open(bytes).unwrap();
+    let result = table.read(|_| true);
+    assert!(
+        result.is_err(),
+        "expected batch byte cap to refuse ~72 MiB decoded batch"
+    );
+
+    // A single column whose 1024 strings exceed 64 MiB must fail inside `column()`.
+    let single_schema =
+        Arc::new(parse_message_type("message single { required binary a (UTF8); }").unwrap());
+    let mut single_bytes = Vec::new();
+    let mut writer = SerializedFileWriter::new(
+        &mut single_bytes,
+        single_schema,
+        Arc::new(
+            WriterProperties::builder()
+                .set_compression(Compression::ZSTD(ZstdLevel::default()))
+                .build(),
+        ),
+    )
+    .unwrap();
+    let mut group = writer.next_row_group().unwrap();
+    let big_cells = vec![ByteArray::from(vec![b'b'; 72 * 1024]); ROWS];
+    let mut col = group.next_column().unwrap().unwrap();
+    col.typed::<ByteArrayType>()
+        .write_batch(&big_cells, None, None)
+        .unwrap();
+    col.close().unwrap();
+    group.close().unwrap();
+    writer.close().unwrap();
+    let single_table = Table::open(single_bytes).unwrap();
+    assert!(
+        single_table.read(|_| true).is_err(),
+        "expected single oversized ByteArray column to be refused during decoding"
+    );
+
+    assert!(check_group_sizes(-1, 1, &[]).is_err());
+    assert!(check_group_sizes(1, -1, &[]).is_err());
+    assert!(check_group_sizes(1, 1, &[(-1, 1)]).is_err());
+    assert!(check_group_sizes(1, 1, &[(1, MAX_GROUP_BYTES + 1)]).is_err());
+    assert!(check_group_sizes(1, 1, &[(0, MAX_GROUP_BYTES), (0, 1)]).is_err());
+    assert!(check_group_sizes(100, 10, &[(50, 100)]).is_ok());
+}
+
+#[test]
+fn out_of_range_parquet_dates_become_null() {
+    assert_eq!(date(i32::MAX), Value::Null);
+    assert_eq!(date(i32::MIN), Value::Null);
+    assert_eq!(date(19_787), Value::String("2024-03-05".to_owned()));
 }

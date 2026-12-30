@@ -502,6 +502,52 @@ fn nothing_that_scripts_or_agents_reach_can_touch_a_broker() {
     }
 }
 
+/// The person's own accounts are theirs to look at: no script, agent, alert, assistant or phone
+/// reads a position, an order or a trade, and none may ever reach the port that will send one.
+#[test]
+fn nothing_that_scripts_or_agents_reach_can_see_an_account() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    for area in [
+        "mcp",
+        "pine",
+        "pine_studio",
+        "link",
+        "model/alert",
+        "model/doji",
+        "model/link",
+        "model/mcp",
+        "host/alert",
+        "host/doji",
+        "host/link",
+        "host/mcp",
+        "host/pine",
+        "service/doji",
+        "service/llm",
+        "service/webhook",
+    ] {
+        let path = root.join(area);
+        if path.is_dir() {
+            rust_files(&path, &mut files);
+        }
+    }
+    assert!(files.len() > 100, "the folders are there");
+    for (name, text) in files {
+        for door in [
+            "trading::ibkr",
+            "gateway_trading",
+            "account_reader",
+            "host::account",
+            "AccountHost",
+            "store::trade",
+            "trade_index",
+            "ui::account",
+        ] {
+            assert!(!text.contains(door), "{name} names `{door}`");
+        }
+    }
+}
+
 /// The application names no particular broker where it draws or stores broker state: the list
 /// comes from the crate's registry, and a new broker needs no change here.
 #[test]

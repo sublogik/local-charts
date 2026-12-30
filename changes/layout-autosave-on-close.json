@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 10,
+    "text": {
+      "en": "Autosave now saves background tabs and finishes saving layouts before a tab, window or the app closes. If saving fails, the tab stays open.",
+      "de": "Autosave speichert jetzt auch Tabs im Hintergrund und sichert Layouts, bevor ein Tab, ein Fenster oder die App geschlossen wird. Schlägt das Speichern fehl, bleibt der Tab offen.",
+      "es": "El autoguardado ya guarda las pestañas en segundo plano y termina de guardar los diseños antes de cerrar una pestaña, una ventana o la aplicación. Si falla, la pestaña sigue abierta.",
+      "hi": "ऑटोसेव अब बैकग्राउंड के टैब भी सहेजता है और टैब, विंडो या ऐप बंद होने से पहले लेआउट सहेज लेता है। अगर लेआउट सहेजा नहीं जा सके, तो टैब खुला रहता है।",
+      "pl": "Autozapis obejmuje teraz karty w tle i kończy zapisywanie układów przed zamknięciem karty, okna lub aplikacji. Jeśli zapis się nie powiedzie, karta pozostaje otwarta.",
+      "ru": "Автосохранение теперь работает и на фоновых вкладках и сохраняет макеты перед закрытием вкладки, окна или приложения. Если сохранить макет не удалось, вкладка остаётся открытой.",
+      "zh": "自动保存现在也适用于后台标签页，并会在关闭标签页、窗口或应用前完成布局保存。保存失败时，标签页会保持打开。",
+      "zh-Hant": "自動儲存現在也適用於背景分頁，並會在關閉分頁、視窗或 App 前完成版面配置的儲存。儲存失敗時，分頁會保持開啟。"
+    }
+  }
+]

@@ -263,7 +263,8 @@ impl DrawingProperties {
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if kit::push_button(ui, Some(Icon::Undo), tr!("Restore defaults"), true).clicked() {
+            if kit::push_button(ui, Some(Icon::ResetView), tr!("Restore defaults"), true).clicked()
+            {
                 fib.restore_levels(self.tool);
             }
         });

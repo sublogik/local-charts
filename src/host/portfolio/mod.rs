@@ -10,6 +10,7 @@ pub mod import_flow;
 pub mod valuation;
 
 use crate::clock::now_ms;
+use crate::model::pages::PageSettings;
 use crate::model::portfolio::gaps::KeyState;
 use crate::model::portfolio::history::{
     Bases, RebuiltHistory, rebuild_start, transactions_fingerprint,
@@ -58,6 +59,8 @@ pub struct PortfolioHost {
     revision: u64,
     /// Until when a wake-up for a saved key that could not be stored is not tried again.
     keys_paused_until: i64,
+    /// Whether the positions are one list or in pages.
+    position_pages: PageSettings,
     /// A worker finding out whether the keys marks wait for are saved, which a frame cannot.
     sampling: Option<Pending<()>>,
 }
@@ -106,6 +109,11 @@ impl PortfolioHost {
     }
 
     pub fn load(store: SharedStore) -> Self {
+        let position_pages = store
+            .lock()
+            .ok()
+            .and_then(|store| store.setting(POSITION_PAGES_KEY))
+            .unwrap_or_default();
         let loaded = store
             .lock()
             .map_err(|_| PortfolioHostError::StoreUnavailable)
@@ -123,6 +131,7 @@ impl PortfolioHost {
                 history: HistoryRebuilder::default(),
                 bases: Bases::default(),
                 revision: 0,
+                position_pages,
                 keys_paused_until: 0,
                 sampling: None,
             },
@@ -134,6 +143,7 @@ impl PortfolioHost {
                 history: HistoryRebuilder::default(),
                 bases: Bases::default(),
                 revision: 0,
+                position_pages,
                 keys_paused_until: 0,
                 sampling: None,
             },
@@ -371,18 +381,26 @@ impl PortfolioHost {
 
     // MARK: Preferences
 
+    /// Whether the positions are one list or in pages, on this device and for every portfolio.
+    pub fn position_pages(&self) -> PageSettings {
+        self.position_pages
+    }
+
+    pub fn set_position_pages(&mut self, pages: PageSettings) {
+        self.position_pages = pages;
+        let saved = self.save_setting(|store| store.set_setting(POSITION_PAGES_KEY, &pages));
+        self.report(saved);
+    }
+
     /// Whether amounts are hidden. Stored on its own, so it outlives any ledger change.
     pub fn privacy_mode(&self) -> bool {
-        self.store
-            .lock()
-            .ok()
-            .and_then(|store| store.setting::<bool>(PRIVACY_KEY))
-            .unwrap_or(false)
+        self.store.lock().map_or(true, |store| store.privacy_mode())
     }
 
     /// A choice that cannot be saved would come back reverted after a restart: say so.
     pub fn set_privacy_mode(&mut self, on: bool) {
-        let saved = self.save_setting(|store| store.set_setting(PRIVACY_KEY, &on));
+        let saved =
+            self.save_setting(|store| store.set_setting(crate::store::portfolio::PRIVACY_KEY, &on));
         self.report(saved);
     }
 
@@ -623,7 +641,8 @@ impl PortfolioHost {
     }
 }
 
-const PRIVACY_KEY: &str = "portfolio.privacyMode";
+/// Device-local, like the watchlists' own choices.
+const POSITION_PAGES_KEY: &str = "portfolio.positionPages";
 const REPORTING_KEY: &str = "portfolio.reportingCurrencies";
 
 /// The currency chosen per selection, keyed by `preference_key`.

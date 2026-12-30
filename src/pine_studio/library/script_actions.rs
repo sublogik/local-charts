@@ -66,7 +66,7 @@ pub(in crate::pine_studio) fn script_groups(
         vec![
             row(
                 ScriptAction::Favorite,
-                if favorite { Icon::Star } else { Icon::StarFill },
+                if favorite { Icon::StarFill } else { Icon::Star },
                 if favorite {
                     tr!("Remove Favorite")
                 } else {
@@ -77,13 +77,18 @@ pub(in crate::pine_studio) fn script_groups(
             row(ScriptAction::Rename, Icon::Pencil, tr!("Rename…"), false),
             row(
                 ScriptAction::Duplicate,
-                Icon::CopyDoc,
+                Icon::Duplicate,
                 tr!("Duplicate"),
                 false,
             ),
         ],
         vec![
-            row(ScriptAction::ShowInFileManager, Icon::Books, show_in, false),
+            row(
+                ScriptAction::ShowInFileManager,
+                Icon::Folder,
+                show_in,
+                false,
+            ),
             row(ScriptAction::Export, Icon::ShareUp, tr!("Export…"), false),
         ],
     ];
@@ -97,7 +102,7 @@ pub(in crate::pine_studio) fn script_groups(
             ),
             row(
                 ScriptAction::CreateAlert,
-                Icon::Bell,
+                Icon::BellPlus,
                 tr!("Create Alert"),
                 false,
             ),

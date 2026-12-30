@@ -51,7 +51,7 @@ impl ChartWorkspace {
         if instance.tables_below {
             Some(true)
         } else {
-            (instance.visible
+            (instance.runs_on(Some(chart.timeframe_in(self.shared_timeframe)))
                 && self
                     .current_tables(chart, instance)
                     .is_ok_and(|tables| tables.iter().any(|table| !table.cells.is_empty())))
@@ -82,12 +82,9 @@ impl ChartWorkspace {
         }
         let mut entries = Vec::new();
         for (index, chart) in self.charts.iter().enumerate() {
-            for instance in chart
-                .chart
-                .pine_instances()
-                .iter()
-                .filter(|i| i.visible && i.tables_below)
-            {
+            for instance in chart.chart.pine_instances().iter().filter(|i| {
+                i.tables_below && i.runs_on(Some(chart.timeframe_in(self.shared_timeframe)))
+            }) {
                 let name = format!(
                     "{}  ·  {}  ·  {}  ·  {}",
                     index + 1,

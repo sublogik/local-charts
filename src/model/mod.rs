@@ -1,6 +1,9 @@
 pub mod alert;
 pub mod annotation;
 pub mod app_theme;
+#[allow(dead_code, reason = "The panel host is integrated separately")]
+pub mod book;
+pub(crate) mod bottom_bar;
 pub mod broker;
 pub mod changelog;
 pub mod chart;
@@ -14,12 +17,17 @@ pub mod encoding;
 pub mod fib;
 pub mod forecast;
 pub mod fundamentals;
+pub mod futures;
 pub mod ids;
 pub mod indicators;
 pub mod labels;
+pub mod link;
 pub mod mcp;
 pub mod metatrader;
+pub mod news;
 pub mod overlay;
+pub mod pages;
+pub mod panel;
 pub mod paper;
 pub mod pattern;
 pub mod pine;
@@ -30,6 +38,8 @@ pub mod setup;
 pub mod shortcuts;
 pub mod study_templates;
 pub mod tab;
+#[allow(dead_code, reason = "The panels host is integrated separately")]
+pub mod ticket;
 pub mod timezone;
 pub mod tradingview;
 pub mod watchlist;
@@ -50,7 +60,7 @@ pub use chart::replay::{
     ClockCommand, ReplayCommand, ReplayEngine, ReplayError, ReplayInterval, ReplaySpeed,
     ReplayStart, ReplayStatus, ReplayView,
 };
-pub use chart::saved_view::SavedView;
+pub use chart::saved_view::{LayoutPane, LayoutPreview, SavedView};
 pub use chart::sync::ChartSyncSettings;
 pub use chart::time_format::TimeFormat;
 pub use cursor::{CursorMode, PointerShape};

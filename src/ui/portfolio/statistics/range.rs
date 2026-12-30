@@ -4,7 +4,7 @@ use super::{RANGE_HEIGHT, StatisticsInput};
 use crate::i18n::tr;
 use crate::model::portfolio::statistics::PortfolioStatistics;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, time_text::date_text};
-use crate::ui::portfolio::blocks::{caption_color, card_frame, text_at};
+use crate::ui::portfolio::blocks::{band, caption_color, text_at};
 use crate::ui::portfolio::history_notice;
 use crate::ui::portfolio::table::tone_option;
 use crate::ui::theme;
@@ -17,7 +17,7 @@ const BADGE_GAP: f32 = 8.0;
 pub(super) fn range_strip(ui: &mut Ui, input: &StatisticsInput, stats: &PortfolioStatistics) {
     let f = input.formatter;
     let on = |ms: i64| date_text(ms + input.utc_offset_secs * 1_000);
-    let rect = card_frame(ui, RANGE_HEIGHT, None);
+    let rect = band(ui, RANGE_HEIGHT);
     let (left, right) = (rect.left() + 16.0, rect.right() - 16.0);
     let secondary = caption_color();
     let title = text_at(
@@ -32,7 +32,7 @@ pub(super) fn range_strip(ui: &mut Ui, input: &StatisticsInput, stats: &Portfoli
     let ends = stats
         .high
         .zip(stats.low)
-        .filter(|(high, low)| high.value > low.value);
+        .filter(|(high, low)| input.status.complete() && high.value > low.value);
     let position = ends.map(|(high, low)| {
         ((stats.total_value - low.value) / (high.value - low.value)).clamp(0.0, 1.0) as f32
     });
@@ -64,9 +64,10 @@ pub(super) fn range_strip(ui: &mut Ui, input: &StatisticsInput, stats: &Portfoli
 
     let y = rect.top() + 44.0;
     let track = Rect::from_min_max(pos2(left, y - 4.0), pos2(right, y + 4.0));
-    ui.painter().rect_filled(track, 4.0, theme::ink(10));
+    ui.painter().rect_filled(track, 1., theme::ink(18));
     if let Some(position) = position {
-        let colour = tone_option(f.tone(Some(stats.total_pnl()))).unwrap_or(theme::SYSTEM_ACCENT);
+        let colour =
+            tone_option(f.tone(Some(stats.total_pnl()))).unwrap_or(theme::text_secondary());
         // The marker keeps its whole width on the card at either end.
         let x = crate::ui::kit::fit::keep_within(
             track.left() + track.width() * position,
@@ -75,7 +76,7 @@ pub(super) fn range_strip(ui: &mut Ui, input: &StatisticsInput, stats: &Portfoli
         );
         ui.painter().rect_filled(
             Rect::from_min_max(track.min, pos2(x.max(track.left() + 8.0), track.bottom())),
-            4.0,
+            1.,
             colour.gamma_multiply(0.85),
         );
         ui.painter().circle_filled(pos2(x, y), 8.0, theme::chrome());
@@ -96,9 +97,14 @@ pub(super) fn range_strip(ui: &mut Ui, input: &StatisticsInput, stats: &Portfoli
             (_, false) => tr!("High").to_owned(),
         };
         let top = rect.top() + 58.0;
-        let figure = text_at(
+        let ends = if is_low {
+            rect.with_max_x(rect.center().x - 5.).with_min_x(anchor)
+        } else {
+            rect.with_min_x(rect.center().x + 5.).with_max_x(anchor)
+        };
+        crate::ui::portfolio::overview::hero::text(
             ui,
-            pos2(anchor, top),
+            ends.with_min_y(top),
             align,
             &money,
             13.0,
@@ -109,9 +115,9 @@ pub(super) fn range_strip(ui: &mut Ui, input: &StatisticsInput, stats: &Portfoli
                 secondary
             },
         );
-        text_at(
+        crate::ui::portfolio::overview::hero::text(
             ui,
-            pos2(anchor, figure.bottom() + 1.0),
+            ends.with_min_y(top + 16.),
             align,
             &note,
             kit::size::CAPTION,

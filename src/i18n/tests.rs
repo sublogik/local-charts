@@ -860,7 +860,7 @@ fn sentences_are_joined_with_the_space_their_language_puts_between_them() {
 /// Files whose every message is shown on a Mac only, or is worded per platform.
 const MAC_WORDING_FILES: [&str; 3] = [
     "src/platform.rs",
-    "src/ui/settings/sync.rs",
+    "src/ui/settings/sync/mod.rs",
     "src/host/sync/mod.rs",
 ];
 

@@ -3,6 +3,7 @@
 //! sources or the stock source as you type (debounced, off the UI thread) and hands back the
 //! chosen `SearchResult`; the host turns it into a `PortfolioAsset`.
 
+use super::dialog;
 use crate::i18n::tr;
 use crate::service::provider_message;
 use crate::service::work_queue::{self, PendingAll};
@@ -13,8 +14,7 @@ use crate::ui::chart::picker_kit::{self, art, results, widgets};
 use crate::ui::chart::symbol_picker::feeds::Feeds;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use crate::ui::theme;
-use eframe::egui::{self, Color32, Id, Rect, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Id, Ui, vec2};
 use local_charts_market::error::ProviderError;
 use local_charts_market::venue::search::SearchResult;
 use local_charts_market_core::DataSource;
@@ -79,7 +79,6 @@ impl PickerTab {
         }
     }
 
-    /// The picture at the head of the sheet: the picture of the same section in the picker kit.
     fn scene(self) -> art::Scene {
         match self {
             Self::Crypto => art::Scene::Crypto,
@@ -382,10 +381,11 @@ fn holdable(result: &SearchResult) -> bool {
 
 // MARK: View
 
-const FOOTER_HEIGHT: f32 = 60.0;
+// Enough for the shared page's two columns of feed names and switches.
+const FEED_WIDTH: f32 = 458.;
 const SEARCH_ID: &str = "portfolio_asset_search_field";
 
-/// A sheet of its own: header art, section switcher, search box, suggestion chips, result list and
+/// A sheet with its own section switcher, search box, suggestion chips, result list and
 /// footer, built from the pieces in `picker_kit` that the symbol picker shares.
 pub fn show(
     ctx: &egui::Context,
@@ -409,68 +409,79 @@ pub fn show(
     if state.debounce.is_some() || state.is_loading() {
         ctx.request_repaint_after(Duration::from_millis(100));
     }
-    let screen = ctx.content_rect().size();
-    let size = vec2(
-        picker_kit::SHEET_SIZE.x.min(screen.x - 32.0).max(560.0),
-        picker_kit::SHEET_SIZE.y.min(screen.y - 32.0).max(440.0),
-    );
+    let mut size = dialog::size(ctx, picker_kit::SHEET_SIZE);
+    if managing {
+        // The embedded page uses its own clip for the feed rows. On axes
+        // which must scroll we give it the entire visible surface.
+        let visible = ctx.content_rect().size();
+        if size.x < FEED_WIDTH {
+            size.x = visible.x.min(FEED_WIDTH);
+        }
+        if size.y < picker_kit::SHEET_SIZE.y {
+            size.y = visible.y.min(picker_kit::SHEET_SIZE.y);
+        }
+    }
     let search_id = Id::unique(SEARCH_ID);
     let field_focused = ctx.memory(|memory| memory.has_focus(search_id));
     let mut outcome = None;
 
     let modal_id = crate::ui::kit::sheet::window_id(ctx, Id::unique("portfolio-asset-picker"));
-    egui::Modal::new(modal_id)
-        .backdrop_color(Color32::from_black_alpha(110))
-        .frame(
-            egui::Frame::new()
-                .fill(theme::floating())
-                .corner_radius(12.0)
-                .stroke(Stroke::new(1.0, theme::ink(22)))
-                .shadow(egui::Shadow {
-                    offset: [0, 12],
-                    blur: 40,
-                    spread: 0,
-                    color: Color32::from_black_alpha(130),
-                }),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(size.x);
-            ui.set_height(size.y);
-            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            if managing && let Some(feeds) = &mut state.feeds {
-                let area = Rect::from_min_size(ui.min_rect().min, size);
-                if feeds.page(ui, area, store) {
-                    state.feeds_changed();
-                }
-                return;
+    let (_, escaped) = kit::sheet::show_escapable(ctx, modal_id, size.x, |ui| {
+        ui.spacing_mut().item_spacing = vec2(8., 0.);
+        if managing && let Some(feeds) = &mut state.feeds {
+            // The shared Feeds page scrolls only the provider list. Its preferences
+            // and the two columns of names need room of their own at high zoom.
+            kit::scroll::keep_bars_visible(ui);
+            let changed = egui::ScrollArea::both()
+                .id_salt("portfolio-feeds")
+                .max_width(size.x)
+                .max_height(size.y)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let full = vec2(
+                        ui.available_width().max(FEED_WIDTH),
+                        picker_kit::SHEET_SIZE.y,
+                    );
+                    let area = ui.allocate_exact_size(full, egui::Sense::hover()).0;
+                    feeds.page(ui, area, store)
+                })
+                .inner;
+            if changed {
+                state.feeds_changed();
             }
-            let padding = picker_kit::PADDING;
-            let body = Rect::from_min_size(ui.min_rect().min, vec2(size.x, size.y - FOOTER_HEIGHT))
-                .shrink(padding);
-            let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
-            body_ui.set_clip_rect(body.expand(2.0));
-            show_body(&mut body_ui, state, search_id, &mut outcome);
-
-            let divider_y = ui.min_rect().top() + size.y - FOOTER_HEIGHT;
-            ui.painter().hline(
-                ui.min_rect().x_range(),
-                divider_y,
-                Stroke::new(1.0, theme::separator()),
-            );
-            let footer = Rect::from_min_size(
-                pos2(ui.min_rect().left() + padding, divider_y + 1.0),
-                vec2(size.x - padding * 2.0, FOOTER_HEIGHT - 1.0),
-            );
-            let mut footer_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(footer)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            show_footer(&mut footer_ui, state, &mut outcome);
+            return;
+        }
+        let label = state.action_label.clone();
+        let buttons = dialog::Buttons::new(&label);
+        let banner = if state.selected.is_some() { 52. } else { 0. };
+        dialog::body(ui, size.y - buttons.height(ui) - banner, |ui, height| {
+            show_body(ui, height, state, search_id, &mut outcome);
         });
-
+        if let Some(selected) = &state.selected {
+            let padding = if ui.available_width() < 420. {
+                picker_kit::PADDING / 2.
+            } else {
+                picker_kit::PADDING
+            };
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(padding as i8, 0))
+                .show(ui, |ui| {
+                    widgets::selected_banner(ui, selected, ui.available_width().min(430.))
+                });
+            ui.add_space(6.);
+        }
+        match buttons.show(ui, state.selected.is_some(), false) {
+            Some(dialog::Action::Accept) => {
+                if let Some(selected) = state.selected.clone() {
+                    outcome = Some(AssetPickerOutcome::Choose(Box::new(selected)));
+                }
+            }
+            Some(dialog::Action::Cancel) => outcome = Some(AssetPickerOutcome::Cancel),
+            None => {}
+        }
+    });
     if managing && let Some(feeds) = &mut state.feeds {
-        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        if escaped {
             feeds.editing = false;
         }
         if !feeds.editing {
@@ -479,7 +490,7 @@ pub fn show(
         }
         return None;
     }
-    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if escaped {
         outcome = Some(AssetPickerOutcome::Cancel);
     } else if outcome.is_none()
         && !field_focused
@@ -503,33 +514,47 @@ pub fn show(
 
 fn show_body(
     ui: &mut Ui,
+    height: f32,
     state: &mut AssetPickerState,
     search_id: Id,
     outcome: &mut Option<AssetPickerOutcome>,
 ) {
-    widgets::header(ui, state.tab.scene(), &state.title, &state.subtitle);
-    ui.add_space(16.0);
+    let top = ui.cursor().top();
+    let compact = height < 360.;
+    let gap = if compact { 5. } else { 14. };
+    if compact {
+        ui.strong(&state.title).on_hover_text(&state.subtitle);
+    } else if ui.available_width() >= 540. && height >= 435. {
+        widgets::header(ui, state.tab.scene(), &state.title, &state.subtitle);
+    } else {
+        dialog::heading(ui, &state.title, &state.subtitle);
+    }
+    ui.add_space(gap);
     let items: Vec<_> = state
         .tabs
         .iter()
-        .map(|&tab| (tab, tab.title(), tab.icon()))
+        .map(|&tab| kit::TabItem {
+            value: tab,
+            title: tab.title(),
+            icon: tab.icon(),
+            count: 0,
+        })
         .collect();
-    if let Some(tab) = kit::icon_tabs::icon_tabs(ui, &items, state.tab) {
-        state.select_tab(tab);
+    let mut selected = state.tab;
+    dialog::tabs(
+        ui,
+        ui.scope_id().with("asset-picker-tabs"),
+        &items,
+        &mut selected,
+    );
+    if selected != state.tab {
+        state.select_tab(selected);
         state.focus = true;
     }
-    ui.add_space(16.0);
-
-    let content = Rect::from_min_size(
-        ui.cursor().min,
-        vec2(ui.available_width(), ui.available_height().max(80.0)),
-    );
-    let mut content_ui = ui.new_child(egui::UiBuilder::new().max_rect(content));
-    let ui = &mut content_ui;
+    ui.add_space(gap);
 
     let focus = std::mem::take(&mut state.focus);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    let controls = |ui: &mut Ui, state: &mut AssetPickerState| {
         if let Some(feeds) = &mut state.feeds {
             let label = tr!("Feeds · {count}", count = feeds.visible.len());
             if kit::neutral_button(ui, &label, false, true, false, 0.).clicked() {
@@ -551,6 +576,18 @@ fn show_body(
             } else if state.shown(state.provider) {
                 ui.label(state.provider.display_name());
             }
+        }
+    };
+    let stacked = ui.available_width() < 380.
+        || (state.tab == PickerTab::Predictions && ui.available_width() < 540.);
+    if stacked {
+        ui.horizontal_wrapped(|ui| controls(ui, state));
+        ui.add_space(gap);
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.;
+        if !stacked {
+            controls(ui, state);
         }
         let searching = state.is_loading() || state.debounce.is_some();
         let event = kit::search_box::search_box(
@@ -584,8 +621,13 @@ fn show_body(
             }
         }
     });
-    ui.add_space(16.0);
-
+    ui.add_space(gap);
+    let height = (height - (ui.cursor().top() - top)).max(136.);
+    let (content, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+    let mut content_ui = ui.new_child(egui::UiBuilder::new().max_rect(content));
+    content_ui.set_clip_rect(ui.clip_rect().intersect(content));
+    let ui = &mut content_ui;
     if state.sources().is_empty() {
         widgets::no_results(
             ui,
@@ -683,29 +725,6 @@ fn idle(ui: &mut Ui, state: &mut AssetPickerState, outcome: &mut Option<AssetPic
     }
 }
 
-fn show_footer(
-    ui: &mut Ui,
-    state: &mut AssetPickerState,
-    outcome: &mut Option<AssetPickerOutcome>,
-) {
-    ui.spacing_mut().item_spacing.x = 12.0;
-    if let Some(selected) = &state.selected {
-        widgets::selected_banner(ui, selected, (ui.available_width() - 200.0).min(380.0));
-    }
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        let label = state.action_label.clone();
-        if widgets::sheet_button(ui, &label, true, state.selected.is_some()).clicked()
-            && let Some(selected) = state.selected.clone()
-        {
-            *outcome = Some(AssetPickerOutcome::Choose(Box::new(selected)));
-        }
-        if widgets::sheet_button(ui, tr!("Cancel"), false, true).clicked() {
-            *outcome = Some(AssetPickerOutcome::Cancel);
-        }
-    });
-}
-
 impl AssetPickerState {
     /// The answered sources that have hits, as the result list draws them.
     fn sections(&self) -> Vec<(DataSource, Vec<SearchResult>)> {
@@ -741,11 +760,44 @@ impl AssetPickerState {
     }
 }
 
+/// Search fixtures and the shared suggestion grid still use the regular
+/// artwork cache. Seed local misses so they draw monograms without I/O.
+/// The shared cache is memory-only under test.
+#[cfg(test)]
+pub(super) fn offline_artwork() {
+    use crate::service::{cache::lookup, image::icon};
+    let missing = |source: DataSource, ticker: &str| {
+        let key = format!("{}:{}", source.watchlist_slug(), ticker.to_lowercase());
+        lookup::shared().put(icon::NAMESPACES[0], &key, &None::<String>);
+        if source.may_be_traditional(ticker) {
+            lookup::shared().put(
+                icon::NAMESPACES[0],
+                &format!("{key}#listed"),
+                &None::<String>,
+            );
+        }
+    };
+    for coin in well_known::COINS {
+        missing(DataSource::Binance, &format!("{}USDT", coin.ticker));
+    }
+    for stock in well_known::STOCKS {
+        for source in STOCK_SOURCES {
+            missing(source, stock.ticker);
+        }
+    }
+    for ticker in ["BTC", "WBTC", "ETH", "SOL", "BTCUSDT.P"] {
+        missing(DataSource::Binance, &format!("{ticker}USDT"));
+    }
+    missing(DataSource::Binance, "BTCUSDT.P");
+    missing(DataSource::DexScreener, "0xabc");
+    missing(DataSource::Alpaca, "AAPL");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::service::work_queue::wait_until;
-    use eframe::egui::Rect;
+    use eframe::egui::{Rect, pos2};
     use local_charts_market::error::ErrorKind;
     use std::sync::Mutex;
 
@@ -803,6 +855,16 @@ mod tests {
         wait_until("the search never ended", || {
             state.receive();
             !state.is_loading()
+        });
+    }
+
+    #[test]
+    fn a_covered_asset_picker_waits_for_its_own_escape() {
+        let mut state =
+            AssetPickerState::with_search("Add asset", "Select an asset", "Continue", fake().0);
+        let store = memory_store();
+        crate::ui::kit::sheet::under_another_sheet("min-asset-picker", vec2(960.0, 620.0), |ctx| {
+            assert!(show(ctx, &mut state, &store).is_none());
         });
     }
 
@@ -943,6 +1005,7 @@ mod tests {
     }
 
     fn memory_store() -> SharedStore {
+        offline_artwork();
         Arc::new(Mutex::new(
             crate::store::Store::open_in_memory().expect("open store"),
         ))

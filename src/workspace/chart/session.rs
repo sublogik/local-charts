@@ -238,7 +238,7 @@ mod tests {
     fn a_chosen_session_loads_its_own_bars_and_is_saved_with_the_chart() {
         let ctx = egui::Context::default();
         let (mut workspace, id) = rig(&ctx, DataSource::Yahoo, "AAPL");
-        workspace.charts[0].candles = vec![candle(0, 1.0)];
+        workspace.charts[0].candles = vec![candle(0, 1.0)].into();
         assert_eq!(workspace.charts[0].grid(), Grid::UsEquities);
 
         workspace.set_session(id, SessionMode::Extended, &ctx);
@@ -288,7 +288,7 @@ mod tests {
         let regular = chart.venue_symbol();
         let before = workspace.layout_snapshot();
 
-        workspace.charts[0].candles = vec![candle(0, 1.0)];
+        workspace.charts[0].candles = vec![candle(0, 1.0)].into();
         workspace.set_session(id, SessionMode::ExtendedDays, &ctx);
 
         let chart = &workspace.charts[0];
@@ -321,7 +321,7 @@ mod tests {
         let (mut workspace, id) = rig(&ctx, DataSource::Ibkr, "AAPL");
         workspace.pick_timeframe(Timeframe::DAY_1, &ctx);
         workspace.set_session(id, SessionMode::ExtendedDays, &ctx);
-        workspace.charts[0].candles = vec![candle(0, 1.0)];
+        workspace.charts[0].candles = vec![candle(0, 1.0)].into();
 
         assert!(workspace.set_dividend_adjustment(id, true, &ctx));
         let chart = &workspace.charts[0];

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 8,
+    "text": {
+      "en": "Put the watchlist, the screener and your portfolio's performance in the grid beside your charts, stack several in one slot, link slots in groups, and move any of them to a tab or window of its own. Layouts can be saved as templates.",
+      "de": "Watchlist, Screener und die Performance deines Portfolios lassen sich im Raster neben die Charts stellen, an einem Platz stapeln, in Gruppen verknüpfen und in einen eigenen Tab oder ein eigenes Fenster verschieben. Layouts lassen sich als Vorlagen speichern.",
+      "es": "Coloca la lista de seguimiento, el screener y el rendimiento de tu cartera en la cuadrícula junto a los gráficos, apila varios en un mismo espacio, vincula espacios en grupos y lleva cualquiera a una pestaña o ventana propia. Los diseños se pueden guardar como plantillas.",
+      "hi": "वॉचलिस्ट, स्क्रीनर और अपने पोर्टफ़ोलियो का प्रदर्शन ग्रिड में चार्ट के साथ रखें, एक ही स्लॉट में कई स्टैक करें, स्लॉट को समूहों में लिंक करें और किसी को भी उसके अपने टैब या विंडो में ले जाएँ। लेआउट टेम्पलेट के रूप में सहेजे जा सकते हैं।",
+      "pl": "Lista obserwowanych, skaner i wyniki portfela mogą stać w siatce obok wykresów. Można nakładać kilka w jednym miejscu, łączyć miejsca w grupy i przenosić każde do osobnej karty lub okna. Układy można zapisywać jako szablony.",
+      "ru": "Список наблюдения, скринер и доходность портфеля можно поставить в сетку рядом с графиками, сложить несколько в одну ячейку, связать ячейки в группы и вынести любую в отдельную вкладку или окно. Макеты можно сохранять как шаблоны.",
+      "zh": "可以把自选列表、筛选器和投资组合表现放进网格，与图表并列；一个位置可叠放多个，位置之间可按组链接，也可移到单独的标签页或窗口。布局可保存为模板。",
+      "zh-Hant": "可以把觀察清單、篩選器和投資組合表現放進網格，與圖表並列；一個位置可疊放多個，位置之間可依群組連結，也可移到獨立的分頁或視窗。版面配置可儲存為範本。"
+    }
+  }
+]

@@ -29,7 +29,7 @@ pub(super) fn entries(state: &FileState) -> Vec<Entry> {
             .shortcut(&shortcut::OPEN_SCRIPT_PICKER)
             .into(),
         Item::new(tr!("Save"), Cmd::Save)
-            .icon(Icon::Download)
+            .icon(Icon::Save)
             .shortcut(&shortcut::SAVE)
             .enabled(state.dirty)
             .into(),

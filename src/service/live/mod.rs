@@ -96,6 +96,11 @@ impl LiveFeed {
         self.subscription.take_gaps()
     }
 
+    /// Refreshes where candle updates ask for a repaint (e.g. after moving a tab to another window).
+    pub(crate) fn set_notify(&self, notify: Notify) {
+        self.subscription.set_notify(notify);
+    }
+
     /// The symbols and candle length this feed was opened for, so the owner can tell when a
     /// reconnect is needed.
     pub fn signature(&self) -> &(Vec<VenueSymbol>, Timeframe) {

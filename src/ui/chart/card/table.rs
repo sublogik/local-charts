@@ -21,9 +21,16 @@ impl ChartCard {
     pub fn set_table_wanted(&mut self, wanted: bool) {
         self.table_wanted = wanted;
         if !wanted {
-            self.table_feed = None;
-            self.table_stamp = 0;
+            self.invalidate_table();
         }
+    }
+
+    /// Do not expose columns from the last interval while the next chart
+    /// is waiting for bars or until a hidden script's next frame.
+    pub(super) fn invalidate_table(&mut self) {
+        self.table_feed = None;
+        self.table_stamp = 0;
+        self.table_outputs.clear();
     }
 
     /// What the table shows, as of the last frame.
@@ -43,8 +50,19 @@ impl ChartCard {
         if !self.table_wanted {
             return;
         }
-        let drawn = indicators.drawn();
-        let stamp = stamp(bars, chart_type, &drawn, outputs);
+        let drawn = indicators.drawn_on(self.timeframe);
+        let drawn_revision = self
+            .constructed
+            .as_ref()
+            .map_or(self.market_revision, |built| built.series_revision);
+        let stamp = stamp(
+            bars,
+            chart_type,
+            &drawn,
+            outputs,
+            self.market_revision,
+            drawn_revision,
+        );
         if stamp == self.table_stamp && self.table_feed.is_some() {
             return;
         }
@@ -106,11 +124,12 @@ impl ChartCard {
                     } else {
                         ValueKind::Plain
                     },
-                    values: align_right(&plot.values, bars.len()),
+                    values: align_right(&plot.values.to_vec(), bars.len()),
                 });
             }
         }
         self.table_stamp = stamp;
+        self.table_outputs = outputs.iter().map(|(o, ..)| Arc::clone(o)).collect();
         self.table_feed = Some(Arc::new(TableFeed {
             bars_label: crate::model::labels::chart_type(chart_type).to_owned(),
             ohlc: !line,
@@ -130,8 +149,12 @@ fn stamp(
     chart_type: ChartType,
     indicators: &IndicatorConfig,
     outputs: &[(Arc<VisualOutput>, VisualOrder, u64)],
+    market_revision: u64,
+    drawn_revision: u64,
 ) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    market_revision.hash(&mut hasher);
+    drawn_revision.hash(&mut hasher);
     bars.len().hash(&mut hasher);
     if let Some(last) = bars.last() {
         last.open_time.hash(&mut hasher);
@@ -143,7 +166,7 @@ fn stamp(
         first.open_time.hash(&mut hasher);
     }
     std::mem::discriminant(&chart_type).hash(&mut hasher);
-    format!("{indicators:?}").hash(&mut hasher);
+    indicators.series_key().hash(&mut hasher);
     for (output, _, id) in outputs {
         id.hash(&mut hasher);
         Arc::as_ptr(output).hash(&mut hasher);

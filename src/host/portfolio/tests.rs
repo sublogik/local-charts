@@ -374,7 +374,7 @@ fn a_preference_that_cannot_be_saved_is_reported() {
 }
 
 #[test]
-fn privacy_and_reporting_currency_are_remembered_per_selection() {
+fn privacy_pages_and_reporting_currency_are_remembered() {
     let store = store();
     let mut host = PortfolioHost::load(store.clone());
     let euro = host
@@ -383,6 +383,11 @@ fn privacy_and_reporting_currency_are_remembered_per_selection() {
     assert!(!host.privacy_mode());
     host.set_privacy_mode(true);
     assert!(host.privacy_mode());
+    let pages = crate::model::pages::PageSettings::paged(25);
+    host.set_position_pages(pages);
+    assert!(!crate::sync::record::policy::setting_is_portable(
+        POSITION_PAGES_KEY
+    ));
 
     assert_eq!(
         host.reporting_currency_for(Some(euro)),
@@ -401,6 +406,7 @@ fn privacy_and_reporting_currency_are_remembered_per_selection() {
     // A new window reads the same answers from the store.
     let again = PortfolioHost::load(store);
     assert!(again.privacy_mode());
+    assert_eq!(again.position_pages(), pages);
     assert_eq!(
         again.reporting_currency_for(Some(euro)),
         PortfolioCurrency::Gbp

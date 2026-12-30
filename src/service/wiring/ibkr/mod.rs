@@ -18,7 +18,7 @@ use crate::service::keychain::api_keys::ApiKeyStore;
 use crate::service::notify::Notify;
 use crate::service::work_queue;
 use local_charts_market::ports::gateway::{
-    Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,
+    Bar, BarsRequest, Error, Gateway, OptionMark, Priced, Share,
 };
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::screener::{Candidate, Filters, Preset};
@@ -111,6 +111,10 @@ impl IbkrGateway {
             knows_token,
             look_every,
         }))
+    }
+
+    pub(super) fn tws(&self) -> Arc<TwsGateway> {
+        Arc::clone(&self.0.tws)
     }
 
     /// The program that is asked now. Reads memory only.
@@ -461,8 +465,8 @@ impl Gateway for IbkrGateway {
         }
     }
 
-    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error> {
-        self.same(|gateway| gateway.prices(tickers))
+    fn priced(&self, tickers: &[&str]) -> Result<Priced, Error> {
+        self.same(|gateway| gateway.priced(tickers))
     }
 
     fn option_expiries(&self, ticker: &str) -> Result<Vec<i64>, Error> {

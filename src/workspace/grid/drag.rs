@@ -3,10 +3,48 @@
 use super::ChartCommand;
 use crate::ui::workspace::grid::drop::{self, DropTarget};
 use crate::workspace::ChartWorkspace;
+use crate::workspace::panel::SlotAsk;
 use eframe::egui;
 use std::time::Instant;
 
 impl ChartWorkspace {
+    /// While a content is dragged over the bar of another slot: marks the bar and, on release,
+    /// stacks the content there. Returns whether the pointer is over one.
+    pub(super) fn drive_drag_onto_bar(
+        &mut self,
+        ctx: &egui::Context,
+        dragged: Option<u64>,
+        bars: &[(u64, egui::Rect)],
+        asks: &mut Vec<SlotAsk>,
+    ) -> bool {
+        let (Some(content), Some(pointer)) = (dragged, ctx.pointer_latest_pos()) else {
+            return false;
+        };
+        let from = self.panels.slots.place_of(content);
+        let Some((place, bar)) = bars
+            .iter()
+            .find(|(place, bar)| *place != from && bar.contains(pointer))
+        else {
+            return false;
+        };
+        self.grid_drag.reset();
+        let layer = egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("slot-bar-drop-cue"),
+        );
+        ctx.layer_painter(layer)
+            .rect_filled(*bar, 0.0, crate::ui::kit::primary(0.12));
+        drop::drag_label(ctx, &self.name_of(content));
+        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        if ctx.input(|input| input.pointer.any_released()) {
+            asks.push(SlotAsk::Join {
+                place: *place,
+                content,
+            });
+        }
+        true
+    }
+
     /// While a chart is dragged: finds what is under the pointer, draws its cue (an insert
     /// line, or the new-column strip and its preview) and, on release, queues the move.
     #[allow(clippy::too_many_arguments)]
@@ -20,9 +58,11 @@ impl ChartWorkspace {
         previewed: Option<u64>,
         commands: &mut Vec<ChartCommand>,
     ) {
-        let Some(dragged) = dragged else {
+        let Some(content) = dragged else {
             return;
         };
+        // What stands in the grid moves whole.
+        let dragged = self.panels.slots.place_of(content);
         // The press is spent on the drag: nothing else answers it.
         if crate::ui::kit::focus::take_escape(ctx) {
             egui::DragAndDrop::clear_payload(ctx);
@@ -76,8 +116,9 @@ impl ChartWorkspace {
         {
             drop::insert_line(&painter_ui, column, y, axes);
         }
-        if let Some(chart) = self.charts.iter().find(|chart| chart.id == dragged) {
-            drop::drag_label(ctx, &chart.display_title());
+        let name = self.place_title(dragged);
+        if !name.is_empty() {
+            drop::drag_label(ctx, &name);
         }
         ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
 

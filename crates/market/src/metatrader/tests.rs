@@ -71,6 +71,38 @@ fn a_chart_reads_the_newest_bars_and_older_pages_without_reading_any_twice() {
 }
 
 #[test]
+fn lane_d_an_older_trade_does_not_remove_a_complete_sparse_bucket() {
+    let minute = HOUR / 60;
+    let start = Rig::NOON;
+    let four = Timeframe::parse("4m").unwrap();
+    let eight = Timeframe::parse("8m").unwrap();
+    let read = |older: bool, since| {
+        let rig = Rig::new();
+        // The only trade in [12:00, 12:08) was at 12:04.
+        let mut history = bars(start + 20 * minute, 4 * minute, 5);
+        if older {
+            history.insert(0, bar(start - 4 * minute, 30.0));
+        }
+        rig.terminal.holds("EURUSD.r", four, history);
+        venue(&rig)
+            .fetch_candles(&CandleRequest::between(
+                &symbol("EURUSD.r"),
+                eight,
+                since,
+                start + 24 * minute,
+                100,
+            ))
+            .unwrap()
+    };
+    let whole = read(false, start);
+    assert_eq!(whole.len(), 3);
+    assert_eq!(whole[0].open_time, start);
+    assert_eq!(read(true, start), whole);
+    // Beginning inside the bucket still discards the fragment.
+    assert_eq!(read(true, start + 2 * minute), whole[1..]);
+}
+
+#[test]
 fn a_length_the_terminal_lacks_is_folded_from_one_it_has() {
     let rig = Rig::new();
     let minute = HOUR / 60;
@@ -85,6 +117,33 @@ fn a_length_the_terminal_lacks_is_folded_from_one_it_has() {
     assert_eq!(candles.len(), 3);
     assert_eq!(candles[2].open_time, Rig::NOON);
     assert_eq!(candles[2].volume, 2.0);
+}
+
+#[test]
+fn a_complete_short_folded_range_keeps_its_oldest_candle() {
+    let rig = Rig::new();
+    let minute = HOUR / 60;
+    let start = Rig::NOON;
+    let four = Timeframe::parse("4m").unwrap();
+    let eight = Timeframe::parse("8m").unwrap();
+    // Complete short history whose first recorded bar starts mid-bucket at 12:04 (5 bars across 3 buckets).
+    rig.terminal
+        .holds("EURUSD.r", four, bars(start + 20 * minute, 4 * minute, 5));
+    let candles = venue(&rig)
+        .fetch_candles(&CandleRequest::between(
+            &symbol("EURUSD.r"),
+            eight,
+            start,
+            start + 24 * minute,
+            100,
+        ))
+        .unwrap();
+    assert_eq!(
+        candles.len(),
+        3,
+        "oldest folded bucket was dropped: {candles:?}"
+    );
+    assert_eq!(candles[0].open_time, start);
 }
 
 #[test]

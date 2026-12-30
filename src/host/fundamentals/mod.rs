@@ -30,7 +30,7 @@ impl FundamentalsHost {
         let (waiting, ctx) = (viewers.clone(), ctx.clone());
         let on_change = Arc::new(move || {
             for viewport in lock(&waiting).drain() {
-                ctx.request_repaint_of(viewport);
+                crate::host::repaint_live(&ctx, viewport);
             }
         });
         Some(Self {

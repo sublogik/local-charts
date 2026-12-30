@@ -212,7 +212,7 @@ pub fn alerts_color_popover(ctx: &egui::Context, anchor: Rect, look: &mut AlertL
             ui.add_space(10.0);
             if kit::push_button(
                 ui,
-                Some(Icon::Undo),
+                Some(Icon::ResetView),
                 tr!("Standard color"),
                 look.color.is_some(),
             )

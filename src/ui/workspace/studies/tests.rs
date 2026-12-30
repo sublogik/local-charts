@@ -141,6 +141,16 @@ fn desktop_and_compact_editors_allow_adding_and_tuning_rsi_before_login() {
             screen.frame(vec![], &mut draw);
         }
         screen.save(&format!("study-style-{width}"), &mut draw);
+        screen.click_text("Visibility", &mut draw);
+        screen.click_text("15m", &mut draw);
+        screen.click_text("1h", &mut draw);
+        assert!(!screen.words().iter().any(|text| text == "Whole layout"));
+        let script = &editor.draft.scripts[0];
+        assert_eq!(script.link(), None);
+        assert!(
+            script.shows_on(Some(Timeframe::MINUTE_15)) && script.shows_on(Some(Timeframe::HOUR_1))
+        );
+        assert!(!script.shows_on(Some(Timeframe::DAY_1)));
         assert!(editor.dirty());
     }
 }
@@ -334,4 +344,51 @@ fn dismissing_the_template_copy_or_acknowledging_an_exact_match_writes_nothing()
     editor.read_only = true;
     editor.start_copy(Study::Script(0));
     assert!(editor.copying.is_none());
+}
+
+#[test]
+fn resetting_a_focused_script_input_keeps_it_reset() {
+    let mut editor = new_editor();
+    let mut screen = Clicker::new(vec2(1190.0, 715.0));
+    let mut draw = |ui: &mut egui::Ui| {
+        editor.show(ui.ctx());
+    };
+    for _ in 0..4 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.click_text("RSI + MACD", &mut draw);
+    for _ in 0..3 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.click_text("RSI", &mut draw);
+    for _ in 0..4 {
+        screen.frame(vec![], &mut draw);
+    }
+    // Click the default length field ("14"), select all, and type "30" without blurring.
+    screen.click_text("14", &mut draw);
+    screen.frame(
+        vec![
+            egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers {
+                    command: true,
+                    ..Default::default()
+                },
+            },
+            egui::Event::Text("30".to_owned()),
+        ],
+        &mut draw,
+    );
+    screen.frame(vec![], &mut draw);
+    // Click Reset directly while the field still holds focus.
+    screen.click_text("Reset", &mut draw);
+    screen.frame(vec![], &mut draw);
+    assert!(
+        editor.draft.scripts[0].inputs.is_empty(),
+        "Reset must not restore focused input edits: {:?}",
+        editor.draft.scripts[0].inputs
+    );
 }

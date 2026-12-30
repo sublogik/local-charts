@@ -6,7 +6,7 @@ use crate::model::drawings::synced::{FIRST_ID, Scope, SyncedDrawing};
 use crate::model::{Anchor, Drawing, Tool};
 use crate::store::sync::OutboxState;
 
-fn shared(n: u64, scope: Scope, price: f64) -> SyncedDrawing {
+pub(super) fn shared(n: u64, scope: Scope, price: f64) -> SyncedDrawing {
     let id = FIRST_ID + n;
     let anchors = [(0, price), (10, price + 1.0)].map(|(time_ms, price)| Anchor { time_ms, price });
     SyncedDrawing {
@@ -24,7 +24,7 @@ fn shared(n: u64, scope: Scope, price: f64) -> SyncedDrawing {
     }
 }
 
-fn put(mac: &Mac, drawings: &[SyncedDrawing]) {
+pub(super) fn put(mac: &Mac, drawings: &[SyncedDrawing]) {
     mac.store
         .lock()
         .unwrap()
@@ -32,7 +32,7 @@ fn put(mac: &Mac, drawings: &[SyncedDrawing]) {
         .unwrap();
 }
 
-fn remove(mac: &Mac, drawings: &[SyncedDrawing]) {
+pub(super) fn remove(mac: &Mac, drawings: &[SyncedDrawing]) {
     let ids: Vec<u64> = drawings.iter().map(|d| d.id).collect();
     mac.store
         .lock()
@@ -42,7 +42,7 @@ fn remove(mac: &Mac, drawings: &[SyncedDrawing]) {
 }
 
 /// What a Mac holds, in id order.
-fn held(mac: &Mac) -> Vec<SyncedDrawing> {
+pub(super) fn held(mac: &Mac) -> Vec<SyncedDrawing> {
     let mut drawings = mac.store.lock().unwrap().synced_drawings().unwrap();
     drawings.sort_by_key(|d| d.id);
     drawings
@@ -65,6 +65,45 @@ fn started() -> (crate::sync::transport::mock::MockCloud, Mac, Mac) {
     a.core.start();
     b.core.start();
     (cloud, a, b)
+}
+
+#[test]
+fn lane_d4_40_accepted_layout_rename_keeps_its_shared_drawing() {
+    let (cloud, mut a, mut b) = started();
+    put_layouts(&a, &[layout_of(7, "Seven", &[])]);
+    let drawing = shared(1, Scope::Layout(7), 10.0);
+    put(&a, std::slice::from_ref(&drawing));
+    settle(&mut a, &mut b);
+    put_layouts(&b, &[layout_of(7, "Renamed here", &[])]);
+    assert_eq!(held(&b), std::slice::from_ref(&drawing));
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw(
+            "INSERT INTO saved_view (id, position, payload) VALUES ('999', 1, '{\"future\":true}')",
+        )
+        .unwrap();
+    cloud.delete_from_elsewhere("layout.7", "Mac A");
+    cloud.delete_from_elsewhere(&format!("syncdrawing.{}", drawing.id), "Mac A");
+    b.advance(1_000);
+    b.core.poll();
+    b.run();
+    assert!(
+        cloud.record("layout.7").is_some(),
+        "the rename was accepted"
+    );
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("DELETE FROM saved_view WHERE id = '999'")
+        .unwrap();
+    b.apply_to_store(&crate::sync::engine::core::RemoteBatch {
+        id: 0,
+        records: vec![],
+        deletions: vec![],
+    });
+    assert_eq!(rows(&b, "saved_view").len(), 1);
+    assert_eq!(held(&b), [drawing]);
 }
 
 #[test]
@@ -168,6 +207,111 @@ fn a_held_mass_delete_of_layouts_holds_their_shared_drawings_too() {
 }
 
 #[test]
+fn a_conflict_copy_includes_shared_rows_from_the_same_batch_and_rolls_back_with_them() {
+    use super::apply::{layout, put_layouts};
+    use crate::sync::engine::apply::{ApplyCtx, apply_batch};
+    use crate::sync::engine::core::{RemoteBatch, RemoteRecord};
+    use crate::sync::record::policy::EntityKind;
+    use crate::sync::record::{RecordName, SCHEMA_VERSION, SyncRecord};
+    use serde_json::{Value, json};
+    let (_cloud, a, _b) = started();
+    put_layouts(&a, &[layout(10, "Main", &[(1, "BTC", &[])])]);
+    let other = layout(10, "Main", &[(2, "SOL", &[])]);
+    let layout =
+        crate::sync::record::project::project_row("saved_view", "10", &other.0.to_string())
+            .remove(0);
+    let row = shared(72, Scope::Layout(10), 52.0);
+    let mut future = serde_json::to_value(&row).unwrap();
+    future["drawing"]["Shape"]["since"] = json!(9999);
+    future["drawing"]["Shape"]["newField"] = json!({"a": 1});
+    let remote = |kind, id: &str, value: Value| RemoteRecord {
+        record: SyncRecord {
+            name: RecordName::new(kind, id).unwrap(),
+            schema_version: SCHEMA_VERSION,
+            revision: 50,
+            origin_device: "Z".into(),
+            modified_ms: 9,
+            server_modified_ms: None,
+            payload: serde_json::to_vec(&value).unwrap(),
+        },
+        value,
+        system_fields: vec![1],
+    };
+    let batch = RemoteBatch {
+        id: 33,
+        records: vec![
+            remote(
+                EntityKind::Layout,
+                "10",
+                serde_json::from_slice(&layout.payload).unwrap(),
+            ),
+            remote(
+                EntityKind::SyncedDrawing,
+                &row.id.to_string(),
+                future.clone(),
+            ),
+        ],
+        deletions: Vec::new(),
+    };
+    let store = a.store.lock().unwrap();
+    let state = store.sync_state().unwrap().unwrap();
+    let ctx = ApplyCtx {
+        device_id: state.device_id,
+        device_name: state.device_name,
+        now_ms: 10,
+        date: "2026-10-20".into(),
+    };
+    let apply = || {
+        apply_batch(
+            &store,
+            &mut crate::sync::record::scripts::NoScripts,
+            &batch,
+            &ctx,
+        )
+    };
+    store
+        .execute_raw(
+            "CREATE TRIGGER fail_copy BEFORE INSERT ON synced_drawing
+        WHEN (SELECT count(*) FROM synced_drawing) > 0 BEGIN SELECT RAISE(ABORT,'full'); END",
+        )
+        .unwrap();
+    assert!(
+        apply().is_err(),
+        "a second drawing must be written with the copy"
+    );
+    assert!(store.synced_drawings().unwrap().is_empty());
+    assert!(store.conflicts().unwrap().is_empty());
+    assert_eq!(store.saved_views().len(), 1);
+    store.execute_raw("DROP TRIGGER fail_copy").unwrap();
+    assert_eq!(apply().unwrap().conflicts, 1);
+    let copy = store
+        .saved_views()
+        .into_iter()
+        .find(|v| v.id != 10)
+        .unwrap();
+    let rows = store.synced_drawings().unwrap();
+    assert_eq!(rows.len(), 2);
+    let copied = rows
+        .iter()
+        .find(|d| d.scope == Scope::Layout(copy.id))
+        .unwrap();
+    assert!(copied.is_sound());
+    assert_ne!(copied.id, row.id);
+    future["scope"]["layout"] = json!(copy.id);
+    future["id"] = json!(copied.id);
+    future["drawing"]["Shape"]["id"] = json!(copied.id);
+    assert_eq!(serde_json::to_value(copied).unwrap(), future);
+    assert!(
+        store
+            .outbox_entry(EntityKind::SyncedDrawing, &copied.id.to_string())
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(apply().unwrap().conflicts, 0, "replaying is idempotent");
+    assert_eq!(store.synced_drawings().unwrap().len(), 2);
+}
+
+#[test]
 fn a_record_this_version_cannot_show_is_kept_aside() {
     let (cloud, mut a, mut b) = started();
     let row = shared(1, Scope::Global, 10.0);
@@ -182,4 +326,89 @@ fn a_record_this_version_cannot_show_is_kept_aside() {
     let kept = b.store.lock().unwrap().inbox().unwrap();
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].record_name, name);
+}
+
+#[test]
+fn unsound_synced_drawing_cannot_replace_a_recreated_cloud_drawing() {
+    let (cloud, mut a, mut b) = started();
+    let row = shared(1, Scope::Global, 10.0);
+    put(&a, std::slice::from_ref(&row));
+    settle(&mut a, &mut b);
+    let name = format!("syncdrawing.{}", row.id);
+    let original = cloud.record(&name).unwrap();
+
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("UPDATE synced_drawing SET payload = json_set(payload, '$.market', '')")
+        .unwrap();
+    cloud.delete_from_elsewhere(&name, "Mac A");
+    b.core.poll();
+    b.run();
+    assert_eq!(
+        b.store.lock().unwrap().inbox().unwrap()[0].reason,
+        "delete_pending"
+    );
+
+    cloud.put_from_elsewhere(original.clone(), "Mac A");
+    b.core.poll();
+    b.run();
+    assert_eq!(
+        b.store.lock().unwrap().inbox().unwrap()[0].reason,
+        "local_unreadable",
+        "recreated drawing must be held as local_unreadable instead of dropped"
+    );
+
+    for _ in 0..3 {
+        b.advance(1_000);
+        b.core.request_sync();
+        b.run();
+    }
+    let restored = cloud
+        .record(&name)
+        .expect("Sync Now removed the recreated drawing");
+    assert_eq!(
+        restored.payload, original.payload,
+        "Sync Now overwrote the recreated drawing with an unsound local row"
+    );
+    assert!(
+        b.outbox().is_empty(),
+        "unsound drawing must not remain queued"
+    );
+}
+
+#[test]
+fn queued_upsert_for_unsound_synced_drawing_does_not_overwrite_cloud_record() {
+    let (cloud, mut a, mut b) = started();
+    let mut row = shared(1, Scope::Global, 10.0);
+    put(&a, std::slice::from_ref(&row));
+    settle(&mut a, &mut b);
+    let name = format!("syncdrawing.{}", row.id);
+    let original = cloud.record(&name).unwrap();
+
+    row.z = 99;
+    put(&b, std::slice::from_ref(&row));
+    assert!(!b.outbox().is_empty());
+
+    b.store
+        .lock()
+        .unwrap()
+        .execute_raw("UPDATE synced_drawing SET payload = json_set(payload, '$.market', '')")
+        .unwrap();
+    for _ in 0..3 {
+        b.advance(1_000);
+        b.core.request_sync();
+        b.run();
+    }
+    let current = cloud
+        .record(&name)
+        .expect("unsound local drawing must not delete cloud record");
+    assert_eq!(
+        current.payload, original.payload,
+        "queued upsert for unsound drawing must not overwrite cloud record"
+    );
+    assert!(
+        b.outbox().is_empty(),
+        "stale upsert for unsound drawing must not remain queued"
+    );
 }

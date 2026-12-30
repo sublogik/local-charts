@@ -58,16 +58,11 @@ impl ChartCard {
                     bar,
                     self.price_format(),
                 );
-                if kind == BuiltIn::Vrvp && row.visible {
-                    let settings = &data.indicators.profile;
-                    if self
-                        .timeframe
-                        .is_none_or(|tf| settings.visibility.shows(tf))
-                    {
-                        row.read_profile(profile, settings);
-                    } else {
-                        row.mark = Some(crate::model::chart::legend::Mark::HiddenOnTimeframe);
-                    }
+                if !kind.shows(data.indicators, self.timeframe) {
+                    row.values.clear();
+                    row.mark = Some(Mark::HiddenOnTimeframe);
+                } else if kind == BuiltIn::Vrvp && row.visible {
+                    row.read_profile(profile, &data.indicators.profile);
                 }
                 row
             })
@@ -154,6 +149,23 @@ impl ChartCard {
         index: Option<usize>,
         in_pane: bool,
     ) -> Row {
+        if !instance.shows_on(self.timeframe) {
+            // A saved name is enough to open settings. Do not compile a
+            // hidden script to fill in its arguments or inspect its output.
+            return Row {
+                key: IndicatorKey::Script(instance.id),
+                title: instance.name.clone(),
+                full_title: instance.name.clone(),
+                inputs: String::new(),
+                values: Vec::new(),
+                visible: instance.visible,
+                pending: false,
+                mark: Some(Mark::HiddenOnTimeframe),
+                has_settings: true,
+                has_source: instance.saved_script_id().is_some(),
+                removable: instance.id != PREVIEW_INSTANCE,
+            };
+        }
         let declared = data
             .frozen_declared
             .and_then(|frozen| frozen.get(&instance.id))
@@ -182,7 +194,7 @@ impl ChartCard {
         let format =
             ValueFormat::declared(declared.format.as_deref(), declared.precision, inherited);
         let values = match (index, output) {
-            (Some(index), Some(output)) if instance.visible => {
+            (Some(index), Some(output)) if self.runs_here(instance) => {
                 script_values(output, data.bars.len(), index, format)
             }
             _ => Vec::new(),

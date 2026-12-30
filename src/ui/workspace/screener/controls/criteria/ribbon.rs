@@ -264,7 +264,7 @@ impl Desk {
         if let Some(q) = &mut self.quick
             && q.key == key
         {
-            if q.edit(ui, prefs, r, edit) {
+            if q.edit(ui, prefs, self.daily, r, edit) {
                 self.quick = None;
             }
         } else {
@@ -313,7 +313,7 @@ impl Desk {
             if remove.hovered() { fg } else { gray },
         );
         if remove.clicked() {
-            apply(prefs, id, Some(key), None);
+            apply(prefs, self.daily, id, Some(key), None);
             self.draft = None;
             self.quick = None;
         }

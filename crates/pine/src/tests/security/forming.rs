@@ -180,7 +180,7 @@ impl Shown {
     fn read(&self, request: usize, back: usize) -> [Option<f64>; 5] {
         assert!(self.0.error.is_none(), "{:?}", self.0.error);
         std::array::from_fn(|field| {
-            let values = &self.0.output.plots[field + 5 * request].values;
+            let values = &self.0.output.plots[field + 5 * request].values.to_vec();
             values[values.len() - 1 - back].map(rounded)
         })
     }
@@ -711,7 +711,7 @@ fn a_replay_looking_ahead_into_the_sources_own_candles_sees_nothing_later() {
             let update = controller.update(&all[from..to], None, now);
             assert!(update.error.is_none(), "{:?}", update.error);
             let plots = update.output.plots.into_iter();
-            plots.map(|plot| plot.values).collect::<Vec<_>>()
+            plots.map(|plot| plot.values.to_vec()).collect::<Vec<_>>()
         };
         let from = all.len() / 2 + 13;
         let mut read_open_week = false;

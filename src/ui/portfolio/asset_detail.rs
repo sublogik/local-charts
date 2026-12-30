@@ -3,10 +3,10 @@
 //! editing or deleting a transaction refreshes the figures in place) and applies the actions.
 //! Every amount is in the reporting currency — the same one the Holdings table shows — and says so.
 
+use super::dialog;
 use crate::i18n::tr;
 use crate::model::portfolio::format::PortfolioValueFormatter;
 use crate::model::portfolio::{PortfolioAsset, PortfolioHolding, PortfolioTransaction};
-use crate::ui::chart::picker_kit::{art, widgets};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::kit::sheet;
@@ -30,7 +30,9 @@ pub struct AssetDetailInput<'a> {
     /// "Bitcoin" or the stored label.
     pub subtitle: &'a str,
     /// This asset's transactions, newest first (`asset_transactions`).
-    pub transactions: &'a [&'a PortfolioTransaction],
+    pub transactions: &'a [usize],
+    pub ledger: &'a [PortfolioTransaction],
+    pub valuation_note: Option<&'a str>,
     /// A transaction's price in the reporting currency; the ledger's own may be in another.
     pub price_of: &'a dyn Fn(&PortfolioTransaction) -> Option<f64>,
     pub formatter: PortfolioValueFormatter,
@@ -46,17 +48,46 @@ pub enum AssetDetailAction {
     Close,
 }
 
-/// The ledger's transactions in one asset, newest first.
-pub fn asset_transactions<'a>(
-    ledger: &'a [PortfolioTransaction],
-    asset_key: &str,
-) -> Vec<&'a PortfolioTransaction> {
-    let mut rows: Vec<&PortfolioTransaction> = ledger
-        .iter()
-        .filter(|transaction| transaction.asset.key == asset_key)
-        .collect();
-    rows.sort_by_key(|transaction| std::cmp::Reverse(transaction.timestamp));
-    rows
+/// Indices in the selected ledger, newest first. The sheet only formats
+/// the rows in view, and editing still uses the original transaction id.
+impl AssetDetailState {
+    pub(super) fn asset_transactions(
+        &mut self,
+        version: u64,
+        ledger: &[PortfolioTransaction],
+        asset_key: &str,
+    ) -> std::sync::Arc<[usize]> {
+        if self
+            .ordered_for
+            .as_ref()
+            .is_none_or(|(v, k)| *v != version || k != asset_key)
+        {
+            let mut rows: Vec<_> = ledger
+                .iter()
+                .enumerate()
+                .filter_map(|(i, tx)| (tx.asset.key == asset_key).then_some(i))
+                .collect();
+            rows.sort_by_key(|&i| std::cmp::Reverse(ledger[i].timestamp));
+            if self
+                .ordered_for
+                .as_ref()
+                .is_none_or(|(_, k)| k != asset_key)
+            {
+                self.selected = None;
+                self.navigation.first_row();
+            } else if let Some((id, _)) = self.selected {
+                // Preserve a keyboard selection by transaction ID. After a sync
+                // the same row number may refer to another transaction.
+                self.selected = rows
+                    .iter()
+                    .position(|&i| ledger[i].id == id)
+                    .map(|index| (id, index));
+            }
+            self.ordered_for = Some((version, asset_key.to_owned()));
+            self.order = rows.into();
+        }
+        self.order.clone()
+    }
 }
 
 // MARK: Pure text
@@ -129,7 +160,9 @@ pub fn stat_cards<'a>(
 /// What the sheet remembers between frames: the highlighted row and keyboard focus.
 #[derive(Debug, Default)]
 pub struct AssetDetailState {
-    selected: Option<u64>,
+    selected: Option<(u64, usize)>,
+    ordered_for: Option<(u64, String)>,
+    order: std::sync::Arc<[usize]>,
     navigation: Navigation,
 }
 
@@ -137,8 +170,8 @@ pub struct AssetDetailState {
 const BAND_ROW: f32 = 68.0;
 /// The line a figure's caption (a percentage) takes, kept free in every cell.
 const CAPTION_LINE: f32 = 13.0;
-/// Space under the table: a gap, the divider, and the padded Done row.
-const FOOTER_HEIGHT: f32 = 16.0 + 1.0 + 14.0 + 28.0 + 14.0;
+/// The divider and the Done row.
+const FOOTER_HEIGHT: f32 = 58.;
 const ROW_HEIGHT: f32 = 48.0;
 
 const COLUMNS: [Col; 6] = [
@@ -157,67 +190,79 @@ pub fn show(
     input: &AssetDetailInput,
 ) -> Vec<AssetDetailAction> {
     let mut actions = Vec::new();
-    sheet::show(ctx, Id::unique("portfolio-asset-detail"), SIZE.x, |ui| {
-        ui.set_height(sheet::fit_height(ctx, SIZE.y));
-        ui.add_space(24.0);
-        sheet::inset(ui, |ui| {
-            header(ui, input);
-            ui.add_space(14.0);
-            match input.holding {
-                Some(holding) => position_band(ui, &stat_cards(holding, input.formatter)),
-                None => no_position(ui),
-            }
-            ui.add_space(18.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                ui.label(kit::text(
-                    tr!("Transactions"),
-                    kit::size::HEADLINE + 1.0,
-                    kit::SEMIBOLD,
-                    theme::text_primary(),
-                ));
-                ui.label(kit::text(
-                    input.transactions.len().to_string(),
-                    kit::size::SUBHEADLINE + 1.0,
-                    kit::REGULAR,
-                    theme::text_secondary(),
-                ));
+    let size = dialog::size(ctx, SIZE);
+    let (_, escaped) =
+        sheet::show_escapable(ctx, Id::unique("portfolio-asset-detail"), size.x, |ui| {
+            dialog::body(ui, size.y - FOOTER_HEIGHT, |ui, available| {
+                let top = ui.cursor().top();
+                header(ui, input);
+                ui.add_space(14.0);
+                if let Some(note) = input.valuation_note {
+                    ui.weak(note);
+                } else {
+                    match input.holding {
+                        Some(holding) => position_band(ui, &stat_cards(holding, input.formatter)),
+                        None => no_position(ui),
+                    }
+                }
+                ui.add_space(18.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.label(kit::text(
+                        tr!("Transactions"),
+                        kit::size::HEADLINE + 1.0,
+                        kit::SEMIBOLD,
+                        theme::text_primary(),
+                    ));
+                    ui.label(kit::text(
+                        input.transactions.len().to_string(),
+                        kit::size::SUBHEADLINE + 1.0,
+                        kit::REGULAR,
+                        theme::text_secondary(),
+                    ));
+                });
+                ui.add_space(10.0);
+                let height = (available - (ui.cursor().top() - top)).max(172.);
+                let (outer, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+                grid::paint_frame(ui, outer);
+                transactions(ui, state, input, outer, &mut actions);
             });
-            ui.add_space(10.0);
-            let height = (ui.available_height() - FOOTER_HEIGHT).max(100.0);
-            let (outer, _) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-            grid::paint_frame(ui, outer);
-            transactions(ui, state, input, outer, &mut actions);
+            sheet::footer(ui, |ui| {
+                if kit::footer_button(ui, tr!("Done"), kit::FooterButton::Primary, true, 90.0)
+                    .clicked()
+                {
+                    actions.push(AssetDetailAction::Close);
+                }
+            });
         });
-        ui.add_space(16.0);
-        sheet::footer(ui, |ui| {
-            if kit::footer_button(ui, tr!("Done"), kit::FooterButton::Primary, true, 90.0).clicked()
-            {
-                actions.push(AssetDetailAction::Close);
-            }
-        });
-    });
-    if actions.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if actions.is_empty() && escaped {
         actions.push(AssetDetailAction::Close);
     }
     actions
 }
 
-/// The position as one card: two rows of four figures under a hairline grid, each a caption, a
+/// The position in a grid of two or four columns, each cell a caption, a
 /// figure and, where there is one, a line under it. Every amount is in the reporting currency
 /// (the header says which).
 fn position_band(ui: &mut egui::Ui, cards: &[StatCard]) {
+    let columns = if ui.available_width() < 615. { 2 } else { 4 };
+    let rows = cards.len().div_ceil(columns);
     let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), BAND_ROW * 2.0),
+        Vec2::new(ui.available_width(), BAND_ROW * rows as f32),
         Sense::hover(),
     );
     card_background(ui, rect, None);
     let separator = Stroke::new(1.0, theme::separator().gamma_multiply(0.6));
-    let cell_width = rect.width() / 4.0;
-    ui.painter()
-        .hline(rect.x_range().shrink(1.0), rect.center().y, separator);
-    for column in 1..4 {
+    let cell_width = rect.width() / columns as f32;
+    for i in 1..rows {
+        ui.painter().hline(
+            rect.x_range().shrink(1.),
+            rect.top() + BAND_ROW * i as f32,
+            separator,
+        );
+    }
+    for column in 1..columns {
         ui.painter().vline(
             rect.left() + cell_width * column as f32,
             rect.y_range().shrink(12.0),
@@ -227,13 +272,14 @@ fn position_band(ui: &mut egui::Ui, cards: &[StatCard]) {
     for (index, card) in cards.iter().enumerate() {
         let cell = Rect::from_min_size(
             Pos2::new(
-                rect.left() + cell_width * (index % 4) as f32,
-                rect.top() + BAND_ROW * (index / 4) as f32,
+                rect.left() + cell_width * (index % columns) as f32,
+                rect.top() + BAND_ROW * (index / columns) as f32,
             ),
             Vec2::new(cell_width, BAND_ROW),
         );
-        let left = cell.left() + 18.0;
-        let width = cell_width - 30.0;
+        let pad = if cell_width < 170. { 9. } else { 16. };
+        let left = cell.left() + pad;
+        let width = cell_width - 2. * pad;
         let title = kit::galley(
             ui,
             card.title,
@@ -247,7 +293,14 @@ fn position_band(ui: &mut egui::Ui, cards: &[StatCard]) {
         } else {
             tone_or(card.tone, theme::text_primary())
         };
-        let value = kit::galley(ui, &card.value, 16.0, kit::SEMIBOLD, value_color, width);
+        let value = kit::galley_fitted(ui, &card.value, 16., kit::SEMIBOLD, value_color, width);
+        if title.elided || value.elided {
+            ui.interact(cell, ui.next_auto_id().with(index), Sense::hover())
+                .on_hover_ui(|ui| {
+                    ui.label(card.title);
+                    ui.label(&card.value);
+                });
+        }
         let caption = card.caption.as_ref().map(|caption| {
             kit::galley(
                 ui,
@@ -301,14 +354,13 @@ fn no_position(ui: &mut egui::Ui) {
     );
 }
 
-/// The portfolio header art, then the asset's ticker as the title and where it comes from under it.
+/// The asset ticker and the reporting currency of its transactions.
 fn header(ui: &mut egui::Ui, input: &AssetDetailInput) {
     let Some(asset) = input.asset else {
         return;
     };
-    widgets::header(
+    dialog::heading(
         ui,
-        art::Scene::Portfolio,
         &tr!("{ticker} Transactions", ticker = asset.display_ticker()),
         &header_subtitle(input.subtitle, asset, input.formatter.currency.code()),
     );
@@ -352,9 +404,7 @@ fn transactions(
     ]
     .into();
     let rows = input.transactions;
-    let selected = state
-        .selected
-        .and_then(|id| rows.iter().position(|row| row.id == id));
+    let selected = state.selected.map(|(_, index)| index);
     let output = grid::show_table(
         ui,
         outer,
@@ -369,17 +419,17 @@ fn transactions(
             has_footer: false,
         },
         &mut state.navigation,
-        |ui, row| transaction_row(ui, rows[row.index], row, input, actions),
+        |ui, row| transaction_row(ui, &input.ledger[rows[row.index]], row, input, actions),
     );
     if let Some(index) = output.row_clicked.or(output.moved_to) {
-        state.selected = Some(rows[index].id);
+        state.selected = Some((input.ledger[rows[index]].id, index));
     }
     if let Some(index) = selected {
         if output.activated {
-            actions.push(AssetDetailAction::Edit(rows[index].id));
+            actions.push(AssetDetailAction::Edit(input.ledger[rows[index]].id));
         }
         if output.deleted {
-            actions.push(AssetDetailAction::Delete(rows[index].id));
+            actions.push(AssetDetailAction::Delete(input.ledger[rows[index]].id));
         }
     }
 }
@@ -479,7 +529,7 @@ fn row_menu(ui: &mut egui::Ui, id: u64, actions: &mut Vec<AssetDetailAction>) {
         actions.push(AssetDetailAction::Edit(id));
         ui.close();
     }
-    if kit::menu_item(ui, Icon::CopyDoc, tr!("Duplicate"), true, false) {
+    if kit::menu_item(ui, Icon::Duplicate, tr!("Duplicate"), true, false) {
         actions.push(AssetDetailAction::Duplicate(id));
         ui.close();
     }
@@ -551,12 +601,25 @@ mod tests {
             transaction(2, "Binance:ETHUSDT", 500),
             transaction(3, "Binance:BTCUSDT", 300),
         ];
-        let ids: Vec<u64> = asset_transactions(&ledger, "Binance:BTCUSDT")
-            .iter()
-            .map(|t| t.id)
-            .collect();
+        let mut state = AssetDetailState::default();
+        let key = "Binance:BTCUSDT";
+        let order = state.asset_transactions(1, &ledger, key);
+        let ids: Vec<_> = order.iter().map(|&i| ledger[i].id).collect();
         assert_eq!(ids, [3, 1]);
-        assert!(asset_transactions(&ledger, "none").is_empty());
+        assert!(std::sync::Arc::ptr_eq(
+            &order,
+            &state.asset_transactions(1, &ledger, key)
+        ));
+        state.selected = Some((1, 1));
+        let updated = state.asset_transactions(2, &ledger[..1], key);
+        assert_eq!(state.selected, Some((1, 0)));
+        assert_eq!(&*updated, &[0]);
+        state.asset_transactions(3, &ledger[1..], key);
+        assert_eq!(
+            state.selected, None,
+            "a deleted row must not transfer its selection"
+        );
+        assert!(state.asset_transactions(3, &ledger[1..], "none").is_empty());
     }
 
     #[test]

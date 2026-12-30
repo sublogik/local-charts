@@ -1,8 +1,10 @@
 pub mod agent;
 mod current;
+pub(crate) mod device_sync;
 pub mod dns;
 pub(in crate::service) mod gateway;
 pub mod http;
+pub(crate) mod interfaces;
 pub mod multipart;
 mod pinned;
 pub mod proxy;

@@ -174,16 +174,23 @@ Delete and saved-source writes require their own grants.
   (`McpDrawingTool::points`/`check_patch`): fill is for rectangles, text for rectangles and labels
   (a label needs it), extension flags for trend lines and rectangles. Every other tool is listed
   read-only and deletable. The Fibonacci retracement is drawn with the app's default levels.
-- Portfolio tools (`mcp::portfolio`, `mcp::portfolio::tools`) are read-only. Holdings come from
-  `model::portfolio::accounting::holdings_and_closed` on the app thread (the app's own weighted-average
-  accounting, so a sale realizes profit against the average cost and a position sold to nothing still
-  counts in `closed_positions_realized_pnl`). They are then valued on the tool thread from the quote
-  feed with `wait_for_quotes`, the same lease as `get_quotes`. That accounting is unit-naive: cost
-  is in the currency the transactions were priced in. The Portfolio tab converts with an FX service;
-  this read does not, so a holding bought in a currency other than its market quotes in gets price
-  and value but no profit, return or allocation (`currency_mismatch`) and is left out of `totals`,
-  and totals are per currency, never summed across them. Privacy mode only hides amounts on screen;
-  a client with `portfolio.read` gets the figures (and `list_portfolios` reports the mode).
+- Portfolio tools (`mcp::portfolio`, `mcp::portfolio::tools`) are read-only. The app thread groups
+  complete position histories by transaction currency before weighted-average replay
+  (`model::portfolio::accounting::selected_positions`). With `portfolio_id` omitted, all unarchived
+  portfolios contribute. The same asset can appear separately for different transaction currencies.
+  The tool thread prices open holdings through `wait_for_quotes`, the same lease as `get_quotes`.
+  Open holdings report `cost_basis`, `average_cost` and `realized_pnl` in `cost_currency`, even when
+  quoted in a different currency. If the priced transactions and fees have no single currency,
+  all four fields are `null`. Quantity, price and value in `quote_currency` remain available.
+  Missing or mismatched cost currency excludes the holding from open totals, unrealized profit,
+  return and allocation. The Portfolio tab converts with an FX service. This tool does no conversion.
+  Each `totals` row keeps `realized_pnl` for open holdings separate from
+  `closed_positions_realized_pnl` for fully closed positions. A currency with only closed positions
+  has zero open holdings and value. The top-level `closed_positions_realized_pnl` is zero with no
+  closed positions, a number with one closed currency and `null` with multiple currencies or an
+  unknown denomination. A position with conflicting transaction currencies contributes no closed
+  profit to the subtotals and is flagged in `notes`. Privacy mode only hides amounts on screen.
+  A client with `portfolio.read` gets the figures and `list_portfolios` reports the mode.
 - Paper-trading tools (`mcp::paper`, `mcp::paper::tools`) read and write the app's `PaperHost` on the
   app thread. Reads: accounts with the engine's own metrics, positions marked the way the panel marks
   them (bid for a long, ask for a short, last as fallback; no quote → null mark and no profit

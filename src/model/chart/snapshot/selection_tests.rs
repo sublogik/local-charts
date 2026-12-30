@@ -1,4 +1,4 @@
-use super::selection::{MIN_SIDE, dragged, released};
+use super::selection::{Grip, MIN_SIDE, dragged, released};
 use eframe::egui::{Pos2, Rect, pos2, vec2};
 
 fn area() -> Rect {
@@ -93,4 +93,39 @@ fn a_corner_that_is_not_a_number_counts_as_the_areas_top_left() {
 fn an_empty_area_selects_nothing() {
     let empty = Rect::from_min_size(pos2(10.0, 10.0), vec2(0.0, 0.0));
     assert_eq!(released(pos2(0.0, 0.0), pos2(100.0, 100.0), empty), None);
+}
+
+#[test]
+fn the_whole_crop_can_move_and_each_grip_resizes_only_its_own_edges() {
+    let outer = area();
+    let start = Rect::from_min_max(pos2(110., 110.), pos2(300., 300.));
+    assert_eq!(Grip::hit(start, start.center()), Some(Grip::MOVE));
+    let shifted = Grip::MOVE.adjust(start, eframe::egui::vec2(900., -900.), outer);
+    assert_eq!(shifted.size(), start.size());
+    assert_eq!(shifted.right_top(), outer.right_top());
+    for grip in Grip::HANDLES {
+        assert_eq!(Grip::hit(start, grip.at(start)), Some(grip));
+        let changed = grip.adjust(start, (start.center() - grip.at(start)) * 3., outer);
+        let (x, y) = grip.axes();
+        assert_eq!(
+            changed.width(),
+            if x == 0 { start.width() } else { MIN_SIDE }
+        );
+        assert_eq!(
+            changed.height(),
+            if y == 0 { start.height() } else { MIN_SIDE }
+        );
+        if x <= 0 {
+            assert_eq!(changed.right(), start.right());
+        }
+        if x >= 0 {
+            assert_eq!(changed.left(), start.left());
+        }
+        if y <= 0 {
+            assert_eq!(changed.bottom(), start.bottom());
+        }
+        if y >= 0 {
+            assert_eq!(changed.top(), start.top());
+        }
+    }
 }

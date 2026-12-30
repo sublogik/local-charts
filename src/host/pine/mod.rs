@@ -1594,8 +1594,14 @@ mod tests {
         );
 
         assert!(failure.is_none());
-        assert_eq!(output.plots[0].values.last(), Some(&Some(3_600_000.0)));
-        assert_eq!(output.plots[1].values.last(), Some(&Some(10_800_000.0)));
+        assert_eq!(
+            output.plots[0].values.iter().next_back(),
+            Some(Some(3_600_000.0))
+        );
+        assert_eq!(
+            output.plots[1].values.iter().next_back(),
+            Some(Some(10_800_000.0))
+        );
     }
 
     #[test]
@@ -1654,7 +1660,7 @@ mod tests {
             .collect();
         let source = "//@version=6\nindicator(\"T\")\nplot(syminfo.mintick)";
         let output = run_script(source, &low_bars, &SymbolInfo::default());
-        let last = output.plots[0].values.last().copied().flatten();
+        let last = output.plots[0].values.iter().next_back().flatten();
         assert_eq!(last, Some(0.0001));
     }
 
@@ -1779,7 +1785,11 @@ mod call_site_tests {
         let (output, failure) =
             run_script_checked(source, &bars(40), &SymbolInfo::default(), &HashMap::new());
         assert!(failure.is_none(), "{failure:?}");
-        output.plots.into_iter().map(|p| p.values).collect()
+        output
+            .plots
+            .into_iter()
+            .map(|p| p.values.to_vec())
+            .collect()
     }
 
     #[test]
@@ -1798,7 +1808,7 @@ mod call_site_tests {
         let (output, failure) =
             run_script_checked(source, &bars(40), &SymbolInfo::default(), inputs);
         assert!(failure.is_none(), "{failure:?}");
-        output.plots[0].values.last().copied().flatten()
+        output.plots[0].values.iter().next_back().flatten()
     }
 
     #[test]
@@ -1817,7 +1827,7 @@ mod call_site_tests {
         let (output, _) =
             run_script_checked(colour, &bars(5), &SymbolInfo::default(), &HashMap::new());
         assert_eq!(
-            output.plots[0].colors.last().copied().flatten(),
+            output.plots[0].colors.iter().next_back().flatten(),
             Some(0x0089_7BFF)
         );
         let source = "//@version=6\nindicator(\"T\")\ns = input.source(close, \"s\")\nplot(s)\n";
@@ -1934,9 +1944,9 @@ mod call_site_tests {
             &HashMap::new(),
         );
         assert!(failure.is_none());
-        assert_eq!(output.plots[0].values[0], Some(1.0));
-        assert_eq!(output.plots[0].values[1], Some(0.0));
-        assert_eq!(output.plots[1].values[0], Some(0.0));
+        assert_eq!(output.plots[0].values.at(0), Some(1.0));
+        assert_eq!(output.plots[0].values.at(1), Some(0.0));
+        assert_eq!(output.plots[1].values.at(0), Some(0.0));
         assert_eq!(output.bar_count, 5);
     }
 

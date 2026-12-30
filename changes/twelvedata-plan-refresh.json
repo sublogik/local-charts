@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Twelve Data now retries reading your plan limit after a temporary error and refreshes it immediately when you change your API key, so paid keys are no longer stuck at the free request rate.",
+      "de": "Twelve Data versucht nach einem vorübergehenden Fehler erneut, das Planlimit auszulesen, und aktualisiert es sofort bei einem Wechsel des API-Schlüssels, sodass bezahlte Schlüssel nicht mehr auf dem kostenlosen Limit hängen bleiben.",
+      "es": "Twelve Data ahora vuelve a consultar el límite de tu plan tras un error temporal y lo actualiza de inmediato al cambiar tu clave API, para que las claves de pago no queden limitadas a la tasa gratuita.",
+      "hi": "Twelve Data अब अस्थायी त्रुटि के बाद आपकी प्लान सीमा को फिर से पढ़ने का प्रयास करता है और API कुंजी बदलने पर इसे तुरंत रीफ़्रेश करता है, ताकि सशुल्क कुंजियाँ मुफ़्त अनुरोध दर पर अटकी न रहें।",
+      "pl": "Twelve Data ponawia teraz odczyt limitu planu po tymczasowym błędzie i odświeża go od razu po zmianie klucza API, dzięki czemu płatne klucze nie zostają ograniczone do darmowego limitu.",
+      "ru": "Twelve Data теперь повторно считывает лимит тарифа после временной ошибки и сразу обновляет его при смене API-ключа, чтобы платные ключи не оставались на бесплатном лимите.",
+      "zh": "Twelve Data 现在会在临时错误后重试读取套餐限额，并在更换 API 密钥时立即刷新，使付费密钥不再停留在免费请求速率。",
+      "zh-Hant": "Twelve Data 現在會在暫時錯誤後重試讀取方案限額，並在更換 API 金鑰時立即重新整理，讓付費金鑰不再停留在免費請求速率。"
+    }
+  }
+]

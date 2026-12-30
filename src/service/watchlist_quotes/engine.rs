@@ -14,7 +14,8 @@ use crate::i18n::tr;
 use crate::model::alert::AlertProviderHealth;
 use crate::model::watchlist::daily_change::{DailyChange, day_of};
 use crate::model::watchlist::quote::{
-    Freshness, WatchlistQuote, confirmed_ms, evaluate_freshness, refresh_interval_secs,
+    Freshness, WatchlistQuote, confirmed_ms, evaluate_freshness, page_samples,
+    refresh_interval_secs,
 };
 use crate::service::provider_message::quote_message;
 use local_charts_market::error::{ErrorKind, ProviderError, Scope};
@@ -25,7 +26,7 @@ use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::quote::SourceQuote;
 use local_charts_market_core::market::session;
 use local_charts_market_core::{DataSource, InstrumentId, Listing, VenueSymbol};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
 #[derive(Clone, Debug)]
@@ -116,11 +117,52 @@ struct DayReference {
     looked_up_ms: i64,
 }
 
+/// The rest of a leased sidebar's list, never part of its stream or focus.
+#[derive(Default, PartialEq)]
+pub(super) struct OtherPages {
+    /// Rows whose place on a page depends on a live figure: read in turns.
+    ranked: BTreeMap<String, InstrumentId>,
+    /// Rows that only keep their last price: their order is fixed, or a filter or a folded
+    /// section hides them.
+    kept: BTreeSet<String>,
+}
+
+impl OtherPages {
+    pub(super) fn new(ranked: &[InstrumentId], kept: &[InstrumentId]) -> Self {
+        Self {
+            ranked: ranked.iter().map(|id| (id.key(), id.clone())).collect(),
+            kept: kept.iter().map(InstrumentId::key).collect(),
+        }
+    }
+
+    fn holds(&self, key: &str) -> bool {
+        self.ranked.contains_key(key) || self.kept.contains(key)
+    }
+}
+
+/// The rows of other pages one listing's last round read besides its live demand.
+struct Sample {
+    at: i64,
+    keys: BTreeSet<String>,
+}
+
+/// The least time between two samples of a listing, less a second of slack as in
+/// [`Engine::is_due`]. A slower provider keeps its own interval.
+const SAMPLE_EVERY_MS: i64 = 15_000 - 1_000;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lease {
+    Persistent,
+    Sidebar,
+    StatusBar,
+}
+
 struct Consumer {
+    other: OtherPages,
     instruments: BTreeMap<String, InstrumentId>,
     active: bool,
     /// Demand that lapses unless renewed (see `SIDEBAR_LEASE_MS`).
-    leased: bool,
+    lease: Lease,
     /// When the consumer last asked.
     seen_ms: i64,
     /// The market it has selected, by instrument key: the only one of a source whose socket
@@ -163,6 +205,13 @@ pub struct Engine {
     book: WatchlistQuoteBook,
     config: Config,
     consumers: HashMap<u64, Consumer>,
+    /// The rows of other pages each listing read last.
+    samples: HashMap<Listing, Sample>,
+    /// When each row of another page last had its turn, answered or not.
+    sampled: HashMap<String, i64>,
+    /// How many markets of each listing one request carries.
+    batches: HashMap<Listing, usize>,
+    status_only: HashSet<String>,
     known: HashMap<String, WatchlistQuote>,
     /// When each price was last confirmed by its provider; what freshness is judged by.
     received: HashMap<String, i64>,
@@ -178,8 +227,8 @@ pub struct Engine {
     chain_pending: HashMap<String, i64>,
     unresolved_chains: HashSet<String>,
     /// Per streamed source: the markets its shared socket carries, each with the instrument key
-    /// whose price it is.
-    stream_products: HashMap<DataSource, HashMap<VenueSymbol, String>>,
+    /// whose price it is and its listing.
+    stream_products: HashMap<DataSource, HashMap<VenueSymbol, (String, Listing)>>,
     /// When each streamed market was first asked for, by instrument key.
     stream_subscribed_at: HashMap<String, i64>,
     /// The price a day ago the last tick of each streamed market gave, and when: instrument key ->
@@ -223,6 +272,9 @@ impl Engine {
             book,
             config,
             consumers: HashMap::new(),
+            samples: HashMap::new(),
+            sampled: HashMap::new(),
+            status_only: HashSet::new(),
             known: HashMap::new(),
             received: HashMap::new(),
             asked: HashSet::new(),
@@ -252,6 +304,13 @@ impl Engine {
                 })
                 .map(|listing| (listing, provider.supply(listing)))
                 .collect(),
+            batches: DataSource::ALL
+                .into_iter()
+                .flat_map(|source| {
+                    [Market::Spot, Market::Perpetual].map(|market| Listing::new(source, market))
+                })
+                .map(|listing| (listing, provider.batch_size(listing)))
+                .collect(),
             named_only: DataSource::ALL
                 .into_iter()
                 .map(|source| (source, provider.named_only(source)))
@@ -278,6 +337,7 @@ impl Engine {
     pub fn refresh_supplies(&mut self, provider: &dyn QuoteProvider, now: i64) {
         for listing in self.supplies.keys().copied().collect::<Vec<_>>() {
             self.supplies.insert(listing, provider.supply(listing));
+            self.batches.insert(listing, provider.batch_size(listing));
         }
         for source in DataSource::ALL {
             let focused = provider.named_only(source);
@@ -301,7 +361,14 @@ impl Engine {
         active: bool,
         now: i64,
     ) {
-        self.put(consumer, instruments, active, false, now);
+        self.put(
+            consumer,
+            instruments,
+            active,
+            Lease::Persistent,
+            OtherPages::default(),
+            now,
+        );
     }
 
     /// Like `update`, for a sidebar: the demand also lapses when it stops being renewed
@@ -313,7 +380,29 @@ impl Engine {
         active: bool,
         now: i64,
     ) {
-        self.put(consumer, instruments, active, true, now);
+        self.put(
+            consumer,
+            instruments,
+            active,
+            Lease::Sidebar,
+            OtherPages::default(),
+            now,
+        );
+    }
+
+    pub(super) fn update_pages(
+        &mut self,
+        consumer: u64,
+        instruments: Vec<InstrumentId>,
+        other: OtherPages,
+        now: i64,
+    ) {
+        self.put(consumer, instruments, true, Lease::Sidebar, other, now);
+    }
+
+    pub(super) fn update_status(&mut self, owner: u64, instruments: Vec<InstrumentId>, now: i64) {
+        let none = OtherPages::default();
+        self.put(owner, instruments, true, Lease::StatusBar, none, now);
     }
 
     fn put(
@@ -321,7 +410,8 @@ impl Engine {
         consumer: u64,
         instruments: Vec<InstrumentId>,
         active: bool,
-        leased: bool,
+        lease: Lease,
+        other: OtherPages,
         now: i64,
     ) {
         let instruments: BTreeMap<String, InstrumentId> = instruments
@@ -332,7 +422,8 @@ impl Engine {
         if let Some(held) = self.consumers.get_mut(&consumer)
             && held.instruments == instruments
             && held.active == active
-            && held.leased == leased
+            && held.lease == lease
+            && held.other == other
         {
             held.seen_ms = now;
             return;
@@ -347,9 +438,10 @@ impl Engine {
         self.consumers.insert(
             consumer,
             Consumer {
+                other,
                 instruments,
                 active,
-                leased,
+                lease,
                 seen_ms: now,
                 focus,
             },
@@ -381,12 +473,28 @@ impl Engine {
             .collect()
     }
 
+    /// Refresh a visible view's existing set without rebuilding its markets on every frame.
+    pub(super) fn renew_sidebar(&mut self, owner: u64, now: i64) {
+        if let Some(held) = self.consumers.get_mut(&owner)
+            && held.lease == Lease::Sidebar
+        {
+            held.seen_ms = now;
+            if !held.active {
+                held.active = true;
+                self.reconcile(now);
+            }
+        }
+    }
+
     /// Silences leased consumers that stopped asking; true when any did. They keep their
     /// place and wake on their next `update_leased`.
     pub fn expire_leases(&mut self, now: i64) -> bool {
         let mut expired = false;
         for consumer in self.consumers.values_mut() {
-            if consumer.leased && consumer.active && now - consumer.seen_ms > SIDEBAR_LEASE_MS {
+            if consumer.lease != Lease::Persistent
+                && consumer.active
+                && now - consumer.seen_ms > SIDEBAR_LEASE_MS
+            {
                 consumer.active = false;
                 expired = true;
             }
@@ -405,7 +513,9 @@ impl Engine {
     /// visible sidebar renews (a hidden one will not, and lapses).
     pub fn lease_aging(&self, now: i64) -> bool {
         self.consumers.values().any(|consumer| {
-            consumer.leased && consumer.active && now - consumer.seen_ms > SIDEBAR_LEASE_MS / 2
+            consumer.lease == Lease::Sidebar
+                && consumer.active
+                && now - consumer.seen_ms > SIDEBAR_LEASE_MS / 2
         })
     }
 
@@ -432,10 +542,97 @@ impl Engine {
         wanted
     }
 
-    fn is_wanted(&self, key: &str) -> bool {
+    fn poll_pending(&self, listing: Listing, now: i64) -> bool {
+        self.in_flight.get(&listing).is_some_and(|claim| {
+            claim.running || (0..POLL_CLAIM_MS).contains(&now.saturating_sub(claim.issued_ms))
+        })
+    }
+
+    /// Adds rows of other pages to the round of each listing that is due, as many as
+    /// [`page_samples`] allows. Rows that have never had a turn go first, then the ones whose
+    /// price is oldest, so every row comes round however prices reorder the list and a market
+    /// that never answers holds nobody up.
+    fn rotate_pages(&mut self, wanted: &BTreeMap<String, InstrumentId>, now: i64) {
+        let mut waiting = HashMap::<Listing, BTreeMap<(i64, &String), &InstrumentId>>::new();
+        for (key, id) in self
+            .consumers
+            .values()
+            .filter(|consumer| consumer.active)
+            .flat_map(|consumer| &consumer.other.ranked)
+        {
+            let listing = id.listing();
+            if wanted.contains_key(key)
+                || self
+                    .samples
+                    .get(&listing)
+                    .is_some_and(|last| now.saturating_sub(last.at) < SAMPLE_EVERY_MS)
+                || !self.is_due(listing, now)
+                || self.poll_pending(listing, now)
+                || self.supply_for(id) == Supply::None
+                || self.rejected.get(key).is_some_and(|until| *until > now)
+                // Not to be asked without a network, and none was found.
+                || self.unresolved_chains.contains(key)
+            {
+                continue;
+            }
+            let turn = self.sampled.get(key).max(self.received.get(key));
+            waiting
+                .entry(listing)
+                .or_default()
+                .insert((turn.copied().unwrap_or(i64::MIN), key), id);
+        }
+        let mut rounds = Vec::new();
+        for (listing, rows) in waiting {
+            let shown = wanted
+                .iter()
+                .filter(|(key, id)| id.listing() == listing && self.is_polled(key, id, now))
+                .count();
+            let batch = self.batches.get(&listing).copied().unwrap_or(1);
+            let keys: BTreeSet<String> = rows
+                .into_keys()
+                .take(page_samples(listing.source, shown, batch))
+                .map(|(_, key)| key.clone())
+                .collect();
+            rounds.push((listing, keys));
+        }
+        for (listing, keys) in rounds {
+            for key in &keys {
+                // A pool whose network is still being looked up is asked for when it is known.
+                if self.supply(listing) != Supply::Pools || self.chains.contains_key(key) {
+                    self.sampled.insert(key.clone(), now);
+                }
+            }
+            self.samples.insert(listing, Sample { at: now, keys });
+        }
+    }
+
+    fn samples_at(&self, now: Option<i64>) -> impl Iterator<Item = (&String, &InstrumentId)> {
+        self.samples
+            .values()
+            .filter(move |sample| now.is_none_or(|now| now == sample.at))
+            .flat_map(|sample| &sample.keys)
+            .filter_map(|key| {
+                self.consumers
+                    .values()
+                    .filter(|consumer| consumer.active)
+                    .find_map(|consumer| consumer.other.ranked.get_key_value(key))
+            })
+    }
+
+    /// A rotating quote can also need a pool network or a daily reference.
+    fn with_samples(&self, now: Option<i64>) -> BTreeMap<String, InstrumentId> {
+        let mut targets = self.wanted();
+        for (key, id) in self.samples_at(now) {
+            targets.insert(key.clone(), id.clone());
+        }
+        targets
+    }
+
+    fn is_wanted(&self, key: &str, sample_at: Option<i64>) -> bool {
         self.consumers
             .values()
             .any(|consumer| consumer.active && consumer.instruments.contains_key(key))
+            || self.samples_at(sample_at).any(|(sample, _)| sample == key)
     }
 
     #[cfg(test)]
@@ -448,9 +645,10 @@ impl Engine {
     }
 
     pub fn has_subscriptions(&self) -> bool {
-        self.consumers
-            .values()
-            .any(|consumer| consumer.active && !consumer.instruments.is_empty())
+        self.consumers.values().any(|consumer| {
+            consumer.active
+                && (!consumer.instruments.is_empty() || !consumer.other.ranked.is_empty())
+        })
     }
 
     pub fn provider_health(&self) -> Vec<AlertProviderHealth> {
@@ -494,6 +692,22 @@ impl Engine {
 
     fn reconcile(&mut self, now: i64) {
         let wanted = self.wanted();
+        self.status_only.clear();
+        for consumer in self
+            .consumers
+            .values()
+            .filter(|c| c.active && c.lease == Lease::StatusBar)
+        {
+            self.status_only
+                .extend(consumer.instruments.keys().cloned());
+        }
+        if !self.status_only.is_empty() {
+            self.status_only.retain(|key| {
+                !self.consumers.values().any(|c| {
+                    c.active && c.lease != Lease::StatusBar && c.instruments.contains_key(key)
+                })
+            });
+        }
         self.prune(&wanted, now);
         for key in wanted.keys() {
             if !self.asked.contains(key) && self.received.contains_key(key) {
@@ -550,9 +764,15 @@ impl Engine {
             .chain(self.unresolved_chains.iter())
             .chain(self.day_references.keys())
             .chain(self.reference_pending.keys())
-            .chain(self.formulas.keys());
+            .chain(self.formulas.keys())
+            .chain(self.sampled.keys());
         for key in remembered {
-            if wanted.contains_key(key) {
+            if wanted.contains_key(key)
+                || self
+                    .consumers
+                    .values()
+                    .any(|v| v.active && v.other.holds(key))
+            {
                 self.idle_since.remove(key);
             } else if !self.idle_since.contains_key(key) {
                 self.idle_since.insert(key.clone(), now);
@@ -583,6 +803,7 @@ impl Engine {
             self.day_references.remove(key);
             self.reference_pending.remove(key);
             self.formulas.remove(key);
+            self.sampled.remove(key);
         }
         self.book.remove(&expired);
     }
@@ -602,12 +823,14 @@ impl Engine {
             + self.day_references.len()
             + self.reference_pending.len()
             + self.formulas.len()
+            + self.sampled.len()
             + self.idle_since.len()
     }
 
     fn sync_streams(&mut self, wanted: &BTreeMap<String, InstrumentId>, now: i64) {
         let focused = self.focus_keys();
-        let mut streams: HashMap<DataSource, HashMap<VenueSymbol, String>> = HashMap::new();
+        let mut streams: HashMap<DataSource, HashMap<VenueSymbol, (String, Listing)>> =
+            HashMap::new();
         for (key, instrument) in wanted {
             if self.supply_for(instrument) != Supply::Streamed {
                 continue;
@@ -630,10 +853,10 @@ impl Engine {
             if named_only && !focused.contains(key) {
                 continue;
             }
-            streams
-                .entry(instrument.source)
-                .or_default()
-                .insert(instrument.venue_symbol(), key.clone());
+            streams.entry(instrument.source).or_default().insert(
+                instrument.venue_symbol(),
+                (key.clone(), instrument.listing()),
+            );
         }
         self.stream_products = streams;
     }
@@ -642,7 +865,7 @@ impl Engine {
 
     /// DEX pairs saved without a known network, to look up this round.
     pub fn missing_chains(&self) -> Vec<InstrumentId> {
-        self.wanted()
+        self.with_samples(None)
             .into_iter()
             .filter(|(key, instrument)| {
                 self.supply_for(instrument) == Supply::Pools
@@ -700,7 +923,7 @@ impl Engine {
         }
         self.daily_change = choice;
         let all = self.known.clone();
-        self.book.apply(self.measured(all, now));
+        self.publish_batch(self.measured(all, now));
     }
 
     /// Markets whose previous daily close is not known for today, to look up this round.
@@ -708,7 +931,7 @@ impl Engine {
         if self.daily_change != DailyChange::PreviousClose {
             return Vec::new();
         }
-        self.wanted()
+        self.with_samples(None)
             .into_iter()
             .filter(|(key, instrument)| {
                 let Some(grid) = DailyChange::day_grid(instrument.source) else {
@@ -766,7 +989,7 @@ impl Engine {
         );
         if let Some(quote) = self.known.get(&key) {
             let updates = HashMap::from([(key, quote.clone())]);
-            self.book.apply(self.measured(updates, now));
+            self.publish_batch(self.measured(updates, now));
         }
     }
 
@@ -830,7 +1053,7 @@ impl Engine {
             })
             .map(|(key, quote)| (key.clone(), quote.clone()))
             .collect();
-        self.book.apply(self.measured(quotes, now));
+        self.publish_batch(self.measured(quotes, now));
     }
 
     /// Whether to poll `instrument` now.
@@ -879,7 +1102,7 @@ impl Engine {
     /// for seconds, and no other price waits with it. Those with a market whose host spaces its
     /// requests are apart from the rest.
     pub fn claim_formulas(&mut self, now: i64) -> Vec<Planned> {
-        let wanted = self.wanted();
+        let wanted = self.with_samples(Some(now));
         let interval = refresh_interval_secs(DataSource::Formula) as i64 * 1_000 - 1_000;
         let mut batches: BTreeMap<bool, Planned> = BTreeMap::new();
         for (key, instrument) in &wanted {
@@ -917,9 +1140,23 @@ impl Engine {
         self.prune(&wanted, now);
         self.age_quotes(now);
         self.turn_days(now);
+        self.rotate_pages(&wanted, now);
         let mut by_listing: BTreeMap<(u8, bool), Planned> = BTreeMap::new();
-        for (key, instrument) in &wanted {
-            if instrument.source == DataSource::Formula || !self.is_polled(key, instrument, now) {
+        // Samples use the quote endpoint even when a visible row would stream.
+        // Append them after live owners so a partial batch serves those first.
+        let samples = self
+            .samples_at(Some(now))
+            .filter(|(key, _)| !wanted.contains_key(*key));
+        for (key, instrument) in wanted.iter().chain(samples) {
+            if instrument.source == DataSource::Formula {
+                continue;
+            }
+            if wanted.contains_key(key) {
+                if !self.is_polled(key, instrument, now) {
+                    continue;
+                }
+            } else if self.supply_for(instrument) == Supply::Pools && !self.chains.contains_key(key)
+            {
                 continue;
             }
             let listing = instrument.listing();
@@ -940,17 +1177,21 @@ impl Engine {
         let mut plan = Vec::new();
         let focused = self.focus_keys();
         for mut planned in by_listing.into_values() {
-            if self.in_flight.get(&planned.listing).is_some_and(|claim| {
-                claim.running || (0..POLL_CLAIM_MS).contains(&now.saturating_sub(claim.issued_ms))
-            }) {
+            if self.poll_pending(planned.listing, now) {
                 continue;
             }
             // Prioritize focused/active chart symbols ahead of sidebar-only watchlist rows so
             // bounded IBKR quote batches serve visible charts first.
             if planned.listing.source == DataSource::Ibkr {
-                planned
-                    .requests
-                    .sort_by_key(|(key, _)| !focused.contains(key.as_str()));
+                // After a partial answer, give the still waiting rows the next turn.
+                // Off-page samples stay behind all live owners, including alerts.
+                planned.requests.sort_by_key(|(key, _)| {
+                    (
+                        !wanted.contains_key(key),
+                        !focused.contains(key),
+                        self.received.get(key).copied(),
+                    )
+                });
             }
             if self.is_due(planned.listing, now) {
                 self.sources
@@ -1015,7 +1256,7 @@ impl Engine {
             claim.running = true;
         }
         batch.requests.retain(|(key, _)| {
-            let wanted = self.is_wanted(key);
+            let wanted = self.is_wanted(key, Some(batch.claimed_ms));
             if batch.listing.source == DataSource::Formula
                 && let Some(turn) = self.formulas.get_mut(key)
             {
@@ -1202,7 +1443,11 @@ impl Engine {
                         ErrorKind::MissingKey => {
                             WatchlistQuote::unsupported(Some(quote_message(failure)))
                         }
-                        _ => self.fallback(key, Some(quote_message(failure))),
+                        _ => WatchlistQuote {
+                            waiting_for_line: source == DataSource::Ibkr
+                                && failure.is_rate_limited(),
+                            ..self.fallback(key, Some(quote_message(failure)))
+                        },
                     },
                 );
             } else if source_answered && outcome.rejected.contains(request.symbol.as_str()) {
@@ -1219,7 +1464,12 @@ impl Engine {
             } else {
                 updates.insert(
                     key.clone(),
-                    self.fallback(key, Some(tr!("The provider returned no quote").to_owned())),
+                    // The account can run out of lines halfway through a batch. A market the
+                    // provider merely has no price for is not waiting for one.
+                    WatchlistQuote {
+                        waiting_for_line: outcome.waiting.contains(request.symbol.as_str()),
+                        ..self.fallback(key, Some(tr!("The provider returned no quote").to_owned()))
+                    },
                 );
             }
         }
@@ -1227,7 +1477,7 @@ impl Engine {
         for (key, quote) in &updates {
             self.known.insert(key.clone(), quote.clone());
         }
-        self.book.apply(self.measured(updates, now));
+        self.publish_batch(self.measured(updates, now));
     }
 
     /// A time by which `polled`'s price had traded, for an answer that does not give one: that of
@@ -1313,9 +1563,14 @@ impl Engine {
         }
     }
 
+    fn publish_batch(&self, updates: HashMap<String, WatchlistQuote>) {
+        self.book
+            .apply_for(updates, |key| !self.status_only.contains(key));
+    }
+
     fn publish(&mut self, key: &str, quote: WatchlistQuote) {
         self.known.insert(key.to_owned(), quote.clone());
-        self.book.apply(HashMap::from([(key.to_owned(), quote)]));
+        self.publish_batch(HashMap::from([(key.to_owned(), quote)]));
     }
 
     /// Downgrades prices whose window has passed since they were stamped.
@@ -1341,7 +1596,7 @@ impl Engine {
         for (key, quote) in &updates {
             self.known.insert(key.clone(), quote.clone());
         }
-        self.book.apply(self.measured(updates, now));
+        self.publish_batch(self.measured(updates, now));
     }
 
     /// The source behind an instrument key (`SLUG:SYMBOL`).
@@ -1358,11 +1613,13 @@ impl Engine {
     /// short interval, so a busy feed becomes a few updates a second.
     pub fn receive_ticks(&mut self, ticks: Vec<StreamTick>, now: i64) {
         let mut latest: HashMap<String, WatchlistQuote> = HashMap::new();
-        let mut heard: HashSet<DataSource> = HashSet::new();
+        let mut heard: HashSet<Listing> = HashSet::new();
         for tick in ticks {
-            let Some(key) = self.stream_products.get(&tick.source).and_then(|products| {
-                products.get(&VenueSymbol::new(tick.source, &tick.product_id))
-            }) else {
+            let Some((key, listing)) =
+                self.stream_products.get(&tick.source).and_then(|products| {
+                    products.get(&VenueSymbol::new(tick.source, &tick.product_id))
+                })
+            else {
                 continue;
             };
             let Some(mut quote) = self.since_poll(tick.source, key, tick.quote, now) else {
@@ -1390,11 +1647,12 @@ impl Engine {
             if let Some(reference) = quote.previous_day_price {
                 self.stream_references.insert(key.clone(), (reference, now));
             }
-            latest.insert(
-                key.clone(),
-                WatchlistQuote::from_source((&tick.product_id, tick.source), &quote, now),
-            );
-            heard.insert(tick.source);
+            // The final price can equal the old price after a spike. In
+            // that case the book publishes no change at all.
+            let trade = WatchlistQuote::from_source((&tick.product_id, tick.source), &quote, now);
+            self.book.alerts().send(key, &trade);
+            latest.insert(key.clone(), trade);
+            heard.insert(*listing);
         }
         if latest.is_empty() {
             return;
@@ -1406,18 +1664,18 @@ impl Engine {
             self.received.insert(key.clone(), now);
             self.known.insert(key.clone(), quote.clone());
         }
-        for source in heard {
+        for listing in heard {
             // Polls say how a source polled beside its socket fares: a tick is no answer to
             // them, and ends no backoff.
-            if source.polls_beside_its_stream() {
+            if listing.source.polls_beside_its_stream() {
                 continue;
             }
-            let state = self.sources.entry(source.into()).or_default();
+            let state = self.sources.entry(listing).or_default();
             state.last_successful_quote_ms = Some(now);
             state.last_error = None;
             state.next_allowed_ms = i64::MIN;
         }
-        self.book.apply(self.measured(latest, now));
+        self.publish_batch(self.measured(latest, now));
     }
 }
 
@@ -1662,7 +1920,7 @@ pub fn look_up_chain(
         if guard.chain_pending.get(&key) != Some(&asked_at) {
             return;
         }
-        if !guard.is_wanted(&key) {
+        if !guard.is_wanted(&key, None) {
             guard.chain_pending.remove(&key);
             return;
         }
@@ -1686,7 +1944,7 @@ pub fn look_up_reference(
         if guard.reference_pending.get(&key) != Some(&asked_at) {
             return;
         }
-        if guard.daily_change != DailyChange::PreviousClose || !guard.is_wanted(&key) {
+        if guard.daily_change != DailyChange::PreviousClose || !guard.is_wanted(&key, None) {
             guard.reference_pending.remove(&key);
             return;
         }
@@ -1734,6 +1992,8 @@ mod tests {
         references: Mutex<HashMap<String, f64>>,
         /// The markets asked for a reference, in order.
         reference_calls: Mutex<Vec<String>>,
+        /// The markets the provider had no market data line for.
+        waiting: Mutex<HashSet<String>>,
     }
 
     impl FakeProvider {
@@ -1760,6 +2020,7 @@ mod tests {
                 stamps: Mutex::default(),
                 references: Mutex::default(),
                 reference_calls: Mutex::default(),
+                waiting: Mutex::default(),
             }
         }
 
@@ -1868,6 +2129,7 @@ mod tests {
                     .failed
                     .push((failing, ProviderError::refused(listing, "no answer")));
             }
+            outcome.waiting = self.waiting.lock().unwrap().clone();
             Ok(outcome)
         }
 
@@ -1927,6 +2189,34 @@ mod tests {
             provider.as_ref(),
         )));
         (engine, book, provider)
+    }
+
+    #[test]
+    fn bottom_bar_ticks_are_silent_until_another_consumer_needs_the_price() {
+        let (engine, book, _) = setup();
+        let mut engine = lock(&engine);
+        let instrument = id(DataSource::Binance, "BTCUSDT");
+        let key = instrument.key();
+        engine.update_status(1, vec![instrument.clone()], T0);
+        let before = book.repaint_revision();
+        let quote = |price| WatchlistQuote {
+            last: Some(price),
+            ..Default::default()
+        };
+        engine.publish(&key, quote(51.));
+        assert_eq!(book.get(&instrument).unwrap().last, Some(51.));
+        assert_eq!(book.repaint_revision(), before);
+        assert!(!engine.lease_aging(T0 + SIDEBAR_LEASE_MS / 2 + 1));
+        engine.update_leased(2, vec![instrument.clone()], true, T0);
+        assert_eq!(engine.wanted().len(), 1);
+        engine.publish(&key, quote(52.));
+        assert!(book.repaint_revision() > before);
+        engine.release(2, T0);
+        let shared = book.repaint_revision();
+        engine.publish(&key, quote(53.));
+        assert_eq!(book.repaint_revision(), shared);
+        assert!(engine.expire_leases(T0 + SIDEBAR_LEASE_MS + 1));
+        assert!(engine.wanted().is_empty());
     }
 
     /// Like [`setup`], with Alpaca's keys saved: its socket is then usable, and the watchlist
@@ -4194,6 +4484,202 @@ mod tests {
     }
 
     #[test]
+    fn pages_retain_quotes_without_streaming_and_leave_alerts_live() {
+        let (engine, book, _provider) = setup();
+        let a = id(DataSource::Coinbase, "BTC-USD");
+        let b = id(DataSource::Coinbase, "ETH-USD");
+        let mut e = lock(&engine);
+        e.update_pages(
+            1,
+            vec![a.clone()],
+            OtherPages::new(&[], std::slice::from_ref(&b)),
+            T0,
+        );
+        e.publish(
+            &b.key(),
+            WatchlistQuote {
+                last: Some(7.0),
+                timestamp_ms: Some(T0),
+                ..Default::default()
+            },
+        );
+        e.config.idle_grace_ms = 1;
+        for at in [T0 + 5000, T0 + 10000] {
+            e.update_pages(
+                1,
+                vec![a.clone()],
+                OtherPages::new(&[], std::slice::from_ref(&b)),
+                at,
+            );
+            assert!(
+                e.plan(at)
+                    .iter()
+                    .flat_map(|p| &p.requests)
+                    .all(|(key, _)| key != &b.key())
+            );
+        }
+        assert_eq!(book.get(&b).unwrap().timestamp_ms, Some(T0));
+        assert_eq!(e.stream_products(DataSource::Coinbase), [a.venue_symbol()]);
+        assert_eq!(e.subscriber_count(&b), 0);
+        e.update(2, vec![b.clone()], true, T0 + 10000);
+        e.update_pages(
+            1,
+            vec![a.clone()],
+            OtherPages::new(std::slice::from_ref(&b), &[]),
+            T0 + 10000,
+        );
+        assert_eq!(e.stream_products(DataSource::Coinbase).len(), 2);
+        assert_eq!(e.subscriber_count(&b), 1);
+        assert!(e.expire_leases(T0 + 14000));
+        assert_eq!(e.stream_products(DataSource::Coinbase), [b.venue_symbol()]);
+        e.release(2, T0 + 16000);
+        e.expire_leases(T0 + 22000);
+        assert!(book.get(&b).is_none());
+    }
+
+    #[test]
+    fn live_sort_rotates_snapshots_after_live_demand_and_respects_backoff() {
+        let (engine, book, provider) = setup();
+        let shown = id(DataSource::Ibkr, "ZZZ");
+        let other = [id(DataSource::Ibkr, "BBB"), id(DataSource::Ibkr, "AAA")];
+        let ask = |at| {
+            let mut e = lock(&engine);
+            e.update_pages(1, vec![shown.clone()], OtherPages::new(&other, &[]), at);
+            e.claim_quotes(at)
+        };
+        provider.price("AAA", 90.0);
+        provider.price("BBB", 80.0);
+        provider.price("ZZZ", 5.0);
+        let first = ask(T0).pop().unwrap();
+        assert_eq!(
+            first
+                .requests
+                .iter()
+                .map(|(key, _)| key.clone())
+                .collect::<Vec<_>>(),
+            [shown.key(), other[1].key(), other[0].key()]
+        );
+        fetch_claimed(&engine, provider.as_ref(), first, &|| T0);
+        assert_eq!(last(&book, &other[1]), Some(90.0));
+        assert_eq!(last(&book, &other[0]), Some(80.0));
+        assert!(ask(T0 + 5000).is_empty());
+        let second = ask(T0 + 15000).pop().unwrap();
+        assert_eq!(second.requests[0].0, shown.key());
+        *lock(&provider.limit_after) = Some(1);
+        fetch_claimed(&engine, provider.as_ref(), second, &|| T0 + 15000);
+        assert!(book.get(&shown).unwrap().waiting_for_line);
+        assert_eq!(last(&book, &shown), Some(5.0));
+        assert!(ask(T0 + 29000).is_empty());
+        let third = ask(T0 + 30000).pop().unwrap();
+        assert_eq!(third.requests[0].0, shown.key());
+        // An old page waiting for its worker may no longer be on screen.
+        lock(&engine).update_leased(1, vec![], false, T0 + 30001);
+        fetch_claimed(&engine, provider.as_ref(), third, &|| T0 + 30001);
+        assert_eq!(provider.calls().len(), 2);
+    }
+
+    /// A live sort is only right once every row has a price: a long list has to come round in a
+    /// few turns, while no round asks a provider for more than it takes at once.
+    #[test]
+    fn a_long_list_is_sampled_whole_in_a_few_turns() {
+        let (engine, book, provider) = setup();
+        let rows: Vec<_> = (0..100)
+            .map(|n| id(DataSource::Ibkr, &format!("T{n:03}")))
+            .collect();
+        for row in &rows {
+            provider.price(row.symbol.as_str(), 1.0);
+        }
+        // One that never answers must not hold the others up.
+        lock(&provider.prices).remove("T050");
+        for turn in 0..5 {
+            let at = T0 + turn * 15_000;
+            lock(&engine).update_pages(
+                1,
+                rows[..10].to_vec(),
+                OtherPages::new(&rows[10..], &[]),
+                at,
+            );
+            round(&engine, &provider, at);
+        }
+        let without: Vec<_> = rows
+            .iter()
+            .filter(|row| last(&book, row).is_none())
+            .map(|row| row.symbol.to_string())
+            .collect();
+        assert_eq!(without, ["T050"]);
+        let most = provider.calls().iter().map(|call| call.1.len()).max();
+        assert!(most <= Some(10 + 24), "{most:?}");
+        assert!(lock(&engine).in_flight.is_empty());
+    }
+
+    /// "Waiting for a line" is what the provider said, not a guess from a missing answer.
+    #[test]
+    fn a_row_waits_for_a_line_only_when_the_provider_says_so() {
+        let (engine, book, provider) = setup();
+        let rows = ["AAA", "NONE", "LATE"].map(|symbol| id(DataSource::Ibkr, symbol));
+        provider.price("AAA", 1.0);
+        lock(&provider.waiting).insert("LATE".to_owned());
+        lock(&engine).update(1, rows.to_vec(), true, T0);
+        round(&engine, &provider, T0);
+        let waits = |row: &InstrumentId| book.get(row).is_some_and(|q| q.waiting_for_line);
+        assert_eq!(rows.each_ref().map(waits), [false, false, true]);
+    }
+
+    #[test]
+    fn a_lost_sample_can_be_reclaimed_but_a_running_one_cannot() {
+        let (engine, _, _) = setup();
+        let hidden = [id(DataSource::Ibkr, "AAA")];
+        let mut e = lock(&engine);
+        let renew =
+            |e: &mut Engine, at| e.update_pages(1, vec![], OtherPages::new(&hidden, &[]), at);
+        renew(&mut e, T0);
+        let mut lost = e.claim_quotes(T0).remove(0);
+        let again = T0 + POLL_CLAIM_MS;
+        renew(&mut e, again);
+        let mut retry = e.claim_quotes(again).remove(0);
+        assert!(!e.begin_claimed(&mut lost));
+        assert!(e.begin_claimed(&mut retry));
+        renew(&mut e, again + POLL_CLAIM_MS);
+        assert!(e.claim_quotes(again + POLL_CLAIM_MS).is_empty());
+    }
+
+    #[test]
+    fn a_streamed_market_is_sampled_without_subscribing_its_other_page() {
+        let (engine, book, provider) = setup();
+        let shown = id(DataSource::Coinbase, "BTC-USD");
+        let hidden = id(DataSource::Coinbase, "ETH-USD");
+        provider.price("ETH-USD", 27.0);
+        lock(&engine).update_pages(
+            1,
+            vec![shown.clone()],
+            OtherPages::new(std::slice::from_ref(&hidden), &[]),
+            T0,
+        );
+        round(&engine, &provider, T0);
+        assert_eq!(last(&book, &hidden), Some(27.0));
+        assert_eq!(
+            lock(&engine).stream_products(shown.source),
+            [shown.venue_symbol()]
+        );
+        assert_eq!(lock(&engine).subscriber_count(&hidden), 0);
+        // The stream can need a fallback at five seconds. Its off-page
+        // neighbour still has to wait for the full sample interval.
+        let mut e = lock(&engine);
+        e.update_pages(
+            1,
+            vec![shown],
+            OtherPages::new(std::slice::from_ref(&hidden), &[]),
+            T0 + 5_000,
+        );
+        assert!(
+            e.plan(T0 + 5_000)
+                .iter()
+                .flat_map(|p| &p.requests)
+                .all(|(key, _)| key != &hidden.key())
+        );
+    }
+
+    #[test]
     fn in_flight_prevents_duplicate_dispatch_and_ibkr_orders_focused_chart_first() {
         let (engine, _book, provider) = setup();
         let a = id(DataSource::Ibkr, "AAA");
@@ -4222,6 +4708,7 @@ mod tests {
             failed: Vec::new(),
             rejected: HashSet::new(),
             complete: true,
+            waiting: HashSet::new(),
         };
         // The old worker finishing after its timeout must leave the new worker in charge.
         lock(&engine).apply_claimed(first[0].clone(), &outcome, T0 + POLL_CLAIM_MS);
@@ -4232,5 +4719,46 @@ mod tests {
         );
         lock(&engine).apply_claimed(retried[0].clone(), &outcome, T0 + POLL_CLAIM_MS);
         assert!(!lock(&engine).in_flight.contains_key(&retried[0].listing));
+    }
+
+    #[test]
+    fn a_perpetual_tick_clears_only_the_perpetual_listings_error_and_backoff() {
+        let (engine, _book, _provider) = setup();
+        let spot = id(DataSource::Bitget, "BTCUSDT");
+        let perp = id(DataSource::Bitget, "BTCUSDT.P");
+        assert!(!DataSource::Bitget.polls_beside_its_stream());
+        {
+            let mut e = lock(&engine);
+            e.update(1, vec![spot.clone(), perp.clone()], true, T0);
+            for listing in [spot.listing(), perp.listing()] {
+                e.sources.insert(
+                    listing,
+                    SourceState {
+                        last_error: Some("rate limited".to_owned()),
+                        next_allowed_ms: T0 + 60_000,
+                        ..SourceState::default()
+                    },
+                );
+            }
+            e.receive_ticks(
+                vec![StreamTick {
+                    source: DataSource::Bitget,
+                    product_id: "BTCUSDT.P".to_owned(),
+                    quote: SourceQuote {
+                        price: 100.0,
+                        previous_day_price: Some(99.0),
+                        ..SourceQuote::default()
+                    },
+                }],
+                T0 + 1_000,
+            );
+        }
+        let e = lock(&engine);
+        let spot_state = &e.sources[&spot.listing()];
+        let perp_state = &e.sources[&perp.listing()];
+        assert_eq!(perp_state.last_error, None);
+        assert_eq!(perp_state.next_allowed_ms, i64::MIN);
+        assert_eq!(spot_state.last_error.as_deref(), Some("rate limited"));
+        assert_eq!(spot_state.next_allowed_ms, T0 + 60_000);
     }
 }

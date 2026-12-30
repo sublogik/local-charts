@@ -51,7 +51,9 @@ fn a_stage_command_carries_the_account_the_data_is_bound_to() {
             StagedChange {
                 outbox_seq: 5,
                 name: RecordName::new(EntityKind::Watchlist, "8").unwrap(),
-                op: StagedOp::Delete,
+                op: StagedOp::Delete {
+                    system_fields: None,
+                },
             },
         ],
     };

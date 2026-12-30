@@ -42,9 +42,11 @@ and prediction markets are excluded.
   Searching lists matches across every section (`sections::search_blocks`) and ignores the sidebar.
   Discover is a fixed "Popular" row and the rest in a seeded order (the Shuffle button bumps the
   seed, so a shuffle is repeatable and needs no random source). `sections` is pure and tested.
-- **Cards** show a generated chart (`preview.rs`): fixed synthetic bars, natives computed on the spot,
-  each bundled script run once in the background on first open (`host::pine::batch`, on the work
-  queue) and cached; a saved script, or one whose run failed, gets a glyph. Never run a script on
+- **Cards** show a generated chart over fixed synthetic bars (`preview.rs`). Visible native
+  indicators compute on the spot. A visible bundled script runs on the work queue
+  (`host::pine::batch`). The card and detail pane share the job and the result. A card that
+  leaves both views drops any pending work. Idle previews share the cache budget and can be
+  computed again on demand. Saved scripts and failed runs get a glyph. Never run a script on
   the UI thread.
 - **Detail panel** (dropped below 900pt of window): preview, description, author and license, a
   neutral "Add to chart" (never the accent colour), Favorite. A native indicator already on the
@@ -57,6 +59,58 @@ and prediction markets are excluded.
   prediction market or a CoinMarketCap gauge, `DataSource::takes_indicators`), is blocked with the
   reason shown; blocked entries are dimmed and Return does nothing. The toolbar's Indicators button
   is disabled on such a chart too.
+
+## Layout and timeframe choices
+
+In the chart picker, open **Layout & timeframes** in the footer (the clock on a
+small window). Choose **15m**, **1h** and **1D**, for example. **Apply** returns
+to the picker. Adding a study now shows it on each of those intervals and
+suspends it on the others. A chart switched from 5m to 15m starts showing it.
+Choose **All timeframes** or clear the last tick to reset. **Groups** offers the
+volume profile's existing categories for all lengths of a unit. The first
+individual tick replaces a group choice and the first group edit replaces
+individual ticks. The list includes the chart presets, custom intervals in
+the layout and earlier selections. An exchange day and a 24-hour bar can
+start at different times and remain separate choices.
+
+- Leave **Whole layout** off for independent copies on the selected charts.
+  Choosing all charts once still fills missing copies first.
+- Turn **Whole layout** on to link this addition across the layout. Eligible
+  charts get a copy even if its interval is currently hidden. A new eligible
+  chart inherits the linked studies. An index or future with intraday
+  volume can receive a linked volume study on a daily chart. The actual
+  bars still determine whether there is volume to display.
+  Each script addition gets its own group,
+  even for two copies of the same source. A built-in fits once per chart.
+  Linking takes the focused chart's existing style, or the first existing
+  one, and uses the chosen timeframes.
+- The picker keeps these choices until it closes. Escape in the dialog
+  discards the draft. **Visibility** in an applied indicator's settings
+  edits the same choices and can link or detach the copy. See
+  [the legend](indicator-legend.md#timeframe-visibility-and-linked-copies).
+
+## Compatibility
+
+The optional fields `study_rules` on the existing indicator configuration
+and `study_rule` on a script hold interval choices and a layout-local link.
+An untouched old study writes neither. Group visibility on VRVP stays in
+its original field. Charts, sessions and unsaved comparisons use the same
+types. The link is separate from the per-chart id that identifies alerts,
+drawings and settings. No new field is needed on `PersistedChart`.
+
+A build from before these choices ignores them and displays the studies
+independently on every timeframe, subject to its eye and VRVP group settings.
+Saving there can drop unknown fields from *every* layout. In the same
+transaction that saves layouts and tabs, `store/chart/kept_studies` keeps
+a narrow recovery copy in the local setting `chart.keptIndicatorRules.v1`.
+An older build leaves that key alone. On return, missing choices on matching
+layouts and script instances are restored, including the unsaved baseline.
+New choices and explicit resets win. A study removed there stays removed.
+The recovery copy contains no bars, script source or inputs. The ordinary
+layout carries the choices to another current build. A file that has already
+been stripped on an old build and arrives on a device with no recovery copy
+cannot supply those choices.
+
 ## Visible Range Volume Profile
 
 Search **Indicators** for **VRVP**, **VPVR** or **Visible Range Volume Profile**. This native

@@ -12,6 +12,7 @@ use self::forms::SharedForms;
 use crate::graphics::prefs::{BackendChoice, GraphicsPrefs};
 use crate::i18n::tr;
 use crate::model::alert::{AlertNotificationSettings, AlertRuntimeHealth};
+use crate::model::pages::{ListPages, PageSettings, PagedList};
 use crate::model::webhook::{EndpointId, WebhookDeliveryResult, WebhookEndpoint};
 use crate::service::archive;
 use crate::service::cache::control;
@@ -74,6 +75,8 @@ pub enum SettingsHostAction {
     Restart,
     /// Graphics prefs were saved; the app applies the surface on its next frame.
     ApplyGraphics(GraphicsPrefs),
+    /// A list is shown scrolling or in pages: the app tells the list's owner, which keeps it.
+    SetPages(PagedList, PageSettings),
 }
 
 /// What the Storage page's background work reports back, on the UI thread's next frame.
@@ -129,6 +132,7 @@ pub struct SettingsHost {
     dns_check: dns_check::DnsChecker,
     /// The `graphics.prefs` setting the Graphics page shows, read again only after a write.
     graphics_prefs: ChangeCached<GraphicsPrefs>,
+    sidebar: ChangeCached<crate::ui::watchlist::appearance::Preferences>,
     /// The GPU and API this launch runs on, and the API choice it started with (set by the app).
     graphics_adapter: String,
     graphics_active_backend: String,
@@ -184,9 +188,14 @@ impl SettingsHost {
         self.open
     }
 
+    pub(crate) fn wants_chart_preview(&self) -> bool {
+        self.open && self.state.section == SettingsSection::Appearance
+    }
+
     pub fn set_open(&mut self, open: bool) {
         if !open {
-            self.state.shortcuts.cancel();
+            self.state.drawn = None;
+            self.state.open_section(self.state.section);
         }
         self.open = open;
     }
@@ -194,7 +203,7 @@ impl SettingsHost {
     /// Opens Settings on the About page, where an update check's answer shows (the macOS
     /// menu's "Check for Updates…").
     pub fn open_about(&mut self) {
-        self.state.section = crate::ui::settings::window::SettingsSection::About;
+        self.state.open_section(SettingsSection::About);
         self.open = true;
     }
 
@@ -204,17 +213,17 @@ impl SettingsHost {
     }
 
     pub fn open_stock_feed(&mut self, source: local_charts_market_core::DataSource) {
-        use local_charts_market_core::DataSource;
-        match source {
-            DataSource::Ibkr => self.open_service(Service::Ibkr),
-            DataSource::Schwab => self.open_service(Service::Schwab),
-            DataSource::Massive => self.open_service(Service::Massive),
-            DataSource::Alpaca => self.open_alpaca(),
-            _ => {
-                self.state.section = SettingsSection::MarketData;
-                self.open = true;
-            }
+        if let Some(card) = Service::for_source(source) {
+            self.open_service(card);
+        } else {
+            self.state.open_section(SettingsSection::MarketData);
+            self.open = true;
         }
+    }
+
+    /// Opens Settings on the Finnhub card (the News page's "Finnhub settings…").
+    pub fn open_finnhub(&mut self) {
+        self.open_service(Service::Finnhub);
     }
 
     /// Opens Settings on the SEC EDGAR card (the watchlist's "Set up SEC EDGAR").
@@ -243,44 +252,49 @@ impl SettingsHost {
     }
 
     fn open_service(&mut self, integration: Service) {
-        self.state.section = SettingsSection::MarketData;
+        self.state.open_section(SettingsSection::MarketData);
         self.state.market_data.open(integration);
         self.open = true;
     }
 
     /// Opens Settings on the Brokers page (the live trading panel's "Open Settings").
     pub fn open_brokers(&mut self) {
-        self.state.section = crate::ui::settings::window::SettingsSection::Brokers;
+        self.state.open_section(SettingsSection::Brokers);
         self.open = true;
     }
 
     /// Opens Settings on the AI Assistant page (the assistant panel's "Open Settings").
     pub fn open_ai(&mut self) {
-        self.state.section = crate::ui::settings::window::SettingsSection::Ai;
+        self.state.open_section(SettingsSection::Ai);
+        self.open = true;
+    }
+
+    pub fn open_sync(&mut self) {
+        self.state.open_section(SettingsSection::Sync);
+        self.open = true;
+    }
+
+    pub fn open_shortcuts(&mut self) {
+        self.state.open_section(SettingsSection::Shortcuts);
         self.open = true;
     }
 
     /// Opens Settings on the Snapshots page (the chart camera menu's "Configure Snapshots…").
-    pub fn open_shortcuts(&mut self) {
-        self.state.section = SettingsSection::Shortcuts;
-        self.open = true;
-    }
-
     pub fn open_snapshots(&mut self) {
-        self.state.section = crate::ui::settings::window::SettingsSection::Snapshots;
+        self.state.open_section(SettingsSection::Snapshots);
         self.open = true;
     }
 
     /// Opens Settings on the Pine Studio page, where the editor's themes are (the Pine Studio's
     /// Theme menu, "Configure Themes…").
     pub fn open_editor_themes(&mut self) {
-        self.state.section = crate::ui::settings::window::SettingsSection::PineStudio;
+        self.state.open_section(SettingsSection::PineStudio);
         self.open = true;
     }
 
     /// Opens Settings on the Webhooks page (an alert editor's "Add in Settings").
     pub fn open_webhooks(&mut self) {
-        self.state.section = crate::ui::settings::window::SettingsSection::Webhooks;
+        self.state.open_section(SettingsSection::Webhooks);
         self.open = true;
     }
 
@@ -305,7 +319,10 @@ impl SettingsHost {
         doji: Option<crate::ui::settings::ai::DojiEngine>,
         updates: &crate::host::update::UpdateHost,
         sync: &crate::host::sync::SyncHost,
+        link: &crate::host::link::LinkHost,
         trading_hub: &std::sync::Arc<crate::host::trading::TradingHub>,
+        list_pages: &ListPages,
+        preview: Option<&crate::ui::settings::app_themes::preview::Preview>,
         now_ms: i64,
         reference_count: &dyn Fn(EndpointId) -> usize,
     ) -> Vec<SettingsHostAction> {
@@ -337,6 +354,9 @@ impl SettingsHost {
         let network_doh = self
             .network_doh
             .get(store.change_stamp(), || DohConfig::load(store));
+        let sidebar = self.sidebar.get(store.change_stamp(), || {
+            crate::host::sidebar::load(store).unwrap_or_default()
+        });
         let graphics_prefs = *self
             .graphics_prefs
             .get(store.change_stamp(), || graphics::load(store));
@@ -356,6 +376,7 @@ impl SettingsHost {
         };
         let dns_check = self.dns_check.collect().cloned();
         let input = SettingsInput {
+            preview,
             notifications,
             health,
             webhooks: WebhookSettingsInput {
@@ -386,11 +407,14 @@ impl SettingsHost {
             },
             updates,
             sync,
+            link,
             trading_hub,
             data_sources,
             editor_themes: &self.editor_themes,
             app_themes: &self.app_themes,
             tab_title_style: self.tab_titles.style(),
+            list_pages,
+            sidebar: &sidebar,
             language: self.language.unwrap_or_else(crate::i18n::preference),
             now_ms,
         };
@@ -444,6 +468,15 @@ impl SettingsHost {
                     // Applied in memory even when the save fails, like the time zone.
                     crate::model::watchlist::daily_change::set_active(choice);
                     let _ = store.set_daily_change(choice);
+                }
+                SettingsAction::SetSidebar(choice) => {
+                    self.state.sidebar_failed =
+                        crate::host::sidebar::apply(store, &sidebar, choice.list, choice.look)
+                            .is_err();
+                    crate::host::sidebar::repaint(ctx);
+                }
+                SettingsAction::SetPages(list, pages) => {
+                    out.push(SettingsHostAction::SetPages(list, pages));
                 }
                 SettingsAction::Restart => out.push(SettingsHostAction::Restart),
                 SettingsAction::UpdateNotifications(settings) => {

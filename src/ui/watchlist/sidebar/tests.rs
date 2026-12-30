@@ -90,6 +90,7 @@ fn import_sheet_height(text: String) -> f32 {
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        extra: Default::default(),
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
@@ -103,6 +104,16 @@ fn import_sheet_height(text: String) -> f32 {
         import_report: None,
     };
     let mut actions = Vec::new();
+    if state.import_text.as_deref() == Some("") {
+        crate::ui::kit::sheet::under_another_sheet(
+            "min-watchlist-import",
+            egui::vec2(960.0, 620.0),
+            |ctx| {
+                import_window(ctx, &mut state, &input, Some(&lists[0]), &mut actions);
+                assert!(state.import_text.is_some());
+            },
+        );
+    }
     for _ in 0..8 {
         let mut output = ctx.run_ui(
             egui::RawInput {
@@ -150,6 +161,7 @@ fn the_import_box_takes_a_click_below_its_text_and_typing() {
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        extra: Default::default(),
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
@@ -221,6 +233,61 @@ fn item(symbol: &str) -> WatchlistInstrument {
 }
 
 #[test]
+fn a_pinned_market_can_open_its_news_without_a_fundamentals_snapshot() {
+    use crate::model::news::{Brief, Source, StoryId, StoryTarget};
+    use crate::ui::watchlist::{appearance::Block, values::Extra};
+    let market = InstrumentId::new(DataSource::Yahoo, "ABC");
+    let other = InstrumentId::new(DataSource::Yahoo, "XYZ");
+    let target = StoryTarget {
+        page: 7,
+        audience: Default::default(),
+        key: StoryId::new(Source::Finnhub, "story").unwrap(),
+    };
+    let row = Arc::new(Brief {
+        target: target.clone(),
+        published: Some(1000),
+        title: "Company results".into(),
+    });
+    let headlines = |id: &InstrumentId| (id == &market).then(|| vec![row.clone()].into());
+    let input = WatchlistSidebarInput {
+        extra: Extra {
+            headlines: Some(&headlines),
+            ..Default::default()
+        },
+        lists: &[],
+        flags: &Flags::default(),
+        quote: &|_| None,
+        trends: &HashMap::new(),
+        volume: &|_| None,
+        fundamentals: &|_| None,
+        today: crate::model::chart::events::new_york(0).0,
+        focused_market: Some(&other),
+        load_failed: false,
+        error: None,
+        import_report: None,
+    };
+    let mut state = WatchlistSidebarState {
+        pinned: Some(WatchlistInstrument::new(market.clone(), "ABC", "ABC")),
+        shows_detail: true,
+        ..Default::default()
+    };
+    state
+        .look
+        .company
+        .sections
+        .retain(|s| s.block == Block::News);
+    let mut actions = Vec::new();
+    let mut clicker = crate::ui::render_tests::Clicker::new(egui::vec2(380., 600.));
+    let mut draw =
+        |ui: &mut egui::Ui| detail::show(ui, &mut state, &input, None, &mut actions, true);
+    for _ in 0..3 {
+        clicker.frame(vec![], &mut draw);
+    }
+    clicker.click_text(&row.title, &mut draw);
+    assert_eq!(actions, [WatchlistAction::ReadNews(target)]);
+}
+
+#[test]
 fn the_window_shows_its_pick_else_favorites_else_the_first() {
     let lists = lists();
     let mut state = WatchlistSidebarState::default();
@@ -247,6 +314,7 @@ fn a_picked_list_that_is_away_for_a_while_is_shown_again() {
     // for the person's pick.
     for load_failed in [true, false] {
         let input = WatchlistSidebarInput {
+            extra: Default::default(),
             volume: &|_| None,
             fundamentals: &|_| None,
             today: crate::model::chart::events::new_york(0).0,
@@ -327,6 +395,14 @@ fn new_list_prompt_can_carry_a_market() {
     let mut state = WatchlistSidebarState::default();
     state.prompt_new_list_with(item("SOLUSDT"));
     assert!(matches!(state.prompt, Some(PromptKind::NewListWith(_))));
+    crate::ui::kit::sheet::under_another_sheet(
+        "min-watchlist-name",
+        egui::vec2(960.0, 620.0),
+        |ctx| {
+            super::modals::prompt_window(ctx, &mut state, &mut Vec::new());
+            assert!(state.prompt.is_some());
+        },
+    );
     assert_eq!(
         state.prompt.as_ref().unwrap().message(),
         "Name the new watchlist. SOLUSDT will be added to it."
@@ -365,6 +441,7 @@ impl SelectorRig {
         let flags = Flags::default();
         let quote = |_: &InstrumentId| None;
         let input = WatchlistSidebarInput {
+            extra: Default::default(),
             volume: &|_| None,
             fundamentals: &|_| None,
             today: crate::model::chart::events::new_york(0).0,
@@ -472,6 +549,7 @@ fn show_frame_following(
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        extra: Default::default(),
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
@@ -538,7 +616,23 @@ fn stock_details_follow_an_unsaved_chart_and_a_folded_list_releases_quotes() {
     show_frame_following(&ctx, &mut state, &[], Some(&chart), vec![]);
     assert_eq!(state.stock.request.as_ref(), Some(&chart));
     assert!(state.quote_demand().is_empty());
-    let list = sample_list().0;
+    let mut list = sample_list().0;
+    list.add(
+        WatchlistInstrument::from_market(DataSource::Ibkr, "NVDA", "NVDA"),
+        None,
+    )
+    .unwrap();
+    list.display.pages = watchlist::PageSettings::paged(1);
+    show_frame_following(
+        &ctx,
+        &mut state,
+        std::slice::from_ref(&list),
+        Some(&chart),
+        vec![],
+    );
+    // The chart's stock is on another page: its row is out of sight, its details are not.
+    assert!(!state.quote_demand().contains(&chart));
+    assert_eq!(state.stock.request.as_ref(), Some(&chart));
     state.stock.list_folded = true;
     let next = InstrumentId::new(DataSource::Yahoo, "AMD");
     show_frame_following(&ctx, &mut state, &[list], Some(&next), vec![]);
@@ -768,6 +862,7 @@ fn show_under_modal(
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        extra: Default::default(),
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
@@ -893,6 +988,7 @@ fn words_with_highlight(source: DataSource, symbol: &str) -> Vec<String> {
         (id.source == DataSource::Alpaca).then(crate::ui::fundamentals::sample::snapshot)
     };
     let input = WatchlistSidebarInput {
+        extra: Default::default(),
         volume: &volume,
         fundamentals: &fundamentals,
         today: "2026-02-02".parse().expect("a date"),
@@ -974,5 +1070,311 @@ fn escape_in_the_filter_closes_and_clears_it() {
     assert_eq!(
         frame(press(egui::Key::Escape)),
         (false, String::new(), false)
+    );
+}
+
+#[test]
+fn pages_scope_quotes_keys_and_trends_but_filter_the_whole_list() {
+    let (mut list, ids, section) = sample_list();
+    list.display.pages = watchlist::PageSettings::paged(2);
+    let mut lists = [list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, ids[0]);
+    assert_eq!(state.quote_demand().len(), 2);
+    assert_eq!(state.trend_demand(), state.quote_demand());
+    assert!(state.ranked_elsewhere().is_empty(), "manual order");
+    assert_eq!(state.kept_elsewhere(), [item("SOLUSDT").instrument]);
+    show_frame(&ctx, &mut state, &lists, key(egui::Key::PageDown));
+    assert_eq!(state.quote_demand(), [item("SOLUSDT").instrument]);
+    assert_eq!(state.trend_demand(), state.quote_demand());
+    assert_eq!(state.selected_entry, Some(ids[0]), "the card stays");
+    assert!(show_frame(&ctx, &mut state, &lists, key(egui::Key::Delete)).is_empty());
+    assert!(show_frame(&ctx, &mut state, &lists, key(egui::Key::Enter)).is_empty());
+    state.filter.text = "BTC".to_owned();
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    assert_eq!(state.quote_demand(), [item("BTCUSDT").instrument]);
+    assert!(state.ranked_elsewhere().is_empty());
+    assert_eq!(state.kept_elsewhere().len(), 2, "hidden, not forgotten");
+    state.clear_filter();
+    lists[0].display.sort =
+        WatchlistSort::MANUAL.after_clicking(watchlist::WatchlistSortKey::Volume);
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    assert_eq!(state.ranked_elsewhere(), [item("SOLUSDT").instrument]);
+    assert!(state.kept_elsewhere().is_empty());
+    show_frame(&ctx, &mut state, &lists, key(egui::Key::PageDown));
+    // A sort in pages ranks the symbols of folded sections too.
+    lists[0].set_section_collapsed(section, true).unwrap();
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    assert_eq!(state.quote_demand(), [item("SOLUSDT").instrument]);
+    assert_eq!(state.ranked_elsewhere().len(), 2);
+    lists[0].display.sort = WatchlistSort::MANUAL;
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    assert_eq!(state.quote_demand().len(), 2);
+    assert!(state.ranked_elsewhere().is_empty());
+    assert_eq!(state.kept_elsewhere(), [item("SOLUSDT").instrument]);
+    state.filter.text = "sol".to_owned();
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    assert_eq!(state.quote_demand(), [item("SOLUSDT").instrument]);
+}
+
+#[test]
+fn pinning_costs_one_line_and_never_borrows_another_lists_rank() {
+    let (mut list, _, _) = sample_list();
+    let ctx = egui::Context::default();
+    let draw = |state: &mut WatchlistSidebarState, list: &Watchlist| {
+        show_frame(&ctx, state, std::slice::from_ref(list), vec![]);
+    };
+    list.display.pages = watchlist::PageSettings::paged(2);
+    list.display.sort = WatchlistSort {
+        key: WatchlistSortKey::Last,
+        ascending: true,
+    };
+    let mut state = WatchlistSidebarState::default();
+    state.set_shows_detail(true);
+    state.pinned = Some(item("BTCUSDT"));
+    draw(&mut state, &list);
+    assert_eq!(state.quote_demand().len(), 2);
+    state.pinned = Some(item("SOLUSDT"));
+    draw(&mut state, &list);
+    assert_eq!(state.quote_demand().len(), 3);
+    assert!(state.ranked_elsewhere().is_empty());
+    assert!(state.kept_elsewhere().is_empty());
+    assert_eq!(state.trend_demand().len(), 2);
+    state.stock.list_folded = true;
+    draw(&mut state, &list);
+    assert_eq!(state.quote_demand(), [item("SOLUSDT").instrument]);
+    assert!(state.trend_demand().is_empty());
+    state.set_shows_detail(false);
+    state.stock.list_folded = false;
+    draw(&mut state, &list);
+    assert_eq!(state.quote_demand().len(), 2);
+    assert_eq!(state.ranked_elsewhere(), [item("SOLUSDT").instrument]);
+}
+
+/// A provider that prices a market without a volume is not asked for it over and over: no answer
+/// can move that row in a sort by volume.
+#[test]
+fn a_volume_sort_only_reads_rows_that_can_have_one() {
+    let mut list = Watchlist::new("Mixed");
+    list.display.pages = watchlist::PageSettings::paged(1);
+    list.display.sort = WatchlistSort::MANUAL.after_clicking(watchlist::WatchlistSortKey::Volume);
+    let markets = ["BTCUSDT", "ETHUSDT", "SOLUSDT"].map(item);
+    for market in &markets {
+        list.add(market.clone(), None).unwrap();
+    }
+    let [traded, unread, without] = markets.map(|market| market.instrument);
+    let lookup = |id: &InstrumentId| {
+        (*id != unread).then(|| WatchlistQuote {
+            last: Some(1.0),
+            volume: (*id == traded).then_some(9.0),
+            ..Default::default()
+        })
+    };
+    let input = WatchlistSidebarInput {
+        extra: Default::default(),
+        volume: &|_| None,
+        fundamentals: &|_| None,
+        today: crate::model::chart::events::new_york(0).0,
+        lists: &[list],
+        flags: &Flags::default(),
+        quote: &lookup,
+        trends: &HashMap::new(),
+        focused_market: None,
+        load_failed: false,
+        error: None,
+        import_report: None,
+    };
+    let mut state = WatchlistSidebarState::default();
+    crate::ui::render_tests::Clicker::new(egui::vec2(320.0, 600.0)).frame(vec![], &mut |ui| {
+        show(ui, &mut state, &input);
+    });
+    assert_eq!(state.quote_demand(), [traded]);
+    assert_eq!(state.ranked_elsewhere(), [unread.clone()]);
+    assert_eq!(state.kept_elsewhere(), [without]);
+}
+
+#[test]
+fn wheel_and_buttons_navigate_mixed_providers_and_let_a_live_sort_promote_a_row() {
+    let mut list = Watchlist::new("Mixed");
+    list.display.pages = watchlist::PageSettings::paged(1);
+    list.display.sort = WatchlistSort::MANUAL.after_clicking(watchlist::WatchlistSortKey::Last);
+    for source in [DataSource::Ibkr, DataSource::Yahoo] {
+        list.add(WatchlistInstrument::from_market(source, "AMD", "AMD"), None)
+            .unwrap();
+    }
+    let price = std::cell::Cell::new(19.0);
+    let lookup = |id: &InstrumentId| {
+        Some(WatchlistQuote {
+            last: Some(if id.source == DataSource::Ibkr {
+                20.0
+            } else {
+                price.get()
+            }),
+            ..Default::default()
+        })
+    };
+    let input = WatchlistSidebarInput {
+        extra: Default::default(),
+        volume: &|_| None,
+        fundamentals: &|_| None,
+        today: crate::model::chart::events::new_york(0).0,
+        lists: &[list],
+        flags: &Flags::default(),
+        quote: &lookup,
+        trends: &HashMap::new(),
+        focused_market: None,
+        load_failed: false,
+        error: None,
+        import_report: None,
+    };
+    let mut state = WatchlistSidebarState::default();
+    let source = std::cell::Cell::new(None);
+    let mut draw = |ui: &mut egui::Ui| {
+        show(ui, &mut state, &input);
+        source.set(state.quote_demand().first().map(|id| id.source));
+    };
+    let mut screen = crate::ui::render_tests::Clicker::new(egui::vec2(380.0, 480.0));
+    screen.frame(vec![], &mut draw);
+    assert_eq!(source.get(), Some(DataSource::Ibkr));
+    let at = egui::pos2(100.0, 150.0);
+    screen.frame(vec![egui::Event::PointerMoved(at)], &mut draw);
+    screen.frame(
+        vec![egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, -1.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        }],
+        &mut draw,
+    );
+    assert_eq!(source.get(), Some(DataSource::Yahoo));
+    screen.click("Previous page (Page Up)", &mut draw);
+    assert_eq!(source.get(), Some(DataSource::Ibkr));
+    price.set(25.0);
+    screen.frame(vec![], &mut draw);
+    assert_eq!(source.get(), Some(DataSource::Yahoo));
+}
+
+/// The insertion line shows wherever a row is dragged, so the drop lands there: over the header
+/// is above the first row, under the list is below the last.
+#[test]
+fn a_row_dropped_outside_the_rows_lands_where_the_line_is() {
+    let (list, ids, section) = sample_list();
+    let lists = [list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, ids[0]);
+    state.set_shows_detail(false);
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    let rect = state.navigation.scroll.unwrap().0;
+    let eth = rect.left_top() + egui::vec2(60.0, 60.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut drop_at = |to: egui::Pos2| {
+        for events in [
+            vec![egui::Event::PointerMoved(eth), button(eth, true)],
+            vec![egui::Event::PointerMoved(to)],
+        ] {
+            show_frame(&ctx, &mut state, &lists, events);
+        }
+        assert_eq!(state.drag.as_ref().map(|d| d.entry), Some(ids[1]));
+        show_frame(&ctx, &mut state, &lists, vec![button(to, false)])
+    };
+    let moved = |before| {
+        [WatchlistAction::Move {
+            list: lists[0].id,
+            mv: watchlist::layout::Move {
+                ids: vec![ids[1]],
+                before,
+            },
+        }]
+    };
+    let above = egui::pos2(eth.x, rect.top() - 20.0);
+    assert_eq!(drop_at(above), moved(Some(ids[0])));
+    let _ = section;
+}
+
+#[test]
+fn a_sorted_page_offers_no_drag_that_would_change_a_hidden_section() {
+    for (paged, sorted) in [(true, true), (true, false), (false, true)] {
+        let (mut list, ids, _) = sample_list();
+        if paged {
+            list.display.pages = watchlist::PageSettings::paged(10);
+        }
+        if sorted {
+            list.display.sort =
+                WatchlistSort::MANUAL.after_clicking(watchlist::WatchlistSortKey::Symbol);
+        }
+        let lists = [list];
+        let ctx = egui::Context::default();
+        let mut state = primed(&ctx, &lists, ids[0]);
+        state.set_shows_detail(false);
+        show_frame(&ctx, &mut state, &lists, vec![]);
+        let rect = state.navigation.scroll.unwrap().0;
+        let start = rect.left_top() + egui::vec2(60.0, 15.0);
+        let press = egui::Event::PointerButton {
+            pos: start,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![egui::Event::PointerMoved(start), press],
+            vec![egui::Event::PointerMoved(rect.center())],
+        ] {
+            show_frame(&ctx, &mut state, &lists, events);
+        }
+        assert_eq!(state.drag.is_some(), !(paged && sorted));
+    }
+}
+
+#[test]
+fn a_drag_across_pages_moves_the_original_symbol_before_the_next_page() {
+    let (mut list, ids, section) = sample_list();
+    list.display.pages = watchlist::PageSettings::paged(1);
+    let lists = [list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, ids[0]);
+    state.set_shows_detail(false);
+    show_frame(&ctx, &mut state, &lists, vec![]);
+    // Drag BTC, turn to ETH and release below it. The next heading is still
+    // the insertion anchor even though it only appears on the third page.
+    let rect = state.navigation.scroll.unwrap().0;
+    let start = rect.left_top() + egui::vec2(60.0, 15.0);
+    let end = rect.left_bottom() + egui::vec2(60.0, -15.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    show_frame(
+        &ctx,
+        &mut state,
+        &lists,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    show_frame(
+        &ctx,
+        &mut state,
+        &lists,
+        vec![egui::Event::PointerMoved(end)],
+    );
+    assert_eq!(state.drag.as_ref().map(|d| d.entry), Some(ids[0]));
+    show_frame(&ctx, &mut state, &lists, key(egui::Key::PageDown));
+    let actions = show_frame(&ctx, &mut state, &lists, vec![button(end, false)]);
+    assert_eq!(
+        actions,
+        [WatchlistAction::Move {
+            list: lists[0].id,
+            mv: watchlist::layout::Move {
+                ids: vec![ids[0]],
+                before: Some(section)
+            },
+        }]
     );
 }

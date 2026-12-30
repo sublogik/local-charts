@@ -176,6 +176,8 @@ pub fn header_row(rows: &[Row], hunk: usize) -> Option<usize> {
 /// whether the selection compiles.
 #[derive(Clone, Debug)]
 pub struct Review {
+    /// A shortcut or click cannot apply a selection that has not been on screen yet.
+    pub shown_at: Option<u64>,
     pub accepted: Vec<bool>,
     pub current: usize,
     /// Folded runs the user opened, by `Row::Collapsed::key`.
@@ -194,6 +196,7 @@ pub struct Review {
 impl Review {
     pub fn new(changes: usize, errors: usize, warnings: usize) -> Self {
         Self {
+            shown_at: None,
             accepted: vec![true; changes],
             current: 0,
             expanded: HashSet::new(),
@@ -233,18 +236,24 @@ impl Review {
             .unwrap_or(0);
     }
 
+    pub fn ready(&self, frame: u64) -> bool {
+        self.shown_at.is_some_and(|shown| shown < frame) && self.accepted.iter().any(|&yes| yes)
+    }
+
     pub fn selected(&self) -> usize {
         self.accepted.iter().filter(|accepted| **accepted).count()
     }
 
     pub fn toggle(&mut self, change: usize) {
         if let Some(accepted) = self.accepted.get_mut(change) {
+            self.shown_at = None;
             *accepted = !*accepted;
         }
     }
 
     pub fn set_all(&mut self, accepted: bool) {
-        self.accepted.iter_mut().for_each(|a| *a = accepted);
+        self.shown_at = None;
+        self.accepted.fill(accepted);
     }
 
     pub fn select(&mut self, change: usize) {

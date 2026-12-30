@@ -8,7 +8,7 @@
 //! * A line is the order **as the broker has it**. Dragging one shows where it would land, and on
 //!   release it proposes a change; the line stays at its price until the broker confirms the edit.
 //!   Escape while dragging drops the proposal.
-//! * ✕ asks to cancel; the line stays, marked "cancel requested", until the broker confirms.
+//! * Cancel asks to cancel; the line stays, marked "cancel requested", until the broker confirms.
 //! * Nothing here places or changes anything: the card returns actions and the workspace opens the
 //!   ticket, the edit sheet or the cancel question, each of which shows what will be sent.
 //! * Live orders are never drawn into a shared snapshot of the chart.
@@ -22,8 +22,8 @@ use crate::model::broker::ticket::display;
 use crate::ui::accessibility;
 use crate::ui::broker::badge::LIVE;
 use crate::ui::chart::card::PriceScale;
-use crate::ui::paper::chart_trading::MarkerDrag;
 use crate::ui::paper::chart_trading::{Drag, Pill, marker, paint_resting_marker};
+use crate::ui::paper::chart_trading::{MarkerDrag, PillAction};
 use crate::ui::theme;
 
 /// One working order, as a line.
@@ -49,7 +49,7 @@ pub struct OrderLine {
 /// What the user did to the lines this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrokerOverlayAction {
-    /// ✕: ask to cancel the order.
+    /// Ask to cancel the order.
     Cancel(String),
     /// A line was dropped on a new price: propose the change (nothing is sent yet).
     ProposeEdit { id: String, price: Decimal },
@@ -229,6 +229,7 @@ pub fn line_pill(line: &OrderLine, price_text: &str) -> Pill {
         tint: line.tint,
         text,
         pnl: None,
+        action: PillAction::Cancel,
         close_label,
     }
 }
@@ -613,8 +614,8 @@ mod tests {
     }
 
     #[test]
-    fn the_x_asks_to_cancel_and_a_line_already_being_cancelled_cannot_be_asked_again() {
-        // The close mark is at the pill's right end, inside the plot's right margin.
+    fn cancel_asks_once_and_a_line_already_being_cancelled_cannot_be_asked_again() {
+        // The Cancel button is at the pill's right end, inside the plot's right margin.
         let x_at = Pos2::new(800.0 - 8.0 - 11.0, 200.0);
         let click = vec![
             vec![egui::Event::PointerMoved(x_at)],

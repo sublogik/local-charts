@@ -107,6 +107,9 @@ pub struct LayoutSnapshot {
     /// Linking is part of the layout: changing it is a change to be saved.
     #[serde(default)]
     pub sync: crate::model::ChartSyncSettings,
+    /// Panels, stacks and links of slots. Absent in a layout of charts alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panels: Option<crate::model::panel::slot::Arrangement>,
 }
 
 #[cfg(test)]
@@ -161,6 +164,7 @@ mod tests {
                 horizontal_zoom: true,
                 symbol: false,
             },
+            panels: None,
         };
         let encoded = serde_json::to_string(&snapshot).expect("serialize");
         let decoded: LayoutSnapshot = serde_json::from_str(&encoded).expect("deserialize");
@@ -190,6 +194,7 @@ mod tests {
             columns: vec![vec![1]],
             sizes: Vec::new(),
             sync: Default::default(),
+            panels: None,
         };
         let mut other = base.clone();
         assert_eq!(base, other);

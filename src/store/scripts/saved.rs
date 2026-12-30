@@ -15,6 +15,9 @@ use std::sync::{LazyLock, Mutex};
 /// A script of the library as the store last read it.
 struct Entry {
     read: String,
+    // An external edit can reach the library before the user presses Reload.
+    // Remember only the fingerprint of the last runnable file it superseded.
+    previous: Option<String>,
     /// The newest text of it that compiled, under its name then. `None` if none has.
     runnable: Option<SavedScript>,
 }
@@ -46,10 +49,15 @@ pub(super) fn publish<'a>(scripts: impl IntoIterator<Item = &'a LocalScript>) {
                 source: script.source.clone(),
             })
             .or_else(|| entry.and_then(|entry| entry.runnable.clone()));
+        let previous = entry.and_then(|old| match (&old.runnable, &runnable) {
+            (Some(a), Some(b)) if a.source != b.source => Some(hash_source(&a.source)),
+            _ => old.previous.clone(),
+        });
         current.insert(
             script.id.clone(),
             Entry {
                 read: script.source.clone(),
+                previous,
                 runnable,
             },
         );
@@ -76,6 +84,65 @@ pub(super) fn forget(id: &str) {
 /// The script a chart loaded now should run, if the library has one that compiles.
 pub fn current(id: &str) -> Option<SavedScript> {
     lock(&CURRENT).get(id)?.runnable.clone()
+}
+
+/// A refresh follows the file only from its last known saved version. Studio
+/// can apply different text under the same id without saving it.
+pub(crate) fn replacement(id: &str, source: &str) -> Option<SavedScript> {
+    let current = lock(&CURRENT);
+    let entry = current.get(id)?;
+    let saved = entry.runnable.as_ref()?;
+    (saved.source != source
+        && saved.source == entry.read
+        && entry.previous.as_ref()? == &hash_source(source))
+        .then(|| saved.clone())
+}
+
+/// Check only attached script ids and let the caller adopt stable, compilable
+/// edits. Keep directory locks, file I/O and compilation off the drawing thread.
+pub(crate) fn refresh_files(
+    mut store: super::ScriptStore,
+    ids: std::collections::HashSet<String>,
+) -> Vec<SavedScript> {
+    let mut scan = || {
+        for id in &ids {
+            store.read_again(id);
+        }
+        let scripts = store.try_sync_scripts().ok()??;
+        Some(
+            scripts
+                .into_iter()
+                .filter(|s| ids.contains(&s.id) && s.script_type != ScriptType::Library)
+                .map(|s| (s.id, s.source))
+                .collect::<HashMap<_, _>>(),
+        )
+    };
+    let Some(before) = scan() else {
+        return Vec::new();
+    };
+    if before.is_empty() {
+        return Vec::new();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let Some(after) = scan() else {
+        return Vec::new();
+    };
+    after
+        .into_iter()
+        .filter_map(|(id, source)| {
+            if before.get(&id)? != &source {
+                return None;
+            }
+            let saved = current(&id)?;
+            if saved.source != source {
+                return None;
+            }
+            let program = compiler::compile(&source, Limits::default(), &LibraryRegistry);
+            (program.is_valid()
+                && program.declaration.script_type != compiler::program::ScriptType::Library)
+                .then_some(saved)
+        })
+        .collect()
 }
 
 /// Notes a script just saved. A chart goes on running what it has while the saved source cannot run.

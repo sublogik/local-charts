@@ -45,6 +45,7 @@ pub enum ScriptCommand {
 /// The settings of an applied script to change; what is `None` stays.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ScriptChange {
+    pub rule: Option<crate::model::indicators::intervals::Rule>,
     pub inputs: Option<InputValues>,
     pub style: Option<HashMap<String, String>>,
     pub visible: Option<bool>,

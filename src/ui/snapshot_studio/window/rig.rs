@@ -104,6 +104,8 @@ impl Rig {
                 ui.ctx(),
                 Id::unique(ID),
                 &Input {
+                    symbol: scenario.reframable.then_some("TEST"),
+                    frozen_at: 52_560_000,
                     config: &scenario.config,
                     areas: scenario.areas,
                     has_indicators: scenario.has_indicators,

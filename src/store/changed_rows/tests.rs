@@ -20,9 +20,30 @@ mod whole_table {
         items: &[T],
         writer: Writer,
     ) -> rusqlite::Result<()> {
-        let rows = all_encoded(items)?;
+        let mut rows = all_encoded(items)?;
         store.in_transaction(|| {
             store.documents_strict::<T>(table)?;
+            // The 2.0 whole-table writer preserves the sync hash of unchanged
+            // charts even when a previous build serialized maps in a different order.
+            if writer == Writer::App && keeps(table) {
+                for (id, _, text) in &mut rows {
+                    let original: Option<String> = store
+                        .connection
+                        .query_row(
+                            &format!("SELECT payload FROM {table} WHERE id = ?1"),
+                            [id.as_str()],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    if let Some(raw) = original
+                        && raw != *text
+                        && serde_json::from_str::<Value>(&raw).unwrap()
+                            == serde_json::from_str::<Value>(text).unwrap()
+                    {
+                        *text = raw;
+                    }
+                }
+            }
             let old = store.tracked_old_rows(table)?;
             store
                 .connection
@@ -44,12 +65,9 @@ mod whole_table {
     }
 
     fn keep(store: &Store, table: &str, rows: &[Row], writer: Writer) -> rusqlite::Result<()> {
-        let previous = store.kept_of(table);
+        let previous = store.kept_timeframes(table);
         let mut records = Records::new();
         for (id, _, payload) in rows {
-            if previous.is_none() && !payload.contains("\"timeframe\":false") {
-                continue;
-            }
             let json = serde_json::from_str(payload).unwrap();
             let record = match says(&json) {
                 Says::Unlinked(record) => Some(record),
@@ -475,6 +493,144 @@ fn a_write_touches_the_rows_it_changes_and_no_other() {
 }
 
 #[test]
+fn a_cold_layout_edit_preserves_another_layouts_unknown_fields() {
+    let store = seeded(2);
+    let second = || {
+        store
+            .connection
+            .query_row("SELECT payload FROM saved_view WHERE id='2'", [], |row| {
+                row.get::<_, String>(0)
+            })
+            .unwrap()
+    };
+    // A newer writer invalidates our cached revision. Its setting is readable but
+    // absent from this build's model, so a typed round trip would discard it.
+    let mut newer: Value = serde_json::from_str(&second()).unwrap();
+    newer["charts"][0]["appearance"]["future_option"] = json!(77);
+    let raw = serde_json::to_string_pretty(&newer).unwrap();
+    let external_write = || {
+        store
+            .connection
+            .execute("UPDATE saved_view SET payload=?1 WHERE id='2'", [&raw])
+            .unwrap();
+    };
+    external_write();
+    assert!(store.saved_view(2).is_some());
+    let written = rows_written(&store, "saved_view", || {
+        store
+            .edit_saved_view(1, |mut first| {
+                first.as_mut().unwrap().name = "Renamed".into();
+                first
+            })
+            .unwrap();
+    });
+    assert_eq!(store.saved_view(1).unwrap().name, "Renamed");
+    assert!(second() == raw, "renaming layout 1 rewrote layout 2");
+    assert_eq!(written, 1);
+
+    // Removing the first layout moves the second without replacing its payload.
+    external_write();
+    store.edit_saved_view(1, |_| None).unwrap();
+    assert_eq!(ids(&store, "saved_view"), ["2"]);
+    assert!(second() == raw, "reordering discarded the unknown setting");
+}
+
+#[test]
+fn restoring_another_layouts_timeframes_leaves_its_newer_settings_intact() {
+    let store = Store::open_in_memory().unwrap();
+    store
+        .replace_saved_views(&[view(1, false, 0, 0), view(2, true, 0, 0)])
+        .unwrap();
+    let mut expected = store.raw_rows("saved_view").unwrap().remove(1);
+    expected["charts"][0]["appearance"]["future_option"] = json!(77);
+    let mut stripped = expected.clone();
+    stripped["sync"] = json!({});
+    for chart in stripped["charts"].as_array_mut().unwrap() {
+        chart.as_object_mut().unwrap().remove("timeframe");
+    }
+    store
+        .connection
+        .execute(
+            "UPDATE saved_view SET payload=?1 WHERE id='2'",
+            [stripped.to_string()],
+        )
+        .unwrap();
+
+    store
+        .edit_layout(1, |view| view.name = "Renamed".into())
+        .unwrap();
+    let rows = store.raw_rows("saved_view").unwrap();
+    assert_eq!(rows[0]["name"], "Renamed");
+    assert_eq!(rows[1], expected);
+}
+
+#[test]
+fn an_edit_cannot_redirect_a_chart_layout_to_another_storage_key() {
+    let store = seeded(2);
+    let before = dump(&store);
+    assert!(store.edit_layout(1, |view| view.id = 2).is_err());
+    assert_eq!(dump(&store), before);
+}
+
+#[test]
+fn a_mismatched_chart_payload_cannot_redirect_an_edit_to_another_layout() {
+    let store = seeded(2);
+    store
+        .connection
+        .execute(
+            "UPDATE saved_view SET payload = json_set(payload, '$.id', 2) WHERE id = '1'",
+            [],
+        )
+        .unwrap();
+    let before = dump(&store);
+    assert!(
+        store
+            .edit_layout(1, |view| view.name = "Renamed".into())
+            .is_err()
+    );
+    assert_eq!(dump(&store), before);
+}
+
+#[test]
+fn replacing_known_charts_decodes_only_the_rows_written_since_the_last_read() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static READS: AtomicUsize = AtomicUsize::new(0);
+    #[derive(Serialize)]
+    #[serde(transparent)]
+    struct Counted(SavedView);
+    impl<'de> serde::Deserialize<'de> for Counted {
+        fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+            READS.fetch_add(1, Ordering::Relaxed);
+            SavedView::deserialize(from).map(Self)
+        }
+    }
+    impl Document for Counted {
+        fn document_id(&self) -> String {
+            self.0.id.to_string()
+        }
+    }
+
+    let store = Store::open_in_memory().unwrap();
+    for table in TABLES {
+        let mut charts: Vec<_> = (1..=20).map(|id| Counted(view(id, false, 1, 0))).collect();
+        store.replace_documents(table, &charts).unwrap();
+        // Read back the new rows under the write lock and change just one.
+        charts[6].0.name.push('!');
+        store.replace_documents(table, &charts).unwrap();
+        READS.store(0, Ordering::Relaxed);
+        store.replace_documents(table, &charts).unwrap();
+        assert_eq!(
+            READS.swap(0, Ordering::Relaxed),
+            1,
+            "{table}, one changed row"
+        );
+        store.replace_documents(table, &charts).unwrap();
+        assert_eq!(READS.load(Ordering::Relaxed), 0, "{table}, unchanged rows");
+    }
+}
+
+#[test]
 fn a_row_nobody_can_read_stops_a_write_to_any_other() {
     let store = seeded(3);
     move_drawing(&store, 1, 5).unwrap();
@@ -524,7 +680,7 @@ fn a_row_this_build_wrote_and_cannot_read_back_stops_the_next_write() {
     let mut docs: Vec<Doc> = store.documents_strict("saved_view").unwrap();
     store.replace_documents("saved_view", &docs).unwrap();
     let put = |id: &str, value: &Value| {
-        store.edit_document("saved_view", id, |_| Some(Doc(value.clone())))
+        store.edit_document("saved_view", id, |_| Ok(Some(Doc(value.clone()))))
     };
     put("2", &broken).expect("written, as ever");
     let written = dump(&store);
@@ -599,6 +755,122 @@ fn what_another_process_wrote_while_the_save_waited_is_kept() {
     let gone = "DELETE FROM saved_view WHERE id = 'late'";
     while_another_writes(&path, gone, || move_drawing(&store, 4, 5)).unwrap();
     assert_eq!(ids(&store, "saved_view"), ["1", "2", "3", "4"]);
+}
+
+/// A later build changed the scope after this tab read the drawing. The
+/// current build cannot display it, but the tab still holds the old id.
+fn stale_shared_edit(delete: bool) {
+    let store = Store::open_in_memory().unwrap();
+    enable_sync(&store);
+    let mut first = shared(1, 7);
+    let mut stale = shared(2, 7);
+    store
+        .put_synced_drawings(&[first.clone(), stale.clone()])
+        .unwrap();
+    let mut newer = serde_json::to_value(&stale).unwrap();
+    newer["scope"] = json!({"folder": 3});
+    store
+        .connection
+        .execute(
+            "UPDATE synced_drawing SET payload = ?1 WHERE id = ?2",
+            params![newer.to_string(), stale.id.to_string()],
+        )
+        .unwrap();
+    assert_eq!(store.synced_drawings().unwrap(), [first.clone()]);
+    let before = dump(&store);
+    first.z += 1;
+    stale.z += 1;
+    let result = if delete {
+        store.remove_synced_drawings(&[first.id, stale.id])
+    } else {
+        store.put_synced_drawings(&[first.clone(), stale])
+    };
+    assert!(
+        result.is_err(),
+        "a stale batch may not replace or erase an unreadable row"
+    );
+    assert_eq!(
+        dump(&store),
+        before,
+        "the earlier write and sync queue roll back too"
+    );
+
+    // Only the row with an unknown scope is protected.
+    store
+        .put_synced_drawings(std::slice::from_ref(&first))
+        .unwrap();
+    assert_eq!(store.synced_drawings().unwrap(), [first]);
+}
+
+#[test]
+fn a_stale_edit_preserves_a_shared_drawing_with_a_newer_scope() {
+    stale_shared_edit(false);
+}
+
+#[test]
+fn a_stale_delete_preserves_a_shared_drawing_with_a_newer_scope() {
+    stale_shared_edit(true);
+}
+
+/// The scope is still known, but a newer build changed the tool after the tab opened.
+fn changed_tool(store: &Store) -> SyncedDrawing {
+    enable_sync(store);
+    let mut stale = shared(2, 7);
+    stale.scope = Scope::Global;
+    store
+        .put_synced_drawings(std::slice::from_ref(&stale))
+        .unwrap();
+    let mut newer = serde_json::to_value(&stale).unwrap();
+    newer["drawing"] = json!({"NewTool": {"id": stale.id, "points": [1, 2, 3]}});
+    store
+        .connection
+        .execute(
+            "UPDATE synced_drawing SET payload = ?1 WHERE id = ?2",
+            params![newer.to_string(), stale.id.to_string()],
+        )
+        .unwrap();
+    let opaque = store.synced_drawings().unwrap().pop().unwrap();
+    assert!(matches!(opaque.drawing, Drawing::Unreadable(_)));
+    stale.drawing = rectangle(stale.id, 900);
+    stale
+}
+
+#[test]
+fn a_stale_shared_edit_preserves_a_newer_tool() {
+    let store = Store::open_in_memory().unwrap();
+    let stale = changed_tool(&store);
+    let before = dump(&store);
+    assert!(
+        store
+            .put_shared_drawings(std::slice::from_ref(&stale))
+            .is_err()
+    );
+    assert!(store.remove_shared_drawings(&[stale.id]).is_err());
+    assert_eq!(dump(&store), before);
+}
+
+#[test]
+fn a_stale_synced_edit_preserves_a_newer_tool() {
+    let store = Store::open_in_memory().unwrap();
+    let stale = changed_tool(&store);
+    let mut opaque = store.synced_drawings().unwrap().pop().unwrap();
+    opaque.z += 1;
+    store
+        .put_synced_drawings(std::slice::from_ref(&opaque))
+        .unwrap();
+    assert_eq!(store.synced_drawings().unwrap(), [opaque]);
+    let before = dump(&store);
+    assert!(store.put_synced_drawings(&[stale]).is_err());
+    assert_eq!(dump(&store), before);
+}
+
+#[test]
+fn a_stale_synced_delete_preserves_a_newer_tool() {
+    let store = Store::open_in_memory().unwrap();
+    let stale = changed_tool(&store);
+    let before = dump(&store);
+    assert!(store.remove_synced_drawings(&[stale.id]).is_err());
+    assert_eq!(dump(&store), before);
 }
 
 #[test]

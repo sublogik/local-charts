@@ -33,4 +33,11 @@ pub mod table;
 pub mod template;
 pub mod time_format;
 pub mod value_format;
+
+static NEXT_SERIES_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Returns a globally unique monotonic revision token for a mutated or rebuilt bar series.
+pub(crate) fn next_series_revision() -> u64 {
+    NEXT_SERIES_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
 pub mod viewport;

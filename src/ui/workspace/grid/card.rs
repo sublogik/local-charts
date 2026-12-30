@@ -31,6 +31,17 @@ struct Seams {
 impl Slot {
     /// Each card draws the seam to its right and below it, so none is drawn twice and none lies
     /// on the grid's own edge. Every column fills the grid, so there is a card across each seam.
+    /// Draws the seam to the right of `rect`, a part of the card drawn by itself.
+    pub fn seam_beside(self, ui: &Ui, rect: Rect) {
+        if self.seams().right {
+            ui.painter().rect_filled(
+                Rect::from_min_max(pos2(rect.right() - 1.0, rect.top()), rect.right_bottom()),
+                0.0,
+                theme::border(),
+            );
+        }
+    }
+
     fn seams(self) -> Seams {
         Seams {
             right: self.column + 1 < self.columns,

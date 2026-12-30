@@ -2,7 +2,7 @@
 //! can use the newest observation within a week, as can a request that failed offline.
 
 use super::bitcoin::close_on;
-use super::cache::{HISTORICAL_FILE, save};
+use super::cache::HistoricalCache;
 use super::day::{DAY_MS, day_key, historical_day, parse_day, start_of_day};
 use super::error::FxError;
 use super::frankfurter::{QUOTES, RATES, parse_frankfurter};
@@ -10,6 +10,7 @@ use super::rate::{Conversion, cross_rate, is_btc_or_usd};
 use super::{FxRateService, State};
 use crate::model::portfolio::PortfolioCurrency;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 impl FxRateService {
     pub(super) fn historical_conversion(
@@ -27,7 +28,7 @@ impl FxRateService {
         let involves_btc = from == PortfolioCurrency::Btc || to == PortfolioCurrency::Btc;
         let btc = if involves_btc {
             let history = self.refresh_bitcoin(state, false)?;
-            close_on(&history, requested)
+            close_on(&history.closes, requested)
         } else {
             None
         };
@@ -42,22 +43,25 @@ impl FxRateService {
                 is_cached: false,
             });
         }
-        if let Some(found) = self.stored_historical(state, from, to, requested, btc) {
+        let mut history = state.historical.read(self).unwrap_or_default();
+        if let Some(found) = self.stored_historical(&history, from, to, requested, btc) {
             return Ok(found);
         }
-        if let Err(error) = self.fetch_historical_fiat(state, requested - 7 * DAY_MS, requested) {
+        if let Err(error) =
+            self.fetch_historical_fiat(state, &mut history, requested - 7 * DAY_MS, requested)
+        {
             // Offline, an older day of the week may still answer.
             return self
-                .cached_historical(state, from, to, requested, btc)
+                .cached_historical(&history, from, to, requested, btc)
                 .ok_or(error);
         }
-        match self.stored_historical(state, from, to, requested, btc) {
+        match self.stored_historical(&history, from, to, requested, btc) {
             Some(found) => Ok(Conversion {
                 is_cached: false,
                 ..found
             }),
             None => self
-                .cached_historical(state, from, to, requested, btc)
+                .cached_historical(&history, from, to, requested, btc)
                 .ok_or(FxError::RateUnavailable {
                     from,
                     to,
@@ -70,7 +74,7 @@ impl FxRateService {
     /// the first unchecked day or a rate saved without a currency now needed.
     pub(super) fn stored_historical(
         &self,
-        state: &State,
+        history: &HistoricalCache,
         from: PortfolioCurrency,
         to: PortfolioCurrency,
         requested: i64,
@@ -80,14 +84,14 @@ impl FxRateService {
         for offset in 0..=7 {
             let observation_ms = requested - offset * DAY_MS;
             let key = day_key(observation_ms);
-            if let Some(rates) = state.historical.rates_by_day.get(&key) {
+            if let Some(rates) = history.rates_by_day.get(&key) {
                 return cross_rate(from, to, rates, btc_usd).map(|rate| Conversion {
                     rate,
                     observation_ms,
                     is_cached: true,
                 });
             }
-            let checked = *state.historical.checked_empty.get(&key)?;
+            let checked = *history.checked_empty.get(&key)?;
             // A check before publication must not hide the rate for the rest of the day.
             if checked > now
                 || (checked < observation_ms + DAY_MS && now.saturating_sub(checked) >= 15 * 60_000)
@@ -101,7 +105,7 @@ impl FxRateService {
     /// The newest stored rate within a week before `requested` that covers both currencies.
     pub(super) fn cached_historical(
         &self,
-        state: &State,
+        history: &HistoricalCache,
         from: PortfolioCurrency,
         to: PortfolioCurrency,
         requested: i64,
@@ -109,7 +113,7 @@ impl FxRateService {
     ) -> Option<Conversion> {
         (0..=7).find_map(|offset| {
             let candidate = requested - offset * DAY_MS;
-            let rates = state.historical.rates_by_day.get(&day_key(candidate))?;
+            let rates = history.rates_by_day.get(&day_key(candidate))?;
             cross_rate(from, to, rates, btc_usd).map(|rate| Conversion {
                 rate,
                 observation_ms: candidate,
@@ -121,6 +125,7 @@ impl FxRateService {
     pub(super) fn fetch_historical_fiat(
         &self,
         state: &mut State,
+        history: &mut Arc<HistoricalCache>,
         start: i64,
         end: i64,
     ) -> Result<(), FxError> {
@@ -132,31 +137,39 @@ impl FxRateService {
         let items = parse_frankfurter(&self.request(&url)?)?;
         let now = self.now();
         let through = end.min(start_of_day(now));
-        let mut earliest = None;
-        for (date, quote, rate) in items {
-            let Some(day) = date else { continue };
-            let Some(at) = parse_day(&day).filter(|at| (start..=through).contains(at)) else {
-                continue;
-            };
-            earliest = Some(earliest.map_or(at, |first: i64| first.min(at)));
-            state.historical.checked_empty.remove(&day);
-            state
-                .historical
-                .rates_by_day
+        let mut items = items
+            .into_iter()
+            .filter_map(|(date, quote, rate)| {
+                let day = date?;
+                let at = parse_day(&day).filter(|at| (start..=through).contains(at))?;
+                Some((at, day, quote, rate))
+            })
+            .peekable();
+        // An empty or unrelated answer cannot make an old cached rate current.
+        // Leave even an unsaved history pinned until there is a real update.
+        let Some(&(mut first, ..)) = items.peek() else {
+            return Ok(());
+        };
+        // Only this caller holds the service lock. Release our cache
+        // reference so a large history can usually be updated in place.
+        state.historical = Default::default();
+        let next = Arc::make_mut(history);
+        for (at, day, quote, rate) in items {
+            first = first.min(at);
+            next.checked_empty.remove(&day);
+            next.rates_by_day
                 .entry(day)
                 .or_default()
                 .insert(quote, rate);
         }
         // Only a gap after a returned observation is evidence for carrying it forward.
-        // An empty or unrelated answer cannot make an old cached rate current.
-        let Some(first) = earliest else { return Ok(()) };
         for day in (first..=through).step_by(DAY_MS as usize) {
             let key = day_key(day);
-            if !state.historical.rates_by_day.contains_key(&key) {
-                state.historical.checked_empty.insert(key, now);
+            if !next.rates_by_day.contains_key(&key) {
+                next.checked_empty.insert(key, now);
             }
         }
-        save(&self.directory, HISTORICAL_FILE, &state.historical);
+        state.historical.save(self, history);
         Ok(())
     }
 }

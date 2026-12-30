@@ -13,6 +13,7 @@ struct Rig {
     words: Vec<(String, Pos2)>,
     copied: Vec<String>,
     watchlists: Vec<crate::model::watchlist::Watchlist>,
+    daily: bool,
     place: Place,
 }
 
@@ -61,6 +62,7 @@ impl Rig {
             words: Vec::new(),
             copied: Vec::new(),
             watchlists: Vec::new(),
+            daily: false,
             place: Place::Docked,
         }
     }
@@ -87,6 +89,7 @@ impl Rig {
                     &mut self.prefs,
                     Input {
                         rows: &self.rows,
+                        daily: self.daily,
                         watchlists: &self.watchlists,
                         watchlist: preview.as_ref(),
                         checked: 50,
@@ -316,6 +319,343 @@ fn windows_screener_screenshot_uses_sample_data_only() {
             screen.save("windows-performance", output);
         }
     }
+}
+
+#[test]
+fn lane_d4_live_study_sort_survives_undo_of_a_daily_section_change() {
+    use crate::model::screener::Column;
+    use local_charts_market_core::screener::Metric;
+    let mut rig = Rig::new(1740., 920.);
+    let metric = Metric::Roc;
+    let rule = metric.suggested(rig.prefs.preset);
+    let key = rule.field(metric);
+    let mut filters = rig.prefs.filters();
+    filters.set(rig.prefs.preset, metric, Some(rule));
+    rig.prefs.set_filters(filters);
+    rig.rows[0].data.gain = Some(5.);
+    rig.rows[1].data.gain = Some(20.);
+    rig.rows[0].data.instances.insert(key, Some(42.));
+    rig.rows[1].data.instances.insert(key, Some(11.));
+    rig.settle();
+    let title = Column::Study(key).title(rig.prefs.preset, &rig.prefs.filters());
+    let header = rig
+        .words
+        .iter()
+        .filter(|(word, _)| word == &title)
+        .map(|(_, pos)| *pos)
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("ROC header");
+    let first = |r: &Rig| {
+        table::matching(&r.rows, "", &r.view.sort)[0]
+            .stock
+            .ticker
+            .clone()
+    };
+    assert_eq!(first(&rig), "ABC");
+    rig.click(header);
+    rig.settle();
+    assert_eq!(
+        first(&rig),
+        "XYZ",
+        "ROC descending before entering daily preview"
+    );
+    assert_eq!(
+        rig.prefs.sort_column, None,
+        "dynamic study sorting is in-memory only"
+    );
+    rig.daily = true;
+    rig.settle();
+    rig.click(rig.word("Performance"));
+    rig.settle();
+    assert_eq!(
+        rig.view.section,
+        crate::model::screener::Section::Performance
+    );
+    rig.frame(hotkey(egui::Key::Z, primary()));
+    rig.settle();
+    assert_eq!(rig.view.section, crate::model::screener::Section::Overview);
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    assert_eq!(first(&rig), "XYZ", "Undo discarded the live ROC sort");
+}
+
+#[test]
+fn redo_in_live_mode_restores_extended_sort_opened_during_daily_preview() {
+    use crate::model::screener::{Column, Screen, Section};
+
+    let mut rig = Rig::new(1740., 920.);
+    rig.prefs.extended = true;
+    rig.rows[0].data.gain = Some(5.0);
+    rig.rows[0].extended.pre_change = Some(1.0);
+    rig.rows[1].data.gain = Some(20.0);
+    rig.rows[1].extended.pre_change = Some(10.0);
+    let mut ext = Screen::capture(&rig.prefs, Section::All);
+    ext.sort_column = Some(Column::PreChange);
+    ext.sort_ascending = Some(true);
+    std::sync::Arc::make_mut(&mut rig.prefs.saved).insert("Ext".into(), ext.clone());
+    rig.settle();
+
+    rig.daily = true;
+    rig.settle();
+    rig.view.open_imported_screen(&mut rig.prefs, "Ext", &ext);
+    rig.settle();
+    // Undo in daily mode pushes the daily-degraded sort onto redo.
+    rig.frame(hotkey(egui::Key::Z, primary()));
+    rig.settle();
+
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    // Redo in live mode must restore PreChange ascending ("XYZ" = 1.0 before "ABC" = 10.0).
+    rig.frame(hotkey(egui::Key::Z, primary() | egui::Modifiers::SHIFT));
+    rig.settle();
+    assert_eq!(rig.prefs.sort_column, Some(Column::PreChange));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+    let ordered = table::matching(&rig.rows, "", &rig.view.sort);
+    assert_eq!(
+        ordered[0].stock.ticker, "XYZ",
+        "live Redo stayed stuck in daily-degraded sort instead of PreChange ascending"
+    );
+}
+
+#[test]
+fn lane_d3_chart_passive_daily_preview_preserves_live_study_sort() {
+    use crate::model::screener::Column;
+    use local_charts_market_core::screener::Metric;
+    let mut rig = Rig::new(1740., 920.);
+    let metric = Metric::Roc;
+    let rule = metric.suggested(rig.prefs.preset);
+    let key = rule.field(metric);
+    let mut filters = rig.prefs.filters();
+    filters.set(rig.prefs.preset, metric, Some(rule));
+    rig.prefs.set_filters(filters);
+    rig.rows[0].data.gain = Some(5.);
+    rig.rows[1].data.gain = Some(20.);
+    rig.rows[0].data.instances.insert(key, Some(42.));
+    rig.rows[1].data.instances.insert(key, Some(11.));
+    rig.settle();
+    let title = Column::Study(key).title(rig.prefs.preset, &rig.prefs.filters());
+    let header = rig
+        .words
+        .iter()
+        .filter(|(word, _)| word == &title)
+        .map(|(_, pos)| *pos)
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("ROC header");
+    let first = |r: &Rig| {
+        table::matching(&r.rows, "", &r.view.sort)[0]
+            .stock
+            .ticker
+            .clone()
+    };
+    assert_eq!(first(&rig), "ABC");
+    rig.click(header);
+    rig.settle();
+    assert_eq!(
+        first(&rig),
+        "XYZ",
+        "ROC descending before entering daily preview"
+    );
+    assert_eq!(
+        rig.prefs.sort_column, None,
+        "dynamic study sorting is in-memory only"
+    );
+    rig.daily = true;
+    rig.settle();
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    assert_eq!(
+        first(&rig),
+        "XYZ",
+        "passive preview discarded the live ROC sort"
+    );
+}
+
+#[test]
+fn lane_d2_daily_section_then_undo_restores_the_actual_live_sort() {
+    use crate::model::screener::{Column, Screen, Section};
+    let mut rig = Rig::new(1740., 920.);
+    rig.rows[0].data.price = 30.;
+    rig.rows[0].data.gain = Some(5.);
+    rig.rows[1].data.price = 40.;
+    rig.rows[1].data.gain = Some(20.);
+    let mut screen = Screen::capture(&rig.prefs, Section::Overview);
+    screen.sort_column = Some(Column::Price);
+    screen.sort_ascending = Some(true);
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Cheap", &screen);
+    rig.settle();
+    let first = |r: &Rig| {
+        table::matching(&r.rows, "", &r.view.sort)[0]
+            .stock
+            .ticker
+            .clone()
+    };
+    assert_eq!(first(&rig), "XYZ");
+    rig.daily = true;
+    rig.settle();
+    rig.click(rig.word("Performance"));
+    rig.settle();
+    assert_eq!(rig.view.section, Section::Performance);
+    rig.frame(hotkey(egui::Key::Z, primary()));
+    rig.settle();
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    assert_eq!(rig.view.section, Section::Overview);
+    assert_eq!(rig.prefs.sort_column, Some(Column::Price));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+    assert_eq!(
+        first(&rig),
+        "XYZ",
+        "Undo restored Price in preferences but still ranks by Gain"
+    );
+}
+
+#[test]
+fn opening_a_pinned_screen_after_daily_tab_click_restores_its_saved_sort() {
+    use crate::model::screener::{Column, PinnedScreen, Screen, Section};
+    let mut rig = Rig::new(1740., 920.);
+    rig.rows[0].data.price = 30.;
+    rig.rows[0].data.gain = Some(5.);
+    rig.rows[1].data.price = 40.;
+    rig.rows[1].data.gain = Some(20.);
+    let mut screen = Screen::capture(&rig.prefs, Section::Overview);
+    screen.sort_column = Some(Column::Price);
+    screen.sort_ascending = Some(true);
+    std::sync::Arc::make_mut(&mut rig.prefs.saved).insert("Cheap".to_owned(), screen.clone());
+    rig.prefs
+        .toggle_screen_pin(PinnedScreen::Saved("Cheap".to_owned()));
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Cheap", &screen);
+    rig.settle();
+    let first = |r: &Rig| {
+        table::matching(&r.rows, "", &r.view.sort)[0]
+            .stock
+            .ticker
+            .clone()
+    };
+    assert_eq!(first(&rig), "XYZ");
+    rig.daily = true;
+    rig.settle();
+    rig.click(rig.word("Performance"));
+    rig.settle();
+    assert_eq!(rig.view.section, Section::Performance);
+    let pin = rig
+        .words
+        .iter()
+        .filter(|(word, _)| word == "Cheap")
+        .map(|(_, pos)| *pos)
+        .next_back()
+        .expect("pinned Cheap chip");
+    rig.click(pin);
+    rig.settle();
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    assert_eq!(rig.view.section, Section::Overview);
+    assert_eq!(rig.prefs.sort_column, Some(Column::Price));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+    assert_eq!(
+        first(&rig),
+        "XYZ",
+        "Opening a pinned screen after daily tab click must restore Price instead of Gain"
+    );
+}
+
+#[test]
+fn daily_default_screen_new_screen_and_unload_resync_live_sort() {
+    use crate::model::screener::{Column, PinnedScreen, Screen, Section};
+    let mut rig = Rig::new(1740., 920.);
+    rig.rows[0].data.price = 30.;
+    rig.rows[0].data.gain = Some(5.);
+    rig.rows[1].data.price = 40.;
+    rig.rows[1].data.gain = Some(20.);
+    let first = |r: &Rig| {
+        table::matching(&r.rows, "", &r.view.sort)[0]
+            .stock
+            .ticker
+            .clone()
+    };
+
+    // (a) Opening a default (sort_column = None) pinned screen in daily mode resets Price -> Gain.
+    let mut cheap = Screen::capture(&rig.prefs, Section::Overview);
+    cheap.sort_column = Some(Column::Price);
+    cheap.sort_ascending = Some(true);
+    let mut default_screen = Screen::capture(&rig.prefs, Section::Overview);
+    default_screen.sort_column = None;
+    default_screen.sort_ascending = None;
+    std::sync::Arc::make_mut(&mut rig.prefs.saved).insert("Default".to_owned(), default_screen);
+    rig.prefs
+        .toggle_screen_pin(PinnedScreen::Saved("Default".to_owned()));
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Cheap", &cheap);
+    rig.settle();
+    assert_eq!(first(&rig), "XYZ");
+    rig.daily = true;
+    rig.settle();
+    rig.click(rig.word("Default"));
+    rig.settle();
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    assert_eq!(rig.prefs.sort_column, None);
+    assert_eq!(
+        first(&rig),
+        "ABC",
+        "Default screen (sort_column = None) stayed stuck on Price ascending"
+    );
+
+    // (b) Daily tab click then unload must restore prefs sort (Price asc) instead of stale Gain.
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Cheap", &cheap);
+    rig.settle();
+    assert_eq!(first(&rig), "XYZ");
+    rig.daily = true;
+    rig.settle();
+    rig.click(rig.word("Performance"));
+    rig.settle();
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    assert_eq!(rig.prefs.sort_column, Some(Column::Price));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+    assert_eq!(
+        first(&rig),
+        "XYZ",
+        "Daily tab click followed by unload left live sort stuck on Gain"
+    );
+}
+
+#[test]
+fn daily_mode_falls_back_when_removed_filter_leaves_dynamic_sort_column() {
+    use crate::model::screener::{Column, Screen, Section};
+    use local_charts_market_core::screener::Metric;
+    let mut rig = Rig::new(1740., 920.);
+    rig.rows[0].data.gain = Some(5.);
+    rig.rows[1].data.gain = Some(20.);
+    rig.prefs.clear_rules();
+    let mut screen = Screen::capture(&rig.prefs, Section::Overview);
+    screen.sort_column = Some(Column::ReturnAt(0));
+    screen.sort_ascending = Some(true);
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Dynamic", &screen);
+    rig.daily = true;
+    rig.settle();
+    assert!(
+        rig.prefs
+            .filters()
+            .rule(rig.prefs.preset, Metric::Return)
+            .is_none()
+    );
+    let shown = rig.view.shown_sort(&rig.prefs);
+    let ranked = rig.view.ranked.daily(&rig.rows, "", &shown, 1);
+    assert_eq!(
+        ranked[0].stock.ticker, "ABC",
+        "daily ranking kept removed dynamic sort column instead of Gain"
+    );
 }
 
 #[test]
@@ -1022,6 +1362,44 @@ fn extended_hours_and_ibkr_custom_scope_persist_across_frames_outside_daily_csv(
     out.textures_delta.clear();
     assert!(!rig.prefs.custom);
     assert!(rig.prefs.extended);
+
+    // Opening a saved screen with extended hours while in daily CSV mode must keep it enabled.
+    let before_toggle = Preferences {
+        extended: true,
+        ..rig.prefs.clone()
+    };
+    rig.prefs.extended = false;
+    rig.view.screens.remember(
+        &before_toggle,
+        &rig.prefs,
+        rig.view.section,
+        rig.view.section,
+        None,
+        rig.view.sort,
+    );
+    let raw = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, rig.size)),
+        time: Some(rig.now + 0.1),
+        events: hotkey(egui::Key::Z, primary()),
+        ..Default::default()
+    };
+    let mut out = rig.ctx.run_ui(raw, |ui| {
+        rig.view.show(
+            &mut page(ui),
+            &mut rig.prefs,
+            Input {
+                daily: true,
+                rows: &rig.rows,
+                stamp: 1_797_987_600_000,
+                ..Default::default()
+            },
+        );
+    });
+    out.textures_delta.clear();
+    assert!(
+        rig.prefs.extended,
+        "daily CSV mode clobbered extended=true restored by Undo"
+    );
 }
 
 #[test]
@@ -1447,4 +1825,95 @@ fn candlestick_examples_follow_the_draft_until_apply() {
     screen.click_text("Hammer", &mut draw);
     screen.frame(vec![Event::PointerGone], &mut draw);
     screen.save("screen-candle-picker", &mut draw);
+}
+
+#[test]
+fn lane_d2_daily_preview_sorts_by_the_fallback_when_prechange_is_an_added_column() {
+    use crate::model::screener::{Column, Screen, Section};
+    let mut rig = Rig::new(1500., 880.);
+    let mut screen = Screen::capture(&rig.prefs, Section::Overview);
+    screen.extended = true;
+    screen.columns.push(Column::PreChange);
+    screen.sort_column = Some(Column::PreChange);
+    screen.sort_ascending = Some(true);
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Early", &screen);
+    rig.rows[0].data.gain = Some(20.);
+    rig.rows[1].data.gain = Some(5.);
+    rig.settle();
+    rig.daily = true;
+    rig.settle();
+    assert_eq!(rig.prefs.sort_column, Some(Column::PreChange));
+    let shown = rig.view.shown_sort(&rig.prefs);
+    let ranked = rig.view.ranked.daily(&rig.rows, "", &shown, 1);
+    assert_eq!(
+        ranked[0].stock.ticker, "XYZ",
+        "the daily table shows Gain descending but ranks by the hidden Pre % column"
+    );
+}
+
+#[test]
+fn lane_d_g10_a_daily_preview_leaves_the_live_screen_and_its_redo_intact() {
+    use crate::model::screener::{Column, Screen, Section};
+
+    let mut rig = Rig::new(1500., 880.);
+    let mut hours = Screen::capture(&rig.prefs, Section::Hours);
+    hours.extended = true;
+    hours.sort_column = Some(Column::PreChange);
+    hours.sort_ascending = Some(true);
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Early", &hours);
+    rig.settle();
+    let mut reversed = hours.clone();
+    reversed.sort_ascending = Some(false);
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Late", &reversed);
+    rig.settle();
+    rig.frame(hotkey(egui::Key::Z, primary()));
+    rig.settle();
+    let current = |r: &Rig| (r.view.section, r.prefs.sort_column, r.prefs.sort_ascending);
+    let early = (Section::Hours, Some(Column::PreChange), Some(true));
+    let late = (Section::Hours, Some(Column::PreChange), Some(false));
+    assert_eq!(current(&rig), early, "Undo restored the original live view");
+
+    // Viewing a daily history without editing it should not be a history step.
+    rig.daily = true;
+    rig.settle();
+    rig.daily = false;
+    rig.view.unload();
+    rig.settle();
+    let restored = current(&rig);
+    rig.frame(hotkey(egui::Key::Z, primary() | egui::Modifiers::SHIFT));
+    rig.settle();
+    assert_eq!((restored, current(&rig)), (early, late));
+}
+
+#[test]
+fn daily_mode_does_not_overwrite_prefs_sort_with_stale_section_sort() {
+    use crate::model::screener::{Column, Screen, Section};
+
+    let mut rig = Rig::new(1500., 880.);
+    let mut hours = Screen::capture(&rig.prefs, Section::Hours);
+    hours.extended = true;
+    hours.sort_column = Some(Column::PreChange);
+    hours.sort_ascending = Some(true);
+    rig.view
+        .open_imported_screen(&mut rig.prefs, "Hours", &hours);
+    rig.settle();
+
+    // Enter daily mode and switch sections via Undo/load while prefs.sort_column stays unchanged.
+    rig.daily = true;
+    rig.settle();
+    let mut overview = rig.prefs.clone();
+    overview.sort_column = Some(Column::Gain);
+    overview.sort_ascending = Some(false);
+    rig.view.section = Section::Overview;
+    rig.prefs.sort_column = Some(Column::Price);
+    rig.prefs.sort_ascending = Some(true);
+    rig.view.section = Section::Hours;
+    // Trigger section != before_section during a daily frame without touching sort_column.
+    rig.prefs.extended = false;
+    rig.settle();
+    assert_eq!(rig.prefs.sort_column, Some(Column::Price));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
 }

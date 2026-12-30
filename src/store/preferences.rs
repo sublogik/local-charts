@@ -19,7 +19,6 @@ use std::collections::{HashMap, HashSet};
 const MAGIC: &str = "local-charts-preferences";
 const VERSION: u32 = 1;
 const PENDING: &str = "localCharts.pendingPreferences.v1";
-const TEMPLATES: &str = "stock.studyTemplates.v1";
 const SCREEN: &str = "equity_screener.v1";
 const CANDLES: &str = "stock.candles.v1";
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
@@ -44,6 +43,8 @@ impl From<rusqlite::Error> for Problem {
 #[serde(deny_unknown_fields)]
 struct Indicator {
     code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    intervals: Option<crate::model::indicators::intervals::Intervals>,
     inputs: HashMap<String, StoredInput>,
     visible: bool,
     styles: HashMap<String, String>,
@@ -68,7 +69,8 @@ impl Templates {
     fn from_book(book: Book) -> Self {
         let catalog = library();
         let mut entries = Vec::new();
-        for e in book.entries {
+        for mut e in book.entries {
+            e.studies.detach();
             let indicators = e
                 .studies
                 .scripts
@@ -79,6 +81,10 @@ impl Templates {
                         .find(|item| item.source.as_ref() == s.source.as_ref())?;
                     Some(Indicator {
                         code: item.code.into(),
+                        intervals: s
+                            .rule()
+                            .map(|r| r.intervals.clone())
+                            .filter(|choice| *choice != Default::default()),
                         inputs: s.inputs,
                         visible: s.visible,
                         styles: s.style_overrides,
@@ -116,7 +122,7 @@ impl Templates {
                 return Err(Problem::Invalid);
             }
             let mut studies = Studies {
-                native: template.native,
+                native: template.native.clone(),
                 scripts: Vec::new(),
             };
             for spec in &template.indicators {
@@ -125,12 +131,19 @@ impl Templates {
                 };
                 let mut script = item.instance();
                 script.visible = spec.visible;
+                if let Some(intervals) = &spec.intervals {
+                    script.set_rule(crate::model::indicators::intervals::Rule {
+                        intervals: intervals.clone(),
+                        link: None,
+                    });
+                }
                 script.inputs = spec.inputs.clone();
                 script.style_overrides = spec.styles.clone();
                 script.visual_order = spec.order;
                 script.pane = spec.pane;
                 studies.add(script);
             }
+            studies.detach();
             let id = if let Some(found) = book
                 .entries
                 .iter()
@@ -308,9 +321,7 @@ impl Backup {
             screen: store
                 .setting_strict::<Preferences>(SCREEN)?
                 .map(|v| v.portable()),
-            templates: store
-                .setting_strict::<Book>(TEMPLATES)?
-                .map(Templates::from_book),
+            templates: store.study_templates()?.map(Templates::from_book),
         })
     }
     pub fn encode(&self) -> Result<String, Problem> {
@@ -353,9 +364,9 @@ pub fn apply_pending(store: &Store, accepts: CheckBindings) -> Result<(), Proble
             store.set_setting(SCREEN, &profile)?;
         }
         if let Some(templates) = backup.templates {
-            let book = store.setting_strict::<Book>(TEMPLATES)?.unwrap_or_default();
+            let book = store.study_templates()?.unwrap_or_default();
             let merged = templates.merge(book)?;
-            store.set_setting(TEMPLATES, &merged)?;
+            store.set_study_templates(&merged)?;
         }
         cancel(store)
     })
@@ -399,9 +410,20 @@ mod tests {
         p.lists.insert(p.source, "PRIVATE_LIST".into());
         from.set_setting(SCREEN, &p).unwrap();
         let mut b = Book::default();
-        let id = b
-            .save(None, "My list", Starter::Desk.studies(Timeframe::DAY_1))
-            .unwrap();
+        use crate::model::indicators::intervals::{Intervals, Rule};
+        let mut set = Starter::Desk.studies(Timeframe::DAY_1);
+        let rule = Rule {
+            intervals: Intervals::Only([Timeframe::MINUTE_15, Timeframe::HOUR_4].into()),
+            link: std::num::NonZeroU64::new(55),
+        };
+        set.scripts[0].set_rule(rule.clone());
+        crate::model::BuiltIn::Vrvp.set_rule(&mut set.native, rule);
+        let id = b.save(None, "My list", set).unwrap();
+        assert_eq!(b.entries[0].studies.scripts[0].link(), None);
+        assert_eq!(
+            crate::model::BuiltIn::Vrvp.link(&b.entries[0].studies.native),
+            None
+        );
         b.preferred = Some(Choice::Saved(id));
         let mut private = Studies::default();
         private.add(PineInstance::new(
@@ -411,7 +433,7 @@ mod tests {
             "PRIVATE_SOURCE",
         ));
         b.save(None, "PRIVATE_STUDY", private).unwrap();
-        from.set_setting(TEMPLATES, &b).unwrap();
+        from.set_study_templates(&b).unwrap();
         let json = Backup::capture(&from).unwrap().encode().unwrap();
         assert!(
             !json.contains("PRIVATE_")
@@ -421,7 +443,7 @@ mod tests {
         let to = Store::open_in_memory().unwrap();
         let mut existing = Book::default();
         existing.save(None, "My list", Studies::default()).unwrap();
-        to.set_setting(TEMPLATES, &existing).unwrap();
+        to.set_study_templates(&existing).unwrap();
         let mut local = Preferences::default();
         local.source = DataSource::Alpaca;
         local.lists.insert(local.source, "LOCAL".into());
@@ -457,7 +479,7 @@ mod tests {
         assert_eq!(restored.selected_mas, 12);
         assert_eq!(restored.source, local.source);
         assert_eq!(restored.lists, local.lists);
-        let templates = to.setting::<Book>(TEMPLATES).unwrap();
+        let templates = to.study_templates().unwrap().unwrap();
         assert_eq!(templates.entries.len(), 2);
         assert_eq!(templates.entries[0].studies, Studies::default());
         assert_eq!(templates.entries[1].studies, b.entries[0].studies);

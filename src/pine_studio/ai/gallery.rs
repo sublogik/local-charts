@@ -328,7 +328,7 @@ fn shoot_the_assistant(suffix: &str) {
             }
             scene.rig.manager.ai.clear();
 
-            // Auto: a clean change is applied when the assistant finishes; anything else waits.
+            // Auto opens a clean change for review. Everything else waits on its card.
             assert!(scene.rig.manager.ai.set_mode(Mode::Edit));
             let ctx = scene.screen.ctx.clone();
             scene
@@ -338,7 +338,7 @@ fn shoot_the_assistant(suffix: &str) {
             scene.frames(3);
             scene.save("auto-on");
             for (label, old, new) in [
-                ("auto-applied", "doubled + 10", "doubled + 20"),
+                ("auto-review", "doubled + 10", "doubled + 20"),
                 ("auto-held", "plot(value)", "plot(value"),
             ] {
                 scene.rig.set_source(&tools_base);
@@ -478,7 +478,7 @@ fn shoot_the_assistant(suffix: &str) {
             scene.frames(12);
             scene.save("proposal");
 
-            // The review sheet: everything accepted, then one rejected and another selected.
+            // Review everything, then reject one change and select another.
             scene.rig.manager.cmds.push(Cmd::Ai(PanelAction::Review));
             scene.frames(6);
             scene.save("review");
@@ -496,11 +496,7 @@ fn shoot_the_assistant(suffix: &str) {
             scene
                 .rig
                 .manager
-                .ai_review_action(super::review_view::ReviewAction::Close, &ctx);
-            scene.frames(3);
-
-            // The result of Apply.
-            scene.rig.manager.cmds.push(Cmd::Ai(PanelAction::Accept));
+                .ai_review_action(super::review_view::ReviewAction::Apply, &ctx);
             scene.frames(4);
             scene.save("applied");
 
@@ -559,4 +555,33 @@ fn shoot_the_assistant(suffix: &str) {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "writes the inline review in both appearances and scales"]
+fn studio_study_02() {
+    use crate::pine_studio::gallery_tests::{EMA, capture, pictures, studio};
+    pictures(
+        egui::vec2(1536.0, 764.0),
+        egui::vec2(700.0, 430.0),
+        |screen, suffix| {
+            let mut rig = studio();
+            let manager = &mut rig.manager;
+            manager.ai.mode = Mode::Edit;
+            manager.ai.turns.push(super::prompt::Turn::Assistant {
+                mode: Mode::Edit,
+                text:
+                    "Both calls use a shortened name. I used the lengths defined on lines 5 and 6."
+                        .to_owned(),
+            });
+            let base = manager.open.as_ref().unwrap().editor.source.clone();
+            manager
+                .ai
+                .propose(base, EMA.into(), None, &super::host::diagnostics_of);
+            manager.ai_open_review(&screen.ctx);
+            capture(screen, &format!("02-review-{suffix}"), |ui| {
+                manager.ui(ui, None);
+            });
+        },
+    );
 }

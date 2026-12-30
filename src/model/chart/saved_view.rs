@@ -5,8 +5,11 @@
 //! `tickers` + `tickerConfigs` collapse into one `charts` list (each chart carries its symbol).
 
 use crate::model::PersistedChart;
-use local_charts_chart_core::grid::ChartColumn;
-use local_charts_market_core::Timeframe;
+use crate::model::panel::{PanelKind, slot::Content};
+use crate::model::portfolio::card::CardKind;
+use local_charts_chart_core::grid::{self, ChartColumn};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Timeframe};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -32,6 +35,135 @@ pub struct SavedView {
     /// Which parts of horizontal navigation the charts share. Older rows have none and open linked, the default.
     #[serde(default)]
     pub sync: crate::model::ChartSyncSettings,
+    /// The slots of a layout that is kept with those with panels (`model::panel::record`), even one
+    /// that has none left. Never written here: a chart layout's row stays as every version knows it.
+    #[serde(skip)]
+    pub panels: Option<crate::model::panel::slot::Arrangement>,
+}
+
+/// Just the library entry and its resolved grid. The index never needs to retain a
+/// layout's drawings, scripts or indicator settings to show its thumbnail.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayoutPreview {
+    pub id: u64,
+    pub name: String,
+    pub linked: bool,
+    pub panes: std::sync::Arc<[LayoutPane]>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct LayoutPane {
+    /// Fractions of the full grid, shared by the small and large previews.
+    pub x: (f32, f32),
+    pub y: (f32, f32),
+    content: PreviewContent,
+}
+
+/// Never retain panel settings, portfolio amounts or the contents of hidden tabs.
+#[derive(Debug, PartialEq)]
+enum PreviewContent {
+    Panel(PanelKind),
+    Card(CardKind),
+    Market(PreviewMarket),
+}
+
+impl LayoutPane {
+    pub fn market(&self) -> Option<&PreviewMarket> {
+        match &self.content {
+            PreviewContent::Market(market) => Some(market),
+            PreviewContent::Panel(_) | PreviewContent::Card(_) => None,
+        }
+    }
+
+    pub fn panel(&self) -> Option<&PanelKind> {
+        match &self.content {
+            PreviewContent::Panel(kind) => Some(kind),
+            PreviewContent::Card(_) | PreviewContent::Market(_) => None,
+        }
+    }
+
+    pub fn title(&self) -> String {
+        match &self.content {
+            PreviewContent::Panel(kind) => kind.title().to_owned(),
+            PreviewContent::Card(kind) => kind.display_title().to_owned(),
+            PreviewContent::Market(chart) => chart
+                .title
+                .clone()
+                .unwrap_or_else(|| chart.source.display_symbol(&chart.symbol)),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub struct PreviewMarket {
+    pub source: DataSource,
+    pub symbol: String,
+    pub title: Option<String>,
+    pub timeframe: Timeframe,
+    pub session: SessionMode,
+    pub extended_days: bool,
+    pub dividend_adjusted: bool,
+    pub multi_series: bool,
+}
+
+impl SavedView {
+    pub fn preview(&self) -> LayoutPreview {
+        // Resolve even legacy or incomplete columns exactly as opening the layout does.
+        let ids: Vec<_> = self.charts.iter().map(|chart| chart.id).collect();
+        let mut slots = self.panels.clone().unwrap_or_default();
+        let places = slots.repair(&ids);
+        let mut next_id = ids
+            .iter()
+            .copied()
+            .chain(slots.ids())
+            .max()
+            .unwrap_or_default()
+            .saturating_add(1);
+        let mut columns = grid::resolved(self.columns.as_deref(), &places, &mut next_id);
+        slots.settle(&mut columns);
+        let widths = grid::spans(1.0, &grid::column_shares(&columns));
+        let mut panes = Vec::with_capacity(places.len());
+        for (column, across) in columns.iter().zip(widths) {
+            let heights = grid::spans(1.0, &column.row_shares());
+            for (&id, down) in column.chart_ids().iter().zip(heights) {
+                let (x, y) = if column.horizontal() {
+                    (down, across)
+                } else {
+                    (across, down)
+                };
+                let content = match slots.shown_at(id) {
+                    Content::Panel(panel) => PreviewContent::Panel(panel.kind),
+                    Content::Chart(chart_id) => {
+                        let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id)
+                        else {
+                            continue;
+                        };
+                        if let Some(card) = chart.card {
+                            PreviewContent::Card(card.kind)
+                        } else {
+                            PreviewContent::Market(PreviewMarket {
+                                source: chart.source,
+                                symbol: chart.symbol.clone(),
+                                title: chart.title.clone(),
+                                timeframe: chart.timeframe.unwrap_or(self.timeframe),
+                                session: chart.session,
+                                extended_days: chart.extended_days,
+                                dividend_adjusted: chart.dividend_adjusted,
+                                multi_series: !chart.pm_series.is_empty(),
+                            })
+                        }
+                    }
+                };
+                panes.push(LayoutPane { x, y, content });
+            }
+        }
+        LayoutPreview {
+            id: self.id,
+            name: self.name.clone(),
+            linked: self.sync.symbol,
+            panes: panes.into(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -83,6 +215,7 @@ mod tests {
                 horizontal_zoom: false,
                 symbol: false,
             },
+            panels: None,
         }
     }
 

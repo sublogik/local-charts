@@ -18,15 +18,15 @@ use crate::ui::chart::card::{
 };
 use crate::ui::chart::snapshot_scene::Images;
 use crate::ui::kit;
-use eframe::egui::{self, ColorImage, Rect, Vec2, load::ImagePoll, load::SizeHint};
+use eframe::egui::{self, ColorImage, Rect, Vec2};
 use local_charts_market_core::market::emblem::{self, Emblem, Mark};
 use local_charts_market_core::market::quote::{BrokerLevels, ExtendedQuote};
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::sync::Arc;
 
-/// The width, in pixels, a logo is asked for: a vector logo is drawn at this size, a bitmap one
-/// is kept as it is. Larger than any header shows it at 2×.
+/// Target logo pixels, larger than any header shows at 2×. Use the
+/// original aspect ratio to distinguish a wordmark from a round logo.
 const LOGO_PIXELS: u32 = 256;
 
 /// What a chart is made of besides its card: the workspace's data for it, as the chart shows it.
@@ -221,9 +221,8 @@ impl ChartCapture {
     /// Whether any built-in indicator or script has something on the chart: what the Include
     /// toggle for indicators can switch off.
     pub fn has_indicators(&self) -> bool {
-        let drawn = self.parts.indicators.drawn();
-        let built_in =
-            drawn.show_volume || drawn.show_ema || drawn.show_bollinger || drawn.show_trend_flips;
+        let drawn = self.parts.indicators.drawn_on(Some(self.parts.timeframe));
+        let built_in = drawn.study_count() != 0;
         built_in || !self.outputs.is_empty()
     }
 
@@ -336,10 +335,7 @@ pub fn cached_logo_image(ctx: &egui::Context, symbol: &str, source: DataSource) 
     if source == DataSource::CoinMarketCap {
         return None;
     }
-    let load = |url: &str| match ctx.try_load_image(url, SizeHint::Width(LOGO_PIXELS)) {
-        Ok(ImagePoll::Ready { image }) => Some(image),
-        _ => None,
-    };
+    let load = |url: &str| kit::logo_loader::snapshot(ctx, url, LOGO_PIXELS);
     if let Some(emblem) = emblem::of(source, symbol) {
         let flags = [Some(emblem.front), emblem.back]
             .into_iter()
@@ -348,14 +344,8 @@ pub fn cached_logo_image(ctx: &egui::Context, symbol: &str, source: DataSource) 
             .collect();
         return Some(Logo::Emblem { emblem, flags });
     }
-    let Some(url) = icon::get_url(source, symbol) else {
-        icon::request_with_base(source, symbol, &source.base_asset(symbol));
-        return None;
-    };
+    let url = icon::artwork(source, symbol, Some(&source.base_asset(symbol)))?;
     load(&url)
-        .filter(|image| {
-            let [width, height] = image.size;
-            kit::fits_a_circle(Vec2::new(width as f32, height as f32))
-        })
+        .filter(|image| kit::fits_a_circle(image.source_size))
         .map(Logo::Image)
 }

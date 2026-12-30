@@ -552,17 +552,20 @@ mod tests {
     #[test]
     fn stalled_response_obeys_request_deadline() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
+        let address = listener.local_addr().unwrap();
+        let url = format!("http://{address}");
+        let (gave_up, given_up) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = [0_u8; 1024];
             let _ = stream.read(&mut request);
-            std::thread::sleep(Duration::from_millis(100));
+            // Answers only a client that outstays its deadline by far.
+            let _ = given_up.recv_timeout(Duration::from_secs(5));
             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
         });
         let agent = ureq::Agent::new_with_config(
             ureq::Agent::config_builder()
-                .timeout_global(Some(Duration::from_millis(30)))
+                .timeout_global(Some(Duration::from_millis(100)))
                 .build(),
         );
         assert!(matches!(
@@ -577,6 +580,10 @@ mod tests {
             ),
             Err(Error::Network(_))
         ));
+        let _ = gave_up.send(());
+        // On a busy computer the deadline can pass before the client has connected, and the server
+        // would wait for it for good.
+        let _ = std::net::TcpStream::connect(address);
         server.join().unwrap();
     }
 

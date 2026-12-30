@@ -6,7 +6,10 @@
 
 use super::Loaded;
 use local_charts_market_core::lock::lock;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{
+    Arc, Mutex, Weak,
+    atomic::{AtomicU64, Ordering},
+};
 
 /// The memory of a catalog, whatever it lists.
 pub(super) trait Held: Send + Sync {
@@ -23,9 +26,14 @@ impl<T: Send + Sync + 'static> Held for Mutex<Option<Loaded<T>>> {
 #[derive(Default)]
 pub struct Registry {
     held: Mutex<Vec<Weak<dyn Held>>>,
+    generation: AtomicU64,
 }
 
 impl Registry {
+    pub(super) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
     pub(super) fn register(&self, memory: &Arc<dyn Held>) {
         let mut held = lock(&self.held);
         held.retain(|entry| entry.strong_count() > 0);
@@ -35,7 +43,9 @@ impl Registry {
     /// Forgets every list held in memory (after the disk cache was cleared), so the next search
     /// downloads it again.
     pub fn clear_memory(&self) {
-        for entry in lock(&self.held).iter() {
+        let held = lock(&self.held);
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        for entry in held.iter() {
             if let Some(memory) = entry.upgrade() {
                 memory.clear_memory();
             }

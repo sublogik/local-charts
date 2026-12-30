@@ -89,8 +89,12 @@ fn told(store: &Store) -> String {
     assert!(store.pending_alert_commands().is_empty());
 
     let views = store.documents_strict::<SavedView>("saved_view").unwrap();
-    let names: Vec<_> = views.iter().map(|v| (v.id, v.name.clone())).collect();
-    assert_eq!(store.layout_index().layouts, names, "the layout menu");
+    let previews: Vec<_> = views.iter().map(SavedView::preview).collect();
+    assert_eq!(
+        store.layout_index().layouts,
+        previews,
+        "the layout switcher"
+    );
     for mut row in store.documents_strict::<Value>("saved_view").unwrap() {
         row.as_object_mut().unwrap().remove("last_opened_at_ms");
         writeln!(text, "layout {row}").unwrap();
@@ -156,6 +160,7 @@ fn view(id: u64, name: &str, drawings: u64) -> SavedView {
         charts,
         columns: Some(desk.columns.clone()),
         sync: desk.sync,
+        panels: None,
         created_at_ms: 1_000,
         last_opened_at_ms: None,
         candle_count: 0,
@@ -304,6 +309,7 @@ fn change_the_session(tabs: &mut Vec<PersistedTab>, random: &mut Random, at: i64
             id: at as u64,
             kind,
             editor: None,
+            news: None,
         })
     };
     match random.below(6) {

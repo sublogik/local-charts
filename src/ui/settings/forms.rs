@@ -4,13 +4,16 @@
 //! half-typed in one is then still there in the other. The host that owns the instance, and acts on
 //! what the forms ask for, is `host::settings::forms::SharedForms`.
 
+use crate::host::account::{AccountAsk, AccountInputs};
 use crate::model::custom::Secret;
 use crate::service::llm::prefs::AiPrefs;
+use crate::ui::account::flex_form::FlexForm;
 use crate::ui::settings::ai::{AiAction, AiSettingsState};
 use crate::ui::settings::api_keys::ApiKeysState;
 use crate::ui::settings::dxfeed::DxFeedState;
 use crate::ui::settings::ibkr::IbkrState;
 use crate::ui::settings::ibkr_desktop::{self, IbkrDesktopState};
+use crate::ui::settings::link::LinkState;
 use crate::ui::settings::sec_edgar::SecEdgarState;
 
 /// What the key and address forms have typed in them.
@@ -21,9 +24,12 @@ pub struct KeyForms {
     pub sec_edgar: SecEdgarState,
     pub ibkr: IbkrState,
     pub ibkr_desktop: IbkrDesktopState,
+    pub flex: FlexForm,
     pub(in crate::ui) schwab: super::equity_access::Form,
+    pub(in crate::ui) finnhub: super::finnhub::Form,
     pub(in crate::ui) massive: super::equity_access::Form,
     pub dxfeed: DxFeedState,
+    pub link: LinkState,
 }
 
 /// What a form asks the host to do.
@@ -38,6 +44,8 @@ pub enum FormAction {
     SetIbkrPreviews(bool),
     /// The port, certificate or access token of IBKR Desktop.
     SetIbkrDesktop(ibkr_desktop::Change),
+    /// The account pages, what each account is, and the Flex reports.
+    Account(AccountAsk),
     /// MetaTrader was turned on or off.
     SetMetaTrader(bool),
     /// Settings ▸ Market Data ▸ dxFeed, and a token typed there (empty: none).
@@ -54,6 +62,7 @@ pub struct FormInputs {
     /// The saved connection to Trader Workstation or IB Gateway.
     pub ibkr: crate::service::ibkr::Connection,
     pub ibkr_desktop: ibkr_desktop::Saved,
+    pub account: AccountInputs,
     pub metatrader: crate::model::metatrader::Settings,
     pub dxfeed: crate::model::dxfeed::Settings,
 }

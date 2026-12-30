@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 7,
+    "text": {
+      "en": "Custom database queries now refuse unusually large rows and tighten SQLite safety limits instead of slowing down or running out of memory.",
+      "de": "Eigene Datenbankabfragen lehnen ungewöhnlich große Zeilen jetzt ab und verschärfen die Sicherheitsgrenzen von SQLite, statt langsamer zu werden oder den Speicher zu erschöpfen.",
+      "es": "Las consultas de bases de datos personalizadas ahora rechazan filas inusualmente grandes y refuerzan los límites de seguridad de SQLite en lugar de ralentizarse o quedarse sin memoria.",
+      "hi": "कस्टम डेटाबेस क्वेरी अब धीमी होने या मेमोरी खत्म होने के बजाय असामान्य रूप से बड़ी पंक्तियों को अस्वीकार करती हैं और SQLite की सुरक्षा सीमाएँ सख्त करती हैं।",
+      "pl": "Własne zapytania do baz danych odrzucają teraz wyjątkowo duże wiersze i zaostrzają limity bezpieczeństwa SQLite, zamiast spowalniać lub wyczerpywać pamięć.",
+      "ru": "Пользовательские запросы к базам данных теперь отклоняют слишком большие строки и ужесточают ограничения безопасности SQLite вместо замедления или нехватки памяти.",
+      "zh": "自定义数据库查询现在会拒绝异常庞大的数据行并收紧 SQLite 安全限制，而不再拖慢应用或耗尽内存。",
+      "zh-Hant": "自訂資料庫查詢現在會拒絕異常龐大的資料列並收緊 SQLite 安全限制，而不再拖慢應用或耗盡記憶體。"
+    }
+  }
+]

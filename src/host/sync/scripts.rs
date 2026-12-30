@@ -32,9 +32,16 @@ fn is_pristine_demo(name: &str, source: &str) -> bool {
     })
 }
 
-impl ScriptSink for StoreScriptSink<'_> {
-    fn all(&mut self) -> Result<Vec<ScriptSnapshot>, String> {
-        let scripts = self.store.all_scripts().map_err(|e| e.to_string())?;
+impl StoreScriptSink<'_> {
+    pub(super) fn try_scan(&mut self) -> Result<Option<Vec<ScriptSnapshot>>, String> {
+        self.store
+            .try_sync_scripts()
+            .map_err(|e| e.to_string())?
+            .map(|scripts| self.snapshots(&scripts))
+            .transpose()
+    }
+
+    fn snapshots(&self, scripts: &[LocalScript]) -> Result<Vec<ScriptSnapshot>, String> {
         if !self.store.knows_all() {
             // One in use by another program must not read as deleted, or as without its star.
             return Err(ScriptStoreError::UnreadableFile.to_string());
@@ -44,6 +51,17 @@ impl ScriptSink for StoreScriptSink<'_> {
             .filter(|script| !is_pristine_demo(&script.name, &script.source))
             .map(snapshot)
             .collect())
+    }
+}
+
+impl ScriptSink for StoreScriptSink<'_> {
+    fn all(&mut self) -> Result<Vec<ScriptSnapshot>, String> {
+        let scripts = self.store.all_scripts().map_err(|e| e.to_string())?;
+        self.snapshots(&scripts)
+    }
+
+    fn can_confirm_deletion(&self, id: &str) -> bool {
+        self.store.can_confirm_deletion(id)
     }
 
     fn get(&mut self, id: &str) -> Result<Option<ScriptSnapshot>, String> {

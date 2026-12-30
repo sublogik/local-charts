@@ -27,8 +27,17 @@ use crate::workspace::chart::Chart;
 use degenview_brokers::model::ticket::TicketKind;
 
 impl ChartWorkspace {
+    /// A token for reusing the published order count while the tab stays connected.
+    pub(in crate::workspace) fn status_broker_revision(&self) -> Option<u64> {
+        let hub = self.trade.hub.as_ref()?;
+        hub.is_enabled(self.trade.venue)
+            .then(|| hub.brokers().revision())
+    }
+
     /// The venue of the broker this tab trades at, and how the user trades there.
-    pub(super) fn active_broker(&self) -> Option<(Arc<dyn TradingBackend>, BrokerPrefs)> {
+    pub(in crate::workspace) fn active_broker(
+        &self,
+    ) -> Option<(Arc<dyn TradingBackend>, BrokerPrefs)> {
         let hub = self.trade.hub.as_ref()?;
         let prefs = hub.prefs(self.trade.venue)?;
         Some((hub.backend(self.trade.venue)?, prefs))
@@ -645,7 +654,10 @@ mod tests {
         workspace.apply_broker_overlay_actions(Vec::new());
         assert!(workspace.trade.broker_panel.is_empty_for_test());
         assert_eq!(
-            commands.cancel(vec!["resting".to_owned()], &before).wait().unwrap_err(),
+            commands
+                .cancel(vec!["resting".to_owned()], &before)
+                .wait()
+                .unwrap_err(),
             "The connection changed since you asked. Nothing was cancelled."
         );
     }

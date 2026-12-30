@@ -385,25 +385,12 @@ pub enum MarketHours {
 }
 
 impl MarketHours {
-    /// The hours of a source's markets, a stock's where it lists stocks: for the market a chart
-    /// or a search hit names, [`Self::for_market`].
-    pub fn for_source(source: local_charts_market_core::DataSource) -> Self {
-        match source {
-            local_charts_market_core::DataSource::Alpaca
-            | local_charts_market_core::DataSource::Yahoo
-            | local_charts_market_core::DataSource::Ibkr => Self::UsStock,
-            _ => Self::Continuous,
-        }
-    }
-
     /// The hours of the market `symbol` names on `source`: hours belong to a market, and Yahoo
     /// lists futures and currency pairs beside its stocks.
     pub fn for_market(source: local_charts_market_core::DataSource, symbol: &str) -> Self {
         let (source, symbol) = source.hours_market(symbol);
         let symbol = &*symbol;
-        if source.trading_day_contract(symbol).is_some() {
-            Self::TradingDay
-        } else if source == local_charts_market_core::DataSource::Ibkr
+        if source == local_charts_market_core::DataSource::Ibkr
             && let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(symbol)
         {
             match listing.grid() {
@@ -420,17 +407,19 @@ impl MarketHours {
                 SessionDays::Riyadh => Self::SaudiDays,
                 SessionDays::Bogota => Self::ColombianDays,
             }
-        } else if matches!(
-            source,
-            local_charts_market_core::DataSource::TwelveData
-                | local_charts_market_core::DataSource::DxFeed
-        ) && source.market_class(symbol)
-            == Some(local_charts_market_core::market::grammar::biquote::Class::Stock)
-        {
-            // Its shares are the US session's; its pairs and coins keep the UTC days.
-            Self::UsStock
         } else {
-            Self::for_source(source)
+            let grid = source.market_grid(symbol);
+            if grid.is_forex_day() {
+                Self::TradingDay
+            } else if grid == Grid::Toronto {
+                Self::TorontoStock
+            } else if grid.is_us_session() {
+                Self::UsStock
+            } else if matches!(grid, Grid::Zoned(_)) {
+                Self::ListingDays(grid)
+            } else {
+                Self::Continuous
+            }
         }
     }
 
@@ -688,6 +677,11 @@ fn sessions(bars: &[Kline], hours: MarketHours, intraday: bool) -> Vec<Day> {
                     .dated_ms(bar.open_time),
             );
             (c.year, c.month, c.day)
+        } else if hours == MarketHours::TradingDay {
+            // Named after the New York date it closes on, as the chart's daily bars are.
+            let day = session::forex::trading_day(bar.open_time);
+            let c = calendar::components(day * DAY_MS);
+            (c.year, c.month, c.day)
         } else if !intraday {
             // A daily bar is its UTC date: Alpaca stamps it 04:00 or 05:00 UTC, crypto 00:00.
             let c = calendar::components(bar.open_time);
@@ -702,11 +696,6 @@ fn sessions(bars: &[Kline], hours: MarketHours, intraday: bool) -> Vec<Day> {
             let offset =
                 local_charts_pine::time::zone_offset_secs(Some(exchange.zone()), bar.open_time);
             let c = calendar::components(bar.open_time + offset * 1_000);
-            (c.year, c.month, c.day)
-        } else if hours == MarketHours::TradingDay {
-            // Named after the New York date it closes on, as the chart's daily bars are.
-            let day = session::forex::trading_day(bar.open_time);
-            let c = calendar::components(day * DAY_MS);
             (c.year, c.month, c.day)
         } else {
             let c = calendar::components(bar.open_time);

@@ -389,7 +389,7 @@ fn a_dialog_over_edited_script_settings_has_its_keys_to_itself() {
 
 /// What the first chart is given to draw, its settings being edited or not.
 fn drawn_on_first(stage: &Stage) -> IndicatorConfig {
-    let stored = stage.workspace.charts[0].indicators;
+    let stored = stage.workspace.charts[0].indicators.clone();
     let previewed = stage.workspace.context.previewed(1, &stored);
     previewed.unwrap_or(stored)
 }

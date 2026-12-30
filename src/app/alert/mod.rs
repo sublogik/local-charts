@@ -11,6 +11,10 @@ mod registration;
 mod tests;
 mod trail;
 mod window;
+mod worker;
+
+pub(super) use window::alerts_viewport_id;
+pub(super) use window::script_editor_viewport_id;
 
 pub(super) use fx::SharedFxRates;
 
@@ -18,18 +22,19 @@ use super::LocalChartsApp;
 use super::now_ms;
 use super::tabs::TabContent;
 use crate::host::alert::AlertHost;
-use crate::host::alert::activity::AlertActivity;
-use crate::host::alert::runtime::{AlertRuntimeRunner, GuiRuntimeDecision};
+#[cfg(test)]
+use crate::host::alert::runtime::AlertRuntimeRunner;
+#[cfg(test)]
+use crate::model::alert::{AlertRuntimeOwner, AlertServiceState};
 
-use crate::model::alert::{AlertCurrency, AlertRuntimeOwner, AlertServiceState, AlertState};
+use crate::model::alert::AlertCurrency;
 
 use crate::service::alert::background_service::BackgroundAlertService;
 use crate::service::alert::macos_notifications::Notifier;
 use crate::service::fx::FxRateService;
-use crate::service::sound::SystemSounder;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
-use crate::ui::alert::banner::{self, MarketContext, SharedAlertBanner};
+use crate::ui::alert::banner::{self, SharedAlertBanner};
 use eframe::egui;
 use fx::AlertFxFeed;
 use local_charts_market_core::lock::lock;
@@ -42,17 +47,30 @@ use window::{AlertsWindow, AlertsWindowEnv};
 /// the windows; the rest is the app thread's own.
 pub(super) struct AlertCoordinator {
     host: Arc<Mutex<AlertHost>>,
-    runner: AlertRuntimeRunner,
+    worker: Option<worker::PriceWorker>,
     registration: AlertRegistration,
     fx: AlertFxFeed,
     window: AlertsWindow,
     banner: SharedAlertBanner,
     local: local::LocalAlerts,
-    trails: trail::PriceTrails,
     script_cursor: Option<(i64, i64)>,
     last_script_poll: i64,
-    /// Keeps the system from napping this app while it has price alerts to judge.
-    activity: AlertActivity,
+    checked_offer: bool,
+}
+
+/// Offer after the first committed rule, including saves from another
+/// process. This flag belongs to the local installation, not to a synced
+/// alert. A failed write leaves the offer pending.
+fn background_offer(
+    db: &crate::store::Store,
+    state: crate::model::alert::AlertServiceState,
+) -> rusqlite::Result<bool> {
+    const KEY: &str = "alerts.backgroundOffered";
+    if db.setting_strict::<bool>(KEY)?.unwrap_or_default() {
+        return Ok(false);
+    }
+    db.set_setting(KEY, &true)?;
+    Ok(state != crate::model::alert::AlertServiceState::Enabled)
 }
 
 impl AlertCoordinator {
@@ -67,7 +85,7 @@ impl AlertCoordinator {
         let runtime_started_at = now_ms();
         let has_price_alerts = !host.snapshot().alerts.is_empty();
         let mut service = BackgroundAlertService::default();
-        let service_state = if has_price_alerts || has_script_alerts {
+        let service_state = if cfg!(windows) || has_price_alerts || has_script_alerts {
             service.ensure_registered()
         } else {
             service.status()
@@ -75,21 +93,28 @@ impl AlertCoordinator {
         let control = AlertRuntimeControl::new(service_state, runtime_started_at);
         Self {
             host: Arc::new(Mutex::new(host)),
-            runner: AlertRuntimeRunner::new(AlertRuntimeOwner::App),
+            worker: None,
             registration: AlertRegistration::new(notifier, service, control),
             fx: AlertFxFeed::new(fx_rates),
             window: AlertsWindow::default(),
             banner: SharedAlertBanner::default(),
             local: local::LocalAlerts::default(),
-            trails: trail::PriceTrails::default(),
             script_cursor: None,
             last_script_poll: i64::MIN / 2,
-            activity: AlertActivity::default(),
+            checked_offer: !cfg!(windows),
         }
     }
 
     pub(super) fn host(&self) -> &Arc<Mutex<AlertHost>> {
         &self.host
+    }
+
+    pub(super) fn window_is_open(&self) -> bool {
+        self.window.is_open()
+    }
+
+    pub(super) fn script_editor_is_open(&self) -> bool {
+        self.window.script_editor_is_open()
     }
 
     pub(super) fn registration(&self) -> &AlertRegistration {
@@ -108,6 +133,14 @@ impl AlertCoordinator {
 
     pub(super) fn open_window(&self, ctx: &egui::Context) {
         self.window.open(ctx);
+    }
+
+    pub(super) fn show_center(
+        &self,
+        ctx: &egui::Context,
+        target: crate::ui::alert::center::Destination,
+    ) {
+        self.window.open_at(ctx, target);
     }
 
     pub(super) fn show_save_error(&self, ctx: &egui::Context, error: rusqlite::Error) {
@@ -137,77 +170,62 @@ impl AlertCoordinator {
         &self.banner
     }
 
-    /// An active alert is converted from its market's quote.
-    fn alerts_need_fx_rates(&self) -> bool {
-        self.host.lock().is_ok_and(|host| host.needs_rates())
-    }
-
-    /// One turn of the alerts: new FX rates, a fetch when an alert or a sheet (`charts_need_fx`
-    /// for the chart windows') needs them, then the runtime when this window runs it, or a reload
-    /// of what the agent did. What fired shows in the banner.
+    /// The frame handles the editors and script history. Price judgment
+    /// continues on the worker even with every viewport minimized.
     pub(super) fn tick(
         &mut self,
+        ctx: &egui::Context,
         store: &SharedStore,
         quote_book: &WatchlistQuoteBook,
         quote_coordinator: &WatchlistQuoteCoordinator,
         charts_need_fx: impl FnOnce() -> bool,
     ) {
-        if self.fx.poll() {
-            self.runner.invalidate_quotes();
+        if self
+            .worker
+            .as_ref()
+            .is_none_or(worker::PriceWorker::stopped)
+        {
+            self.worker = worker::PriceWorker::start(worker::Inputs {
+                view: self.host.clone(),
+                registration: self.registration.clone(),
+                ui_store: store.clone(),
+                book: quote_book.clone(),
+                coordinator: quote_coordinator.clone(),
+                banner: self.banner.clone(),
+                rates: self.fx.shared().clone(),
+                ctx: ctx.clone(),
+            });
         }
-        if self.alerts_need_fx_rates() || charts_need_fx() || self.window.editor_needs_fx_rates() {
+        if self.fx.poll()
+            && let Some(worker) = &self.worker
+        {
+            worker.refresh_rates();
+        }
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(worker::PriceWorker::needs_rates)
+            || charts_need_fx()
+            || self.window.editor_needs_fx_rates()
+        {
             self.fx.refresh_if_stale();
         }
         let now = now_ms();
-        let health = self
-            .host
-            .lock()
-            .map(|host| host.health().clone())
-            .unwrap_or_default();
-        let turn = self.registration.decide(&health, now);
-
-        let events = if turn.decision == GuiRuntimeDecision::Foreground && turn.owns_lease {
-            let mut host = lock(&self.host);
-            let mut events = if turn.took_lease {
-                host.reload_from_store(&lock(store), now)
-            } else {
-                Vec::new()
-            };
-            let runtime_state = if turn.service_state == AlertServiceState::Enabled {
-                AlertServiceState::Disabled
-            } else {
-                turn.service_state
-            };
-            events.extend(self.runner.tick(
-                &mut host,
-                store,
-                quote_book,
-                quote_coordinator,
-                self.registration.notifier().as_ref(),
-                &SystemSounder,
-                self.fx.rates(),
-                runtime_state,
-                now,
-            ));
-            self.activity.sync(host.active_instruments().len());
-            events
-        } else {
-            // The agent judges them, and holds an activity of its own.
-            self.activity.sync(0);
-            self.runner.suspend_quotes(quote_coordinator);
-            let store = lock(store);
-            let mut host = lock(&self.host);
-            if let Some(lease) = turn.released {
-                host.save_if_dirty(&store);
-                drop(lease);
-            }
-            host.reload_from_store(&store, now)
-        };
         // The login item can have delivered events while the GUI was away. Only recent
         // deliveries get a banner; older unseen events still contribute to the bell.
-        if now.saturating_sub(self.last_script_poll) >= 500 {
+        if !(0..500).contains(&now.saturating_sub(self.last_script_poll)) {
             self.last_script_poll = now;
             let db = lock(store);
+            if !self.checked_offer
+                && (!lock(&self.host).snapshot().alerts.is_empty()
+                    || !db.pine_subscriptions_cached().is_empty())
+                && let Ok(offer) = background_offer(&db, self.registration.service_state())
+            {
+                self.checked_offer = true;
+                if offer {
+                    self.window.open(ctx);
+                }
+            }
             let (at, rowid) = *self
                 .script_cursor
                 .get_or_insert_with(|| (db.last_seen_at().unwrap_or(now), i64::MAX));
@@ -232,41 +250,13 @@ impl AlertCoordinator {
                 }
             }
         }
-        if !events.is_empty()
-            && let Ok(host) = self.host.lock()
-        {
-            for event in &events {
-                let key = event.asset.key();
-                let market = MarketContext {
-                    change_percent: quote_book
-                        .get_by_key(&key)
-                        .and_then(|quote| quote.shown().change_percent),
-                    trail: self.trails.of(&key, event.observed_value),
-                };
-                self.banner.show_price(event, market, host.settings(), now);
-            }
-        }
-        // After the cards: an alert that fires once is no longer watched from here on.
-        if self.trails.is_due(now)
-            && let Ok(host) = self.host.lock()
-        {
-            let watched = host
-                .snapshot()
-                .alerts
-                .iter()
-                .filter(|alert| alert.state == AlertState::Active)
-                .map(|alert| alert.asset.key());
-            self.trails.record(now, watched, |key| {
-                quote_book.get_by_key(key).and_then(|quote| quote.last)
-            });
-        }
     }
-
-    /// Saves what the runtime of this window has not saved yet, before the app goes.
-    pub(super) fn flush(&self, store: &SharedStore) {
-        if self.registration.owns_lease() {
-            let store = lock(store);
-            lock(&self.host).save_if_dirty(&store);
+    /// Only the worker can save the current judgment. The GUI holds a read-only mirror.
+    pub(super) fn flush(&self, _store: &SharedStore) {
+        if self.registration.owns_lease()
+            && let Some(worker) = &self.worker
+        {
+            worker.flush();
         }
     }
 }
@@ -275,6 +265,7 @@ impl LocalChartsApp {
     pub(super) fn tick_alerts(&mut self, ctx: &egui::Context) {
         let tabs = &self.tabs;
         self.alerts.tick(
+            ctx,
             &self.store,
             &self.quote_book,
             &self.quote_coordinator,
@@ -300,6 +291,9 @@ impl LocalChartsApp {
     pub(super) fn sync_alerts_viewport(&self, ctx: &egui::Context) {
         let alerts = &self.alerts;
         if !alerts.window.is_open() {
+            self.updates
+                .desktop
+                .note_viewport_focus(window::alerts_viewport_id(), false);
             return;
         }
         window::sync_viewport(
@@ -322,6 +316,7 @@ impl LocalChartsApp {
                 settings_host: Arc::clone(&self.settings_host),
                 pine_host: Arc::clone(&self.pine_host),
                 app_actions: Arc::clone(&self.actions),
+                updates: self.updates.clone(),
             },
         );
     }

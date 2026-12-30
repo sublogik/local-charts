@@ -136,7 +136,7 @@ pub(super) fn scripts_page(
                 failure: status
                     .as_ref()
                     .and_then(|s| s.error.map(|e| e.message.clone())),
-                evaluating: instance.visible
+                evaluating: c.card.runs_here(instance)
                     && (status.is_none() || c.card.pine_busy(instance.id, now)),
                 order: instance.visual_order,
                 position,

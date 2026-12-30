@@ -400,3 +400,75 @@ fn a_download_that_panics_counts_as_a_failed_attempt() {
     }
     assert_eq!(fixture.downloads(), 1 + 1, "the first list, then the panic");
 }
+
+#[test]
+fn pressure_reopens_the_right_owner_without_repeating_a_failed_refresh() {
+    let fixture = Fixture::new();
+    let mut catalog = fixture.launch();
+    catalog.pool = Budget::new(0);
+    let name = "A".repeat(4096);
+    let first = catalog.get(fixture.download(Ok(pairs(&[&name])))).unwrap();
+    assert!(catalog.pool.bytes() >= name.len());
+    catalog.pool.trim();
+    assert!(Arc::ptr_eq(
+        &first,
+        &catalog.get(|| panic!("reader not pinned")).unwrap()
+    ));
+    drop(first);
+    catalog.pool.trim();
+    assert!(catalog.held(EVERYONE).is_none());
+    fixture.pass(TTL + Duration::from_secs(1));
+    let stale = catalog
+        .get(|| Err(ProviderError::refused(DataSource::Bybit, "offline")))
+        .unwrap();
+    assert_eq!(stale[0].0, name);
+    drop(stale);
+    catalog.pool.trim();
+    assert!(catalog.held(EVERYONE).is_none());
+    let again = catalog
+        .get(|| panic!("ignored backoff after eviction"))
+        .unwrap();
+    assert_eq!(again[0].0, name);
+    drop(again);
+    catalog.pool.trim();
+    catalog
+        .cache
+        .put_value(catalog.namespace, EVERYONE, Value::Null);
+    assert!(
+        catalog
+            .get(|| panic!("lost backoff with the file"))
+            .is_err()
+    );
+    assert!(
+        catalog
+            .get_for("other", || Err(ProviderError::refused(
+                DataSource::Bybit,
+                "offline"
+            )))
+            .is_err()
+    );
+}
+
+#[test]
+fn clearing_during_a_download_retires_both_the_typed_list_and_its_lookup_write() {
+    let fixture = Fixture::new();
+    let catalog = fixture.launch();
+    let result = catalog
+        .get(|| {
+            fixture.rig.catalogs.clear_memory();
+            Ok(pairs(&["first"]))
+        })
+        .unwrap();
+    assert_eq!(*result, pairs(&["first"]));
+    assert!(catalog.held(EVERYONE).is_none());
+    assert!(
+        catalog
+            .cache
+            .get_value(catalog.namespace, EVERYONE, TTL)
+            .is_none()
+    );
+    assert_eq!(
+        *catalog.get(|| Ok(pairs(&["new"]))).unwrap(),
+        pairs(&["new"])
+    );
+}

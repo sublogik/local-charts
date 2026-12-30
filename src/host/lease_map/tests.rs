@@ -15,6 +15,8 @@ impl Running for Fake {
     }
 }
 
+impl Terminal for u32 {}
+
 /// A map of records that are counters, counting how many feeds were started.
 struct Rig {
     map: LeaseMap<String, u32, Fake, ()>,

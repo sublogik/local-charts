@@ -53,7 +53,7 @@ pub(super) fn plot_values(session: &Session, title: &str) -> Vec<Option<f64>> {
         .find(|plot| plot.title.as_deref() == Some(title))
         .unwrap_or_else(|| panic!("no plot {title}"))
         .values
-        .clone()
+        .to_vec()
 }
 
 /// The plots of `plots` (title and expression), each over `chart`.

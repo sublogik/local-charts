@@ -205,13 +205,15 @@ fn order(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let most = if spends {
         None
     } else {
-        backend.max_size(market, side, state.draft.typed_price()).map(|most| {
-            format!(
-                "≈ {} {}",
-                ticket::display(floor_to_increment(most, rules.size_increment)),
-                rules.base_asset
-            )
-        })
+        backend
+            .max_size(market, side, state.draft.typed_price())
+            .map(|most| {
+                format!(
+                    "≈ {} {}",
+                    ticket::display(floor_to_increment(most, rules.size_increment)),
+                    rules.base_asset
+                )
+            })
     };
     fields::label_row(ui, size_label, most.as_deref());
     let step = if spends {

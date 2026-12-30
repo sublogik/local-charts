@@ -90,7 +90,7 @@ fn rows_and_open_settings_keep_to_their_own_keys_on_one_chart() {
         let mut rig = rig(fit);
         let before = applied(&rig);
         edited_average(&mut rig, 9);
-        rig.tab.dock_or_hide_screener();
+        rig.tab.toggle_screener(false);
         rig.settle();
         assert_eq!(draft(&mut rig), Some(9), "{fit:?}: beside a narrower chart");
 
@@ -169,7 +169,7 @@ fn settings_over_the_dock_have_their_own_presses_and_typing() {
 #[test]
 fn a_press_on_a_row_beside_unedited_settings_gives_the_screener_the_keys() {
     let mut rig = rig(Fit::Beside);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     let at = rig.screen.on_line(theme::EMA, LEFT);
     press(&mut rig, at, PointerButton::Primary, 2);
@@ -193,7 +193,7 @@ fn an_indicator_under_the_screener_is_out_of_reach() {
         "in reach while nothing covers it"
     );
     rig.key(Key::Escape, Modifiers::NONE);
-    rig.tab.dock_or_hide_screener();
+    rig.tab.toggle_screener(false);
     rig.settle();
     assert!(rig.dock().contains(under));
     for (button, times) in [
@@ -231,7 +231,8 @@ fn the_charts_menu_and_an_indicators_say_what_is_theirs() {
 
     // Edited settings stay up under the chart's own menu, which has Esc and its rows to itself.
     edited_average(&mut rig, 9);
-    let bare = pos2(on.x, rig.dock().bottom() - 60.0);
+    // Beside the settings, under the bars.
+    let bare = rig.dock().left_bottom() - vec2(200.0, 60.0);
     press(&mut rig, bare, PointerButton::Secondary, 1);
     assert!(says(&rig, &hide), "{:?}", rig.screen.words());
     assert!(says(&rig, tr!("Trading session")));
@@ -330,7 +331,7 @@ fn gallery_of_the_dock_with_settings() {
             egui_extras::install_image_loaders(&rig.screen.context());
             let place = if fit == Fit::Beside { "beside" } else { "over" };
             edited_average(&mut rig, 9);
-            rig.tab.dock_or_hide_screener();
+            rig.tab.toggle_screener(false);
             rig.settle();
             rig.click(rig.row("AMD").center());
             load(&mut rig);

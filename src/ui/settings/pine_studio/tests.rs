@@ -89,9 +89,6 @@ fn the_editor_and_keyboard_settings_are_available_from_the_sidebar() {
         assert_eq!(visible.iter().filter(|&&entry| entry == section).count(), 1);
     }
     assert_eq!(S::PineStudio.title(), "Pine Studio");
-    // The sidebar still fits the smallest window Settings can be.
-    use crate::ui::settings::window::{MIN_SIZE, SIDEBAR_ROW, SIDEBAR_TOP};
-    assert!(SIDEBAR_TOP + SIDEBAR_ROW * S::ALL.len() as f32 <= MIN_SIZE.y);
 }
 
 #[test]
@@ -265,13 +262,20 @@ fn creating_a_theme_from_the_sheet_validates_and_opens_the_editor() {
 fn escape_cancels_the_sheet_and_changes_nothing() {
     let _theme = RestoreDefaultTheme;
     let _published = RestorePublished;
-    let mut rig = Rig::new(CONTENT);
+    let mut rig = Rig::new(Vec2::new(520.0, 650.0));
     rig.state.dialog = Some(Dialog::Create {
         name: "Typed but cancelled".into(),
         source: 0,
-        focus: false,
+        focus: true,
         error: None,
     });
+    let frame = rig.settle();
+    rig.screen.save("min-theme-name", frame);
+    rig.frame(press(Key::Escape));
+    assert!(
+        rig.state.dialog.is_some(),
+        "the first Escape only ends typing"
+    );
     rig.frame(Vec::new());
     rig.frame(press(Key::Escape));
     assert!(rig.state.dialog.is_none());

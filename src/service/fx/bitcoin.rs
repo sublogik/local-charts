@@ -1,12 +1,13 @@
 //! BTC/USD history from Bitstamp, one daily close at a time, merged into what is cached.
 
-use super::cache::{BITCOIN_FILE, BitcoinCache, save};
+use super::cache::BitcoinCache;
 use super::day::DAY_MS;
 use super::error::FxError;
 use super::transport::TransportError;
 use super::{FxRateService, State};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 const HISTORICAL_TOLERANCE_MS: i64 = 7 * DAY_MS;
 const BTC_HISTORY_LIFETIME_MS: i64 = 12 * 60 * 60 * 1_000;
@@ -77,14 +78,14 @@ impl FxRateService {
         &self,
         state: &mut State,
         force: bool,
-    ) -> Result<Vec<DailyClose>, FxError> {
+    ) -> Result<Arc<BitcoinCache>, FxError> {
         let now = self.now();
-        let cached = state.bitcoin.clone();
+        let cached = state.bitcoin.read(self);
         if !force
             && let Some(cache) = &cached
             && now - cache.fetched_at < BTC_HISTORY_LIFETIME_MS
         {
-            return Ok(cache.closes.clone());
+            return Ok(cache.clone());
         }
         let fetched = (|| {
             let closes = match &cached {
@@ -100,16 +101,15 @@ impl FxRateService {
         })();
         match fetched {
             Ok(closes) => {
-                let next = BitcoinCache {
+                let next = Arc::new(BitcoinCache {
                     fetched_at: now,
-                    closes: closes.clone(),
-                };
-                save(&self.directory, BITCOIN_FILE, &next);
-                state.bitcoin = Some(next);
-                Ok(closes)
+                    closes,
+                });
+                state.bitcoin.save(self, &next);
+                Ok(next)
             }
             Err(error) => match cached {
-                Some(cache) if !cache.closes.is_empty() => Ok(cache.closes),
+                Some(cache) if !cache.closes.is_empty() => Ok(cache),
                 _ => Err(error),
             },
         }

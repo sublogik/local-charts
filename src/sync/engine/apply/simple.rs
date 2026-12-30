@@ -45,6 +45,8 @@ impl Work<'_> {
         else {
             return Ok(());
         };
+        // What was kept from here has to go up again, though the row stays as it was.
+        let kept_local = sha256_hex(&canonical_json(&new_value)) != remote_hash;
         if kind == EntityKind::Portfolio {
             map_fields(&mut new_value, &["id"], self.ids, Direction::ToLocal);
         }
@@ -78,7 +80,7 @@ impl Work<'_> {
         self.store.link_entity(&EntityLink {
             kind,
             sync_id: id.to_string(),
-            local_id,
+            local_id: local_id.clone(),
             synced_hash: remote_hash,
             system_fields: record.system_fields.clone(),
             server_modified_ms: record.record.server_modified_ms,
@@ -87,6 +89,9 @@ impl Work<'_> {
             origin_device: record.record.origin_device.clone(),
             now_ms: self.ctx.now_ms,
         })?;
+        if kept_local && self.store.outbox_entry(kind, id)?.is_none() {
+            self.store.queue_entity_upsert(kind, id, &local_id)?;
+        }
         Ok(())
     }
 }

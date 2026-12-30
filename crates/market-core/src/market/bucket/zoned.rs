@@ -73,25 +73,37 @@ impl ZoneRules {
     /// makes shorter or longer has fewer or more of them. Longer ones are the calendar's days,
     /// weeks and months, each opening at the zone's midnight.
     pub(super) fn bucket(&self, timeframe: Timeframe, t_ms: i64) -> (i64, i64) {
-        let local = self.local_ms(t_ms);
-        if self.week_starts_sunday && timeframe.unit() == TimeUnit::Week {
-            // Calendar weeks count from Monday: moving every day one later makes Sunday the first.
-            return (
-                self.utc_ms(bucket_start_ms(timeframe, local + DAY_MS) - DAY_MS),
-                self.utc_ms(next_bucket_start_ms(timeframe, local + DAY_MS) - DAY_MS),
-            );
-        }
         if timeframe.is_intraday() {
-            let today = local.div_euclid(DAY_MS) * DAY_MS;
+            let today = self.local_ms(t_ms).div_euclid(DAY_MS) * DAY_MS;
             let midnight = self.utc_ms(today);
             let length = timeframe.nominal_ms();
             let start = midnight + (t_ms - midnight).div_euclid(length) * length;
             let next = (start + length).min(self.utc_ms(today + DAY_MS));
             return (start, next);
         }
+        self.calendar_bounds(timeframe, self.calendar_start(timeframe, t_ms))
+    }
+
+    // Calendar weeks count from Monday. Moving every day one later makes Sunday the first.
+    fn week_shift(&self, timeframe: Timeframe) -> i64 {
+        if self.week_starts_sunday && timeframe.unit() == TimeUnit::Week {
+            DAY_MS
+        } else {
+            0
+        }
+    }
+
+    /// The local day, week or month that holds this instant, on the calendar used to count bars.
+    pub(super) fn calendar_start(&self, timeframe: Timeframe, t_ms: i64) -> i64 {
+        bucket_start_ms(timeframe, self.local_ms(t_ms) + self.week_shift(timeframe))
+    }
+
+    /// The two UTC instants delimiting a bar counted on that calendar.
+    pub(super) fn calendar_bounds(&self, timeframe: Timeframe, start: i64) -> (i64, i64) {
+        let shift = self.week_shift(timeframe);
         (
-            self.utc_ms(bucket_start_ms(timeframe, local)),
-            self.utc_ms(next_bucket_start_ms(timeframe, local)),
+            self.utc_ms(start - shift),
+            self.utc_ms(next_bucket_start_ms(timeframe, start) - shift),
         )
     }
 }
@@ -156,7 +168,7 @@ pub static MOSCOW_ZONE: ZoneRules = ZoneRules {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Grid;
+    use super::super::{Calendar, Grid};
     use super::*;
     use crate::calendar::days_from_civil;
 
@@ -243,6 +255,15 @@ mod tests {
             let open = grid.bucket_start_ms(Timeframe::DAY_1, day);
             let next = grid.next_bucket_start_ms(Timeframe::DAY_1, day);
             assert_eq!((next - open) / HOUR_MS, hours);
+            check_calendar(grid, Timeframe::DAY_1, open);
+            let daily = Calendar {
+                grid,
+                timeframe: Timeframe::DAY_1,
+            };
+            for hour in [0, 1] {
+                let at = day - (12 - hour) * HOUR_MS + HOUR_MS / 2;
+                assert_eq!(daily.after(open, daily.steps(open, at)), at);
+            }
             // The hour buckets of the day are consecutive and fill it exactly.
             let mut start = open;
             let mut count = 0;
@@ -269,6 +290,47 @@ mod tests {
         );
     }
 
+    // Extending the chart in either direction must follow the same opens that cut the
+    // candles. Fractions count elapsed time, even through the repeated hour in autumn.
+    fn check_calendar(grid: Grid, timeframe: Timeframe, open: i64) {
+        let calendar = Calendar { grid, timeframe };
+        let next = grid.next_bucket_start_ms(timeframe, open);
+        assert_eq!(calendar.after(open, 1.0), next, "{grid:?} {timeframe}");
+        assert_eq!(calendar.after(next, -1.0), open);
+        assert_eq!(calendar.steps(open, next), 1.0);
+        assert_eq!(calendar.bars_to_reach(open, next), 1);
+        assert_eq!(calendar.bars_to_reach(open, next + 1), 2);
+        for part in [0.125, 0.5, 0.999] {
+            let at = open + ((next - open) as f64 * part).round() as i64;
+            assert_eq!(calendar.after(open, part), at);
+            assert!((calendar.steps(open, at) - part).abs() < 1e-8);
+        }
+    }
+
+    #[test]
+    fn calendar_counts_weeks_west_of_utc() {
+        let grid = Grid::Zoned(&BOGOTA_ZONE);
+        check_calendar(grid, Timeframe::WEEK_1, utc(2026, 12, 14, 5));
+    }
+
+    #[test]
+    fn calendar_counts_months_east_of_utc() {
+        let grid = Grid::Zoned(&SEOUL_ZONE);
+        check_calendar(grid, Timeframe::MONTH_1, utc(2026, 11, 30, 15));
+    }
+
+    #[test]
+    fn calendar_follows_short_periods_at_new_year() {
+        for zone in [&RIYADH_ZONE, &BOGOTA_ZONE, berlin()] {
+            let grid = Grid::Zoned(zone);
+            for unit in [TimeUnit::Week, TimeUnit::Month] {
+                let timeframe = Timeframe::new(5, unit).unwrap();
+                let open = grid.bucket_start_ms(timeframe, utc(2026, 12, 31, 12));
+                check_calendar(grid, timeframe, open);
+            }
+        }
+    }
+
     #[test]
     fn riyadh_weeks_open_on_sunday_and_hold_the_saudi_trading_week() {
         let riyadh_midnight = |year, month, day| utc(year, month, day, 0) - 3 * HOUR_MS;
@@ -277,6 +339,7 @@ mod tests {
         let (start, next) = RIYADH_ZONE.bucket(week, utc(2026, 12, 16, 9));
         assert_eq!(start, riyadh_midnight(2026, 12, 13));
         assert_eq!(next, riyadh_midnight(2026, 12, 20));
+        check_calendar(Grid::Zoned(&RIYADH_ZONE), week, start);
         // Sunday itself, and the Saturday before it (the weekend, which closes the week before).
         assert_eq!(RIYADH_ZONE.bucket(week, utc(2026, 12, 13, 7)).0, start);
         assert_eq!(

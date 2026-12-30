@@ -9,12 +9,10 @@ use crate::host::app_theme::{AppThemeHost, FileRead, FileSave, View};
 use crate::i18n::{tr, tr_n};
 use crate::model::app_theme::{AppBuiltIn, AppColor, AppPalette, AppThemeRef, CustomTheme};
 use crate::model::editor_theme::{MAX_NAME_CHARS, Rgba, ThemeId};
-use crate::ui::icons::Icon;
+use crate::ui::icons::{self, Icon};
 use crate::ui::settings::card;
-use crate::ui::settings::theme_parts::{
-    self, MINIATURE_RADIUS, Outcome, menu_row, name_dialog, tile_row,
-};
-use crate::ui::settings::window::{SettingsSection, page_shell, section, status_message};
+use crate::ui::settings::theme_parts::{self, MINIATURE_RADIUS, Outcome, menu_row, name_dialog};
+use crate::ui::settings::window::{SettingsSection, page_contents, status_message};
 use crate::ui::theme::AppTheme;
 use crate::ui::{kit, theme};
 use editor::Editing;
@@ -88,16 +86,11 @@ pub fn page(
                 state.editing = None;
             }
         }
-        None => page_shell(
-            ui,
-            section_of,
-            tr!("Choose how Local Charts looks across every window and chart."),
-            |ui| {
-                themes(ui, state, host, &view);
-                ui.add_space(22.0);
-                rest(ui);
-            },
-        ),
+        None => page_contents(ui, section_of.key(), |ui| {
+            themes(ui, state, host, &view);
+            ui.add_space(11.);
+            rest(ui);
+        }),
     }
     dialogs(&ctx, state, host, &view);
 }
@@ -169,118 +162,243 @@ enum Action {
 }
 
 fn themes(ui: &mut Ui, state: &mut State, host: &AppThemeHost, view: &View) {
-    if let Some(why) = &view.unwritable {
-        status_message(ui, why, true);
-        ui.add_space(12.0);
+    let choices = tiles(view);
+    let choice = selected(view);
+    let worn = choices
+        .iter()
+        .position(|tile| tile.theme == choice)
+        .unwrap_or(0);
+    // System follows whichever of its two slots is in use. Its other slot is
+    // still independent. A built-in is copied before editing as on the editor page.
+    let active = choice.unwrap_or_else(|| view.worn(theme::is_light()));
+    let active_tile = choices.iter().find(|tile| tile.theme == Some(active));
+    let mut action = None;
+    super::window::reveal(ui, SettingsSection::Appearance.title());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(kit::text(
+            SettingsSection::Appearance.title(),
+            kit::size::TITLE2 + 3.,
+            kit::SEMIBOLD,
+            theme::text_primary(),
+        ))
+        .on_hover_text(tr!(
+            "Choose how Local Charts looks across every window and chart."
+        ));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let more = icons::button(
+                ui,
+                Icon::Ellipsis,
+                24.,
+                theme::text_secondary(),
+                tr!("More"),
+            );
+            if kit::sheet_button(ui, tr!("Customize"), false, active_tile.is_some()).clicked() {
+                action = Some(match active {
+                    AppThemeRef::Custom(id) => Action::Edit(id),
+                    AppThemeRef::BuiltIn(_) => Action::Customize(active),
+                });
+            }
+            if let Some(active_tile) = active_tile {
+                let mut rows = vec![tr!("Create Theme")];
+                if crate::platform::has_file_dialogs() {
+                    rows.push(tr!("Import…"));
+                }
+                if active_tile.custom.is_some() {
+                    rows.extend([
+                        tr!("Edit…"),
+                        tr!("Duplicate"),
+                        tr!("Rename…"),
+                        tr!("Export…"),
+                        tr!("Delete…"),
+                    ]);
+                } else {
+                    rows.extend([tr!("Duplicate & Customize"), tr!("Export…")]);
+                }
+                kit::fitted_menu(ui, &more, egui::RectAlign::BOTTOM_END, &rows, |ui| {
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(ui.available_width());
+                        if menu_row(ui, Icon::Plus, tr!("Create Theme"), false) {
+                            state.dialog = Some(Dialog::Create {
+                                name: String::new(),
+                                source: 0,
+                                focus: true,
+                                error: None,
+                            });
+                        }
+                        if crate::platform::has_file_dialogs()
+                            && kit::menu_item(
+                                ui,
+                                Icon::Download,
+                                tr!("Import…"),
+                                state.flow.is_none(),
+                                false,
+                            )
+                        {
+                            ui.close();
+                            state.flow = Some(Flow::Import(host.choose_file()));
+                        }
+                        kit::menu_separator(ui);
+                        if let Some(value) = tile_menu(ui, active_tile) {
+                            action = Some(value);
+                        }
+                    });
+                });
+            }
+        });
+    });
+    ui.add_space(10.);
+    for message in [&view.unwritable, &view.notice].into_iter().flatten() {
+        status_message(ui, message, true);
+        ui.add_space(8.);
     }
-    if let Some(notice) = &view.notice {
-        status_message(ui, notice, true);
-        ui.add_space(12.0);
-    }
-    section(
+    super::window::reveal(ui, tr!("Theme"));
+    let labels: Vec<_> = choices.iter().map(|tile| tile.name.clone()).collect();
+    let width = kit::fitted_picker_width(ui, 0., &labels).min(ui.available_width() * 0.55);
+    super::appearance::row(
         ui,
         tr!("Theme"),
         Some(crate::platform::system_theme_hint()),
+        width,
         |ui| {
-            if let Some(action) = theme_row(ui, view) {
-                apply(action, state, host);
-            }
-            if view.mode == AppTheme::System {
-                ui.add_space(12.0);
-                slots(ui, host, view);
-            }
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if kit::push_button(ui, Some(Icon::Plus), tr!("Create Theme"), true).clicked() {
-                    state.dialog = Some(Dialog::Create {
-                        name: String::new(),
-                        source: 0,
-                        focus: true,
-                        error: None,
-                    });
-                }
-                if crate::platform::has_file_dialogs() {
-                    let idle = state.flow.is_none();
-                    if kit::push_button(ui, Some(Icon::Download), tr!("Import…"), idle).clicked()
-                    {
-                        state.flow = Some(Flow::Import(host.choose_file()));
-                    }
-                }
-            });
-            if let Some((text, is_error)) = &state.status {
-                ui.add_space(10.0);
-                status_message(ui, text, *is_error);
+            if let Some(index) = kit::menu_picker(ui, width, &labels, worn, true) {
+                action = Some(Action::Select(choices[index].theme));
             }
         },
     );
+    ui.add_space(7.);
+    if let Some(pick) = quick_themes(ui, &choices, choice) {
+        action = Some(pick);
+    }
+    if view.mode == AppTheme::System {
+        ui.add_space(8.);
+        slots(ui, host, view);
+    }
+    if let Some(action) = action {
+        apply(action, state, host);
+    }
+    if let Some((text, is_error)) = &state.status {
+        ui.add_space(8.);
+        status_message(ui, text, *is_error);
+    }
 }
 
-fn theme_row(ui: &mut Ui, view: &View) -> Option<Action> {
-    let tiles = tiles(view);
-    let ids: Vec<Id> = tiles
-        .iter()
-        .map(|tile| {
-            Id::unique((
-                "app-theme-tile",
-                tile.theme.map(AppThemeRef::as_text).unwrap_or_default(),
-            ))
-        })
-        .collect();
-    let selected = selected(view);
-    let worn = tiles
-        .iter()
-        .position(|tile| tile.theme == selected)
-        .unwrap_or(0);
-    tile_row(
-        ui,
-        Id::unique("app-theme-row"),
-        &ids,
-        worn,
-        |ui, rect, index| {
-            let tile = &tiles[index];
-            draw_tile(ui, rect, tile, tile.theme == selected, ids[index])
-        },
-    )
-}
-
-fn draw_tile(ui: &mut Ui, rect: Rect, tile: &Tile, selected: bool, id: Id) -> Option<Action> {
-    let custom_rows = [
-        tr!("Edit…"),
-        tr!("Duplicate"),
-        tr!("Rename…"),
-        tr!("Export…"),
-        tr!("Delete…"),
+/// The shortcuts show the four most common choices. The menu above is the
+/// complete list, including custom and imported palettes.
+fn quick_themes(ui: &mut Ui, choices: &[Tile<'_>], current: Option<AppThemeRef>) -> Option<Action> {
+    let presets = [
+        Some(AppBuiltIn::Dark),
+        None,
+        Some(AppBuiltIn::Light),
+        Some(AppBuiltIn::Midnight),
     ];
-    let built_in_rows = [tr!("Duplicate & Customize"), tr!("Export…")];
-    let face = theme_parts::Tile {
-        id,
-        name: &tile.name,
-        caption: &tile.caption,
-        label: tr!("{theme} theme", theme = tile.name),
-        selected,
-        menu_rows: match (tile.theme, tile.custom) {
-            (None, _) => &[],
-            (_, Some(_)) => &custom_rows,
-            (_, None) => &built_in_rows,
-        },
-    };
-    let (clicked, action) = theme_parts::tile(
-        ui,
-        rect,
-        &face,
-        |painter, preview| match tile.palettes.as_slice() {
-            [one] => miniature(painter, preview, one),
-            [light, dark] => {
-                let (left, right) = preview.split_left_right_at_fraction(0.5);
-                miniature(&painter.with_clip_rect(left), preview, light);
-                miniature(&painter.with_clip_rect(right), preview, dark);
+    let mut action = None;
+    let columns = if ui.available_width() >= 500. { 4 } else { 2 };
+    let gap = 8.;
+    let width = (ui.available_width() - gap * (columns - 1) as f32) / columns as f32;
+    for (row, items) in presets.chunks(columns).enumerate() {
+        if row > 0 {
+            ui.add_space(gap);
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for &item in items {
+                let theme = item.map(AppThemeRef::BuiltIn);
+                let Some(tile) = choices.iter().find(|tile| tile.theme == theme) else {
+                    continue;
+                };
+                if swatch(ui, tile, width, theme == current) {
+                    action = Some(Action::Select(theme));
+                }
             }
-            _ => {}
+        });
+    }
+    action
+}
+
+fn swatch(ui: &mut Ui, tile: &Tile<'_>, width: f32, selected: bool) -> bool {
+    let text = kit::paragraph(
+        ui,
+        &tile.name,
+        kit::size::CALLOUT,
+        if selected {
+            kit::SEMIBOLD
+        } else {
+            kit::REGULAR
         },
-        |ui| tile_menu(ui, tile),
+        theme::text_primary(),
+        (width - 68.).max(28.),
     );
-    action.or(clicked.then_some(Action::Select(tile.theme)))
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, (text.size().y + 14.).max(50.)),
+        egui::Sense::click(),
+    );
+    let label = tr!("{theme} theme", theme = tile.name);
+    let response = crate::ui::accessibility::label(response, label)
+        .on_hover_text(&tile.caption)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let paint = ui.painter();
+    paint.rect_filled(rect, 6., theme::card_fill(selected || response.hovered()));
+    paint.rect_stroke(
+        rect,
+        6.,
+        Stroke::new(
+            1.,
+            if selected || response.has_focus() {
+                theme::text_primary()
+            } else {
+                theme::card_border(false)
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    let sample = Rect::from_center_size(pos2(rect.left() + 25., rect.center().y), vec2(34., 27.));
+    if let Some(palette) = tile.palettes.last() {
+        let color = |p: &AppPalette, key| {
+            let Rgba { r, g, b, a } = p.get(key);
+            Color32::from_rgba_unmultiplied(r, g, b, a)
+        };
+        paint.rect_filled(sample, 3., color(palette, AppColor::ChartBackground));
+        if let [light, _] = tile.palettes.as_slice() {
+            let (left, _) = sample.split_left_right_at_fraction(0.35);
+            paint.rect_filled(left, 2., color(light, AppColor::ChartBackground));
+        }
+        for (i, h) in [9., 15., 11., 19.].into_iter().enumerate() {
+            let x = sample.right() - 23. + i as f32 * 5.;
+            let c = color(
+                palette,
+                if i == 2 {
+                    AppColor::CandleDown
+                } else {
+                    AppColor::CandleUp
+                },
+            );
+            paint.rect_filled(
+                Rect::from_min_size(pos2(x, sample.bottom() - 4. - h), vec2(3., h)),
+                0.,
+                c,
+            );
+        }
+        paint.rect_stroke(
+            sample,
+            3.,
+            Stroke::new(1., theme::separator()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    paint.galley(
+        pos2(sample.right() + 7., rect.center().y - text.size().y / 2.),
+        text,
+        theme::text_primary(),
+    );
+    if selected {
+        icons::paint(
+            paint,
+            Rect::from_center_size(pos2(rect.right() - 12., rect.center().y), vec2(12., 12.)),
+            Icon::Check,
+            theme::text_primary(),
+        );
+    }
+    response.clicked()
 }
 
 fn tile_menu(ui: &mut Ui, tile: &Tile) -> Option<Action> {
@@ -292,13 +410,13 @@ fn tile_menu(ui: &mut Ui, tile: &Tile) -> Option<Action> {
             if menu_row(ui, Icon::Pencil, tr!("Edit…"), false) {
                 action = Some(Action::Edit(id));
             }
-            if menu_row(ui, Icon::CopyDoc, tr!("Duplicate"), false) {
+            if menu_row(ui, Icon::Duplicate, tr!("Duplicate"), false) {
                 action = Some(Action::Duplicate(theme));
             }
             if menu_row(ui, Icon::TextFormat, tr!("Rename…"), false) {
                 action = Some(Action::Rename(id));
             }
-            if menu_row(ui, Icon::Download, tr!("Export…"), false) {
+            if menu_row(ui, Icon::ShareUp, tr!("Export…"), false) {
                 action = Some(Action::Export(theme));
             }
             kit::menu_separator(ui);
@@ -307,10 +425,10 @@ fn tile_menu(ui: &mut Ui, tile: &Tile) -> Option<Action> {
             }
         }
         None => {
-            if menu_row(ui, Icon::Palette, tr!("Duplicate & Customize"), false) {
+            if menu_row(ui, Icon::Duplicate, tr!("Duplicate & Customize"), false) {
                 action = Some(Action::Customize(theme));
             }
-            if menu_row(ui, Icon::Download, tr!("Export…"), false) {
+            if menu_row(ui, Icon::ShareUp, tr!("Export…"), false) {
                 action = Some(Action::Export(theme));
             }
         }
@@ -740,7 +858,7 @@ fn dialogs(ctx: &egui::Context, state: &mut State, host: &AppThemeHost, view: &V
                 ctx,
                 Id::unique("app-theme-reset"),
                 &kit::Confirm {
-                    icon: Icon::Undo,
+                    icon: Icon::ResetView,
                     title: tr!("Reset this theme?"),
                     message: &message,
                     destructive: tr!("Reset Theme"),
@@ -758,5 +876,6 @@ fn dialogs(ctx: &egui::Context, state: &mut State, host: &AppThemeHost, view: &V
 }
 
 mod editor;
+pub mod preview;
 #[cfg(test)]
 mod tests;

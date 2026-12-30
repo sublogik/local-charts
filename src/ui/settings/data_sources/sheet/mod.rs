@@ -327,7 +327,7 @@ fn footer(ui: &mut egui::Ui, open: &mut Sheet, actions: &mut Vec<Action>) -> Out
                 }
                 Step::Series => {
                     let label = if open.editing() {
-                        tr!("Save")
+                        tr!("Update")
                     } else {
                         tr!("Add")
                     };
@@ -1021,5 +1021,166 @@ mod tests {
         type_key(&mut sheet, "a third");
         sheet.fail_attempt("refused".to_owned());
         assert_eq!(sheet.problem(), None);
+    }
+
+    #[test]
+    fn lane_d3_editing_a_ninety_second_window_to_one_minute_requests_sixty_seconds() {
+        use crate::model::custom::Asked;
+        use crate::ui::kit::focus::testing::type_into;
+        use local_charts_data::decode::Format;
+        use local_charts_data::rest::{Pagination, RestSettings};
+        use local_charts_data::stream::{Backfill, StreamSettings};
+
+        let mut form = WebForm::from_file_stream(&StreamSettings {
+            url: "wss://api.test/ws".to_owned(),
+            silence_secs: 60,
+            backfill: Some(Backfill {
+                request: RestSettings {
+                    url: "https://api.test/history?from={since}&to={until}".to_owned(),
+                    pagination: Pagination::Window { span_secs: 90 },
+                    from_ms: Some(1_709_596_800_000),
+                    every_secs: 60,
+                    ..RestSettings::default()
+                },
+                format: Format::Json {
+                    rows: String::new(),
+                },
+            }),
+            ..StreamSettings::default()
+        });
+        let ctx = egui::Context::default();
+        let field = Id::unique("settings-field").with(("data-source-window", "history"));
+        for (minutes, span_secs) in [("2", 120), ("1", 60)] {
+            type_into(&ctx, field, Some(minutes), |events| {
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(800.0, 1600.0),
+                    )),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(raw, |ui| request::stream_advanced(ui, &mut form));
+                output.textures_delta.clear();
+            });
+            assert_eq!(
+                form.stream.as_ref().unwrap().history_request.window_minutes,
+                minutes
+            );
+            let Asked::Stream(settings) = form.settings().unwrap() else {
+                panic!("stream")
+            };
+            assert_eq!(
+                settings.backfill.unwrap().request.pagination,
+                Pagination::Window { span_secs }
+            );
+        }
+    }
+
+    #[test]
+    fn lane_d4_reselecting_time_windows_preserves_the_history_duration() {
+        use crate::model::custom::{Asked, PageKind};
+        use crate::ui::render_tests::Clicker;
+        use local_charts_data::decode::Format;
+        use local_charts_data::rest::{Pagination, RestSettings};
+        use local_charts_data::stream::{Backfill, StreamSettings};
+
+        let mut form = WebForm::from_file_stream(&StreamSettings {
+            url: "wss://api.test/ws".to_owned(),
+            silence_secs: 60,
+            backfill: Some(Backfill {
+                request: RestSettings {
+                    url: "https://api.test/history?from={since}&to={until}".to_owned(),
+                    pagination: Pagination::Window { span_secs: 90 },
+                    from_ms: Some(1_709_596_800_000),
+                    every_secs: 60,
+                    ..RestSettings::default()
+                },
+                format: Format::Json {
+                    rows: String::new(),
+                },
+            }),
+            ..StreamSettings::default()
+        });
+        let pagination = |form: &WebForm| {
+            let Asked::Stream(settings) = form.settings().unwrap() else {
+                panic!("stream")
+            };
+            settings.backfill.unwrap().request.pagination
+        };
+        assert_eq!(pagination(&form), Pagination::Window { span_secs: 90 });
+        let mut screen = Clicker::new(Vec2::new(900.0, 1800.0));
+        let mut draw = |ui: &mut egui::Ui| request::stream_advanced(ui, &mut form);
+        screen.frame(Vec::new(), &mut draw);
+        screen.frame(Vec::new(), &mut draw);
+        let label = words::pages(PageKind::Window);
+        screen.click_text(label, &mut draw);
+        assert!(screen.popup_open());
+        assert_eq!(screen.rects_of(label).len(), 2, "trigger and selected row");
+        screen.click_top_text(label, &mut draw);
+        assert!(!screen.popup_open());
+        assert_eq!(pagination(&form), Pagination::Window { span_secs: 90 });
+    }
+
+    #[test]
+    fn stream_and_history_headers_use_distinct_widget_ids() {
+        let mut form = crate::model::custom::WebForm::for_stream();
+        form.url = "wss://api.test/ws".to_owned();
+        form.headers.push(("X-Stream".to_owned(), "1".to_owned()));
+        let stream = form.stream.as_mut().unwrap();
+        stream.history = "https://api.test/history".to_owned();
+        stream
+            .history_request
+            .headers
+            .push(("X-History".to_owned(), "2".to_owned()));
+
+        let ctx = egui::Context::default();
+        let find_text = |output: &egui::FullOutput, needle: &str| {
+            let mut found = None;
+            for shape in &output.shapes {
+                if let egui::epaint::Shape::Text(text) = &shape.shape
+                    && text.galley.text() == needle
+                {
+                    found = Some(text.pos + text.galley.size() * 0.5);
+                }
+            }
+            found
+        };
+        let mut raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 1200.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw.clone(), |ui| request::stream_advanced(ui, &mut form));
+        out.textures_delta.clear();
+        let at = find_text(&out, "X-History").expect("history header field");
+        for pressed in [true, false] {
+            raw.events = vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ];
+            out = ctx.run_ui(raw.clone(), |ui| request::stream_advanced(ui, &mut form));
+            out.textures_delta.clear();
+        }
+        raw.events = vec![egui::Event::Text("Z".to_owned())];
+        out = ctx.run_ui(raw, |ui| request::stream_advanced(ui, &mut form));
+        out.textures_delta.clear();
+        assert_eq!(
+            form.headers[0].0, "X-Stream",
+            "typing into history header edited stream header (global egui::Id collision)"
+        );
+        assert!(
+            form.stream.unwrap().history_request.headers[0]
+                .0
+                .contains('Z'),
+            "history header did not receive typed text"
+        );
     }
 }

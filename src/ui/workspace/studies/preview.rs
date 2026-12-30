@@ -112,8 +112,8 @@ mod tests {
                 .iter()
                 .map(|p| {
                     p.values
-                        .last()
-                        .copied()
+                        .iter()
+                        .next_back()
                         .flatten()
                         .unwrap_or_else(|| panic!("no {key} value"))
                 })

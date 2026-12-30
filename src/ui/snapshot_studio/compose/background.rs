@@ -148,7 +148,7 @@ pub fn uv_in(rect: Rect, point: Pos2) -> Vec2 {
 /// What a swatch for a backdrop shows, drawn from the same definitions as the backdrop itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SwatchLook {
-    /// No backdrop: a slashed circle.
+    /// No backdrop, marked by a slash.
     Slashed,
     /// A field with dots on it.
     Dots { field: Color32, dot: Color32 },

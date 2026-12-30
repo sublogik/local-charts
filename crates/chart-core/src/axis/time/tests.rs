@@ -107,6 +107,23 @@ fn a_week_is_a_monday_to_a_sunday_across_a_month_end() {
 }
 
 #[test]
+fn fall_back_and_same_timestamp_do_not_emit_seconds_on_minute_charts_or_bogus_day_rollovers() {
+    // Same timestamp (two synthetic bricks from one candle): Minute cadence must show HH:MM, not HH:MM:SS.
+    assert_eq!(kind_of(SECOND, Cadence::Minutes), Kind::HourMinute);
+    assert_eq!(kind_of(SECOND, Cadence::Seconds), Kind::HourMinuteSecond);
+    // Fall-back repeated hour: 01:00 after 01:45 must still weigh as HOUR (not empty range).
+    assert_eq!(
+        weight_between(at(2026, 11, 1, 1, 45), at(2026, 11, 1, 1, 0)),
+        HOUR
+    );
+    // Midnight DST fall-back: 23:30 prior day after 00:30 next day must not emit a bold DAY rollover.
+    assert_eq!(
+        weight_between(at(2026, 11, 1, 0, 30), at(2026, 10, 31, 23, 30)),
+        HOUR
+    );
+}
+
+#[test]
 fn weeks_and_days_compete_as_days_and_the_odd_months_win_over_the_others() {
     let local = |month: i64| Local {
         year: 2026,

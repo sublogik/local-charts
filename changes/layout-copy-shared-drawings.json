@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 9,
+    "text": {
+      "en": "When sync keeps both versions of a layout, the copy keeps its own set of drawings shared within that layout. Deleting the original leaves the copy intact.",
+      "de": "Wenn die Synchronisierung beide Versionen eines Layouts behält, erhält die Kopie eigene Exemplare der innerhalb des Layouts geteilten Zeichnungen. Sie bleiben beim Löschen des Originals erhalten.",
+      "es": "Cuando la sincronización conserva las dos versiones de un diseño, la copia mantiene sus propios dibujos compartidos dentro de ese diseño. Al borrar el original, la copia queda intacta.",
+      "hi": "जब सिंक किसी लेआउट के दोनों संस्करण रखता है, तो कॉपी में उस लेआउट में साझा किए गए ड्रॉइंग की अलग प्रतियाँ रहती हैं। मूल लेआउट हटाने पर भी वे सुरक्षित रहती हैं।",
+      "pl": "Gdy synchronizacja zachowuje obie wersje układu, kopia ma własny zestaw rysunków udostępnionych w tym układzie. Usunięcie oryginału nie narusza kopii.",
+      "ru": "Когда синхронизация сохраняет обе версии макета, копия получает свой набор общих рисунков этого макета. При удалении оригинала копия остаётся целой.",
+      "zh": "当同步保留布局的两个版本时，副本会单独保留该布局内共享的绘图。删除原布局不会影响副本。",
+      "zh-Hant": "同步保留版面的兩個版本時，副本會單獨保留該版面內共用的繪圖。刪除原版面不會影響副本。"
+    }
+  }
+]

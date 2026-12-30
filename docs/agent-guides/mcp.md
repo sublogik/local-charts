@@ -225,8 +225,8 @@ bridge round trip.
   would refuse (the variant can be built directly), a missing certificate, or one for another
   address. Never add a bind path around it. `bind` is sealed but written only when not loopback, so
   old seals keep verifying.
-- Certificate: `mcp::transport::tls` (`mcp-tls.pem` in the data directory; owner-only on Unix, DPAPI on Windows
-  via `mcp::transport::tls_protect`). Only through `AtRest`: repaired on load, written via a fresh temp file,
+- Certificate: `service::tls_identity` (`mcp-tls.pem` in the data directory; owner-only on Unix, DPAPI on Windows
+  via `service::tls_identity::tls_protect`). Only through `AtRest`: repaired on load, written via a fresh temp file,
   held to naming its recorded address, created under the `mcp-tls.lock` lock so processes share one
   identity; new steps go inside `load_or_create_locked`. `Host` list: `BindMode::allowed_hosts`, not
   the port. See "Remote access" in [implementation](../mcp-implementation.md).

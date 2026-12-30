@@ -3,7 +3,9 @@
 //! code only.
 
 use crate::ui::icons::Icon;
-use crate::ui::kit::art::{Art, ghost};
+use crate::ui::kit::art::Art;
+#[cfg(test)]
+use crate::ui::kit::art::ghost;
 use crate::ui::{kit, theme};
 use eframe::egui::{Color32, Pos2, Rect, Shape, Stroke, Ui, pos2, vec2};
 
@@ -15,7 +17,9 @@ pub enum Scene {
     Crypto,
     Stocks,
     Predictions,
+    #[cfg(test)]
     CoinMarketCap,
+    #[cfg(test)]
     Portfolio,
 }
 
@@ -34,7 +38,9 @@ impl Scene {
             Self::Crypto => Color32::from_rgb(247, 147, 26),
             Self::Stocks => Color32::from_rgb(10, 132, 255),
             Self::Predictions => Color32::from_rgb(191, 90, 242),
+            #[cfg(test)]
             Self::CoinMarketCap => Color32::from_rgb(64, 156, 255),
+            #[cfg(test)]
             Self::Portfolio => Color32::from_rgb(48, 209, 88),
         }
     }
@@ -53,7 +59,9 @@ pub fn paint(ui: &Ui, rect: Rect, scene: Scene) {
         Scene::Crypto => art.crypto(),
         Scene::Stocks => art.stocks(),
         Scene::Predictions => art.predictions(),
+        #[cfg(test)]
         Scene::CoinMarketCap => art.index(),
+        #[cfg(test)]
         Scene::Portfolio => art.portfolio(),
     }
 }
@@ -166,6 +174,7 @@ impl Art<'_> {
     }
 
     /// An index between its bounds.
+    #[cfg(test)]
     fn index(&self) {
         let card = self.scene();
         let area = card.shrink2(vec2(9.0, 10.0));
@@ -191,6 +200,7 @@ impl Art<'_> {
     }
 
     /// Holdings as a ring.
+    #[cfg(test)]
     fn portfolio(&self) {
         let card = self.scene();
         let centre = card.center() + vec2(-3.0, 0.0);

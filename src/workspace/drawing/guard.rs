@@ -82,12 +82,13 @@ impl ChartWorkspace {
         let Some(kind) = guard else {
             return Some(commands);
         };
+        let layout = self.sharing_layout();
         self.tools
             .pending_change
             .get_or_insert_with(|| PendingChange {
                 chart_id,
                 market,
-                layout: self.layout.active_view_id(),
+                layout,
                 before: chart.drawings.without_rulers(),
                 commands,
                 kind,
@@ -146,7 +147,7 @@ impl ChartWorkspace {
             commands,
             ..
         } = pending;
-        if self.layout.active_view_id() != layout
+        if self.sharing_layout() != layout
             || !self.charts.iter().any(|chart| {
                 chart.id == chart_id
                     && chart.drawing_market() == market

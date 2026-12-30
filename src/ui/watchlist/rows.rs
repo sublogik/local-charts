@@ -3,67 +3,39 @@
 //! line up exactly (see `watchlist_style`), and each returns the `Response` the
 //! sidebar uses for clicks, drags and menus.
 
-use crate::i18n::{tr, tr_c, tr_n};
+use super::{
+    appearance::{Column, Field, ListStyle},
+    grid::Grid,
+    sidebar::WatchlistSidebarInput,
+    values::Reading,
+};
+use crate::i18n::{tr, tr_n};
 use crate::model::PriceFormat;
 use crate::model::watchlist;
-use crate::model::watchlist::layout::Flags;
-use crate::model::watchlist::quote::{Direction, ExtendedText, WatchlistQuote};
+use crate::model::watchlist::quote::{Direction, Freshness, WatchlistQuote};
 use crate::model::watchlist::{
-    WatchlistColumn, WatchlistDisplaySettings, WatchlistInstrument, WatchlistSection,
-    WatchlistSortKey, WatchlistSymbolDisplay,
+    WatchlistColumn, WatchlistInstrument, WatchlistSection, WatchlistSortKey,
+    WatchlistSymbolDisplay,
 };
+#[cfg(test)]
+use crate::model::watchlist::{WatchlistDisplaySettings, layout::Flags};
 use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, size, sparkline};
 use crate::ui::theme;
-use crate::ui::watchlist::style::{
-    self as style, CHART_GAP, CHART_WIDTH, COLUMN_GAP, LEADING_INSET, LOGO_GAP, ROW_HEIGHT_COMPACT,
-    ROW_HEIGHT_WITH_SUBTITLE, SCROLL_BAR, TRAILING_INSET,
-};
-use eframe::egui::{
-    self, Align2, Color32, FontId, Id, Pos2, Rect, Response, Sense, Stroke, Vec2, text::LayoutJob,
-};
+use crate::ui::watchlist::style::{self, LEADING_INSET, TRAILING_INSET};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Stroke, Vec2};
+use local_charts_market_core::DataSource;
 use local_charts_market_core::market::option::OptionContract;
-use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+#[cfg(test)]
+use local_charts_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::quote::ExtendedSession;
 use local_charts_market_core::market::trend::Trend;
-use local_charts_market_core::{DataSource, InstrumentId};
 use std::borrow::Cow;
 
-pub type QuoteLookup<'a> = &'a dyn Fn(&InstrumentId) -> Option<WatchlistQuote>;
-
-/// What a name gives up for the extended-hours dot after it.
-const MARKER_ROOM: f32 = 10.0;
-/// Between a name and the badge of a late market.
-const BADGE_GAP: f32 = 4.0;
-
-/// Strength of the hairline between two symbol rows: there to part them, not to be seen.
-const DIVIDER_ALPHA: u8 = 9;
-/// What a row with an extended-hours price is taller by.
-const EXTENDED_LINE_HEIGHT: f32 = 12.0;
-/// From the middle of a row's body to the top of its extended-hours line: under the subtitle.
-const EXTENDED_LINE_OFFSET: f32 = 15.0;
-const EXTENDED_PART_GAP: f32 = 5.0;
+const DIVIDER_ALPHA: u8 = 12;
 const EXTENDED_ICON: f32 = 10.0;
-/// How far around the small icon the pointer still counts as on it.
 const ICON_HOVER_SLACK: f32 = 3.0;
-/// Space above and below a row's sparkline.
-const CHART_VERTICAL_INSET: f32 = 12.0;
-
-/// Text clipped to one line with an ellipsis, so a long name gives way to the values.
-fn fitted(
-    painter: &egui::Painter,
-    text: &str,
-    font: FontId,
-    color: Color32,
-    max_width: f32,
-) -> std::sync::Arc<egui::Galley> {
-    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
-    job.wrap.max_width = max_width.max(1.0);
-    job.wrap.max_rows = 1;
-    job.wrap.break_anywhere = true;
-    job.wrap.overflow_character = Some('…');
-    painter.layout_job(job)
-}
 
 /// The asset whose artwork to look up, matching what a chart card uses.
 pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
@@ -116,7 +88,7 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
 }
 
 /// The contract an option's row is of.
-fn contract(item: &WatchlistInstrument) -> Option<OptionContract> {
+pub(super) fn contract(item: &WatchlistInstrument) -> Option<OptionContract> {
     item.card
         .is_none()
         .then(|| item.instrument.source.option(&item.instrument.symbol))
@@ -189,7 +161,7 @@ fn title_with<'a>(
     Cow::Borrowed(item.shown_name())
 }
 
-fn title(item: &WatchlistInstrument, display: WatchlistSymbolDisplay) -> Cow<'_, str> {
+pub(super) fn title(item: &WatchlistInstrument, display: WatchlistSymbolDisplay) -> Cow<'_, str> {
     title_with(
         item,
         display,
@@ -232,491 +204,463 @@ fn direction_color(direction: Direction, flat: Color32) -> Color32 {
     }
 }
 
-// MARK: Column header
-
-/// Column titles. Clicking one sorts by it; returns the key clicked.
-pub fn column_header(
-    ui: &mut egui::Ui,
-    display: &WatchlistDisplaySettings,
-) -> Option<WatchlistSortKey> {
-    let width = ui.available_width();
-    let (mut rect, _) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::hover());
-    // The rows under it give up this much to their scroll bar; the titles stay over them.
-    rect.max.x -= SCROLL_BAR;
-    let weak = ui.visuals().weak_text_color();
-    let strong = ui.visuals().strong_text_color();
-    let font = FontId::proportional(10.5);
-    let mut clicked = None;
-
-    let paint_title = |ui: &mut egui::Ui,
-                       id: &str,
-                       title: &str,
-                       key: Option<WatchlistSortKey>,
-                       anchor: Align2,
-                       x: f32|
-     -> Option<WatchlistSortKey> {
-        let active = key.is_some_and(|key| display.sort.key == key);
-        let color = if active { strong } else { weak };
-        let arrow = if active {
-            if display.sort.ascending {
-                " ▲"
-            } else {
-                " ▼"
-            }
-        } else {
-            ""
-        };
-        let galley = ui
-            .painter()
-            .layout_no_wrap(format!("{title}{arrow}"), font.clone(), color);
-        let hit = match anchor {
-            Align2::RIGHT_CENTER => Rect::from_min_size(
-                Pos2::new(x - galley.size().x, rect.top()),
-                Vec2::new(galley.size().x, rect.height()),
-            ),
-            _ => Rect::from_min_size(
-                Pos2::new(x, rect.top()),
-                Vec2::new(galley.size().x, rect.height()),
-            ),
-        };
-        ui.painter().galley(
-            Pos2::new(hit.left(), rect.center().y - galley.size().y / 2.0),
-            galley,
-            color,
-        );
-        let response = ui.interact(
-            hit.expand2(Vec2::new(3.0, 0.0)),
-            Id::unique(("wl-col", id)),
-            if key.is_some() {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
-        );
-        if response.hovered() && key.is_some() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        (response.clicked()).then_some(key).flatten()
-    };
-
-    if let Some(key) = paint_title(
-        ui,
-        "symbol",
-        tr!("Symbol"),
-        Some(WatchlistSortKey::Symbol),
-        Align2::LEFT_CENTER,
-        rect.left() + LEADING_INSET,
-    ) {
-        clicked = Some(key);
-    }
-    let (edges, values_left) = column_edges(display, rect.right() - TRAILING_INSET);
-    for (column, right) in edges {
-        if let Some(key) = paint_title(
-            ui,
-            &format!("{column:?}"),
-            column.title(),
-            column.sort_key(),
-            Align2::RIGHT_CENTER,
-            right,
-        ) {
-            clicked = Some(key);
-        }
-    }
-    if display.shows_chart {
-        paint_title(
-            ui,
-            "chart",
-            // The sparkline draws one month: "1M" is how English abbreviates that.
-            tr_c!("sparkline column", "1M"),
-            None,
-            Align2::RIGHT_CENTER,
-            values_left,
-        );
-    }
-    clicked
-}
-
 // MARK: Symbol row
 
-pub struct RowStyle<'a> {
-    pub display: &'a WatchlistDisplaySettings,
-    pub flags: &'a Flags,
-    pub quote: QuoteLookup<'a>,
-    /// The market's month of closes; `None` while it loads.
-    pub trend: Option<&'a Trend>,
+pub(super) struct RowStyle<'a> {
+    pub list: &'a ListStyle,
+    pub grid: &'a Grid,
+    pub input: &'a WatchlistSidebarInput<'a>,
+    pub pages: bool,
+    pub sort: WatchlistSortKey,
     pub selected: bool,
-    /// The row being dragged is drawn quieter.
     pub dragged: bool,
-    /// A hairline at the top parts this row from the symbol row above. Never drawn while the
-    /// row is lit.
     pub divider: bool,
 }
 
-pub fn row_height(display: &WatchlistDisplaySettings) -> f32 {
-    if display.shows_description {
-        ROW_HEIGHT_WITH_SUBTITLE
+fn draw_cell(
+    ui: &egui::Ui,
+    rect: Rect,
+    s: &str,
+    left: bool,
+    color: Color32,
+    font: f32,
+    weight: f32,
+) -> Rect {
+    let natural = kit::digits(ui, s, font, weight, color, f32::INFINITY);
+    let words = if natural.size().x <= rect.width() {
+        natural
     } else {
-        ROW_HEIGHT_COMPACT
+        let smaller = (font * rect.width() / natural.size().x).max(9.0);
+        kit::digits(ui, s, smaller, weight, color, rect.width())
+    };
+    let anchor = if left {
+        Align2::LEFT_CENTER
+    } else {
+        Align2::RIGHT_CENTER
+    };
+    let at = anchor.align_size_within_rect(words.size(), rect);
+    ui.painter_at(rect).galley(at.min, words, color);
+    at
+}
+
+fn value_color(c: Column, n: Option<f64>, q: Option<&WatchlistQuote>, normal: Color32) -> Color32 {
+    if !c.color || n.is_none() {
+        return normal;
+    }
+    match c.field {
+        Field::Basic(WatchlistColumn::Status) => status_color(q),
+        Field::Basic(WatchlistColumn::Last)
+        | Field::Bid
+        | Field::Ask
+        | Field::Previous
+        | Field::Open
+        | Field::High
+        | Field::Low
+        | Field::YearLow
+        | Field::YearHigh => direction_color(watchlist::quote::direction(q), normal),
+        _ if n.is_some_and(|v| v < 0.0) => theme::down(),
+        _ if n.is_some_and(|v| v > 0.0) => theme::up(),
+        _ => normal,
     }
 }
 
-/// The extended-hours price a row writes on a line of its own under the last price. Only a
-/// two-line row with the Last column has the place for it; the others keep to the dot.
-fn extended_line(
-    display: &WatchlistDisplaySettings,
-    item: &WatchlistInstrument,
-    quote: Option<&WatchlistQuote>,
-) -> Option<ExtendedQuote> {
-    quote.filter(|_| has_room_below(display, item))?.extended
+pub(super) fn status_color(q: Option<&WatchlistQuote>) -> Color32 {
+    match q {
+        Some(q) if q.waiting_for_line => theme::text_secondary(),
+        Some(q) if delayed(q) => kit::Tone::Warning.text(),
+        Some(q) if q.freshness == Freshness::Live => theme::up(),
+        _ => theme::text_secondary(),
+    }
 }
 
-fn has_room_below(display: &WatchlistDisplaySettings, item: &WatchlistInstrument) -> bool {
-    display.shows_description
-        && display.columns.contains(&WatchlistColumn::Last)
-        && item.card.is_none()
+/// A quote can age while waiting for a line, including a quote that was
+/// delayed when it arrived. Its age and its source are independent.
+pub(super) fn delayed(q: &WatchlistQuote) -> bool {
+    q.delayed
+        || q.freshness == Freshness::Delayed
+        || (q.freshness == Freshness::Stale && q.last_said == Some(Freshness::Delayed))
 }
 
-/// How tall [`instrument_row`] is.
-pub fn instrument_height(
-    display: &WatchlistDisplaySettings,
-    item: &WatchlistInstrument,
-    quote: QuoteLookup,
-) -> f32 {
-    // Asked for every row of the list, so the quote is looked up only where it can matter.
-    let below = has_room_below(display, item) && {
-        let quote = quote(&item.instrument);
-        extended_line(display, item, quote.as_ref()).is_some()
+pub(super) fn is_live(quote: Option<&WatchlistQuote>, published_late: bool) -> bool {
+    !published_late
+        && quote.is_some_and(|q| {
+            q.freshness == Freshness::Live
+                && !delayed(q)
+                && !q.waiting_for_line
+                && q.shown().last.is_some()
+        })
+}
+
+pub(super) fn status_word(q: Option<&WatchlistQuote>, published_late: bool) -> Cow<'static, str> {
+    let Some(q) = q else {
+        return tr!("Waiting for a quote").into();
     };
-    full_height(display, below)
+    let late = published_late || delayed(q);
+    let waiting = q.waiting_for_line;
+    let price = q.shown().last.is_some();
+    let age = match q.freshness {
+        Freshness::Stale if price => Some(tr!("Saved")),
+        Freshness::Stale | Freshness::Frozen | Freshness::Unverified => Some(q.freshness.label()),
+        Freshness::Live if late => None,
+        Freshness::Delayed => None,
+        _ if waiting => None,
+        _ => Some(q.freshness.label()),
+    };
+    let mut words = [
+        age,
+        (late
+            && (price || !waiting && matches!(q.freshness, Freshness::Live | Freshness::Delayed)))
+        .then(|| Freshness::Delayed.label()),
+        waiting.then(|| tr!("Waiting for a line")),
+    ]
+    .into_iter()
+    .flatten();
+    let mut label = Cow::Borrowed(words.next().unwrap_or_else(|| q.freshness.label()));
+    for word in words {
+        label.to_mut().push_str(" · ");
+        label.to_mut().push_str(word);
+    }
+    label
 }
 
-fn full_height(display: &WatchlistDisplaySettings, has_line_below: bool) -> f32 {
-    row_height(display)
-        + if has_line_below {
-            EXTENDED_LINE_HEIGHT
-        } else {
-            0.0
-        }
+pub(super) fn action_rect(rect: Rect, list: &ListStyle) -> Rect {
+    let slot = list.identity.slot();
+    Rect::from_center_size(
+        rect.left_center() + Vec2::new(LEADING_INSET + slot / 2., 0.),
+        Vec2::splat(slot),
+    )
 }
 
-/// Asks for the logo [`instrument_row`] would draw in `row`, which is out of view.
-pub fn request_logo(
-    ui: &egui::Ui,
-    row: Rect,
+pub(super) fn action_icon(ui: &egui::Ui, rect: Rect) {
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(13.0)),
+        Icon::Ellipsis,
+        theme::text_secondary(),
+    );
+}
+
+pub(super) fn instrument_row(
+    ui: &mut egui::Ui,
     item: &WatchlistInstrument,
-    display: &WatchlistDisplaySettings,
-) {
-    let logo = Rect::from_min_size(row.min, Vec2::splat(style::logo_size(display)));
-    paint_logo(ui, &ui.painter_at(row), logo, item, 1.0);
-}
-
-/// A row out of view is only registered, not painted, unless a screen reader is on.
-pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowStyle) -> Response {
-    let width = ui.available_width();
-    let quote = (row.quote)(&item.instrument);
-    let quote = quote.as_ref();
-    let below = extended_line(row.display, item, quote);
-    let height = row_height(row.display);
+    row: &RowStyle,
+) -> Response {
+    use super::appearance::Field::Basic;
+    let id = &item.instrument;
+    let height = row.list.height();
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(width, full_height(row.display, below.is_some())),
+        Vec2::new(ui.available_width(), height),
         Sense::click_and_drag(),
     );
-    // The words of the row, its hint and its icons all go to a screen reader.
-    if !ui.is_rect_visible(rect) && !kit::scroll::reads_screen(ui) {
+    // Register a hidden row for focus and assistive technology without reading prices.
+    let visible = ui.is_rect_visible(rect);
+    if !visible && !kit::scroll::reads_screen(ui) {
         return response;
     }
-    // What every row has is laid out as on one without an extended price; the line goes under.
-    let body = Rect::from_min_size(rect.min, Vec2::new(width, height));
-    let dimmed = quote.is_some_and(|quote| quote.last.is_some() && !quote.freshness.is_current());
+    let details = if item.card.is_some() || id.source.is_prediction_market() {
+        subtitle(item, row.list.identity.lead)
+    } else {
+        format!("{}:{}", id.source.watchlist_slug(), id.symbol)
+    };
+    let response = accessibility::label(response, format!("{} {details}", item.shown_name()));
+    if !visible {
+        return response;
+    }
+    let quote = item.card.is_none().then(|| (row.input.quote)(id)).flatten();
+    let quote = quote.as_ref();
+    let reading = Reading::new(row.input, item, quote);
+    let painter = ui.painter_at(rect);
+    let late = id
+        .source
+        .data_delay(&id.symbol)
+        .filter(|_| item.card.is_none());
+    let delayed = late.is_some() || quote.is_some_and(delayed);
+    let dimmed = quote.is_some_and(|q| q.last.is_some() && !q.freshness.is_current());
+    let stamped = item.card.is_none()
+        && (row.pages
+            || delayed
+            || quote.is_none()
+            || quote.is_some_and(|q| {
+                q.waiting_for_line
+                    || matches!(
+                        q.freshness,
+                        Freshness::Stale | Freshness::Frozen | Freshness::Unverified
+                    )
+                    || q.last.is_none()
+            }));
     let alpha = if row.dragged {
-        0.4
+        0.45
     } else if dimmed {
-        0.6
+        0.76
     } else {
         1.0
     };
-    let painter = ui.painter_at(rect);
-    let hovered = response.hovered() && !row.dragged;
-
     if row.selected {
-        painter.rect_filled(
-            rect.shrink2(Vec2::new(2.0, 1.0)),
-            5.0,
-            theme::surface_selected(),
+        painter.rect_filled(rect, 0.0, theme::surface_selected());
+        painter.vline(
+            rect.left() + 1.5,
+            rect.y_range().shrink(2.0),
+            Stroke::new(2.0, theme::text_primary()),
         );
-    } else if hovered {
-        painter.rect_filled(rect.shrink2(Vec2::new(2.0, 1.0)), 5.0, theme::ink(10));
-    } else if row.divider {
+    } else if response.hovered() && !row.dragged {
+        painter.rect_filled(rect, 0.0, theme::ink(10));
+    } else if row.divider && row.list.separators {
         painter.hline(
-            (rect.left() + LEADING_INSET)..=(rect.right() - TRAILING_INSET),
-            rect.top() + 0.5,
+            rect.x_range(),
+            rect.top(),
             Stroke::new(1.0, theme::ink(DIVIDER_ALPHA)),
         );
     }
-    if let Some(flag) = row.flags.get(&item.instrument.key()) {
-        style::paint_flag(&painter, rect.left(), body.center().y, *flag);
+    if row.list.identity.flag
+        && let Some(flag) = row.input.flags.get(&reading.key)
+    {
+        style::paint_flag(&painter, rect.left(), rect.center().y, *flag);
     }
-
-    // Logo.
-    let logo_size = style::logo_size(row.display);
-    let logo = Rect::from_center_size(
-        Pos2::new(
-            rect.left() + LEADING_INSET + logo_size / 2.0,
-            body.center().y,
-        ),
-        Vec2::splat(logo_size),
+    let extended = quote.and_then(|q| q.extended);
+    let format = PriceFormat::quoted(id.source, &id.symbol);
+    let shows = |key| row.grid.contains(Basic(key));
+    let two = row.list.identity.subtitle;
+    let second = two && shows(WatchlistColumn::Last) && (!stamped || height >= 42.0);
+    let mut body = rect;
+    if stamped {
+        body.max.y -= 12.0;
+    }
+    let weak = theme::text_secondary().gamma_multiply(alpha);
+    let symbol = row.grid.symbol(rect);
+    let identity = row.list.identity;
+    if identity.logo {
+        let logo = Rect::from_center_size(
+            Pos2::new(symbol.left() + identity.slot() / 2., rect.center().y),
+            Vec2::splat(f32::from(identity.logo_size)),
+        );
+        paint_logo(ui, &painter, logo, item, alpha);
+    }
+    let name_left = symbol.left() + identity.slot() + 4.;
+    let snapshot = if item.card.is_none()
+        && (identity.dividend
+            || identity.earnings
+            || (identity.shows(WatchlistSymbolDisplay::CompanyName) && item.is_named_by_ticker()))
+    {
+        row.input.extra.known.and_then(|peek| peek(id))
+    } else {
+        None
+    };
+    let company = snapshot.as_ref().map(|snapshot| super::company::Company {
+        snapshot,
+        today: row.input.today,
+        expected: None,
+        price: None,
+    });
+    identity.paint(
+        ui,
+        symbol.with_min_x(name_left).with_max_y(body.bottom()),
+        &reading,
+        company.as_ref(),
+        super::identity::Place::Row {
+            live: is_live(quote, late.is_some()),
+        },
+        alpha,
     );
-    paint_logo(ui, &painter, logo, item, alpha);
 
-    // Value columns, from the right edge.
-    let weak = ui.visuals().weak_text_color().gamma_multiply(alpha);
-    let text_color = ui.visuals().text_color().gamma_multiply(alpha);
-    // A portfolio card has no price, so it shows dashes, not the "no quote" warning.
-    let quote = quote.filter(|_| item.card.is_none());
-    let direction = watchlist::quote::direction(quote);
-    let source = Some(item.instrument.source);
-    let format = PriceFormat::quoted(item.instrument.source, &item.instrument.symbol);
-    // A late market is marked by its name, and says so under the pointer.
-    let delay = item
-        .instrument
-        .source
-        .data_delay(&item.instrument.symbol)
-        .filter(|_| item.card.is_none());
-    let delayed_quote = item.card.is_none()
-        && quote.is_some_and(|quote| {
-            quote.delayed || quote.freshness == watchlist::quote::Freshness::Delayed
-        });
-    let is_delayed = delay.is_some() || delayed_quote;
-    let change_color =
-        direction_color(direction, ui.visuals().weak_text_color()).gamma_multiply(alpha);
-    // Two-line rows carry the change under the price, unless it has a column of its own.
-    let change_under_price =
-        row.display.shows_description && !row.display.columns.contains(&WatchlistColumn::Change);
-    let (edges, values_left) = column_edges(row.display, rect.right() - TRAILING_INSET);
+    let mut mark = None;
+    let mut hover_value = None;
     let mut warning = None;
-    for &(column, right) in &edges {
-        let column_width = style::column_width(column);
-        let (text, color) = match column {
-            WatchlistColumn::Last => {
-                if quote.is_some_and(|quote| quote.last.is_none() && quote.note.is_some()) {
-                    warning = quote.and_then(|quote| quote.note.clone());
-                    (
-                        "⚠".to_owned(),
-                        Color32::from_rgb(255, 159, 10).gamma_multiply(alpha),
-                    )
-                } else {
-                    let price = watchlist::quote::last_text(quote, source, format);
-                    if change_under_price {
-                        let price = kit::digits(
-                            ui,
-                            &price,
-                            size::BODY,
-                            kit::MEDIUM,
-                            text_color,
-                            column_width,
-                        );
-                        let change = kit::digits(
-                            ui,
-                            &watchlist::quote::change_text(quote, source, format),
-                            size::SUBHEADLINE,
-                            kit::REGULAR,
-                            change_color,
-                            column_width,
-                        );
-                        let top = body.center().y - (price.size().y + change.size().y) / 2.0;
-                        let change_top = top + price.size().y;
-                        painter.galley(Pos2::new(right - price.size().x, top), price, text_color);
-                        painter.galley(
-                            Pos2::new(right - change.size().x, change_top),
-                            change,
-                            change_color,
-                        );
-                        continue;
-                    }
-                    (price, text_color)
+    let ext = extended.filter(|_| second).map(|ext| {
+        (
+            ext.session,
+            watchlist::quote::extended_text(&ext, Some(id.source), format),
+        )
+    });
+    for cell in &row.grid.cells {
+        let col = cell.column;
+        let slot = cell.rect(body);
+        if col.field == Field::Trend {
+            if item.card.is_none() {
+                let trend = reading.trend(col.days);
+                let plot = slot.shrink2(Vec2::new(1.0, if stamped { 2.0 } else { 5.0 }));
+                if col.color {
+                    sparkline::paint_trail(&painter, plot, trend.as_deref());
+                } else if let Some(Trend::Ready(values)) = trend.as_deref() {
+                    painter.add(egui::Shape::line(
+                        sparkline::points(values, plot),
+                        Stroke::new(1.0, weak),
+                    ));
                 }
             }
-            WatchlistColumn::Change => (
-                watchlist::quote::change_text(quote, source, format),
-                change_color,
-            ),
-            WatchlistColumn::ChangePercent => {
-                (watchlist::quote::percent_text(quote, source), change_color)
-            }
-            WatchlistColumn::Volume => {
-                let currency = item
-                    .instrument
-                    .source
-                    .price_currency(&item.instrument.symbol);
-                (watchlist::quote::volume_text(quote, &currency), weak)
-            }
-            WatchlistColumn::ExtendedHours => {
-                let Some((percent, direction)) = watchlist::quote::extended_percent(quote) else {
-                    continue;
-                };
-                let color = direction_color(direction, ui.visuals().weak_text_color());
-                (percent, color.gamma_multiply(alpha))
-            }
-            WatchlistColumn::Exchange => {
-                let venue = item.instrument.source.name_beside(&item.instrument.symbol);
-                (venue.to_owned(), weak)
-            }
-            WatchlistColumn::Status => {
-                let freshness = quote.map_or(watchlist::quote::Freshness::Unavailable, |quote| {
-                    quote.freshness
-                });
-                (freshness.label_for(delay).to_owned(), weak)
-            }
-        };
-        let galley = kit::digits(ui, &text, size::BODY, kit::REGULAR, color, column_width);
-        painter.galley(
-            Pos2::new(
-                right - galley.size().x,
-                body.center().y - galley.size().y / 2.0,
-            ),
-            galley,
-            color,
-        );
-    }
-
-    // The month's sparkline sits left of the values; a portfolio card has none.
-    let mut name_right = values_left;
-    if let Some(chart) = chart_rect(row.display, body, values_left) {
-        if item.card.is_none() {
-            sparkline::paint_trail(&painter.with_clip_rect(rect), chart, row.trend);
+            continue;
         }
-        name_right = chart.left() - CHART_GAP;
-    }
-
-    // Name and subtitle fill what is left.
-    let name_left = logo.right() + LOGO_GAP;
-    let name_width = (name_right - name_left).max(24.0);
-    let marker = quote.and_then(|quote| quote.extended);
-    let delay_room = if is_delayed {
-        BADGE_GAP + kit::delay_badge_size(ui).x
-    } else {
-        0.0
-    };
-    let name = kit::galley(
-        ui,
-        &title(item, row.display.symbol_display),
-        size::BODY + 1.0,
-        kit::SEMIBOLD,
-        text_color,
-        name_width - marker.map_or(0.0, |_| MARKER_ROOM) - delay_room,
-    );
-    // An extended-hours price stands beside this one: a dot in the session's colour by the
-    // name, as TradingView marks a symbol. The details card gives the price.
-    let name_end = name_left + name.size().x;
-    let name_middle = if row.display.shows_description {
-        body.center().y - 7.0
-    } else {
-        body.center().y
-    };
-    if let Some(extended) = marker {
-        painter.circle_filled(
-            Pos2::new(name_end + 5.0, name_middle),
-            2.5,
-            theme::extended_session(extended.session).gamma_multiply(alpha),
-        );
-    }
-    if is_delayed {
-        let after = name_end + marker.map_or(0.0, |_| MARKER_ROOM);
-        kit::paint_delay_badge(ui, &painter, after + BADGE_GAP, name_middle);
-    }
-    if row.display.shows_description {
-        let sub = kit::galley(
-            ui,
-            &subtitle(item, row.display.symbol_display),
-            size::SUBHEADLINE + 0.5,
-            kit::REGULAR,
-            weak,
-            name_width,
-        );
-        let total = name.size().y + 1.0 + sub.size().y;
-        let top = body.center().y - total / 2.0;
-        painter.galley(Pos2::new(name_left, top + name.size().y + 1.0), sub, weak);
-        painter.galley(Pos2::new(name_left, top), name, text_color);
-    } else {
-        painter.galley(
-            Pos2::new(name_left, body.center().y - name.size().y / 2.0),
-            name,
-            text_color,
-        );
-    }
-
-    // The session's icon says what it stands for when pointed at.
-    let mut mark = None;
-    if let Some(extended) = below {
-        let line = ExtendedLine {
-            quoted: watchlist::quote::extended_text(&extended, source, format),
-            session: extended.session,
-            top: body.center().y + EXTENDED_LINE_OFFSET,
-            alpha,
+        let mut main = slot;
+        let mut foot = slot;
+        let extra = match col.field {
+            Field::Position | Field::Profit if two && !stamped => reading
+                .position()
+                .and_then(|p| p.label())
+                .map(|label| (label.to_owned(), weak)),
+            Basic(WatchlistColumn::Last) if second => {
+                if let Some((_, text)) = &ext {
+                    Some((text.price.clone(), weak))
+                } else if !shows(WatchlistColumn::Change) && item.card.is_none() {
+                    Some((
+                        watchlist::quote::change_text(quote, Some(id.source), format),
+                        direction_color(watchlist::quote::direction(quote), weak),
+                    ))
+                } else {
+                    None
+                }
+            }
+            Basic(WatchlistColumn::Change | WatchlistColumn::ChangePercent)
+                if !shows(WatchlistColumn::ExtendedHours) =>
+            {
+                ext.as_ref().map(|(_, text)| {
+                    (
+                        if col.percent {
+                            text.percent.clone()
+                        } else {
+                            text.change.clone()
+                        },
+                        if col.color {
+                            direction_color(text.direction, weak)
+                        } else {
+                            weak
+                        },
+                    )
+                })
+            }
+            _ => None,
         };
-        mark = paint_extended_line(ui, &painter, &line, &edges)
-            .map(|icon| (icon.expand(ICON_HOVER_SLACK), extended.session));
-    }
-
-    let hover = match warning {
-        Some(note) => note,
-        None => {
-            let mut text = format!(
-                "{}\n{}:{}",
-                item.shown_name(),
-                item.instrument.source.watchlist_slug(),
-                item.instrument.symbol
-            );
-            if let Some(delay) = delay {
-                text.push('\n');
-                text.push_str(&crate::model::labels::data_delay(delay));
-            } else if delayed_quote {
-                text.push('\n');
-                text.push_str(watchlist::quote::Freshness::Delayed.label());
-            }
-            // Providers disagree on what a change is measured against, so say which.
-            if let Some(extended) = quote.and_then(|quote| quote.extended) {
-                let (_, percent) = extended.change();
-                let price = format.format(extended.price);
-                let percent = format!("{percent:+.2}%");
-                text.push('\n');
-                text.push_str(&match extended.session {
-                    ExtendedSession::Pre => tr!(
-                        "Pre-market {price} ({percent})",
-                        price = price,
-                        percent = percent
-                    ),
-                    ExtendedSession::Post => tr!(
-                        "Post-market {price} ({percent})",
-                        price = price,
-                        percent = percent
-                    ),
-                    ExtendedSession::Overnight => tr!(
-                        "Overnight {price} ({percent})",
-                        price = price,
-                        percent = percent
-                    ),
-                });
-            }
-            if let Some(basis) = quote.and_then(|quote| quote.change_basis) {
-                text.push('\n');
-                text.push_str(basis.label());
-            }
-            text
+        if extra.is_some() {
+            main.max.y = slot.center().y;
+            foot.min.y = slot.center().y;
         }
-    };
-    let spoken = if item.card.is_some() {
-        format!("{} {}", item.shown_name(), item.label)
-    } else {
-        format!(
-            "{} {}:{}",
-            item.shown_name(),
-            item.instrument.source.watchlist_slug(),
-            item.instrument.symbol
+        let (mut text, n) = reading.text(col);
+        let mut color = value_color(
+            col,
+            n,
+            quote,
+            if matches!(
+                col.field,
+                Basic(WatchlistColumn::Exchange | WatchlistColumn::Volume)
+            ) {
+                theme::text_secondary()
+            } else {
+                theme::text_primary()
+            },
         )
-    };
-    // The icon is a hover target of its own, so its tooltip hangs from it and not from the row.
-    // It senses no click: one on the icon is still the row's.
+        .gamma_multiply(alpha);
+        if col.field == Basic(WatchlistColumn::Last)
+            && quote.is_some_and(|q| q.last.is_none() && q.note.is_some())
+        {
+            warning = quote.and_then(|q| q.note.clone());
+            text = "⚠".into();
+            color = kit::Tone::Warning.text();
+        }
+        if col.field == Basic(WatchlistColumn::Status) && item.card.is_none() {
+            text = status_word(quote, late.is_some()).into_owned();
+            if delayed && col.color {
+                color = kit::Tone::Warning.text();
+            }
+        }
+        let weight = if col.field == Basic(WatchlistColumn::ChangePercent) {
+            kit::SEMIBOLD
+        } else {
+            kit::REGULAR
+        };
+        if row.list.shade_change
+            && col.color
+            && matches!(
+                col.field,
+                Basic(WatchlistColumn::Change | WatchlistColumn::ChangePercent)
+                    | Field::PeriodChange
+            )
+            && n.is_some_and(|v| v.is_finite() && v != 0.)
+        {
+            painter.rect_filled(
+                main.shrink2(Vec2::new(0., 1.)),
+                0.,
+                theme::with_alpha(color, 0.12),
+            );
+        }
+        let font = f32::from(identity.font_size).min((main.height() - 1.).max(10.));
+        draw_cell(ui, main, &text, col.left, color, font, weight);
+        if response.hover_pos().is_some_and(|p| slot.contains(p)) {
+            hover_value = Some((col.field.title(), text));
+        }
+        if let Some((small, color)) = extra {
+            if col.field == Basic(WatchlistColumn::Last)
+                && let Some((session, text)) = &ext
+            {
+                let only_price = !shows(WatchlistColumn::ChangePercent)
+                    && !shows(WatchlistColumn::Change)
+                    && !shows(WatchlistColumn::ExtendedHours);
+                if only_price {
+                    let percent = draw_cell(
+                        ui,
+                        foot,
+                        &text.percent,
+                        false,
+                        direction_color(text.direction, weak),
+                        size::CAPTION,
+                        kit::REGULAR,
+                    );
+                    foot.max.x = percent.left() - 3.0;
+                }
+                foot.min.x += EXTENDED_ICON + 2.0;
+                let price = draw_cell(
+                    ui,
+                    foot,
+                    &small,
+                    col.left,
+                    color,
+                    size::SUBHEADLINE,
+                    kit::REGULAR,
+                );
+                let icon = Rect::from_center_size(
+                    Pos2::new(price.left() - 7.0, foot.center().y),
+                    Vec2::splat(EXTENDED_ICON),
+                );
+                icons::paint(
+                    &painter,
+                    icon,
+                    Icon::of_session(*session),
+                    theme::extended_session(*session).gamma_multiply(alpha),
+                );
+                mark = Some((icon.expand(ICON_HOVER_SLACK), *session));
+            } else {
+                draw_cell(
+                    ui,
+                    foot,
+                    &small,
+                    col.left,
+                    color,
+                    size::SUBHEADLINE,
+                    kit::REGULAR,
+                );
+            }
+        }
+    }
+    // Formatting a market clock and the relative age is only necessary
+    // for a shown stamp or an open tooltip.
+    let status = || status_text(quote, row.sort, crate::clock::now_ms(), late.is_some());
+    if stamped {
+        let stamp = Rect::from_min_max(
+            Pos2::new(name_left, body.bottom()),
+            Pos2::new(rect.right() - TRAILING_INSET, rect.bottom()),
+        );
+        let color = if delayed {
+            kit::Tone::Warning.text()
+        } else {
+            theme::text_secondary()
+        };
+        draw_cell(
+            ui,
+            stamp,
+            &status(),
+            true,
+            color,
+            size::CAPTION,
+            kit::REGULAR,
+        );
+    }
     let on_mark = mark.is_some_and(|(rect, session)| {
         let words = crate::model::labels::extended_session(session);
         let icon = ui.interact(rect, response.id.with("session-icon"), Sense::hover());
@@ -724,113 +668,101 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
             .on_hover_text(words)
             .contains_pointer()
     });
-    let response = accessibility::label(response, spoken);
     if on_mark {
-        response
-    } else {
-        response.on_hover_text(hover)
+        return response;
     }
-}
-
-struct ExtendedLine {
-    quoted: ExtendedText,
-    session: ExtendedSession,
-    top: f32,
-    alpha: f32,
-}
-
-/// The extended-hours price as one more line of the columns: the session's icon and price under
-/// Last, the move under the change columns. Without those, the percent follows the price.
-/// Returns where the icon went.
-fn paint_extended_line(
-    ui: &egui::Ui,
-    painter: &egui::Painter,
-    line: &ExtendedLine,
-    edges: &[(WatchlistColumn, f32)],
-) -> Option<Rect> {
-    let mut mark = None;
-    let quoted = &line.quoted;
-    let shows = |wanted| edges.iter().any(|(column, _)| *column == wanted);
-    let moved = direction_color(quoted.direction, ui.visuals().weak_text_color());
-    // A figure with a column of its own is not said twice.
-    let percent =
-        (!shows(WatchlistColumn::ExtendedHours)).then_some((quoted.percent.as_str(), moved));
-    let no_change_column =
-        !shows(WatchlistColumn::Change) && !shows(WatchlistColumn::ChangePercent);
-    for &(column, right) in edges {
-        let parts = match column {
-            WatchlistColumn::Last => [
-                Some((quoted.price.as_str(), ui.visuals().text_color())),
-                percent.filter(|_| no_change_column),
-            ],
-            WatchlistColumn::Change => [Some((quoted.change.as_str(), moved)), None],
-            WatchlistColumn::ChangePercent => [percent, None],
-            _ => continue,
-        };
-        // Right to left, so each column's figures end where its others do.
-        let mut x = right;
-        let mut height = 0.0;
-        for (text, color) in parts.into_iter().rev().flatten() {
-            let color = color.gamma_multiply(line.alpha);
-            let galley = kit::digits(
-                ui,
-                text,
-                size::SUBHEADLINE,
-                kit::REGULAR,
-                color,
-                f32::INFINITY,
-            );
-            x -= galley.size().x;
-            height = galley.size().y;
-            painter.galley(Pos2::new(x, line.top), galley, color);
-            x -= EXTENDED_PART_GAP;
+    response.on_hover_ui(|ui| {
+        ui.label(item.shown_name());
+        ui.label(details);
+        if item.card.is_some() {
+            return;
         }
-        // The session's mark leads the price.
-        if column == WatchlistColumn::Last {
-            let centre = Pos2::new(x - EXTENDED_ICON / 2.0, line.top + height / 2.0);
-            let rect = Rect::from_center_size(centre, Vec2::splat(EXTENDED_ICON));
-            icons::paint(
-                painter,
-                rect,
-                Icon::of_session(line.session),
-                theme::extended_session(line.session).gamma_multiply(line.alpha),
-            );
-            mark = Some(rect);
+        if let Some(label) = reading.position().and_then(|p| p.label()) {
+            ui.label(format!("{} · {label}", tr!("IBKR account")));
         }
-    }
-    mark
-}
-
-/// Where each value column's text ends, right to left from `right`, and where the space left of
-/// them ends. The column header and every row lay out from this one function.
-fn column_edges(
-    display: &WatchlistDisplaySettings,
-    right: f32,
-) -> (Vec<(WatchlistColumn, f32)>, f32) {
-    let mut x = right;
-    let edges = display
-        .columns
-        .iter()
-        .rev()
-        .map(|column| {
-            let edge = (*column, x);
-            x -= style::column_width(*column) + COLUMN_GAP;
-            edge
-        })
-        .collect();
-    (edges, x)
-}
-
-/// The month's sparkline in `row`, ending where the value columns leave off; `None` when the
-/// list hides it.
-fn chart_rect(display: &WatchlistDisplaySettings, row: Rect, values_left: f32) -> Option<Rect> {
-    display.shows_chart.then(|| {
-        let height = (row.height() - 2.0 * CHART_VERTICAL_INSET).max(8.0);
-        Rect::from_min_max(
-            Pos2::new(values_left - CHART_WIDTH, row.center().y - height / 2.0),
-            Pos2::new(values_left, row.center().y + height / 2.0),
-        )
+        if let Some((name, text)) = hover_value {
+            ui.label(format!("{name}   {text}"));
+        }
+        if let Some(message) = warning.or_else(|| quote.and_then(|q| q.note.clone())) {
+            ui.label(message);
+        }
+        ui.label(status());
+        if let Some(delay) = late {
+            ui.label(crate::model::labels::data_delay(delay));
+        }
+        if let Some(e) = extended {
+            let (_, pct) = e.change();
+            let price = format.format(e.price);
+            let percent = format!("{pct:+.2}%");
+            ui.label(match e.session {
+                ExtendedSession::Pre => tr!(
+                    "Pre-market {price} ({percent})",
+                    price = price,
+                    percent = percent
+                ),
+                ExtendedSession::Post => tr!(
+                    "Post-market {price} ({percent})",
+                    price = price,
+                    percent = percent
+                ),
+                ExtendedSession::Overnight => tr!(
+                    "Overnight {price} ({percent})",
+                    price = price,
+                    percent = percent
+                ),
+            });
+        }
+        if let Some(basis) = quote.and_then(|q| q.change_basis) {
+            ui.label(basis.label());
+        }
     })
+}
+
+/// Never present the time an untimed broker quote arrived as a trade time.
+#[cfg(test)]
+fn page_status(quote: Option<&WatchlistQuote>, sort: WatchlistSortKey, now: i64) -> String {
+    status_text(quote, sort, now, false)
+}
+
+pub(super) fn status_text(
+    quote: Option<&WatchlistQuote>,
+    sort: WatchlistSortKey,
+    now: i64,
+    late: bool,
+) -> String {
+    use crate::ui::kit::time_text::{clock_time_seconds, relative_time};
+    let status = status_word(quote, late);
+    let Some(q) = quote else {
+        return status.into_owned();
+    };
+    let mut parts = vec![status.into_owned()];
+    // Last and the regular change columns show the close during extended hours.
+    let time = match q.extended {
+        Some(extended) if sort == WatchlistSortKey::ExtendedHours => Some(extended.timestamp_ms),
+        Some(extended) => Some(extended.regular_close_ms),
+        None => q.timestamp_ms,
+    };
+    if let Some(time) = time {
+        parts.push(clock_time_seconds(Some(time)));
+        parts.push(relative_time(now, time));
+    } else if let Some(delivery) = q.delivery {
+        parts.push(tr!(
+            "Received {time}",
+            time = clock_time_seconds(Some(delivery.received_at_ms))
+        ));
+        parts.push(relative_time(now, delivery.received_at_ms));
+    } else if q.shown().last.is_some() {
+        parts.push(tr!("Quote time unknown").to_owned());
+    }
+    parts.join(" · ")
+}
+
+/// Use the same artwork and texture size as a visible row. The row is outside the clip.
+pub(super) fn request_logo(ui: &egui::Ui, row: Rect, item: &WatchlistInstrument, list: &ListStyle) {
+    if list.identity.logo && item.card.is_none() {
+        let logo = Rect::from_min_size(row.min, Vec2::splat(f32::from(list.identity.logo_size)));
+        paint_logo(ui, &ui.painter_at(row), logo, item, 1.0);
+    }
 }
 
 /// The coin artwork, or a monogram while it resolves (or when there is none).
@@ -852,6 +784,8 @@ pub(super) fn paint_logo(
         kit::round_image(ui, logo, url, tint);
         return;
     }
+    // Offline sidebar tests use the normal monogram instead of requesting artwork.
+    #[cfg(not(test))]
     if kit::cached_logo(
         ui,
         logo,
@@ -881,116 +815,141 @@ pub(super) fn paint_logo(
 
 // MARK: Section row
 
-fn section_top_pad(is_first: bool) -> f32 {
-    if is_first { 6.0 } else { 16.0 }
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub(super) struct Breadth {
+    pub up: usize,
+    pub down: usize,
 }
 
-/// How tall [`section_row`] is.
-pub fn section_height(is_first: bool) -> f32 {
-    section_top_pad(is_first) + 14.0 + 4.0
+impl Breadth {
+    pub fn observe(&mut self, quote: Option<&WatchlistQuote>) {
+        let Some(q) = quote else { return };
+        if q.waiting_for_line || !q.freshness.is_current() || q.shown().last.is_none() {
+            return;
+        }
+        match watchlist::quote::direction(quote) {
+            Direction::Up => self.up += 1,
+            Direction::Down => self.down += 1,
+            Direction::Flat => {}
+        }
+    }
 }
 
-/// How tall [`empty_section_row`] is.
-pub const EMPTY_SECTION_HEIGHT: f32 = 34.0;
-
-/// A section heading: a small-caps title, a hairline to the right, then the count and
-/// a fold chevron. Sections are flat: the title starts on the same left edge as every
-/// symbol and the chevron ends on the same right edge as every value.
-pub fn section_row(
+/// Section titles, counts and menus always keep their own space.
+pub(super) fn section_row(
     ui: &mut egui::Ui,
     section: &WatchlistSection,
     count: usize,
-    is_first: bool,
     dragged: bool,
+    show_count: bool,
+    breadth: Option<Breadth>,
 ) -> Response {
-    let top_pad = section_top_pad(is_first);
-    let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(width, section_height(is_first)),
+        Vec2::new(ui.available_width(), style::SECTION_HEIGHT),
         Sense::click_and_drag(),
     );
     let painter = ui.painter_at(rect);
-    let hovered = response.hovered() && !dragged;
+    painter.rect_filled(
+        rect,
+        0.0,
+        theme::ink(if response.hovered() { 15 } else { 7 }),
+    );
     let title_color = if dragged {
-        ui.visuals().weak_text_color().gamma_multiply(0.5)
-    } else if hovered {
-        ui.visuals().text_color()
+        theme::text_tertiary()
     } else {
-        ui.visuals().weak_text_color()
+        theme::text_secondary()
     };
-    let y = rect.top() + top_pad + 7.0;
-
-    let chevron_x = rect.right() - TRAILING_INSET - 5.0;
-    let count_text = count.to_string();
-    let count_galley = painter.layout_no_wrap(
-        count_text,
-        FontId::monospace(10.0),
-        ui.visuals().weak_text_color().gamma_multiply(0.7),
-    );
-    let count_right = chevron_x - 12.0;
-    let count_left = count_right - count_galley.size().x;
-    painter.galley(
-        Pos2::new(count_left, y - count_galley.size().y / 2.0),
-        count_galley,
-        Color32::PLACEHOLDER,
-    );
-
-    let title_left = rect.left() + LEADING_INSET;
-    let title = fitted(
+    let y = rect.center().y;
+    icons::paint(
         &painter,
-        &section.title.to_uppercase(),
-        FontId::proportional(10.5),
-        title_color,
-        (count_left - title_left - 24.0).max(40.0),
-    );
-    let title_width = title.size().x;
-    painter.galley(
-        Pos2::new(title_left, y - title.size().y / 2.0),
-        title,
+        Rect::from_center_size(Pos2::new(rect.left() + 14.0, y), Vec2::splat(10.0)),
+        if section.is_collapsed {
+            Icon::ChevronRight
+        } else {
+            Icon::ChevronDown
+        },
         title_color,
     );
-    let rule_left = title_left + title_width + 8.0;
-    let rule_right = count_left - 8.0;
-    if rule_right > rule_left {
-        painter.line_segment(
-            [Pos2::new(rule_left, y), Pos2::new(rule_right, y)],
-            Stroke::new(1.0, theme::border()),
-        );
-    }
-
-    // Chevron: down when open, right when folded.
-    let chevron_color = if hovered {
-        ui.visuals().text_color()
-    } else {
-        ui.visuals().weak_text_color()
-    };
-    let c = Pos2::new(chevron_x, y);
-    let points = if section.is_collapsed {
-        [
-            c + Vec2::new(-2.0, -3.5),
-            c + Vec2::new(2.5, 0.0),
-            c + Vec2::new(-2.0, 3.5),
-        ]
-    } else {
-        [
-            c + Vec2::new(-3.5, -2.0),
-            c + Vec2::new(0.0, 2.5),
-            c + Vec2::new(3.5, -2.0),
-        ]
-    };
-    painter.line_segment([points[0], points[1]], Stroke::new(1.6, chevron_color));
-    painter.line_segment([points[1], points[2]], Stroke::new(1.6, chevron_color));
-
-    accessibility::label(
-        response,
+    let count_galley = show_count.then(|| {
+        kit::digits(
+            ui,
+            &count.to_string(),
+            size::SUBHEADLINE,
+            kit::REGULAR,
+            theme::text_tertiary(),
+            48.0,
+        )
+    });
+    let count_room = count_galley
+        .as_ref()
+        .map_or(0., |words| words.size().x + 6.);
+    let mut end = rect.right() - 32.;
+    let mut response = response;
+    let mut label = if show_count {
         tr_n!(
             count,
             "{title} section, {count} symbol",
             "{title} section, {count} symbols",
             title = section.title
-        ),
-    )
-    .on_hover_text(if section.is_collapsed {
+        )
+    } else {
+        section.title.clone()
+    };
+    if let Some(Breadth { up, down }) = breadth {
+        let width = (rect.width() * 0.14).clamp(22., 52.);
+        let left = end - width;
+        let mid = left + width * up as f32 / (up + down) as f32;
+        if up > 0 {
+            painter.hline(
+                left..=mid,
+                y,
+                Stroke::new(3., theme::with_alpha(theme::up(), 0.75)),
+            );
+        }
+        if down > 0 {
+            painter.hline(
+                mid..=end,
+                y,
+                Stroke::new(3., theme::with_alpha(theme::down(), 0.75)),
+            );
+        }
+        let summary = tr!("{up} advancing, {down} declining", up = up, down = down);
+        label = tr!("{label}: {value}", label = label, value = summary);
+        if response
+            .hover_pos()
+            .is_some_and(|pos| (left..=end).contains(&pos.x))
+        {
+            response = response.on_hover_text(summary);
+        }
+        end = left - 8.;
+    }
+    let start = rect.left() + 24.;
+    let title = kit::galley(
+        ui,
+        &section.title,
+        size::SUBHEADLINE,
+        kit::SEMIBOLD,
+        title_color,
+        (end - start - count_room).max(10.),
+    );
+    let x = start + title.size().x;
+    painter.galley(
+        Pos2::new(start, y - title.size().y / 2.0),
+        title,
+        title_color,
+    );
+    if let Some(words) = count_galley {
+        painter.galley(
+            Pos2::new(x + 6., y - words.size().y / 2.),
+            words,
+            theme::text_tertiary(),
+        );
+    }
+    let line_start = x + count_room + 9.;
+    if line_start < end {
+        painter.hline(line_start..=end, y, Stroke::new(1.0, kit::hairline()));
+    }
+    accessibility::label(response, label).on_hover_text(if section.is_collapsed {
         tr!("Expand section")
     } else {
         tr!("Collapse section")
@@ -1002,7 +961,7 @@ pub fn section_row(
 pub fn empty_section_row(ui: &mut egui::Ui) -> Response {
     let width = ui.available_width();
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(width, EMPTY_SECTION_HEIGHT), Sense::hover());
+        ui.allocate_exact_size(Vec2::new(width, style::EMPTY_HEIGHT), Sense::hover());
     let inner = Rect::from_min_max(
         Pos2::new(rect.left() + LEADING_INSET, rect.top() + 2.0),
         Pos2::new(rect.right() - TRAILING_INSET, rect.bottom() - 2.0),
@@ -1239,11 +1198,28 @@ mod tests {
             ..Default::default()
         };
         let mut output = ctx.run_ui(input, |ui| {
-            let style = RowStyle {
-                display,
+            let list = ListStyle::from_display(&display);
+            let grid = Grid::new(&list, ui.available_width());
+            let input = WatchlistSidebarInput {
+                extra: Default::default(),
+                lists: &[],
                 flags: &flags,
                 quote: &lookup,
-                trend: None,
+                trends: &std::collections::HashMap::new(),
+                focused_market: None,
+                load_failed: false,
+                error: None,
+                import_report: None,
+                fundamentals: &|_| None,
+                today: crate::model::chart::events::new_york(0).0,
+                volume: &|_| None,
+            };
+            let style = RowStyle {
+                list: &list,
+                grid: &grid,
+                input: &input,
+                pages: false,
+                sort: display.sort.key,
                 selected: false,
                 dragged: false,
                 divider: false,
@@ -1279,10 +1255,76 @@ mod tests {
     }
 
     #[test]
+    fn section_breadth_uses_only_current_moves_with_prices() {
+        let mut counts = Breadth::default();
+        counts.observe(None);
+        let mut q = WatchlistQuote {
+            freshness: Freshness::Live,
+            change: Some(1.),
+            last: Some(22.),
+            ..Default::default()
+        };
+        counts.observe(Some(&q));
+        q.change = Some(-1.);
+        q.freshness = Freshness::Delayed;
+        counts.observe(Some(&q));
+        q.freshness = Freshness::Stale;
+        counts.observe(Some(&q));
+        q.freshness = Freshness::Live;
+        q.waiting_for_line = true;
+        counts.observe(Some(&q));
+        q.waiting_for_line = false;
+        q.change = Some(0.);
+        counts.observe(Some(&q));
+        q.change = None;
+        counts.observe(Some(&q));
+        assert_eq!(counts, Breadth { up: 1, down: 1 });
+    }
+
+    #[test]
+    fn page_times_distinguish_the_close_extended_trade_and_broker_arrival() {
+        use crate::ui::kit::time_text::clock_time_seconds;
+        use local_charts_market_core::market::quote::{MarketDataKind, QuoteDelivery};
+        let mut q = pre_market();
+        let later = 2_000_000;
+        q.extended.as_mut().unwrap().timestamp_ms = later;
+        let status = |q: &WatchlistQuote, key| page_status(Some(q), key, later);
+        let close = clock_time_seconds(Some(0));
+        let trade = clock_time_seconds(Some(later));
+        assert!(status(&q, WatchlistSortKey::Last).contains(&close));
+        assert!(status(&q, WatchlistSortKey::ExtendedHours).contains(&trade));
+        q.extended = None;
+        q.waiting_for_line = true;
+        q.delivery = Some(QuoteDelivery {
+            kind: MarketDataKind::Realtime,
+            received_at_ms: later,
+        });
+        let label = status(&q, WatchlistSortKey::Last);
+        assert!(label.contains(&format!("Received {trade}")), "{label}");
+        assert!(label.contains("Waiting for a line"));
+        q.last = Some(34.0);
+        q.freshness = Freshness::Stale;
+        q.last_said = Some(Freshness::Delayed);
+        let label = status(&q, WatchlistSortKey::Last);
+        for word in [
+            "Saved",
+            "Delayed",
+            "Waiting for a line",
+            &format!("Received {trade}"),
+        ] {
+            assert!(label.contains(word), "{label}");
+        }
+        q.waiting_for_line = false;
+        q.last_said = None;
+        assert_eq!(status_word(Some(&q), true), "Saved · Delayed");
+        q.freshness = Freshness::Live;
+        assert_eq!(status_word(Some(&q), true), "Delayed");
+    }
+
+    #[test]
     fn an_extended_price_goes_under_last_and_its_move_under_the_change_columns() {
         let mut display = WatchlistDisplaySettings::default();
-        let (height, texts) = drawn(&display, &pre_market());
-        assert_eq!(height, ROW_HEIGHT_WITH_SUBTITLE + EXTENDED_LINE_HEIGHT);
+        let (_, texts) = drawn(&display, &pre_market());
         // The price ends where the close above it does, the percent at the column's edge.
         assert!((ends(&texts, "348.50")[0] - ends(&texts, "352.27")[0]).abs() < 0.5);
         assert!(ends(&texts, "-1.07%")[0] > ends(&texts, "352.27")[0] + 40.0);
@@ -1349,11 +1391,28 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                let style = RowStyle {
-                    display: &display,
+                let list = ListStyle::from_display(&display);
+                let grid = Grid::new(&list, ui.available_width());
+                let input = WatchlistSidebarInput {
+                    extra: Default::default(),
+                    lists: &[],
                     flags: &flags,
                     quote: &lookup,
-                    trend: None,
+                    trends: &std::collections::HashMap::new(),
+                    focused_market: None,
+                    load_failed: false,
+                    error: None,
+                    import_report: None,
+                    fundamentals: &|_| None,
+                    today: crate::model::chart::events::new_york(0).0,
+                    volume: &|_| None,
+                };
+                let style = RowStyle {
+                    list: &list,
+                    grid: &grid,
+                    input: &input,
+                    pages: false,
+                    sort: display.sort.key,
                     selected: false,
                     dragged: false,
                     divider: false,
@@ -1421,11 +1480,28 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                let style = RowStyle {
-                    display: &display,
+                let list = ListStyle::from_display(&display);
+                let grid = Grid::new(&list, ui.available_width());
+                let input = WatchlistSidebarInput {
+                    extra: Default::default(),
+                    lists: &[],
                     flags: &flags,
                     quote: &lookup,
-                    trend: None,
+                    trends: &std::collections::HashMap::new(),
+                    focused_market: None,
+                    load_failed: false,
+                    error: None,
+                    import_report: None,
+                    fundamentals: &|_| None,
+                    today: crate::model::chart::events::new_york(0).0,
+                    volume: &|_| None,
+                };
+                let style = RowStyle {
+                    list: &list,
+                    grid: &grid,
+                    input: &input,
+                    pages: false,
+                    sort: display.sort.key,
                     selected: false,
                     dragged: false,
                     divider: false,
@@ -1461,16 +1537,15 @@ mod tests {
             extended: None,
             ..pre_market()
         };
-        let (height, texts) = drawn(&default, &regular);
-        assert_eq!(height, ROW_HEIGHT_WITH_SUBTITLE);
+        let (_, texts) = drawn(&default, &regular);
         assert!(ends(&texts, "Pre").is_empty(), "{texts:?}");
 
         let mut compact = default.clone();
         compact.shows_description = false;
-        assert_eq!(drawn(&compact, &pre_market()).0, ROW_HEIGHT_COMPACT);
+        assert!(ends(&drawn(&compact, &pre_market()).1, "348.50").is_empty());
 
         let mut no_last = default;
         no_last.set_column(WatchlistColumn::Last, false);
-        assert_eq!(drawn(&no_last, &pre_market()).0, ROW_HEIGHT_WITH_SUBTITLE);
+        assert!(ends(&drawn(&no_last, &pre_market()).1, "348.50").is_empty());
     }
 }

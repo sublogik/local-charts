@@ -197,6 +197,57 @@ const BUTTON_HEIGHT: f32 = 24.0;
 const BUTTON_GAP: f32 = 8.0;
 
 impl ChartCard {
+    /// A paused read can keep its passive chart and a recovery action. If
+    /// either would not fit, fall back to the regular error card.
+    pub(super) fn paint_preview_error(
+        &self,
+        ui: &mut egui::Ui,
+        mut area: Rect,
+        notice: &Notice,
+        chart_id: u64,
+    ) -> Option<bool> {
+        let buttons = Self::error_buttons(ui, notice);
+        let [(ErrorAction::Retry, label, width)] = buttons.as_slice() else {
+            return None;
+        };
+        let text_width = area.width() - 24. - BUTTON_GAP - width;
+        if text_width < 60. {
+            return None;
+        }
+        let title = kit::galley_rows(
+            ui,
+            &notice.title,
+            size::CALLOUT,
+            SEMIBOLD,
+            theme::text_primary(),
+            text_width,
+            2,
+        );
+        let height = title.size().y.max(BUTTON_HEIGHT);
+        area.max.y -= height + 6.;
+        if !self.paint_history_preview(ui.painter(), area, false) {
+            return None;
+        }
+        let y = area.bottom() + height / 2.;
+        ui.painter().galley(
+            pos2(area.left() + 12., y - title.size().y / 2.),
+            title,
+            theme::text_primary(),
+        );
+        let button = Rect::from_min_size(
+            pos2(area.right() - 12. - width, y - BUTTON_HEIGHT / 2.),
+            vec2(*width, BUTTON_HEIGHT),
+        );
+        let response = ui.scope_builder(
+            egui::UiBuilder::new()
+                .id_salt(("chart-error-card", chart_id))
+                .max_rect(button)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| kit::push_button(ui, None, label, true),
+        );
+        Some(response.inner.on_hover_text(&notice.detail).clicked())
+    }
+
     /// Paints the error card in what the header leaves of `area` and returns what a button of it
     /// asked for. `retrying`: a new attempt is on its way.
     pub(super) fn paint_error_state(
@@ -386,6 +437,14 @@ mod tests {
         let _restore = theme::RestoreDefaultTheme;
         let cases = [
             (
+                "ibkr-interrupted",
+                ProviderError::interrupted(DataSource::Ibkr),
+            ),
+            (
+                "ibkr-rate-limited",
+                ProviderError::new(DataSource::Ibkr, ErrorKind::RateLimited),
+            ),
+            (
                 "missing-key",
                 ProviderError::new(DataSource::Tiingo, ErrorKind::MissingKey),
             ),
@@ -427,7 +486,12 @@ mod tests {
         ];
         for (name, error) in &cases {
             for (light, width) in [(false, 640.0), (true, 640.0), (false, 220.0)] {
-                let mut screen = Screen::new(vec2(width, 300.0));
+                let height = if width < 300. && error.venue.source == DataSource::Ibkr {
+                    154.
+                } else {
+                    300.
+                };
+                let mut screen = Screen::new(vec2(width, height));
                 screen.ctx.set_theme(if light {
                     egui::ThemePreference::Light
                 } else {
@@ -435,6 +499,23 @@ mod tests {
                 });
                 let mut card = ChartCard::default();
                 card.set_timeframe(Timeframe::HOUR_1);
+                let symbol = if error.venue.source == DataSource::Ibkr {
+                    let symbol = crate::service::chart_fixture::INTERRUPTED;
+                    let market =
+                        local_charts_market_core::VenueSymbol::new(DataSource::Ibkr, symbol);
+                    let (mut preview, finish) =
+                        crate::service::ibkr::preview::Preview::pending_sample(
+                            &market,
+                            Timeframe::HOUR_1,
+                        );
+                    assert!(finish());
+                    preview.poll();
+                    card.opening_preview = Some(preview);
+                    card.set_top_inset(super::super::HEADER_HEIGHT);
+                    symbol
+                } else {
+                    "BTCUSDT"
+                };
                 let mut last = None;
                 for _ in 0..4 {
                     last = Some(screen.run(Vec::new(), |ui| {
@@ -449,7 +530,7 @@ mod tests {
                         };
                         card.body(
                             ui,
-                            "BTCUSDT",
+                            symbol,
                             &[],
                             None,
                             Some(error),

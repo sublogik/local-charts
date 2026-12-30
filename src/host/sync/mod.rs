@@ -6,6 +6,7 @@
 //! user sees on screen (applying remote data, reading script files) happens in `tick`, on the app
 //! thread, where those owners live.
 
+mod device;
 pub mod scripts;
 
 use crate::clock::now_ms;
@@ -19,7 +20,7 @@ use crate::sync::engine::account::{self, AccountChoice};
 use crate::sync::engine::apply::{ApplyCtx, ApplyReport, apply_batch};
 use crate::sync::engine::core::{Effect, PauseReason, Phase, RemoteBatch, SyncCore};
 use crate::sync::engine::initial::{JoinMode, JoinSummary, finish_join, summarize};
-use crate::sync::engine::scripts::scan_scripts;
+use crate::sync::engine::scripts::queue_scripts;
 use crate::sync::record::policy::Category;
 use crate::sync::record::scripts::{NoScripts, ScriptCache, ScriptSink};
 use crate::sync::transport::{EventSink, SyncTransport, TransportEvent, TransportFactory};
@@ -85,6 +86,8 @@ pub struct SyncView {
     /// This build can sync at all; when not, the reason.
     pub unavailable: Option<String>,
     pub enabled: bool,
+    /// Initial review is complete for this workspace, including when paused.
+    pub joined: bool,
     pub phase: Phase,
     pub pending: usize,
     pub held: usize,
@@ -97,6 +100,8 @@ pub struct SyncView {
     pub prompt: Option<SyncPrompt>,
     pub categories: Vec<(Category, bool)>,
     pub conflicts: Vec<ConflictSummary>,
+    /// How much of the shared storage's room is used, where it has a fixed amount.
+    pub storage_percent: Option<u8>,
     /// iCloud confirmed that all DegenView data there was deleted at this Mac's request.
     pub cloud_deleted: bool,
     /// A deletion was asked for and iCloud has not answered yet.
@@ -127,6 +132,7 @@ impl SyncView {
         Self {
             unavailable,
             enabled: false,
+            joined: false,
             phase: Phase::Off,
             pending: 0,
             held: 0,
@@ -139,6 +145,7 @@ impl SyncView {
             prompt: None,
             categories: Category::ALL.iter().map(|c| (*c, true)).collect(),
             conflicts: Vec::new(),
+            storage_percent: None,
             cloud_deleted: false,
             deleting: false,
             delete_error: None,
@@ -170,9 +177,13 @@ struct Worker {
 
 #[derive(Default)]
 struct Shared {
+    /// Portable sync has no on-disk script library to check. A different
+    /// workspace phase, account prompt or database write invalidates the view.
+    displayed: Option<(crate::store::frame_cache::ChangeStamp, Phase, bool, bool)>,
     view: Option<SyncView>,
     effects: Vec<Effect>,
     actions: Vec<SyncAction>,
+    merge_retry: Option<MergeRetry>,
     reports: Vec<ApplyReport>,
     unsaved_scripts: HashSet<String>,
     pending_account: Option<String>,
@@ -188,6 +199,15 @@ struct Shared {
     apply_error: Option<String>,
     /// Why the last thing the user asked for did not happen, shown until they ask for another.
     host_error: Option<String>,
+}
+
+/// An explicit approval delayed by a competing database writer. No backup,
+/// mutation or acknowledgement has run yet. A different review needs its own choice.
+struct MergeRetry {
+    next: Instant,
+    until: Instant,
+    state: crate::store::sync::SyncState,
+    review: JoinSummary,
 }
 
 struct ApplyRetry {
@@ -326,6 +346,7 @@ impl Applier {
 
 #[derive(Clone)]
 pub struct SyncHost {
+    device: Option<Arc<device::Device>>,
     store: SharedStore,
     factory: Option<Arc<dyn TransportFactory>>,
     shared: Arc<Mutex<Shared>>,
@@ -378,6 +399,7 @@ impl SyncHost {
         }));
         let scripts = Arc::new(Mutex::new(scripts));
         let host = Self {
+            device: None,
             applier: Applier {
                 store: store.clone(),
                 shared: shared.clone(),
@@ -505,9 +527,37 @@ impl SyncHost {
     /// Carries out queued actions, applies fetched changes, and refreshes what the interface
     /// shows. Returns what was applied so the app can reload the stores it holds in memory.
     pub fn tick(&self) -> Vec<ApplyReport> {
-        lock(&self.shared).last_tick = Some(Instant::now());
-        let actions = std::mem::take(&mut lock(&self.shared).actions);
+        if self.is_device_sync() {
+            self.take_device_job();
+            let shared = lock(&self.shared);
+            // A new, unpaired device has no worker or local queue. Do not open
+            // the store on every chart frame simply to rediscover that fact.
+            if shared.actions.is_empty()
+                && shared.effects.is_empty()
+                && shared.reports.is_empty()
+                && shared.view.as_ref().is_some_and(|view| !view.enabled)
+            {
+                return Vec::new();
+            }
+        }
+        let now = Instant::now();
+        let (actions, retry) = {
+            let mut shared = lock(&self.shared);
+            shared.last_tick = Some(now);
+            let retry = shared.merge_retry.take_if(|retry| now >= retry.next);
+            (std::mem::take(&mut shared.actions), retry)
+        };
+        if actions.is_empty()
+            && let Some(retry) = retry
+            && now < retry.until
+            && self.permitted(&SyncAction::ChooseJoin(JoinMode::Merge))
+            && self.retry_script_count() == Some(retry.review.local.scripts)
+        {
+            self.join(JoinMode::Merge, Some(retry));
+        }
         for action in actions {
+            // A new choice, including Cancel or a change of scope, supersedes a pending merge.
+            lock(&self.shared).merge_retry = None;
             self.run(action);
         }
         let effects = std::mem::take(&mut lock(&self.shared).effects);
@@ -565,7 +615,7 @@ impl SyncHost {
     }
 
     fn scan_scripts_if_due(&self) {
-        if self.sender().is_none() || !self.store_enabled() {
+        if self.is_device_sync() || self.sender().is_none() || !self.store_enabled() {
             return;
         }
         let due = {
@@ -588,20 +638,56 @@ impl SyncHost {
             return;
         }
         // Until the first-time merge has run, scripts are not queued: it decides what goes where.
-        let ready = lock(&self.store)
-            .sync_state()
-            .ok()
-            .flatten()
-            .is_some_and(|s| s.initial_sync_done);
-        if !ready {
+        let ready = |store: &crate::store::Store| {
+            store
+                .sync_state()
+                .ok()
+                .flatten()
+                .is_some_and(|s| s.enabled && s.initial_sync_done)
+                && !store.disabled_categories().contains(&Category::Scripts)
+        };
+        if !ready(&lock(&self.store)) {
             return;
         }
-        let queued = self.applier.with_scripts(|sink| {
-            let store = lock(&self.store);
-            scan_scripts(&store, sink, &self.script_cache)
-        });
-        if queued.is_ok_and(|done| done.upserts + done.deletes > 0) {
-            self.tell(WorkerMsg::Tick);
+        // The worker can be applying changes while the window becomes visible.
+        // Never wait for it or another process's library lock in an app frame.
+        let mut library = match self.applier.scripts.try_lock() {
+            Ok(library) => library,
+            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                self.note_scripts_changed();
+                return;
+            }
+        };
+        let Some(store) = library.as_mut() else {
+            return;
+        };
+        let mut sink = StoreScriptSink {
+            store,
+            unsaved: HashSet::new(),
+        };
+        let scripts = match sink.try_scan() {
+            Ok(Some(scripts)) => scripts,
+            Ok(None) => {
+                self.note_scripts_changed();
+                return;
+            }
+            Err(_) => return,
+        };
+        let queued = {
+            let db = lock(&self.store);
+            if !ready(&db) {
+                return;
+            }
+            db.without_busy_wait(|| queue_scripts(&db, &sink, &self.script_cache, &scripts))
+        };
+        match queued {
+            Ok(done) if done.upserts + done.deletes > 0 => self.tell(WorkerMsg::Tick),
+            Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => {
+                // Read the library again. The files may have changed while waiting.
+                self.note_scripts_changed();
+            }
+            _ => {}
         }
     }
 
@@ -627,6 +713,9 @@ impl SyncHost {
     }
 
     fn run(&self, action: SyncAction) {
+        if !self.permitted(&action) {
+            return;
+        }
         lock(&self.shared).host_error = None;
         match action {
             SyncAction::Enable => self.enable(),
@@ -664,7 +753,7 @@ impl SyncHost {
                     }
                 }
             }
-            SyncAction::ChooseJoin(mode) => self.join(mode),
+            SyncAction::ChooseJoin(mode) => self.join(mode, None),
             SyncAction::ResolveAccount(choice) => self.resolve_account(choice),
             SyncAction::SetCategory(category, on) => {
                 let store = lock(&self.store);
@@ -675,6 +764,15 @@ impl SyncHost {
                         saved,
                     )
                     .is_none()
+                {
+                    return;
+                }
+                // During review the toggle only changes the selection. Reconcile and
+                // apply the inbox once the initial merge has actually been accepted.
+                if self.is_device_sync()
+                    && !store
+                        .sync_state()
+                        .is_ok_and(|s| s.is_some_and(|state| state.initial_sync_done))
                 {
                     return;
                 }
@@ -810,15 +908,83 @@ impl SyncHost {
         self.start_worker();
     }
 
-    fn join(&self, mode: JoinMode) {
-        let Some(ctx) = self.applier.apply_ctx() else {
-            return;
+    // A deferred approval may outlive a change made by a different editor.
+    // Recount from disk before taking the database lock. A busy or unreadable
+    // library cannot confirm the review from the previous frame.
+    fn retry_script_count(&self) -> Option<usize> {
+        if self.is_device_sync() {
+            return Some(0);
+        }
+        let mut library = self.applier.scripts.try_lock().ok()?;
+        let Some(store) = library.as_mut() else {
+            return Some(0);
         };
-        let backups = self.backups_dir.clone();
-        let cache = self.script_cache.clone();
+        let mut sink = StoreScriptSink {
+            store,
+            unsaved: HashSet::new(),
+        };
+        sink.try_scan().ok()?.map(|scripts| scripts.len())
+    }
+
+    fn join(&self, mode: JoinMode, retry: Option<MergeRetry>) {
+        let view = self.view();
         let outcome = self.applier.with_scripts(|sink| {
             let store = lock(&self.store);
-            finish_join(&store, sink, &cache, mode, &backups, &ctx)
+            store.without_busy_wait(|| {
+                let state = store.sync_state()?.ok_or(SyncError::NoSyncState)?;
+                let review = match view.prompt {
+                    Some(SyncPrompt::Join(summary)) if view.phase == Phase::AwaitingJoin => {
+                        Some(summary)
+                    }
+                    _ => None,
+                };
+                if let Some(previous) = &retry
+                    && (state != previous.state
+                        || review.as_ref() != Some(&previous.review)
+                        || summarize(&store, previous.review.local.scripts)? != previous.review)
+                {
+                    return Ok(None);
+                }
+                // Probe before making a backup. VACUUM INTO must run outside a
+                // transaction. Keep the zero timeout for the actual write too:
+                // a new race after the probe returns an error, never a frame stall
+                // or a replay of an operation that may have partly completed.
+                if let Err(error) = store.in_transaction(|| Ok::<_, rusqlite::Error>(())) {
+                    let now = Instant::now();
+                    let until = retry.map_or(now + Duration::from_secs(5), |r| r.until);
+                    if mode == JoinMode::Merge
+                        && state.enabled
+                        && !state.initial_sync_done
+                        && error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                        && now < until
+                        && let Some(review) = review
+                    {
+                        lock(&self.shared).merge_retry = Some(MergeRetry {
+                            next: now + Duration::from_millis(100),
+                            until,
+                            state,
+                            review,
+                        });
+                        return Ok(None);
+                    }
+                    return Err(SyncError::Store(error));
+                }
+                let ctx = ApplyCtx {
+                    device_id: state.device_id,
+                    device_name: state.device_name,
+                    now_ms: now_ms(),
+                    date: today(),
+                };
+                finish_join(
+                    &store,
+                    sink,
+                    &self.script_cache,
+                    mode,
+                    &self.backups_dir,
+                    &ctx,
+                )
+                .map(Some)
+            })
         });
         match self.guard(
             |error| {
@@ -829,9 +995,9 @@ impl SyncHost {
             },
             outcome,
         ) {
-            Some(outcome) => lock(&self.shared).reports.push(outcome.report),
-            // The choice stays open; nothing was stopped or started.
-            None => return,
+            Some(Some(outcome)) => lock(&self.shared).reports.push(outcome.report),
+            // Deferred, superseded or refused. Nothing was stopped or started.
+            _ => return,
         }
         if mode == JoinMode::KeepLocalOnly {
             self.tell(WorkerMsg::Stop);
@@ -875,16 +1041,70 @@ impl SyncHost {
     // MARK: View
 
     fn refresh_view(&self) {
-        let (state, conflicts, status) = {
-            let store = lock(&self.store);
+        let (phase, pending_account, mismatched, displayed) = {
+            let shared = lock(&self.shared);
+            let Some(view) = shared.view.as_ref() else {
+                return;
+            };
             (
-                store.sync_state().ok().flatten(),
-                store.open_conflicts().unwrap_or_default(),
-                store.outbox().unwrap_or_default(),
+                view.phase,
+                shared.pending_account.is_some(),
+                shared.mismatched_account.is_some(),
+                shared.displayed,
             )
         };
+        let portable = self.is_device_sync();
+        let (state, conflicts, counts, off, stamp) = {
+            let store = lock(&self.store);
+            let stamp = if portable {
+                store
+                    .change_stamp()
+                    .map(|s| (s, phase, pending_account, mismatched))
+            } else {
+                None
+            };
+            if stamp.is_some() && stamp == displayed {
+                return;
+            }
+            let state = store.sync_state();
+            let conflicts = store.open_conflicts();
+            let counts = store.outbox_counts();
+            let ok = state.is_ok() && conflicts.is_ok() && counts.is_ok();
+            (
+                state.ok().flatten(),
+                conflicts.unwrap_or_default(),
+                counts.unwrap_or_default(),
+                store.disabled_categories(),
+                if ok { stamp } else { None },
+            )
+        };
+        let enabled = state.as_ref().is_some_and(|s| s.enabled);
+        let prompt = if !enabled {
+            None
+        } else if mismatched || matches!(phase, Phase::Paused(PauseReason::AccountChanged)) {
+            Some(SyncPrompt::AccountChanged)
+        } else if matches!(phase, Phase::Paused(PauseReason::RemoteDataDeleted)) {
+            Some(SyncPrompt::RemoteDataDeleted)
+        } else if pending_account {
+            Some(SyncPrompt::ConfirmAccount)
+        } else if phase == Phase::AwaitingJoin {
+            let local_scripts = if portable {
+                0
+            } else {
+                self.applier
+                    .with_scripts(|sink| sink.all().map_or(0, |all| all.len()))
+            };
+            summarize(&lock(&self.store), local_scripts)
+                .ok()
+                .map(SyncPrompt::Join)
+        } else {
+            None
+        };
+        // Keep the old view readable while querying. Never overwrite a newer
+        // worker phase or hold the shared lock while waiting for SQLite.
         let mut shared = lock(&self.shared);
-        let Some(mut view) = shared.view.take() else {
+        shared.displayed = stamp.filter(|_| phase != Phase::AwaitingJoin || prompt.is_some());
+        let Some(view) = shared.view.as_mut() else {
             return;
         };
         let before = (
@@ -895,28 +1115,18 @@ impl SyncHost {
             view.last_send_ms,
             view.last_fetch_ms,
             view.enabled,
+            view.joined,
+            view.categories.clone(),
             view.prompt.clone(),
         );
-        view.enabled = state.as_ref().is_some_and(|s| s.enabled);
+        view.enabled = enabled;
+        view.joined = state.as_ref().is_some_and(|s| s.initial_sync_done);
         view.environment = state.as_ref().and_then(|s| s.environment.clone());
         view.device_name = state.as_ref().map(|s| s.device_name.clone());
         view.last_send_ms = state.as_ref().and_then(|s| s.last_send_ms);
         view.last_fetch_ms = state.as_ref().and_then(|s| s.last_fetch_ms);
-        use crate::store::sync::OutboxState;
-        view.pending = status
-            .iter()
-            .filter(|r| r.state == OutboxState::Pending)
-            .count();
-        view.held = status
-            .iter()
-            .filter(|r| r.state == OutboxState::Held)
-            .count();
-        view.blocked = status
-            .iter()
-            .filter(|r| r.state == OutboxState::Blocked)
-            .count();
+        (view.pending, view.held, view.blocked) = counts;
         view.conflicts = conflicts;
-        let off = lock(&self.store).disabled_categories();
         view.categories = Category::ALL
             .iter()
             .map(|c| (*c, !off.contains(c)))
@@ -925,27 +1135,10 @@ impl SyncHost {
             view.phase = Phase::Off;
             view.prompt = None;
         }
-        let pending_account = shared.pending_account.is_some();
-        let mismatched = shared.mismatched_account.is_some();
-        drop(shared);
-
-        view.prompt = if !view.enabled {
-            None
-        } else if mismatched || matches!(view.phase, Phase::Paused(PauseReason::AccountChanged)) {
-            Some(SyncPrompt::AccountChanged)
-        } else if matches!(view.phase, Phase::Paused(PauseReason::RemoteDataDeleted)) {
-            Some(SyncPrompt::RemoteDataDeleted)
-        } else if pending_account {
-            Some(SyncPrompt::ConfirmAccount)
-        } else if view.phase == Phase::AwaitingJoin {
-            let local_scripts = self
-                .applier
-                .with_scripts(|sink| sink.all().map_or(0, |all| all.len()));
-            let summary = summarize(&lock(&self.store), local_scripts).ok();
-            summary.map(SyncPrompt::Join)
-        } else {
-            None
-        };
+        if view.phase == phase {
+            view.prompt = prompt;
+        }
+        let changed_phase = enabled && view.phase != phase;
         let after = (
             view.pending,
             view.held,
@@ -954,12 +1147,12 @@ impl SyncHost {
             view.last_send_ms,
             view.last_fetch_ms,
             view.enabled,
+            view.joined,
+            view.categories.clone(),
             view.prompt.clone(),
         );
-        lock(&self.shared).view = Some(view);
-        // The worker sets the phase on its own while these are read here, so a frame can show a
-        // new phase beside an old count ("Up to date", "10 changes waiting"); one more frame fixes it.
-        if before != after {
+        drop(shared);
+        if changed_phase || before != after {
             (self.repaint)();
         }
     }
@@ -1024,6 +1217,7 @@ fn run_worker<T: SyncTransport>(
             if let Some(view) = shared.view.as_mut() {
                 view.phase = status.phase;
                 view.last_error = status.last_error.clone().or_else(|| apply_error.clone());
+                view.storage_percent = status.storage_percent;
                 view.cloud_deleted = status.cloud_deleted;
                 view.deleting = status.cloud_deleting;
                 view.delete_error = status.cloud_delete_error.clone();

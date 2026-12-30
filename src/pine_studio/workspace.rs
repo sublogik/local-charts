@@ -111,6 +111,67 @@ impl PineStudio {
         super::library::empty_library::library(ui, &mut self.cmds);
     }
 
+    /// Review replaces the code pane temporarily. The preview continues to receive
+    /// only the open editor's text, never the assistant's draft.
+    fn review_workspace(&mut self, ui: &mut Ui, input: &PreviewInput) {
+        let (Some(review), Some(proposal)) = (&self.ai.review, &self.ai.proposal) else {
+            self.ai.review = None;
+            return;
+        };
+        let blocked = self.error.is_some()
+            || self.exit_prompt.is_some()
+            || self.sheet.is_some()
+            || self.under_picker();
+        let cmds = RefCell::new(Vec::new());
+        let mut area = ui.available_rect_before_wrap();
+        if area.width() >= 940.0 && self.prefs.chart_visible {
+            let mut chart = area;
+            chart.min.x += (area.width() * 0.54).max(550.0);
+            area.max.x = chart.left() - 1.0;
+            let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(chart));
+            pane.set_clip_rect(ui.clip_rect().intersect(chart));
+            self.preview.mark_drawn();
+            super::preview::chart::chart(&mut pane, &mut self.preview, input, &cmds);
+            ui.painter()
+                .vline(area.right(), area.y_range(), (1.0, theme::separator()));
+        }
+        let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        pane.set_clip_rect(ui.clip_rect().intersect(area));
+        if !super::ai::review_view::has_room(&pane) {
+            if !blocked
+                && (ui.input(|input| input.key_pressed(egui::Key::Escape))
+                    || kit::sheet_button(&mut pane, tr!("Back to editor"), false, true).clicked())
+            {
+                self.ai_review_action(super::ai::review_view::ReviewAction::Close, ui.ctx());
+            }
+            return;
+        }
+        if blocked {
+            pane.disable();
+        }
+        let mut actions = super::ai::review_view::show(
+            &mut pane,
+            review,
+            proposal,
+            super::ai::review_view::File {
+                name: &input.name,
+                dirty: self
+                    .open
+                    .as_ref()
+                    .is_some_and(|open| open.editor.is_dirty()),
+                automatic: self.ai.prefs.auto_apply,
+            },
+        );
+        if !blocked {
+            if !cmds.borrow().is_empty() {
+                // The stale-preview banner opens Problems in the editor.
+                actions.push(super::ai::review_view::ReviewAction::Close);
+                self.cmds.extend(cmds.into_inner());
+            }
+            self.ai_review_frame(actions, ui.ctx());
+        }
+    }
+
     fn workspace_ui(&mut self, ui: &mut Ui) {
         let position = self.prefs.chart_position;
         let horizontal = position == ChartPosition::Left;
@@ -160,6 +221,10 @@ impl PineStudio {
             open.editor.set_runtime_problems(runtime);
         }
 
+        if self.ai.review.is_some() {
+            self.review_workspace(ui, &input);
+            return;
+        }
         let cmds = RefCell::new(Vec::new());
         let changed = Cell::new(false);
         let setup = self.ai_setup();

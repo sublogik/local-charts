@@ -1,10 +1,12 @@
 //! Passive chart silhouettes, never a source of market data. The preview has
 //! neither volume nor candle close times and cannot be consumed by a study,
-//! an order, a quote, a replay or an alert. A provider answer always wins.
+//! an order, a quote, a replay or an alert. A definitive provider answer always wins.
 use super::Connection;
 use crate::service::cache::disk::{self, DiskCache, Kind};
 use crate::service::notify::Notify;
 use crate::service::work_queue::{Pending, WorkQueue};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market_core::cache::{Budget, Class, Resident};
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol, lock::lock};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -21,16 +23,40 @@ const MAX_AGE: i64 = 3 * DAY;
 const REFRESH: i64 = 60_000;
 static FILES: WorkQueue = WorkQueue::new(1);
 
-#[derive(Default)]
+struct Held {
+    key: String,
+    saved_ms: i64,
+    picture: Resident<Picture>,
+    pending: Option<Arc<Picture>>,
+}
+
 struct Shelf {
     keep: AtomicBool,
     epoch: AtomicU64,
-    held: Mutex<VecDeque<Arc<Picture>>>,
+    held: Mutex<VecDeque<Held>>,
+    pool: Budget,
+}
+
+impl Default for Shelf {
+    fn default() -> Self {
+        Self {
+            keep: AtomicBool::new(false),
+            epoch: AtomicU64::new(0),
+            held: Mutex::default(),
+            pool: crate::service::cache::memory().clone(),
+        }
+    }
 }
 
 fn shelf() -> &'static Shelf {
     static SHELF: std::sync::OnceLock<Shelf> = std::sync::OnceLock::new();
     SHELF.get_or_init(Shelf::default)
+}
+
+/// Existing Gateway windows must not restore previews after a cache clear,
+/// a change of endpoint or a switch between Desktop and TWS.
+pub(crate) fn memory_epoch() -> u64 {
+    shelf().epoch.load(Ordering::Acquire)
 }
 
 pub(crate) fn enabled() -> bool {
@@ -89,12 +115,23 @@ impl Picture {
     }
 }
 
-#[derive(Clone)]
+/// A local Gateway that has not reopened its port yet can still reconnect.
+/// Refusals, sign-in and configuration problems need their own instructions.
+pub(crate) fn keeps_preview(error: &ProviderError) -> bool {
+    error.venue.source == DataSource::Ibkr
+        && matches!(
+            error.kind,
+            ErrorKind::Interrupted | ErrorKind::RateLimited | ErrorKind::NotListening
+        )
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Ticket {
     key: String,
     epoch: u64,
     generation: u64,
     persistent: bool,
+    window: Option<(String, local_charts_market_core::market::bucket::FoldPlan)>,
 }
 
 impl Shelf {
@@ -130,6 +167,10 @@ impl Shelf {
             epoch: self.epoch.load(Ordering::Acquire),
             generation: disk.generation(),
             persistent: self.keep.load(Ordering::Acquire) && disk.is_enabled(),
+            window: (!desktop && DataSource::Ibkr.is_continuous_future(market.as_str()))
+                .then(|| market.plan(tf))
+                .flatten()
+                .map(|plan| (market.as_str().to_owned(), plan)),
         })
     }
 
@@ -147,7 +188,43 @@ impl Shelf {
             .find(|p| {
                 p.key == ticket.key && (0..=MAX_AGE).contains(&now.saturating_sub(p.saved_ms))
             })
-            .cloned()
+            .and_then(|entry| entry.picture.get())
+    }
+
+    /// Replace only an older version. A late file read must never
+    /// overwrite a new answer from the provider.
+    fn insert(
+        &self,
+        entries: &mut VecDeque<Held>,
+        picture: &Arc<Picture>,
+        pending: bool,
+        saved: bool,
+    ) {
+        entries.retain(|entry| entry.key != picture.key && entry.picture.is_resident());
+        while entries.len() >= ENTRIES {
+            let Some(index) = entries.iter().rposition(|entry| !entry.picture.is_pinned()) else {
+                break;
+            };
+            entries.remove(index);
+        }
+        let bytes = size_of::<Picture>()
+            + picture.key.capacity()
+            + picture.key.len()
+            + picture.rows.capacity() * size_of::<(i64, [f64; 4])>();
+        entries.push_front(Held {
+            key: picture.key.clone(),
+            saved_ms: picture.saved_ms,
+            picture: self.pool.keep(
+                if saved {
+                    Class::SavedHistory
+                } else {
+                    Class::Candles
+                },
+                bytes,
+                picture.clone(),
+            ),
+            pending: pending.then(|| picture.clone()),
+        });
     }
 
     fn restore(&self, disk: &DiskCache, ticket: &Ticket, now: i64) -> Option<Arc<Picture>> {
@@ -156,7 +233,20 @@ impl Shelf {
         }
         let stored = disk.read_bounded(Kind::Candles, &ticket.key, 64 * 1024)?;
         let picture: Picture = serde_json::from_slice(&stored.bytes).ok()?;
-        (picture.valid(&ticket.key, now) && self.current(disk, ticket)).then(|| Arc::new(picture))
+        let mut entries = lock(&self.held);
+        if !picture.valid(&ticket.key, now) || !self.current(disk, ticket) {
+            return None;
+        }
+        if let Some(newer) = entries
+            .iter()
+            .find(|e| e.key == ticket.key && e.saved_ms >= picture.saved_ms)
+            && let Some(held) = newer.picture.get()
+        {
+            return held.valid(&ticket.key, now).then_some(held);
+        }
+        let picture = Arc::new(picture);
+        self.insert(&mut entries, &picture, false, true);
+        Some(picture)
     }
 
     fn remember(
@@ -166,11 +256,13 @@ impl Shelf {
         bars: &[Kline],
         now: i64,
     ) -> Option<Arc<Picture>> {
-        if bars.len() < 2
-            || self
-                .held(disk, ticket, now)
-                .is_some_and(|p| now.saturating_sub(p.saved_ms) < REFRESH)
-        {
+        // Let the full preview replace a continuous chart's short opening
+        // slice. Smaller increases and ordinary refreshes keep the throttle.
+        let kept = |p: &Picture| {
+            let fills_window = ticket.window.is_some() && p.rows.len() < BARS && bars.len() >= BARS;
+            !fills_window && now.saturating_sub(p.saved_ms) < REFRESH
+        };
+        if bars.len() < 2 || self.held(disk, ticket, now).is_some_and(|p| kept(&p)) {
             return None;
         }
         let picture = Arc::new(Picture {
@@ -186,27 +278,45 @@ impl Shelf {
         }
         let mut entries = lock(&self.held);
         if !self.current(disk, ticket)
-            || entries
-                .iter()
-                .any(|p| p.key == ticket.key && p.saved_ms >= now)
+            || entries.iter().any(|p| {
+                p.key == ticket.key
+                    && (p.saved_ms > now || p.picture.get().is_some_and(|held| kept(&held)))
+            })
         {
             return None;
         }
-        entries.retain(|p| p.key != ticket.key);
-        entries.push_front(picture.clone());
-        entries.truncate(ENTRIES);
+        self.insert(&mut entries, &picture, ticket.persistent, false);
         Some(picture)
     }
 
-    fn persist(&self, disk: &DiskCache, ticket: &Ticket, picture: &Picture) -> bool {
+    fn persist(&self, disk: &DiskCache, ticket: &Ticket, picture: &Arc<Picture>) -> bool {
         if !ticket.persistent || picture.key != ticket.key || !self.current(disk, ticket) {
             return false;
         }
-        let Ok(bytes) = serde_json::to_vec(picture) else {
+        // FILES serializes the writes. The jobs themselves can be
+        // enqueued in either order by two callers.
+        let owns = |entry: &Held| {
+            entry
+                .pending
+                .as_ref()
+                .is_some_and(|p| Arc::ptr_eq(p, picture))
+        };
+        if !lock(&self.held).iter().any(owns) {
+            return false;
+        }
+        let Ok(bytes) = serde_json::to_vec(&**picture) else {
             return false;
         };
-        self.current(disk, ticket)
-            && disk.write(Kind::Candles, &ticket.key, &bytes, ticket.generation)
+        if !self.current(disk, ticket)
+            || !disk.write(Kind::Candles, &ticket.key, &bytes, ticket.generation)
+        {
+            return false;
+        }
+        if let Some(entry) = lock(&self.held).iter_mut().find(|entry| owns(entry)) {
+            entry.picture.mark_saved();
+            entry.pending = None;
+        }
+        true
     }
 }
 
@@ -224,8 +334,52 @@ impl Ticket {
         )
     }
 
-    pub(crate) fn lookup(&self, notify: Notify) -> Option<Preview> {
-        let cached = shelf().held(disk::global(), self, crate::clock::now_ms());
+    /// A study, comparison or earlier chart might already have fetched the
+    /// current contract's history, without ever having saved a chart preview.
+    fn warm_window(&self, now: i64) -> Option<Arc<Picture>> {
+        let (ticker, plan) = self.window.as_ref()?;
+        // An hourly chart takes its bars from half hours. Keep that same grid
+        // and cap the work of a first frame even for a custom interval.
+        let count = plan.session_count(BARS).min(2_000);
+        let (saved_ms, bars) = crate::service::wiring::gateway::continuous_preview(
+            ticker,
+            plan.base(),
+            self.epoch,
+            now,
+            count,
+        )?;
+        let candles = bars
+            .into_iter()
+            .map(|b| b.candle(plan.base(), plan.grid()))
+            .collect::<Option<Vec<_>>>()?;
+        // Even a short window can begin partway through an hour.
+        let first = candles.first()?.open_time;
+        let rows = plan
+            .shape_since(candles, count, first, BARS)
+            .into_iter()
+            .map(|b| (b.open_time, [b.open, b.high, b.low, b.close]))
+            .collect();
+        let picture = Picture {
+            key: self.key.clone(),
+            saved_ms,
+            rows,
+        };
+        picture.valid(&self.key, now).then(|| Arc::new(picture))
+    }
+
+    pub(crate) fn lookup(&self, previous: Option<Preview>, notify: Notify) -> Option<Preview> {
+        // A forced provider refresh doesn't invalidate the passive picture.
+        // Preserve the original disk read even if history repeatedly fails first.
+        if let Some(previous) = previous
+            && previous.ticket == *self
+            && (previous.reading.is_some() || previous.picture().is_some())
+        {
+            return Some(previous);
+        }
+        let now = crate::clock::now_ms();
+        let cached = shelf()
+            .held(disk::global(), self, now)
+            .or_else(|| self.warm_window(now));
         let mut reading = None;
         if cached.is_none() {
             if !self.persistent {
@@ -261,6 +415,26 @@ pub(crate) struct Preview {
 }
 
 impl Preview {
+    /// Complete a simulated file read on demand, without touching the shared cache.
+    #[cfg(test)]
+    pub(crate) fn pending_sample(
+        market: &VenueSymbol,
+        tf: Timeframe,
+    ) -> (Self, impl FnOnce() -> bool + use<>) {
+        let ticket = Ticket::new(market, tf).expect("IBKR preview");
+        let mut picture = Picture::sample();
+        picture.key.clone_from(&ticket.key);
+        let (send, receive) = std::sync::mpsc::channel();
+        (
+            Self {
+                ticket,
+                cached: None,
+                reading: Some(Pending::from_receiver(receive)),
+            },
+            move || send.send(Some(Arc::new(picture))).is_ok(),
+        )
+    }
+
     pub(crate) fn poll(&mut self) {
         if let Some(picture) = self.reading.as_mut().and_then(|r| r.poll_or(|| None)) {
             self.reading = None;
@@ -318,6 +492,11 @@ mod tests {
         shelf.clear();
         let ticket = shelf.ticket(&market(), TF, &c, false, d).unwrap();
         assert!(shelf.held(d, &ticket, THEN + 1).is_none());
+        assert!(
+            !shelf.persist(d, &ticket, &picture),
+            "a new ticket cannot authorize an old job"
+        );
+        let picture = shelf.remember(d, &ticket, &samples(), THEN).unwrap();
         assert!(shelf.persist(d, &ticket, &picture));
         let read = shelf.restore(d, &ticket, THEN + 2 * DAY).unwrap();
         assert_eq!(read.rows, picture.rows);
@@ -394,5 +573,116 @@ mod tests {
         assert!(!shelf.persist(d, &ticket, &valid));
         assert!(shelf.restore(d, &ticket, THEN).is_none());
         assert!(shelf.held(d, &ticket, THEN).is_none());
+    }
+
+    #[test]
+    fn a_warm_hourly_continuous_window_can_draw_before_the_next_connection() {
+        use crate::service::chart_fixture::Roll;
+        use local_charts_market::venue::candles::CandleRequest;
+
+        const MCL: &str = "MCL@NYMEX.USD.CONTFUT.711280976";
+        let tf = Timeframe::HOUR_1;
+        let market = VenueSymbol::new(DataSource::Ibkr, MCL);
+        let desk = Roll::start(MCL, crate::clock::now_ms);
+        desk.fake.set_now(crate::clock::now_ms() / 1_000);
+        // A study fetched this window, but a chart has never saved a picture of it.
+        let bars = crate::service::fetch_candles(&CandleRequest::latest(&market, tf, 150)).unwrap();
+        assert_eq!(bars.len(), 150);
+        let asked = desk.fake.requests_of("historical").len();
+        desk.fake.disconnect_all();
+        let lookup = |tf| {
+            Ticket::new(&market, tf)
+                .unwrap()
+                .lookup(None, Notify::new(|| {}))
+        };
+        let preview = lookup(tf).expect("the Gateway still has this window");
+        let picture = preview.picture().expect("no worker or socket needed");
+        let last = bars.last().unwrap();
+        assert_eq!(
+            picture.rows.last(),
+            Some(&(last.open_time, [last.open, last.high, last.low, last.close]))
+        );
+        assert!(
+            lookup(Timeframe::MINUTE_5)
+                .as_ref()
+                .and_then(Preview::picture)
+                .is_none()
+        );
+        assert_eq!(desk.fake.requests_of("historical").len(), asked);
+    }
+
+    #[test]
+    fn a_full_hourly_answer_replaces_the_first_screen_before_the_next_minute() {
+        let temp = TempCache::new();
+        let disk = &temp.cache;
+        let shelf = Shelf::default();
+        shelf.keep.store(true, Ordering::Release);
+        let tf = Timeframe::HOUR_1;
+        let continuous = VenueSymbol::new(DataSource::Ibkr, "ES@CME.USD.CONTFUT.711280990");
+        let ticket = shelf
+            .ticket(&continuous, tf, &Connection::default(), false, disk)
+            .unwrap();
+        let mut full = samples();
+        for (i, bar) in full.iter_mut().enumerate() {
+            bar.open_time = i as i64 * tf.nominal_ms();
+            bar.close_time = bar.open_time + tf.nominal_ms() - 1;
+        }
+        let first = &full[full.len() - 150..];
+        let short = shelf.remember(disk, &ticket, first, THEN).unwrap();
+        let whole = shelf
+            .remember(disk, &ticket, &full, THEN + 1)
+            .expect("a 150-candle first paint must not suppress the full answer");
+        assert_eq!(whole.rows.len(), BARS);
+        assert!(!shelf.persist(disk, &ticket, &short));
+        assert!(shelf.persist(disk, &ticket, &whole));
+        assert!(shelf.remember(disk, &ticket, first, THEN + 2).is_none());
+        shelf.clear();
+        let cold = shelf
+            .ticket(&continuous, tf, &Connection::default(), false, disk)
+            .unwrap();
+        assert_eq!(
+            shelf.restore(disk, &cold, THEN + DAY).unwrap().rows,
+            whole.rows
+        );
+    }
+
+    #[test]
+    fn only_the_latest_successful_write_can_release_a_preview() {
+        let temp = TempCache::new();
+        let disk = &temp.cache;
+        let shelf = Shelf {
+            pool: Budget::new(0),
+            ..Default::default()
+        };
+        shelf.keep.store(true, Ordering::Release);
+        let ticket = shelf
+            .ticket(&market(), TF, &Connection::default(), false, disk)
+            .unwrap();
+        let old = shelf.remember(disk, &ticket, &samples(), THEN).unwrap();
+        let now = THEN + REFRESH;
+        let latest = shelf.remember(disk, &ticket, &samples(), now).unwrap();
+        let path = disk.directory(Kind::Candles).unwrap().join(&ticket.key);
+        std::fs::create_dir_all(&path).unwrap();
+        assert!(!shelf.persist(disk, &ticket, &latest));
+        drop(latest);
+        shelf.pool.trim();
+        let visible = shelf
+            .held(disk, &ticket, now)
+            .expect("failed save stays pinned");
+        assert_eq!(visible.saved_ms, now);
+        std::fs::remove_dir(&path).unwrap();
+        assert!(shelf.persist(disk, &ticket, &visible));
+        assert!(!shelf.persist(disk, &ticket, &old));
+        shelf.pool.trim();
+        assert!(shelf.held(disk, &ticket, now).is_some());
+        drop(visible);
+        shelf.pool.trim();
+        assert!(shelf.held(disk, &ticket, now).is_none());
+        let restored = shelf.restore(disk, &ticket, now).unwrap();
+        assert_eq!(restored.saved_ms, now);
+        assert!(Arc::ptr_eq(
+            &restored,
+            &shelf.held(disk, &ticket, now).unwrap()
+        ));
     }
 }

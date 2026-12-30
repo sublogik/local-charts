@@ -31,22 +31,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The badge letter (`f`unction, `v`ariable, `c`onstant, `n`amespace, `k`eyword, `t`ype,
-    /// `u`ser).
-    pub fn badge(self) -> char {
-        match self {
-            Self::User => 'u',
-            Self::Field => 'p',
-            Self::Method => 'm',
-            Self::Variable => 'v',
-            Self::Function => 'f',
-            Self::Namespace => 'n',
-            Self::Keyword => 'k',
-            Self::Type => 't',
-            Self::Constant => 'c',
-        }
-    }
-
     pub fn detail(self) -> &'static str {
         match self {
             Self::User => tr_c!("completion kind", "your symbol"),

@@ -1,5 +1,17 @@
 # Alerts and webhooks
 
+## Alerts beside a chart
+
+The Alerts bell in Quick Access toggles the current chart tab's panel. The shared right-side
+panel controls dock it, show it over the chart, or open it in a separate window. Select a price
+or script rule to edit it. The plus button starts a price alert for the focused chart. Search
+and History open the corresponding view in the existing Alerts window.
+
+The panel reads the published price rules, runtime health and Pine status mirror. It never
+owns an alert, marks a trigger as seen or requests data. The last price and distance require
+a current quote in the rule's unit. The small chart uses today's matching intraday candles
+already in the workspace. Closing the panel discards its list without stopping monitoring.
+
 ## Create and manage a Pine alert
 
 Choose **Create Script Alert** on an applied indicator or in Pine Studio, or choose a saved

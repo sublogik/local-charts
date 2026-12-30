@@ -95,6 +95,14 @@ pub struct Strip {
     live: bool,
     /// It has settings that are never copied, which the chooser then says.
     pub keeps_own: bool,
+    /// Only the members of one layout addition are offered. An unrelated
+    /// copy must not become a target via scope memory or matching inputs.
+    pub linked: bool,
+    /// Pending until Apply, just like a change to the interval list.
+    pub changing_link: bool,
+    /// Entering whole-layout mode creates fresh script copies on other charts.
+    /// Native indicators use their existing singleton or add it if missing.
+    layout_targets: Vec<Destination>,
 }
 
 impl Strip {
@@ -112,6 +120,9 @@ impl Strip {
             changed: false,
             live: false,
             keeps_own: false,
+            linked: false,
+            changing_link: false,
+            layout_targets: Vec::new(),
         };
         strip.some = strip.ticks();
         strip
@@ -120,6 +131,9 @@ impl Strip {
     /// Starts where the last indicator of this tab was applied to. A choice of charts is only
     /// taken up for the same indicator (`subject`) while the same ones are there.
     pub fn recall(&mut self, memory: &Memory, subject: &str) {
+        if self.linked {
+            return;
+        }
         match memory.reach {
             Reach::This => {}
             Reach::All if self.offers_all() => self.reach = Reach::All,
@@ -190,6 +204,40 @@ impl Strip {
     pub fn current(&self) -> Option<&Choice<Destination>> {
         let mut choices = self.places.iter().map(|place| &place.choice);
         choices.find(|choice| choice.id == self.here)
+    }
+
+    pub fn set_layout(&mut self, linked: bool, targets: Vec<Destination>) {
+        if self.linked != linked {
+            self.changing_link = false;
+            self.reach = Reach::This;
+            self.choosing = None;
+        }
+        self.linked = linked;
+        self.layout_targets = targets;
+    }
+
+    pub fn layout_switch(&mut self, ui: &mut Ui, script: bool) {
+        let mut whole = self.linked != self.changing_link;
+        if super::intervals::toggle(ui, tr!("Whole layout"), &mut whole) {
+            self.changing_link = whole != self.linked;
+        }
+        let hint = if self.linked {
+            tr!("Turn off to unlink just this chart and keep its settings.")
+        } else if script {
+            tr!("Add a linked copy to each other compatible chart. Existing copies stay separate.")
+        } else {
+            tr!("Link settings, style and timeframes across compatible charts in this layout.")
+        };
+        super::intervals::note(ui, hint);
+        ui.add_space(10.);
+        kit::divider(ui);
+        ui.add_space(10.);
+    }
+
+    pub fn timeframes(&self) -> impl Iterator<Item = local_charts_market_core::Timeframe> + '_ {
+        self.places
+            .iter()
+            .filter_map(|place| place.choice.market.as_ref().map(|(_, tf)| *tf))
     }
 
     pub fn read_from(&self) -> u64 {
@@ -289,6 +337,20 @@ impl Strip {
     }
 
     pub fn targets(&self) -> Vec<Destination> {
+        if self.changing_link {
+            if self.linked {
+                return vec![self.here];
+            }
+            return self.layout_targets.clone();
+        }
+        if self.linked {
+            return self
+                .places
+                .iter()
+                .filter(|p| p.offer == Offer::Free && !p.choice.id.adds())
+                .map(|p| p.choice.id)
+                .collect();
+        }
         if self.reach == Reach::Some {
             return self.some.selected();
         }
@@ -372,6 +434,9 @@ impl Strip {
     /// `reusable` whether any of that can go to another chart.
     pub fn can_apply(&self, edited: bool, reusable: bool) -> bool {
         let targets = self.targets();
+        if self.changing_link {
+            return !targets.is_empty();
+        }
         if targets.iter().all(|id| *id == self.here) {
             return !targets.is_empty();
         }
@@ -384,6 +449,22 @@ impl Strip {
     /// The strip itself; nothing in a tab where the settings have nowhere else to go. Returns
     /// whether where they go was changed.
     pub fn show(&mut self, ui: &mut Ui, reusable: bool) -> bool {
+        if self.linked && self.changing_link {
+            note(ui, tr!("This chart"));
+            return false;
+        }
+        if self.linked || self.changing_link {
+            let count = charts(&self.targets());
+            note(
+                ui,
+                &tr_n!(
+                    count,
+                    "Whole layout · {count} linked chart",
+                    "Whole layout · {count} linked charts"
+                ),
+            );
+            return false;
+        }
         let other_version = self.other_version();
         if !self.others() && self.missing() == 0 && other_version == 0 {
             return false;

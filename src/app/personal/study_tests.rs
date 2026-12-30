@@ -129,8 +129,8 @@ fn all_twelve_fixed_averages_follow_their_own_closes_on_every_view() {
             for (plot, count) in result.plots.iter().zip([20, 50, 100, 200]) {
                 let value = plot
                     .values
-                    .last()
-                    .copied()
+                    .iter()
+                    .next_back()
                     .flatten()
                     .unwrap_or_else(|| panic!("missing {count} {fixed} on {view}"));
                 let expected = prices[&fixed]
@@ -213,7 +213,7 @@ fn populated_fixed_averages_through_the_real_chart_provider() {
             let result = run.output();
             assert_eq!(result.plots.len(), 4);
             for (plot, length) in result.plots.iter().zip([20, 50, 100, 200]) {
-                let latest = plot.values.last().copied().flatten();
+                let latest = plot.values.iter().next_back().flatten();
                 assert!(
                     latest.is_some_and(|p| p.is_finite() && p > 0.0),
                     "missing {length} {} on {view}",
@@ -253,14 +253,14 @@ fn session_vwap_resets_at_eight_eastern_and_emas_track_the_active_bars() {
             out
         };
         let vwap = study("Session VWAP");
-        let prices = &vwap.plots[0].values;
+        let prices = &vwap.plots[0].values.to_vec();
         assert!((prices[2].unwrap() - bars[2].close).abs() < 1e-9);
         assert!((prices[3].unwrap() - (bars[2].close + bars[3].close) / 2.0).abs() < 1e-9);
         let ema = study("EMA 8 12 21");
         assert_eq!(ema.plots.len(), 3);
         for (plot, length) in ema.plots.iter().zip([8.0, 12.0, 21.0]) {
             let alpha = 2.0 / (length + 1.0);
-            for (index, pair) in plot.values.windows(2).enumerate().skip(22) {
+            for (index, pair) in plot.values.to_vec().windows(2).enumerate().skip(22) {
                 let expected = bars[index + 1].close * alpha + pair[0].unwrap() * (1.0 - alpha);
                 assert!((pair[1].unwrap() - expected).abs() < 1e-8);
             }

@@ -348,6 +348,21 @@ fn the_volume_profile_answers_on_its_rows() {
         .max_by(|a, b| a.width().total_cmp(&b.width()))
         .expect("a row of the profile");
     let on = pos2(row.right() - 3.0, row.center().y);
+    use crate::model::indicators::intervals::{Intervals, Rule};
+    BuiltIn::Vrvp.set_rule(
+        &mut harness.indicators,
+        Rule {
+            intervals: Intervals::Only([Timeframe::HOUR_1].into()),
+            link: None,
+        },
+    );
+    harness.card.set_timeframe(Timeframe::MINUTE_15);
+    assert_eq!(
+        middle_click(&mut harness, on),
+        None,
+        "an excluded profile must not intercept a click"
+    );
+    harness.card.set_timeframe(Timeframe::HOUR_1);
     answers(&mut harness, on, IndicatorKey::BuiltIn(BuiltIn::Vrvp));
 }
 

@@ -2,8 +2,8 @@
 //! are kept from this Mac's row. A conflict keeps the losing layout as a copy.
 
 use super::{
-    ConflictRecord, EntityKind, EntityLink, OutboxOp, Outcome, Projected, RemoteRecord, Side,
-    Stamp, Work, canonical_json, conflict_copy_name, merge, project_row_in, row_decodes,
+    ConflictRecord, EntityKind, EntityLink, OutboxOp, Outcome, Projected, RecordName, RemoteRecord,
+    Side, Stamp, Work, canonical_json, conflict_copy_name, merge, project_row_in, row_decodes,
     sha256_hex,
 };
 use crate::sync::engine::SyncError;
@@ -34,7 +34,16 @@ impl Work<'_> {
                         self.report.kept_local += 1;
                         return Ok(());
                     }
-                    Outcome::Resolved(record.value.clone())
+                    if !self.copied.contains(&local.hash)
+                        && self.drops_unknown_drawing(&id, &local.row, &record.value)?
+                    {
+                        Outcome::Conflict {
+                            winner: record.value.clone(),
+                            loser: local.projected_value.clone(),
+                        }
+                    } else {
+                        Outcome::Resolved(record.value.clone())
+                    }
                 } else {
                     let modified = self
                         .store
@@ -64,7 +73,15 @@ impl Work<'_> {
             }
         };
 
-        let existing = local.as_ref().map(|l| &l.row);
+        let origin = match &local {
+            None if record.is_derived_copy() => self.row_with_hash(
+                "saved_view",
+                EntityKind::Layout,
+                &record.record.origin_device,
+            )?,
+            _ => None,
+        };
+        let existing = local.as_ref().map(|l| &l.row).or(origin.as_ref());
         let mut copy: Option<(Value, bool)> = None;
         let ids = self.ids;
         // The cloud's portfolio cards name portfolios by their shared ids; this Mac stores its own.
@@ -97,6 +114,26 @@ impl Work<'_> {
         if !row_decodes("saved_view", &new_row.to_string()) {
             return self.keep(record, "invalid");
         }
+        // What a copy of this version has is deleted here. The rest only goes from this device.
+        if let Some(local) = &local
+            && !self.copied.contains(&local.hash)
+            && !matches!(copy, Some((_, true)))
+        {
+            for drawing in self.left_out(&id, &local.row, &new_row) {
+                self.let_go(&drawing)?;
+            }
+        }
+        // The journal derives the same layout id on every device. Only the one
+        // holding the losing version supplies its drawings, just as it does for
+        // the charts above. Other readers receive the copied rows via sync.
+        if let Some(original) = origin.as_ref().and_then(|row| row["id"].as_u64())
+            && let Some(derived) = new_row["id"].as_u64()
+        {
+            self.layout_copies
+                .entry(original)
+                .or_default()
+                .push(derived);
+        }
         let index = local.as_ref().map(|l| l.index);
         self.put_row("saved_view", index, new_row)?;
 
@@ -119,6 +156,84 @@ impl Work<'_> {
         Ok(())
     }
 
+    /// The drawings on the charts of this layout that `next` no longer has.
+    fn left_out(&self, id: &str, row: &Value, next: &Value) -> Vec<Projected> {
+        let charts: Vec<u64> = next
+            .get("charts")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|chart| chart.get("id")?.as_u64())
+            .collect();
+        let mut drawings = self.drawings_on(id, row);
+        drawings.retain(|drawing| {
+            let chart = drawing.sync_id.split('.').nth(1);
+            chart
+                .and_then(|chart| chart.parse().ok())
+                .is_some_and(|chart| !charts.contains(&chart))
+        });
+        drawings
+    }
+
+    /// Whether another device removed a chart of this layout without having seen a drawing on it.
+    /// The layout as it is here is then kept as a copy.
+    fn drops_unknown_drawing(
+        &self,
+        id: &str,
+        row: &Value,
+        next: &Value,
+    ) -> Result<bool, SyncError> {
+        for drawing in self.left_out(id, row, next) {
+            if self.unknown_to_deletion(&drawing)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Lets go of a drawing whose layout or chart was removed elsewhere, without deleting it there
+    /// as well: the device it was drawn on may have something to say about it.
+    fn let_go(&mut self, drawing: &Projected) -> Result<(), SyncError> {
+        let id = &drawing.sync_id;
+        self.set_aside_child(drawing)?;
+        self.store
+            .tombstone_entity(drawing.kind, id, id, self.ctx.now_ms)?;
+        Ok(self.store.cancel_outbox(drawing.kind, id)?)
+    }
+
+    fn drawings_on(&self, id: &str, row: &Value) -> Vec<Projected> {
+        project_row_in(self.ids, "saved_view", id, &row.to_string())
+            .into_iter()
+            .filter(|e| e.kind == EntityKind::LayoutDrawing)
+            .collect()
+    }
+
+    /// The row whose own payload has `hash`, without what belongs to this device alone.
+    fn row_with_hash(
+        &mut self,
+        table: &'static str,
+        kind: EntityKind,
+        hash: &str,
+    ) -> Result<Option<Value>, SyncError> {
+        let ids = self.ids;
+        Ok(self
+            .rows(table)?
+            .iter()
+            .find(|row| {
+                project_row_in(ids, table, &Self::row_id(row), &row.to_string())
+                    .iter()
+                    .any(|entity| entity.kind == kind && entity.hash == hash)
+            })
+            .cloned()
+            .map(|mut row| {
+                if let Some(row) = row.as_object_mut() {
+                    row.remove("last_opened_at_ms");
+                    row.remove("autosave");
+                }
+                row
+            }))
+    }
+
     /// Saves the losing version of a layout as a new, separately named layout.
     fn save_layout_copy(
         &mut self,
@@ -127,6 +242,9 @@ impl Work<'_> {
         from_local: bool,
     ) -> Result<(), SyncError> {
         let Some(object) = row.as_object_mut() else {
+            return Ok(());
+        };
+        let Some(original) = object.get("id").and_then(Value::as_u64) else {
             return Ok(());
         };
         let new_id = crate::model::watchlist::new_id();
@@ -151,6 +269,7 @@ impl Work<'_> {
         }
         let local_payload = from_local.then(|| row.to_string().into_bytes());
         self.put_row("saved_view", None, row)?;
+        self.layout_copies.entry(original).or_default().push(new_id);
         Ok(self.store.record_conflict(
             &ConflictRecord {
                 entity: EntityKind::Layout,
@@ -166,50 +285,57 @@ impl Work<'_> {
         )?)
     }
 
-    pub(super) fn delete_layout(&mut self, id: &str) -> Result<(), SyncError> {
+    pub(super) fn delete_layout(
+        &mut self,
+        name: &RecordName,
+        as_of_ms: i64,
+        delete_seq: Option<i64>,
+    ) -> Result<(), SyncError> {
         let kind = EntityKind::Layout;
+        let id = name.id.as_str();
         if !self.table_writable("saved_view")? {
-            self.report.inboxed += 1;
-            return Ok(());
+            return self.keep_deletion_at(name, as_of_ms, delete_seq);
         }
         let meta = self.store.entity_meta(kind, id)?;
         let Some(local) = self.find_local(kind, id)? else {
             self.store.tombstone_entity(kind, id, id, self.ctx.now_ms)?;
             return Ok(());
         };
-        let drawings: Vec<Projected> =
-            project_row_in(self.ids, "saved_view", id, &local.row.to_string())
-                .into_iter()
-                .filter(|e| e.kind == EntityKind::LayoutDrawing)
-                .collect();
-        let edited_since = meta
+        let mut drawings = self.drawings_on(id, &local.row);
+        drawings.extend(self.shared_on(id)?);
+        let mut edited_since = meta
             .as_ref()
             .is_none_or(|m| m.synced_hash.as_deref() != Some(local.hash.as_str()))
             || self
                 .store
                 .outbox_entry(kind, id)?
                 .is_some_and(|row| row.op == OutboxOp::Upsert);
+        // Drawing on it is editing it.
+        for drawing in &drawings {
+            edited_since = edited_since || self.unknown_to_deletion(drawing)?;
+        }
         if edited_since {
             // An edit beats a delete: the layout and its drawings come back from this Mac.
-            self.store.forget_synced(kind, id)?;
-            self.store.queue_entity_upsert(kind, id, id)?;
+            if let Ok(layout_id) = id.parse::<u64>() {
+                self.kept_layouts.insert(layout_id);
+            }
+            self.store.keep_pending_children_of(name)?;
+            self.bring_back(kind, id)?;
             for drawing in &drawings {
-                let id = &drawing.sync_id;
-                self.store.forget_synced(EntityKind::LayoutDrawing, id)?;
-                self.store
-                    .queue_entity_upsert(EntityKind::LayoutDrawing, id, id)?;
+                self.bring_back(drawing.kind, &drawing.sync_id)?;
             }
             self.report.kept_local += 1;
-            self.follow_layout(id, true)?;
             return Ok(());
         }
-        self.follow_layout(id, false)?;
         for drawing in &drawings {
-            self.set_aside_child(drawing)?;
-            let id = &drawing.sync_id;
-            self.store
-                .tombstone_entity(EntityKind::LayoutDrawing, id, id, self.ctx.now_ms)?;
-            self.store.cancel_outbox(EntityKind::LayoutDrawing, id)?;
+            if drawing.kind == EntityKind::SyncedDrawing {
+                // One the cloud holds still stays, unseen until the layout is back.
+                if self.is_gone(drawing) {
+                    self.drop_synced(&drawing.sync_id)?;
+                }
+                continue;
+            }
+            self.let_go(drawing)?;
         }
         self.store.tombstone_entity(kind, id, id, self.ctx.now_ms)?;
         self.store.cancel_outbox(kind, id)?;

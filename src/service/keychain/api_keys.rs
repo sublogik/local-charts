@@ -469,6 +469,15 @@ impl<C: CredentialPair> CredentialsStore<C> {
 #[derive(Clone, Copy, Debug)]
 pub struct ApiKeyItem(Scope);
 
+pub(crate) const FINNHUB_KEY: ApiKeyItem = ApiKeyItem(Scope {
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.Finnhub"
+    } else {
+        "es.nico.degenview.finnhub"
+    },
+    shared_group: false,
+});
+
 const MASSIVE_KEY: ApiKeyItem = ApiKeyItem(Scope {
     service: "LocalCharts.Massive",
     shared_group: false,
@@ -563,6 +572,11 @@ impl ApiKeyStore {
     pub fn tiingo() -> &'static Self {
         static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
         STORE.get_or_init(|| Self::with_backend(TIINGO_KEY, default_backend()))
+    }
+
+    pub fn finnhub() -> &'static Self {
+        static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
+        STORE.get_or_init(|| Self::with_backend(FINNHUB_KEY, default_backend()))
     }
 
     /// IBKR Desktop's token, as the app saves it. Nothing outside `service` reads it.

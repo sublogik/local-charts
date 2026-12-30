@@ -597,7 +597,7 @@ fn bars_pattern(
         let look = match pattern.mode {
             BarsMode::Candles => CandleLook::Body {
                 // A rising candle is hollow-ish, a falling one solid, in the one colour.
-                fill: if close <= open {
+                fill: if bar[3] >= bar[0] {
                     [color[0], color[1], color[2], color[3] / 3]
                 } else {
                     color

@@ -46,12 +46,13 @@ impl CandleSource for MetaTrader {
                     .before(symbol, plan.base(), end_ms, wanted)
                     .map_err(failed)?;
                 let full = rows.len() >= wanted;
+                let before_retain = rows.len();
                 rows.retain(|row| row.open_time >= start_ms);
                 Ok(if start_ms <= 0 {
                     plan.shape(rows, wanted, max)
                 } else {
-                    // Bars older than the range were left out, or the read stopped inside it.
-                    let cut = full || rows.len() < wanted;
+                    // Only discard the leading bucket when the read stopped full inside it.
+                    let cut = full && rows.len() == before_retain;
                     let requested = if cut { rows.len() } else { wanted };
                     plan.shape_since(rows, requested, start_ms, max)
                 })

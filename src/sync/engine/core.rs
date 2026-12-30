@@ -56,7 +56,7 @@ const SCAN_LOCAL: &str = "look for changes made on this Mac";
 /// A batch id that is never acknowledged; see `SyncCore::hold_checkpoint`.
 const CHECKPOINT_HELD: u64 = u64::MAX;
 
-/// Entries handed to the engine per stage command.
+/// Edits handed to the engine per stage command. Deletes all go in one: see `Store::outbox_due`.
 const STAGE_BATCH: usize = 100;
 
 /// The record that names the data iCloud holds: `{"id": …}`, made once by the first Mac that has
@@ -107,6 +107,16 @@ pub struct RemoteRecord {
     pub system_fields: Vec<u8>,
 }
 
+impl RemoteRecord {
+    /// Whether this is the copy every reader of a workspace derives from the layout version that
+    /// lost to another. No device uploaded it, and its origin is the hash of that version.
+    pub fn is_derived_copy(&self) -> bool {
+        self.system_fields.is_empty()
+            && self.record.name.kind == EntityKind::Layout
+            && self.record.origin_device.len() == 64
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteBatch {
     pub id: u64,
@@ -136,6 +146,8 @@ pub struct Status {
     pub last_send_ms: Option<i64>,
     pub last_fetch_ms: Option<i64>,
     pub last_error: Option<String>,
+    /// How much of the shared storage's room is used, where it has a fixed amount.
+    pub storage_percent: Option<u8>,
     /// iCloud confirmed that this Mac's request to delete all DegenView data there is done.
     pub cloud_deleted: bool,
     /// A deletion was requested and iCloud has not answered yet.
@@ -202,6 +214,14 @@ pub struct SyncCore<T: SyncTransport> {
     /// Sends in a row the engine could not carry out at all, and when the next may start.
     send_failures: i64,
     send_hold_until_ms: i64,
+    /// Until when new changes are gathered instead of sent, after an upload that sent all there
+    /// was (see `SyncTransport::upload_interval_ms`).
+    gather_until_ms: i64,
+    /// The last pass left changes over for the next one: they are not new.
+    backlog: bool,
+    /// The user asked for a sync: nothing is gathered until everything queued is sent.
+    send_all: bool,
+    storage_percent: Option<u8>,
     /// The latest time the clock has shown, to notice when it is set back.
     clock_seen_ms: i64,
     /// Uploads in a row that failed for no reason the engine recognises. A few are noise; a run of
@@ -271,6 +291,10 @@ impl<T: SyncTransport> SyncCore<T> {
             store_error_what: None,
             send_failures: 0,
             send_hold_until_ms: 0,
+            gather_until_ms: 0,
+            backlog: false,
+            send_all: false,
+            storage_percent: None,
             clock_seen_ms: 0,
             failure_streak: 0,
             fetch_error: None,
@@ -320,6 +344,10 @@ impl<T: SyncTransport> SyncCore<T> {
             return;
         }
         self.started = true;
+        // Session batch ids restart at 1: drop any unapplied marks left by an earlier process.
+        if self.unapplied.is_empty() {
+            let _ = lock(&self.store).clear_all_delete_marks();
+        }
         // A pause is this session's: only an unanswered question about deleted data outlasts it.
         self.pause = lock(&self.store)
             .cloud_data_deleted()
@@ -431,9 +459,22 @@ impl<T: SyncTransport> SyncCore<T> {
         // The worker also calls this on its five-minute poll, so rows an older build wrote without
         // queuing them are found within one interval.
         self.reconcile_needed = true;
+        self.send_all = true;
         self.follow_clock(true);
+        self.recheck_account();
         self.request_fetch();
         self.pump();
+    }
+
+    fn recheck_account(&mut self) {
+        if self.started && matches!(self.account, Account::Unavailable) {
+            self.transport.send(TransportCommand::AccountCheck);
+        }
+    }
+
+    fn wait_for_account(&mut self) {
+        self.account = Account::Unavailable;
+        self.forget_inflight();
     }
 
     /// Waits are kept as times of day. Once the clock is set back they lie far ahead, so they are
@@ -464,6 +505,7 @@ impl<T: SyncTransport> SyncCore<T> {
     /// Looks for other Macs' changes without scanning local rows. CloudKit pushes reach a
     /// Developer ID app only now and then, so the host calls this often.
     pub fn poll(&mut self) {
+        self.recheck_account();
         self.start_fetch(true);
     }
 
@@ -652,13 +694,28 @@ impl<T: SyncTransport> SyncCore<T> {
         })
     }
 
+    /// Whether changes made since the last upload still wait for more to go with them.
+    fn gathering(&mut self, now: i64) -> bool {
+        if self.send_all {
+            let sent = !self.reconcile_needed
+                && lock(&self.store)
+                    .outbox_counts()
+                    .is_ok_and(|(pending, ..)| pending == 0);
+            self.send_all = !sent;
+            return false;
+        }
+        // Not after the clock was set back.
+        let left = self.gather_until_ms - now;
+        !self.backlog && left > 0 && left <= self.transport.upload_interval_ms()
+    }
+
     /// Stages every due outbox entry that is not already on its way, and sends.
     pub fn pump(&mut self) {
         if !self.can_upload() {
             return;
         }
         let now = self.now();
-        if now < self.send_hold_until_ms {
+        if now < self.send_hold_until_ms || self.gathering(now) {
             return;
         }
         let device = self.state().map(|s| s.device_id).unwrap_or_default();
@@ -683,26 +740,56 @@ impl<T: SyncTransport> SyncCore<T> {
         // A delete is final in the cloud, so it goes only once a fetch asked for after it was
         // queued has been applied, with no other still unanswered: an edit made elsewhere is
         // seen first and wins. Nor while a fetch from the start is still owed: it may bring
-        // some of them back.
-        let may_delete = self.fetch_mark.is_none()
-            && self.unapplied.is_empty()
-            && lock(&self.store).refetch_owed() == 0;
+        // some of them back. Nor before what arrived while its category was off is applied.
+        // While one has to wait so do the others: a drawing is deleted together with its layout.
+        let settled = self.fetch_mark.is_none() && self.unapplied.is_empty();
+        let last_delete = due.iter().rfind(|row| row.op == OutboxOp::Delete);
+        let may_delete =
+            settled && last_delete.is_some_and(|row| row.seq <= self.applied_through) && {
+                let store = lock(&self.store);
+                store.refetch_owed() == 0
+                    && store.category_catching_up().is_ok_and(|waiting| !waiting)
+            };
         let mut wants_fetch = false;
         let mut staged = Vec::new();
+        let mut edits = 0;
+        self.backlog = false;
         for row in due {
             if self.inflight.contains_key(&row.seq)
                 || busy.contains(&(row.kind, row.sync_id.clone()))
             {
                 continue;
             }
-            if row.op == OutboxOp::Delete && !(may_delete && row.seq <= self.applied_through) {
+            // An edit of something that is gone there waits in the same way: to go at once would
+            // say it was made knowing of the deletion, and bring back only what was edited.
+            let may_go = match row.op {
+                OutboxOp::Delete => may_delete,
+                OutboxOp::Upsert => {
+                    settled || row.last_error.as_deref() != Some(crate::store::sync::OUTBOX_UNKNOWN)
+                }
+            };
+            let waits = row.op == OutboxOp::Delete
+                || row.last_error.as_deref() == Some(crate::store::sync::OUTBOX_UNKNOWN);
+            if waits && !(may_go && row.seq <= self.applied_through) {
                 wants_fetch |= row.seq > self.fetched_through;
                 continue;
             }
-            if staged.len() >= STAGE_BATCH {
-                break;
+            if row.op == OutboxOp::Upsert {
+                if edits >= STAGE_BATCH {
+                    self.backlog = true;
+                    continue;
+                }
+                edits += 1;
             }
             if let Some((change, hash, payload)) = self.build(&row, &device) {
+                if let Some(payload) = &payload
+                    && merge_of(row.kind, &row.sync_id) == Merge::ThreeWay
+                {
+                    let noted = lock(&self.store).note_sent(row.kind, &row.sync_id, payload);
+                    if let Err(error) = noted {
+                        self.note_store_error("note an upload", &error);
+                    }
+                }
                 self.inflight.insert(
                     row.seq,
                     Inflight {
@@ -751,15 +838,29 @@ impl<T: SyncTransport> SyncCore<T> {
         };
         let system_fields = meta.as_ref().and_then(|m| m.system_fields.clone());
         match row.op {
-            OutboxOp::Delete => Some((
-                StagedChange {
-                    outbox_seq: row.seq,
-                    name,
-                    op: StagedOp::Delete,
-                },
-                None,
-                None,
-            )),
+            OutboxOp::Delete => {
+                // Check and cancel under one guard. The match keeps its receiver
+                // alive through the arm, so locking the store again would block.
+                let store = lock(&self.store);
+                match store.entity_is_unreadable(row.kind, &row.sync_id) {
+                    Ok(true) => {
+                        let _ =
+                            store.cancel_unreadable_delete(row.kind, &row.sync_id, Some(row.seq));
+                        return None;
+                    }
+                    Ok(false) => {}
+                    Err(_) => return None,
+                }
+                Some((
+                    StagedChange {
+                        outbox_seq: row.seq,
+                        name,
+                        op: StagedOp::Delete { system_fields },
+                    },
+                    None,
+                    None,
+                ))
+            }
             OutboxOp::Upsert => {
                 let entity = match load? {
                     Load::Found(entity) => entity,
@@ -844,6 +945,7 @@ impl<T: SyncTransport> SyncCore<T> {
                         .last_error
                         .take()
                         .filter(|(kind, _)| *kind != ErrorKind::Network);
+                    self.recheck_account();
                     self.request_fetch();
                 }
             }
@@ -852,6 +954,7 @@ impl<T: SyncTransport> SyncCore<T> {
                 self.on_fetch_failed(id, kind, message)
             }
             TransportEvent::SendFailed { kind, message } => self.on_send_failed(kind, message),
+            TransportEvent::StorageUse { percent } => self.storage_percent = Some(percent),
         }
         self.pump();
         self.take_effects()
@@ -955,7 +1058,7 @@ impl<T: SyncTransport> SyncCore<T> {
                 self.on_zone_missing_for_send();
             }
             Disposition::StaleToken => self.restart_from_scratch(),
-            Disposition::WaitForAccount => self.account = Account::Unavailable,
+            Disposition::WaitForAccount => self.wait_for_account(),
             // Failed only because another record of the batch did.
             _ if failure.kind == ErrorKind::BatchFailed => {}
             _ => self.dataset_retry_ms = now + DATASET_RETRY_MS,
@@ -1056,6 +1159,11 @@ impl<T: SyncTransport> SyncCore<T> {
             self.on_error(kind, message);
         }
         self.forget_inflight();
+        if kind == ErrorKind::AccountUnavailable {
+            // `wait_for_account()` already paused uploads until the account returns; do not add a
+            // send-failure backoff that would delay resuming once signed back in.
+            return;
+        }
         let delay = super::outbox::backoff_ms(self.send_failures, 0, None);
         self.send_failures = self.send_failures.saturating_add(1);
         self.send_hold_until_ms = self.now() + delay;
@@ -1082,7 +1190,7 @@ impl<T: SyncTransport> SyncCore<T> {
     /// Does what an error of this kind calls for. False when there is nothing to do but tell.
     fn recover_from(&mut self, kind: ErrorKind) -> bool {
         match classify(kind, 0, 0, None) {
-            Disposition::WaitForAccount => self.account = Account::Unavailable,
+            Disposition::WaitForAccount => self.wait_for_account(),
             Disposition::StaleToken => self.restart_from_scratch(),
             Disposition::EnsureZone if self.pause.is_none() => self.on_zone_missing(),
             _ => return false,
@@ -1245,12 +1353,27 @@ impl<T: SyncTransport> SyncCore<T> {
                         origin_device: record.record.origin_device.clone(),
                         modified_ms: record.record.modified_ms,
                         server_modified_ms: record.record.server_modified_ms,
+                        event_seq: None,
                     },
                     now,
                 );
                 if let Err(error) = kept {
                     failed = Some(error);
                 }
+            }
+            // A deletion says something only of what this device has held as well: when it left
+            // this workspace and is now joining it again.
+            let kept = store.agreed_when_left().and_then(|agreed| {
+                deletions
+                    .iter()
+                    .filter(|name| agreed.contains_key(&name.render()))
+                    .try_for_each(|name| {
+                        let seq = store.next_sync_event_seq()?;
+                        store.put_inbox(&InboxRecord::deletion(name, now, seq), now)
+                    })
+            });
+            if let Err(error) = kept {
+                failed = Some(error);
             }
             drop(store);
             if let Some(error) = failed {
@@ -1260,6 +1383,12 @@ impl<T: SyncTransport> SyncCore<T> {
         }
         let id = self.next_batch;
         self.next_batch += 1;
+        if !deletions.is_empty() {
+            let recorded = lock(&self.store).record_delete_delivery(id, &deletions, now);
+            if let Err(error) = recorded {
+                self.hold_checkpoint(&super::SyncError::Store(error));
+            }
+        }
         self.unapplied.insert(id, deletions.clone());
         self.effects.push(Effect::RemoteChanges(RemoteBatch {
             id,
@@ -1296,6 +1425,7 @@ impl<T: SyncTransport> SyncCore<T> {
                     origin_device: raw.origin_device.clone(),
                     modified_ms: raw.modified_ms,
                     server_modified_ms: raw.server_modified_ms,
+                    event_seq: None,
                 },
                 now,
             )
@@ -1328,20 +1458,45 @@ impl<T: SyncTransport> SyncCore<T> {
             }
             Verdict::Accept(value) => {
                 // Our own upload coming back, or a duplicate delivery: already what we hold.
-                let known = lock(&self.store)
-                    .entity_meta(record.name.kind, &record.name.id)
-                    .ok()
-                    .flatten();
-                if known.is_some_and(|meta| {
-                    !meta.deleted
-                        && meta.synced_hash.as_deref() == Some(sha256_hex(&record.payload).as_str())
-                }) {
+                let (known, local_unreadable) = {
+                    let store = lock(&self.store);
+                    let known = store
+                        .entity_meta(record.name.kind, &record.name.id)
+                        .ok()
+                        .flatten();
+                    let unreadable = known.is_some()
+                        && store
+                            .entity_is_unreadable(record.name.kind, &record.name.id)
+                            .unwrap_or(true);
+                    (known, unreadable)
+                };
+                if !local_unreadable
+                    && known.is_some_and(|meta| {
+                        !meta.deleted
+                            && meta.synced_hash.as_deref()
+                                == Some(sha256_hex(&record.payload).as_str())
+                    })
+                    && !self
+                        .unapplied
+                        .values()
+                        .any(|removed| removed.contains(&record.name))
+                {
+                    // A same-content recreation supersedes any deletion waiting for an unreadable
+                    // row to clear.
+                    let cleared = lock(&self.store).remove_inbox_if_reason(
+                        &record.name.render(),
+                        &[super::apply::DELETE_PENDING],
+                    );
+                    if let Err(error) = cleared {
+                        self.hold_checkpoint(&super::SyncError::Store(error));
+                    }
                     // The same content, perhaps saved again since (changed, then changed back):
                     // held is this save now, or a copy from in between would pass for newer.
-                    if record.server_modified_ms.is_some()
-                        && let Err(error) = self.hold_version(&record, &system_fields)
-                    {
-                        self.hold_checkpoint(&error);
+                    if record.server_modified_ms.is_some() {
+                        let held = lock(&self.store).hold_version(&record, &system_fields);
+                        if let Err(error) = held {
+                            self.hold_checkpoint(&error);
+                        }
                     }
                     return None;
                 }
@@ -1352,17 +1507,6 @@ impl<T: SyncTransport> SyncCore<T> {
                 })
             }
         }
-    }
-
-    /// iCloud holds what this Mac does, as `record`.
-    fn hold_version(&self, record: &SyncRecord, system_fields: &[u8]) -> rusqlite::Result<()> {
-        let version = CloudVersion {
-            system_fields,
-            server_modified_ms: record.server_modified_ms,
-        };
-        let store = lock(&self.store);
-        store.set_system_fields(record.name.kind, &record.name.id, version)?;
-        store.adopt_revision(record.name.kind, &record.name.id, record.revision)
     }
 
     /// A catch-up from scratch ran to the end. What iCloud no longer lists was deleted while this
@@ -1378,6 +1522,14 @@ impl<T: SyncTransport> SyncCore<T> {
         self.fetch_in_flight = false;
         self.fetch_completed = true;
         self.forget_fetch_failures();
+        // The storage answers again, and no upload is left whose failure would still be true.
+        if matches!(self.last_error, Some((ErrorKind::Network, _)))
+            && lock(&self.store)
+                .outbox_counts()
+                .is_ok_and(|(pending, ..)| pending == 0)
+        {
+            self.last_error = None;
+        }
         // A late answer to a fetch asked before the marked one vouches for nothing queued since.
         if let Some((first, mark)) = self.fetch_mark
             && id >= first
@@ -1395,6 +1547,9 @@ impl<T: SyncTransport> SyncCore<T> {
         let Some(seen) = self.stale_seen.take() else {
             return;
         };
+        if self.transport.explicit_deletions_only() {
+            return;
+        }
         let known = lock(&self.store).synced_entities().unwrap_or_default();
         let missing: Vec<RecordName> = known
             .iter()
@@ -1417,6 +1572,11 @@ impl<T: SyncTransport> SyncCore<T> {
         }
         let id = self.next_batch;
         self.next_batch += 1;
+        let now = self.now();
+        let recorded = lock(&self.store).record_delete_delivery(id, &missing, now);
+        if let Err(error) = recorded {
+            self.note_store_error("record remote deletions", &error);
+        }
         self.unapplied.insert(id, missing.clone());
         self.effects.push(Effect::RemoteChanges(RemoteBatch {
             id,
@@ -1516,6 +1676,9 @@ impl<T: SyncTransport> SyncCore<T> {
         let now = self.now();
         if !saved.is_empty() || !deleted.is_empty() {
             self.send_failures = 0;
+            if !self.backlog {
+                self.gather_until_ms = now + self.transport.upload_interval_ms();
+            }
             // The zone took it, so an earlier refusal for want of one is out of date. Judged
             // later, it would take what has been confirmed since for items the zone lost.
             self.zone_check = None;
@@ -1561,6 +1724,15 @@ impl<T: SyncTransport> SyncCore<T> {
                             )
                             .err(),
                     );
+                    match store
+                        .remove_inbox_if_reason(&name.render(), &[super::apply::DELETE_PENDING])
+                    {
+                        Ok(removed) if removed > 0 => {
+                            failed.extend(store.keep_pending_children_of(&name).err());
+                        }
+                        Ok(_) => {}
+                        Err(error) => failed.push(error),
+                    }
                     if let Some(sent) = sent {
                         match keep_landed_child(&store, &name, &sent, done.version(), now) {
                             Ok(kept) => copied |= kept,
@@ -1677,11 +1849,16 @@ impl<T: SyncTransport> SyncCore<T> {
             }
             Disposition::Recreate => {
                 let store = lock(&self.store);
-                let _ = store.clear_system_fields(row.kind, &row.sync_id);
-                let _ = store.retry_now(row.seq);
+                // Fetched since, and nothing was said of it: it is made again.
+                if row.last_error.as_deref() == Some(crate::store::sync::OUTBOX_UNKNOWN) {
+                    let _ = store.clear_system_fields(row.kind, &row.sync_id);
+                    let _ = store.retry_now(row.seq);
+                } else {
+                    let _ = store.await_news_of(row.seq);
+                }
             }
             Disposition::Block => self.block(row.seq, &failure.message),
-            Disposition::WaitForAccount => self.account = Account::Unavailable,
+            Disposition::WaitForAccount => self.wait_for_account(),
             Disposition::StaleToken => self.restart_from_scratch(),
             Disposition::Conflict => self.on_conflict(&row, entry, failure),
         }
@@ -1723,15 +1900,38 @@ impl<T: SyncTransport> SyncCore<T> {
                 system_fields: &fields,
                 server_modified_ms: record.server_modified_ms,
             };
-            let _ = store.ack_saved(row.seq, row.kind, &row.sync_id, &hash, version, now);
-            let _ = store.adopt_revision(row.kind, &row.sync_id, record.revision);
+            let mut failed = Vec::new();
+            failed.extend(
+                store
+                    .ack_saved(row.seq, row.kind, &row.sync_id, &hash, version, now)
+                    .err(),
+            );
+            failed.extend(
+                store
+                    .adopt_revision(row.kind, &row.sync_id, record.revision)
+                    .err(),
+            );
             let mut copied = false;
             if let Some(name) = RecordName::new(row.kind, row.sync_id.clone()) {
-                copied = keep_landed_child(&store, &name, &record.payload, version, now)
-                    .unwrap_or(false);
-                let _ = self.outlives_removal(&store, &name);
+                match store.remove_inbox_if_reason(&name.render(), &[super::apply::DELETE_PENDING])
+                {
+                    Ok(removed) if removed > 0 => {
+                        failed.extend(store.keep_pending_children_of(&name).err());
+                    }
+                    Ok(_) => {}
+                    Err(error) => failed.push(error),
+                }
+                match keep_landed_child(&store, &name, &record.payload, version, now) {
+                    Ok(kept) => copied = kept,
+                    Err(error) => failed.push(error),
+                }
+                failed.extend(self.outlives_removal(&store, &name).err());
             }
+            failed.extend(store.set_last_send(now).err());
             drop(store);
+            // As for an upload that was answered: the failure that hid the answer is over.
+            self.send_failures = 0;
+            self.finish_upload_bookkeeping(failed);
             if copied {
                 self.apply_waiting_records();
             }
@@ -1758,6 +1958,32 @@ impl<T: SyncTransport> SyncCore<T> {
                     )
             });
         let store = lock(&self.store);
+        // An earlier version sent from here, whose confirmation was lost: this goes over it.
+        if let Verdict::Accept(value) = validate(&record)
+            && store
+                .recognise_own(&record, &value, &fields)
+                .unwrap_or_default()
+        {
+            let _ = store.retry_now(row.seq);
+            return;
+        }
+        // A delete of just this version was refused for its tag, or with the layout it goes with. That
+        // layout answers for itself, and takes this along if it stays.
+        if row.op == OutboxOp::Delete
+            && let Verdict::Accept(value) = validate(&record)
+            && meta.as_ref().is_some_and(|meta| {
+                let hash = sha256_hex(&crate::sync::record::project::canonical_json(&value));
+                meta.synced_hash == Some(hash)
+            })
+        {
+            let version = CloudVersion {
+                system_fields: &fields,
+                server_modified_ms: record.server_modified_ms,
+            };
+            let _ = store.set_system_fields(row.kind, &row.sync_id, version);
+            let _ = store.retry_now(row.seq);
+            return;
+        }
         // This exact cloud version was already merged in (an upload staged before the merge went
         // out with the old change tag): merging it again would only repeat the work, and for a
         // keep-both entity add a second conflict copy. Take its tag and send what is stored now.
@@ -1797,8 +2023,12 @@ impl<T: SyncTransport> SyncCore<T> {
                 crate::store::sync::OUTBOX_MERGING,
             );
         } else {
-            // The cloud's version wins (and an edit always beats a local delete).
-            let _ = store.remove_outbox(row.seq);
+            // The cloud's version wins (and an edit always beats a local delete, with all that was
+            // deleted along with it).
+            let _ = match row.op {
+                OutboxOp::Delete => store.withdraw_delete(row.kind, &row.sync_id),
+                OutboxOp::Upsert => store.remove_outbox(row.seq),
+            };
         }
         drop(store);
         if let Verdict::Accept(value) = validate(&record) {
@@ -1822,7 +2052,7 @@ impl<T: SyncTransport> SyncCore<T> {
     pub fn status(&self) -> Status {
         let store = lock(&self.store);
         let state = store.sync_state().ok().flatten();
-        let outbox = store.outbox().unwrap_or_default();
+        let outbox = store.outbox_enabled().unwrap_or_default();
         let conflicts = store.open_conflict_count().unwrap_or(0);
         drop(store);
         let count = |wanted: OutboxState| outbox.iter().filter(|r| r.state == wanted).count();
@@ -1841,7 +2071,9 @@ impl<T: SyncTransport> SyncCore<T> {
             last_error: self
                 .failing()
                 .or(self.last_error.as_ref())
+                .or(self.fetch_error.as_ref())
                 .map(|(_, message)| message.clone()),
+            storage_percent: self.storage_percent,
             cloud_deleted: self.cloud_delete == CloudDelete::Confirmed,
             cloud_deleting: self.cloud_delete == CloudDelete::Requested,
             cloud_delete_error: self.cloud_delete_error.clone(),
@@ -1966,6 +2198,7 @@ fn keep_landed_child(
             origin_device: meta.origin_device,
             modified_ms: now,
             server_modified_ms: version.server_modified_ms,
+            event_seq: None,
         },
         now,
     )

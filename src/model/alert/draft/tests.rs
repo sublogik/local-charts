@@ -131,14 +131,16 @@ fn crossing_suggests_levels_on_both_sides_and_warns_about_neither() {
     let offsets = state.offset_options();
     assert_eq!(
         offsets.iter().map(TargetOffset::label).collect::<Vec<_>>(),
-        ["−5%", "−1%", "+1%", "+5%"]
+        ["−5%", "−3%", "−1%", "0%", "+1%", "+3%", "+5%"]
     );
     assert_eq!(
         offsets
             .iter()
             .map(|offset| offset.target_text.as_str())
             .collect::<Vec<_>>(),
-        ["950.00", "990.00", "1010.00", "1050.00"]
+        [
+            "950.00", "970.00", "990.00", "1000.00", "1010.00", "1030.00", "1050.00"
+        ]
     );
     for level in ["900", "1000", "1100"] {
         state.target = level.into();
@@ -216,6 +218,64 @@ fn a_saved_alert_reopens_exactly_as_it_was_made() {
 }
 
 #[test]
+fn switching_a_saved_market_only_carries_over_independent_choices() {
+    use local_charts_market_core::market::session::SessionMode;
+    let mut saved = PriceAlert::new(asset(), AlertCondition::rises_by(5., 80.), 7);
+    saved.unit = PriceUnit::Converted(AlertCurrency::Eur);
+    saved.note = "note".into();
+    saved.frequency = AlertFrequency::EveryTime;
+    saved.watch.session = Some(SessionMode::Regular);
+    saved.watch.filters = vec![Filter::Above(90.)];
+    saved.previous_value = Some(79.);
+    saved.progress.close = Some(79.);
+    let mut edit = PriceAlertDraft::new(asset(), Some(saved.clone()));
+    edit.set_current_price(Some(83.));
+    assert!(!edit.switch_market(asset()));
+    assert_eq!(edit.current_price(), Some(83.));
+    edit.target = "75".into();
+    let other = AlertAsset::from_instrument(InstrumentId::new(DataSource::Coinbase, "ETH-USD"));
+    assert!(edit.switch_market(other.clone()));
+    assert_eq!(
+        edit.existing(),
+        Some(&saved),
+        "deletion is of the saved rule"
+    );
+    assert_eq!(edit.unit(), PriceUnit::Quote);
+    assert!(edit.current_price().is_none() && edit.target.is_empty());
+    assert!(edit.result(9).is_none(), "wait for the new reference");
+    edit.set_current_price(Some(200.));
+    let changed = edit.result(10).unwrap();
+    assert_eq!((changed.id, changed.created_at_ms), (saved.id, 7));
+    assert_eq!(changed.asset, other);
+    assert_eq!(changed.condition, AlertCondition::rises_by(5., 200.));
+    assert_eq!(changed.note, "note");
+    assert_eq!(changed.frequency, saved.frequency);
+    assert_eq!(changed.watch.session, None);
+    assert!(changed.watch.filters.is_empty());
+    assert_eq!(changed.previous_value, None);
+    assert_eq!(changed.progress.close, None);
+}
+
+#[test]
+fn a_drawing_or_watchlist_is_not_a_single_replaceable_market() {
+    let mut draft = state();
+    draft.set_group(Some(1));
+    assert!(!draft.can_switch_market());
+    draft.set_group(None);
+    draft.watch.measure = Measure::Fibonacci {
+        level: 42.,
+        ratio: 0.5,
+    };
+    assert!(
+        !draft.switch_market(AlertAsset::from_instrument(InstrumentId::new(
+            DataSource::Coinbase,
+            "ETH-USD"
+        )))
+    );
+    assert_eq!(draft.asset(), &asset());
+}
+
+#[test]
 fn webhooks_off_means_none_even_if_some_were_picked() {
     let mut state = state();
     state.target = "100".into();
@@ -237,27 +297,77 @@ fn webhooks_off_means_none_even_if_some_were_picked() {
 }
 
 #[test]
-fn quick_targets_sit_on_the_side_the_alert_watches() {
+fn quick_targets_use_the_latest_price_on_either_side_for_each_crossing_direction() {
     let mut state = state();
     assert!(
         state.offset_options().is_empty(),
         "no price, no suggestions"
     );
-    state.set_current_price(Some(1_000.0));
-    let up = state.offset_options();
-    assert_eq!(
-        up.iter().map(TargetOffset::label).collect::<Vec<_>>(),
-        ["+1%", "+2%", "+5%", "+10%"]
-    );
-    assert_eq!(up[0].target_text, "1010.00");
-    assert_eq!(up[3].target_text, "1100.00");
-    state.direction = Direction::Below;
-    let down = state.offset_options();
-    assert_eq!(down[0].label(), "−1%");
-    assert_eq!(down[0].target_text, "990.00");
-    // Every suggestion parses back as a usable target.
-    state.target = down[2].target_text.clone();
-    assert!((state.parsed_target().unwrap() - 950.0).abs() < 1e-9);
+    state.set_current_price(Some(100.));
+    state.set_current_price(Some(200.));
+    for direction in [Direction::Above, Direction::Below, Direction::Crossing] {
+        state.direction = direction;
+        let offsets = state.offset_options();
+        assert_eq!(
+            offsets
+                .iter()
+                .map(|offset| offset.percent)
+                .collect::<Vec<_>>(),
+            [-5, -3, -1, 0, 1, 3, 5],
+            "{direction:?}"
+        );
+        for (offset, expected) in offsets
+            .into_iter()
+            .zip([190., 194., 198., 200., 202., 206., 210.])
+        {
+            state.target = offset.target_text;
+            assert_eq!(state.condition().unwrap().target(), Some(expected));
+        }
+    }
+}
+
+#[test]
+fn percentage_shortcuts_save_the_requested_level_even_when_yen_displays_whole_units() {
+    let asset = AlertAsset::from_instrument(InstrumentId::new(DataSource::Binance, "DOGEUSDT"));
+    let mut draft = PriceAlertDraft::new(asset, None);
+    draft.set_unit(PriceUnit::Converted(AlertCurrency::Jpy));
+    for (price, percent, expected, direction) in [
+        (10.10, 3, 10.403, Direction::Above),
+        (10.90, -3, 10.573, Direction::Below),
+        (10.00, 1, 10.1, Direction::Crossing),
+        (10.00, -1, 9.9, Direction::Above),
+        (10.10, -5, 9.595, Direction::Below),
+        (10.10, 5, 10.605, Direction::Crossing),
+    ] {
+        draft.direction = direction;
+        draft.set_current_price(Some(price));
+        draft.target = draft
+            .offset_options()
+            .into_iter()
+            .find(|choice| choice.percent == percent)
+            .unwrap()
+            .target_text;
+        let saved = draft.result(1).expect("a valid target");
+        let level = saved.condition.target().unwrap();
+        assert!(
+            (level - expected).abs() < 1e-12,
+            "{price} {percent}% saved {level}"
+        );
+        assert_eq!(draft.direction, direction);
+    }
+}
+
+#[test]
+fn zero_percent_keeps_the_whole_quote_even_if_its_display_is_rounded() {
+    let mut state = state();
+    state.set_current_price(Some(1_234.56789));
+    state.target = state
+        .offset_options()
+        .into_iter()
+        .find(|o| o.percent == 0)
+        .unwrap()
+        .target_text;
+    assert_eq!(state.parsed_target(), state.current_price());
 }
 
 #[test]
@@ -284,7 +394,6 @@ fn the_hint_warns_when_the_price_is_already_past_the_level() {
     assert_eq!(state.target_hint(), None);
     state.target = "90".into();
     state.set_current_price(None);
-    state.current_price = None;
     assert_eq!(state.target_hint(), None, "no price, no hint");
 }
 
@@ -330,6 +439,19 @@ fn the_price_is_the_live_quote_in_the_chosen_unit() {
     };
     assert_eq!(price(Some(&stale), PriceUnit::Quote), None);
     assert_eq!(price(None, PriceUnit::Quote), None);
+    let mut draft = state();
+    draft.feed_quote(Some(&quote), &rates);
+    draft.feed_quote(Some(&stale), &rates);
+    assert_eq!(
+        draft.current_price(),
+        None,
+        "stale prices cannot arm a new alert"
+    );
+    assert_eq!(
+        draft.reference,
+        Some(100.),
+        "the percentage reference stays fixed"
+    );
 }
 
 #[test]
@@ -411,7 +533,8 @@ fn a_series_of_your_own_takes_a_level_of_zero_or_less() {
         .into_iter()
         .map(|offset| offset.target_text)
         .collect();
-    assert!(levels[0].starts_with("-49.5"), "{levels:?}");
+    assert!(levels[0].starts_with("-52.5"), "{levels:?}");
+    assert!(levels[4].starts_with("-49.5"), "{levels:?}");
 }
 
 #[test]
@@ -500,4 +623,48 @@ fn a_sound_switched_off_saves_none_and_keeps_the_choice_in_the_sheet() {
     state.sound_enabled = false;
     assert_eq!(state.result(1).unwrap().sound_choice, None);
     assert_eq!(state.picked_sound, tick);
+}
+
+#[test]
+fn a_watchlist_percentage_needs_no_shared_price_and_editing_preserves_the_policy() {
+    use crate::model::alert::watch::Cadence;
+    let mut draft = state();
+    draft.direction = Direction::Falls;
+    draft.percent = "5".into();
+    assert!(draft.result(100).is_none());
+    draft.set_group(Some(5));
+    draft.watch.cadence = Cadence::Close;
+    draft.watch.pause_seconds = 300;
+    draft.watch.filters.push(Filter::VolumeAtLeast(150.));
+    draft.schedule = Some(Default::default());
+    draft.expires_in_days = Some(2);
+    let saved = draft.result(100).unwrap();
+    assert!(saved.watch.scheduled);
+    assert_eq!(saved.watch.expires_at_ms, Some(172_800_100));
+    let mut edit = PriceAlertDraft::new(asset(), Some(saved.clone()));
+    assert_eq!(edit.result(1_000).unwrap().watch, saved.watch);
+    assert!(edit.result(172_800_100).is_none());
+    edit.set_group(None);
+    assert!(edit.result(1_000).is_none());
+    edit.set_current_price(Some(10.));
+    assert_eq!(edit.result(1_000).unwrap().condition.target(), Some(9.5));
+}
+
+#[test]
+fn volume_and_filters_require_valid_numbers_and_replayable_bars() {
+    let mut draft = state();
+    draft.watch.measure = Measure::Volume;
+    draft.target = "1200".into();
+    assert_eq!(draft.result(20).unwrap().condition.target(), Some(1200.));
+    draft.set_unit(PriceUnit::Converted(AlertCurrency::Eur));
+    assert!(draft.result(20).is_none());
+    draft.set_unit(PriceUnit::Quote);
+    for invalid in [
+        Filter::VolumeAtLeast(-1.),
+        Filter::Below(f64::NAN),
+        Filter::Above(f64::INFINITY),
+    ] {
+        draft.watch.filters = vec![invalid];
+        assert!(draft.result(20).is_none());
+    }
 }

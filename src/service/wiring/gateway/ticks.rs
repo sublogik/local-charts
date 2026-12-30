@@ -16,7 +16,7 @@ use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::MarketDataType;
 use ibapi::market_data::realtime::TickTypes;
 use ibapi::subscriptions::SubscriptionItem;
-use local_charts_market::ports::gateway::Error;
+use local_charts_market::ports::gateway::{Error, MarketDataKind};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::ibkr_listing;
 use std::collections::HashMap;
@@ -67,11 +67,15 @@ struct Line {
 impl Line {
     fn ask(&self, reader: u64, wake: impl FnOnce() -> Notify) {
         let now = Instant::now();
+        let wake = wake();
         *lock(&self.asked) = now;
-        lock(&self.readers)
-            .entry(reader)
-            .and_modify(|held| held.0 = now)
-            .or_insert_with(|| (now, wake()));
+        let mut readers = lock(&self.readers);
+        if let Some(held) = readers.get_mut(&reader) {
+            held.0 = now;
+            held.1 = wake;
+        } else {
+            readers.insert(reader, (now, wake));
+        }
     }
 
     fn tell(&self) {
@@ -93,7 +97,6 @@ impl Lines {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn open(&self) -> usize {
         lock(&self.0)
             .values()
@@ -168,9 +171,16 @@ pub(super) fn feed(
 fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
     let contract = quoted_contract(gateway, ticker)?;
     let midpoint = ibkr_listing::parse(ticker).is_some_and(|listing| listing.uses_midpoint());
-    let (stream, _request): (Subscription<TickTypes>, Request) = gateway
-        .dispatch(Kind::Quote, |client| {
-            client.market_data(&contract).subscribe()
+    let (stream, _request): (Subscription<TickTypes>, Request) =
+        gateway.dispatch(Kind::Quote, |client| {
+            let request = client.market_data(&contract);
+            if midpoint || contract.security_type == Some(SecurityType::Crypto) {
+                request.subscribe()
+            } else {
+                request
+                    .generic_ticks([ibapi::market_data::realtime::GenericTick::RT_TRADE_VOLUME])
+                    .subscribe()
+            }
         })?;
     let opened = Instant::now();
     let mut tape = Tape::new(midpoint);
@@ -179,45 +189,26 @@ fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
         && lock(&line.asked).elapsed() < IDLE
         && opened.elapsed() < FRONT_FOR
     {
-        match stream.next_timeout(WAIT) {
-            Some(Ok(SubscriptionItem::Data(tick))) => {
-                let was = tape.delayed;
-                let price = tape.take(tick).map(|price| LivePrice {
-                    price,
-                    at_ms: (gateway.patience.now_ms)(),
-                });
-                if price.is_some() {
-                    taken = None;
-                    gateway.data_may_be_back(true);
-                }
-                if price.is_some() || tape.delayed != was {
-                    {
-                        let mut feed = lock(&line.feed);
-                        feed.delayed = tape.delayed;
-                        feed.price = price.or(feed.price).filter(|_| !tape.delayed);
-                    }
-                    line.tell();
-                }
-            }
+        let tick = match stream.next_timeout(WAIT) {
+            Some(Ok(SubscriptionItem::Data(tick))) => tick,
             Some(Ok(SubscriptionItem::Notice(notice)))
                 if notice.code == lookup::DELAYED_DATA_NOTICE =>
             {
-                tape.delayed = true;
-                lock(&line.feed).delayed = true;
-                line.tell();
+                TickTypes::MarketDataType(MarketDataType::Delayed)
             }
             // The request stays open, for the prices to resume on. The first is the last there was.
             Some(Ok(SubscriptionItem::Notice(notice))) if notice.code == COMPETING_SESSION => {
-                tape.begun = false;
+                tape.pause();
                 taken = Some(Instant::now());
                 gateway.taken.note();
                 lock(&line.feed).price = None;
                 line.tell();
+                continue;
             }
             Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
                 return Err(gateway.meter.refused(notice.code, notice.message));
             }
-            Some(Ok(_)) => {}
+            Some(Ok(_)) => continue,
             Some(Err(error)) => {
                 return Err(gateway
                     .meter
@@ -226,7 +217,26 @@ fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
             None if stream.is_terminated() => return Err(Error::Disconnected),
             // The next ask opens the line again, which finds out whether the data is still away.
             None if taken.is_some_and(|since| since.elapsed() >= ASK_TAKEN_AGAIN) => break,
-            None => gateway.data_may_be_back(false),
+            None => {
+                gateway.data_may_be_back(false);
+                continue;
+            }
+        };
+        if let TickTypes::String(value) = &tick
+            && value.tick_type == TickType::RtTrdVolume
+            && tape.mode == Some(MarketDataKind::Realtime)
+        {
+            gateway
+                .alert_prices
+                .trade(ticker, &value.value, (gateway.patience.now_ms)());
+        }
+        if let Some(feed) = tape.update(tick, gateway.patience.now_ms) {
+            if feed.price.is_some() {
+                taken = None;
+                gateway.data_may_be_back(true);
+            }
+            *lock(&line.feed) = feed;
+            line.tell();
         }
     }
     Ok(())
@@ -257,7 +267,8 @@ fn quoted_contract(gateway: &TwsGateway, ticker: &str) -> Result<Contract, Error
 /// Reads prices out of the program's ticks.
 struct Tape {
     midpoint: bool,
-    delayed: bool,
+    /// No mode yet is different from one the program reported but we did not recognize.
+    mode: Option<MarketDataKind>,
     /// The first trade is the last one there was when the line opened, which can be hours old.
     begun: bool,
     bid: Option<f64>,
@@ -268,25 +279,58 @@ impl Tape {
     fn new(midpoint: bool) -> Self {
         Self {
             midpoint,
-            delayed: false,
+            mode: None,
             begun: false,
             bid: None,
             ask: None,
         }
     }
 
+    fn delayed(&self) -> bool {
+        self.mode.is_some_and(MarketDataKind::is_delayed)
+    }
+
+    fn reset(&mut self, mode: Option<MarketDataKind>) {
+        *self = Self {
+            mode,
+            ..Self::new(self.midpoint)
+        };
+    }
+
+    /// Prices can resume after a competing session without another mode message. An explicit
+    /// frozen, unknown or delayed feed still needs confirmation before its prices count.
+    fn pause(&mut self) {
+        self.reset(self.mode.filter(|kind| *kind != MarketDataKind::Realtime));
+    }
+
+    /// A change of feed withdraws the previous price, even when it brings no new price.
+    fn update(&mut self, tick: TickTypes, now_ms: fn() -> i64) -> Option<LiveFeed> {
+        let previous = self.mode;
+        let price = self.take(tick).map(|price| LivePrice {
+            price,
+            at_ms: now_ms(),
+        });
+        (price.is_some() || previous != self.mode).then_some(LiveFeed {
+            price,
+            delayed: self.delayed(),
+            ..LiveFeed::default()
+        })
+    }
+
     /// The price `tick` brings, if it is one that was made now.
     fn take(&mut self, tick: TickTypes) -> Option<f64> {
         let (kind, price) = match tick {
             TickTypes::MarketDataType(kind) => {
-                self.delayed = matches!(
-                    kind,
-                    MarketDataType::Delayed | MarketDataType::DelayedFrozen
-                );
-                // The one after a pause is the last there was, as the first is.
-                self.begun = false;
+                self.reset(Some(lookup::map_market_data_type(kind)));
                 return None;
             }
+            _ if signals_delay(&tick) => {
+                if !self.delayed() {
+                    self.reset(Some(MarketDataKind::Delayed));
+                }
+                return None;
+            }
+            _ if !matches!(self.mode, None | Some(MarketDataKind::Realtime)) => return None,
             TickTypes::Price(tick) => (tick.tick_type, tick.price),
             TickTypes::PriceSize(tick) => (tick.price_tick_type, tick.price),
             _ => return None,
@@ -305,10 +349,165 @@ impl Tape {
             _ => None,
         }?;
         let first = !std::mem::replace(&mut self.begun, true);
-        (!first && !self.delayed).then_some(made)
+        (!first).then_some(made)
     }
 
     fn middle(&self) -> Option<f64> {
         Some((self.bid? + self.ask?) * 0.5)
+    }
+}
+
+/// The program can identify a delayed line by its ticks alone.
+fn signals_delay(tick: &TickTypes) -> bool {
+    use lookup::is_delayed_tick;
+    match tick {
+        TickTypes::Price(t) => is_delayed_tick(t.tick_type),
+        TickTypes::PriceSize(t) => {
+            is_delayed_tick(t.price_tick_type) || is_delayed_tick(t.size_tick_type)
+        }
+        TickTypes::Size(t) => is_delayed_tick(t.tick_type),
+        TickTypes::String(t) => is_delayed_tick(t.tick_type),
+        TickTypes::Generic(t) => is_delayed_tick(t.tick_type),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ibapi::market_data::realtime::TickPrice;
+
+    fn tick(kind: TickType, price: f64) -> TickTypes {
+        TickTypes::Price(TickPrice {
+            tick_type: kind,
+            price,
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn frozen_or_unknown_prices_never_move_a_live_candle() {
+        for mode in [MarketDataType::Frozen, MarketDataType::Unknown(99)] {
+            let mut tape = Tape::new(false);
+            tape.take(TickTypes::MarketDataType(mode));
+            assert_eq!(tape.take(tick(TickType::Last, 100.)), None);
+            assert_eq!(tape.take(tick(TickType::Last, 101.)), None);
+            // A real-time line starts with the last price there was. Only its next trade is new.
+            tape.take(TickTypes::MarketDataType(MarketDataType::Realtime));
+            assert_eq!(tape.take(tick(TickType::Last, 102.)), None);
+            assert_eq!(tape.take(tick(TickType::Last, 103.)), Some(103.));
+        }
+    }
+
+    #[test]
+    fn a_delayed_tick_identifies_the_feed_without_a_mode_or_notice() {
+        let mut tape = Tape::new(false);
+        assert_eq!(tape.take(tick(TickType::DelayedLast, 99.)), None);
+        assert!(tape.delayed());
+        tape.take(TickTypes::MarketDataType(MarketDataType::Realtime));
+        assert!(!tape.delayed());
+        assert_eq!(tape.take(tick(TickType::Last, 100.)), None);
+        assert_eq!(tape.take(tick(TickType::Last, 101.)), Some(101.));
+    }
+
+    #[test]
+    fn a_live_midpoint_never_uses_a_frozen_side() {
+        let mut tape = Tape::new(true);
+        tape.take(TickTypes::MarketDataType(MarketDataType::Frozen));
+        tape.take(tick(TickType::Ask, 105.));
+        tape.take(TickTypes::MarketDataType(MarketDataType::Realtime));
+        assert_eq!(tape.take(tick(TickType::Bid, 100.)), None);
+        assert_eq!(tape.take(tick(TickType::Bid, 101.)), None);
+        assert_eq!(tape.take(tick(TickType::Ask, 103.)), None);
+        assert_eq!(tape.take(tick(TickType::Bid, 102.)), Some(102.5));
+    }
+
+    #[test]
+    fn every_non_live_mode_withdraws_the_held_price_at_once() {
+        use ibapi::market_data::realtime::TickPriceSize;
+        for (change, delayed) in [
+            (TickTypes::MarketDataType(MarketDataType::Frozen), false),
+            (
+                TickTypes::MarketDataType(MarketDataType::Unknown(99)),
+                false,
+            ),
+            (TickTypes::MarketDataType(MarketDataType::Delayed), true),
+            (
+                TickTypes::MarketDataType(MarketDataType::DelayedFrozen),
+                true,
+            ),
+            (tick(TickType::DelayedLast, 99.), true),
+            (
+                TickTypes::PriceSize(TickPriceSize {
+                    price_tick_type: TickType::Last,
+                    size_tick_type: TickType::DelayedLastSize,
+                    price: 102.,
+                    size: 1.,
+                    ..Default::default()
+                }),
+                true,
+            ),
+        ] {
+            let mut tape = Tape::new(false);
+            tape.update(TickTypes::MarketDataType(MarketDataType::Realtime), || 1);
+            assert_eq!(tape.update(tick(TickType::Last, 100.), || 2), None);
+            let live = tape.update(tick(TickType::Last, 101.), || 3).unwrap();
+            assert_eq!(
+                live.price,
+                Some(LivePrice {
+                    price: 101.,
+                    at_ms: 3
+                })
+            );
+            let withdrawn = tape.update(change, || 4).expect("withdraw the live price");
+            assert_eq!(withdrawn.price, None);
+            assert_eq!(withdrawn.delayed, delayed);
+            assert_eq!(tape.update(tick(TickType::Last, 103.), || 5), None);
+            assert_eq!(tape.update(tick(TickType::Last, 104.), || 6), None);
+        }
+    }
+
+    #[test]
+    fn an_unmarked_line_still_updates_after_its_first_price() {
+        let mut tape = Tape::new(false);
+        assert_eq!(tape.take(tick(TickType::Last, 100.)), None);
+        assert_eq!(tape.take(tick(TickType::Last, 101.)), Some(101.));
+        tape.pause();
+        assert_eq!(tape.take(tick(TickType::Last, 102.)), None);
+        assert_eq!(tape.take(tick(TickType::Last, 103.)), Some(103.));
+    }
+}
+
+#[cfg(test)]
+mod watcher_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn re_asking_refreshes_the_wake_target_for_a_moved_tab() {
+        let line = Line {
+            asked: Mutex::new(Instant::now()),
+            feed: Mutex::new(LiveFeed::default()),
+            readers: Mutex::new(HashMap::new()),
+            stopped: AtomicBool::new(false),
+            ended: Mutex::new(None),
+        };
+        let a = Arc::new(AtomicUsize::new(0));
+        let b = Arc::new(AtomicUsize::new(0));
+        let a_ref = Arc::clone(&a);
+        let b_ref = Arc::clone(&b);
+        line.ask(1, move || {
+            Notify::new(move || {
+                a_ref.fetch_add(1, Ordering::SeqCst);
+            })
+        });
+        line.ask(1, move || {
+            Notify::new(move || {
+                b_ref.fetch_add(1, Ordering::SeqCst);
+            })
+        });
+        line.tell();
+        assert_eq!(a.load(Ordering::SeqCst), 0);
+        assert_eq!(b.load(Ordering::SeqCst), 1);
     }
 }

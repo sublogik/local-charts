@@ -5,9 +5,26 @@
 //! changed nothing about an account queues nothing, and a burst of fills queues one upload.
 
 use super::*;
-use crate::model::paper::PaperTradingSnapshot;
+use crate::model::paper::{
+    PaperAccount, PaperClosedTrade, PaperFill, PaperJournalEntry, PaperOrder, PaperOrderEvent,
+    PaperPosition, PaperTradingSnapshot,
+};
 use crate::sync::record::paper::{COLLECTIONS, Parts, project};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+/// Whether every row of the account is one this version can read back.
+pub(crate) fn paper_parts_decodes(parts: &Parts) -> bool {
+    fn all<T: serde::de::DeserializeOwned>(rows: &[Value]) -> bool {
+        rows.iter().all(|row| T::deserialize(row).is_ok())
+    }
+    PaperAccount::deserialize(&parts.account).is_ok()
+        && all::<PaperOrder>(&parts.rows[0])
+        && all::<PaperFill>(&parts.rows[1])
+        && all::<PaperPosition>(&parts.rows[2])
+        && all::<PaperOrderEvent>(&parts.rows[3])
+        && all::<PaperClosedTrade>(&parts.rows[4])
+        && all::<PaperJournalEntry>(&parts.rows[5])
+}
 
 /// How long a changed account waits before it uploads, so a burst of fills sends once.
 pub const UPLOAD_DEBOUNCE_MS: i64 = 5_000;
@@ -248,22 +265,33 @@ impl Store {
         Ok(Some(parts))
     }
 
-    /// Every stored account as the entity it syncs as.
-    pub(super) fn stored_paper_entities(&self) -> rusqlite::Result<Vec<Projected>> {
+    /// Every readable stored account as the entity it syncs as, plus the local ids of any stored
+    /// accounts this version cannot read back.
+    pub(super) fn stored_paper_entities(
+        &self,
+    ) -> rusqlite::Result<(Vec<Projected>, HashSet<String>)> {
         let ids = self.id_space();
         let mut statement = self.connection.prepare("SELECT id FROM paper_account")?;
         let accounts = statement
             .query_map([], |row| row.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut entities = Vec::new();
+        let mut unreadable = HashSet::new();
         for id in accounts {
-            if let Some(parts) = self.paper_parts(&id)?
-                && let Some(entity) = project(ids, parts)
-            {
-                entities.push(entity);
+            match self.paper_parts(&id)? {
+                Some(parts) if paper_parts_decodes(&parts) => {
+                    if let Some(entity) = project(ids, parts) {
+                        entities.push(entity);
+                    } else {
+                        unreadable.insert(id);
+                    }
+                }
+                _ => {
+                    unreadable.insert(id);
+                }
             }
         }
-        Ok(entities)
+        Ok((entities, unreadable))
     }
 
     /// Queues what a save of the whole paper-trading snapshot changed. Runs in the save's

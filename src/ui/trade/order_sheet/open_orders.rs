@@ -110,7 +110,7 @@ pub(super) fn show(
     broker
 }
 
-/// The first of the working orders `rows`; answers the one whose cross was clicked.
+/// The first working orders in `rows`. Returns the one whose Cancel button was clicked.
 fn order_rows(ui: &mut egui::Ui, rows: &[OrderRow]) -> Option<String> {
     let mut cancel = None;
     const SHOWN: usize = 6;
@@ -132,22 +132,15 @@ fn order_rows(ui: &mut egui::Ui, rows: &[OrderRow]) -> Option<String> {
                     kit::SEMIBOLD,
                     color,
                 ));
-                // The cross and the badge take their room first, so a long size and price is cut
+                // The button and the badge take their room first, so a long size and price is cut
                 // short instead of running under them.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled_ui(row.can_cancel, |ui| {
-                        if icons::button(
-                            ui,
-                            Icon::Xmark,
-                            20.0,
-                            theme::text_secondary(),
-                            tr!("Cancel this order"),
-                        )
+                    if kit::push_button(ui, None, tr!("Cancel order"), row.can_cancel)
+                        .on_hover_text(tr!("Cancel this order"))
                         .clicked()
-                        {
-                            cancel = Some(row.id.clone());
-                        }
-                    });
+                    {
+                        cancel = Some(row.id.clone());
+                    }
                     kit::status_badge(ui, row.status.label, tone(row.status.tone));
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let price = row.price.map_or_else(
@@ -201,7 +194,7 @@ mod tests {
     use crate::ui::trade::tables::{sample_row, tests::press_then_move};
 
     #[test]
-    fn a_cross_cancels_only_the_order_it_was_pressed_on() {
+    fn cancel_applies_only_to_the_order_it_was_pressed_on() {
         let named = |id: &str| OrderRow {
             id: id.to_owned(),
             ..sample_row()

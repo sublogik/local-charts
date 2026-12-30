@@ -9,7 +9,7 @@ use crate::model::portfolio::accounting::{holdings, unique_assets};
 use crate::model::portfolio::gaps::{HistoryGap, KeyState, UnpricedHistory};
 use crate::model::portfolio::history::{
     DAY_MS, IntradayBars, LOOKBACK_MS, RebuiltHistory, build_snapshots, intraday_snapshots,
-    sum_intraday, transactions_fingerprint,
+    intraday_uses_only_currency, sum_intraday, transactions_fingerprint,
 };
 use crate::model::portfolio::{
     Portfolio, PortfolioAsset, PortfolioCurrency, PortfolioSnapshot, PortfolioTransaction,
@@ -413,13 +413,19 @@ impl IntradayRequest {
         equal
     }
 
-    /// Whether there is a series at all: the replay values dollar portfolios only.
-    fn is_replayable(&self) -> bool {
+    /// Whether there is a series at all: the replay values dollar portfolios holding only
+    /// dollar-quoted assets during the trailing 24-hour window.
+    fn is_replayable(&self, now_ms: i64) -> bool {
         !self.portfolios.is_empty()
-            && self
-                .portfolios
-                .iter()
-                .all(|(_, base)| *base == PortfolioCurrency::Usd)
+            && self.portfolios.iter().all(|(id, base)| {
+                *base == PortfolioCurrency::Usd
+                    && intraday_uses_only_currency(
+                        &self.transactions,
+                        *id,
+                        PortfolioCurrency::Usd,
+                        now_ms,
+                    )
+            })
     }
 
     /// The assets whose candles the series is made from.
@@ -431,21 +437,66 @@ impl IntradayRequest {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TxWindow {
+    bucket: i64,
+    prev_tx: Option<i64>,
+    next_tx: Option<i64>,
+}
+
+impl TxWindow {
+    fn of(request: &IntradayRequest, now_ms: i64, bucket: i64) -> Self {
+        let mut prev_tx: Option<i64> = None;
+        let mut next_tx: Option<i64> = None;
+        for tx in request.transactions.iter() {
+            let at = tx.timestamp;
+            if at <= now_ms {
+                prev_tx = Some(prev_tx.map_or(at, |prev| prev.max(at)));
+            } else {
+                next_tx = Some(next_tx.map_or(at, |next| next.min(at)));
+            }
+        }
+        Self {
+            bucket,
+            prev_tx,
+            next_tx,
+        }
+    }
+
+    fn contains(self, now_ms: i64, bucket: i64) -> bool {
+        self.bucket == bucket && self.contains_tx(now_ms)
+    }
+
+    fn contains_tx(self, now_ms: i64) -> bool {
+        self.prev_tx.is_none_or(|t| now_ms >= t) && self.next_tx.is_none_or(|t| now_ms < t)
+    }
+
+    /// Whether points computed in `self` remain valid to display while refreshing for `(now_ms, bucket)`:
+    /// never after a backward clock jump or after crossing any transaction boundary.
+    fn allows_display(self, now_ms: i64, bucket: i64) -> bool {
+        bucket >= self.bucket && self.contains_tx(now_ms)
+    }
+}
+
 #[derive(Default)]
 struct IntradayState {
     bars: HashMap<String, (i64, IntradayBars)>,
     in_flight: HashSet<String>,
-    /// The series for `computed_for`, at the 30-minute `bucket` it was computed in.
+    /// The series for `computed_for`, the transaction-bounded 30-minute window it was computed
+    /// in, and whether that request is replayable (cached so repeated frames skip full-history
+    /// replay under lock while still re-checking when `now_ms` crosses any trade forward or back).
     points: Arc<Vec<PortfolioSnapshot>>,
-    computed_for: Option<(IntradayRequest, i64)>,
+    computed_for: Option<(IntradayRequest, TxWindow, bool)>,
+    /// Cached `is_replayable(now_ms)` result while background refresh is in flight.
+    checked_replayable: Option<(IntradayRequest, TxWindow, bool)>,
     /// The keys of [`IntradayRequest::wanted`] of the transactions they were found for.
     wanted: Option<(Arc<Vec<PortfolioTransaction>>, Vec<String>)>,
     working: bool,
 }
 
 /// The last 24 hours of portfolio value at 30-minute spacing, for the 1D chart. Empty when the
-/// selection can't be replayed (a non-USD portfolio, no candles yet), so callers fall back to
-/// the daily history.
+/// selection can't be replayed (a non-USD portfolio, non-USD holdings in the window, or no candles
+/// yet), so callers fall back to the daily history.
 #[derive(Clone, Default)]
 pub struct IntradayFeed {
     state: Arc<Mutex<IntradayState>>,
@@ -489,12 +540,38 @@ impl IntradayFeed {
     ) -> Arc<Vec<PortfolioSnapshot>> {
         let bucket = now_ms.div_euclid(crate::model::portfolio::history::INTRADAY_STEP_MS);
         let mut state = lock(&self.state);
-        let up_to_date = state
-            .computed_for
-            .as_mut()
-            .is_some_and(|(computed, at)| *at == bucket && computed.is(request));
+        let (up_to_date, cached_replayable, can_display_cached) =
+            if let Some((computed, window, replayable)) = &mut state.computed_for {
+                let same = computed.is(request);
+                if same && window.contains(now_ms, bucket) {
+                    (true, Some(*replayable), true)
+                } else {
+                    (false, None, same && window.allows_display(now_ms, bucket))
+                }
+            } else {
+                (false, None, false)
+            };
+        let replayable = match cached_replayable {
+            Some(replayable) => replayable,
+            None => {
+                if let Some((checked, window, crep)) = &mut state.checked_replayable
+                    && window.contains(now_ms, bucket)
+                    && checked.is(request)
+                {
+                    *crep
+                } else {
+                    let value = request.is_replayable(now_ms);
+                    state.checked_replayable = Some((
+                        request.clone(),
+                        TxWindow::of(request, now_ms, bucket),
+                        value,
+                    ));
+                    value
+                }
+            }
+        };
         // Candles nothing is made from are never fetched, so waiting for them would never end.
-        let needs_bars = request.is_replayable() && state.needs_bars(request, now_ms);
+        let needs_bars = replayable && state.needs_bars(request, now_ms);
         if !state.working && (!up_to_date || needs_bars) {
             state.working = true;
             let shared = Arc::clone(&self.state);
@@ -506,7 +583,11 @@ impl IntradayFeed {
                 notify.notify();
             });
         }
-        Arc::clone(&state.points)
+        if replayable && can_display_cached {
+            Arc::clone(&state.points)
+        } else {
+            Arc::default()
+        }
     }
 }
 
@@ -517,10 +598,12 @@ fn refresh(
     now_ms: i64,
     bucket: i64,
 ) {
-    if !request.is_replayable() {
+    let window = TxWindow::of(request, now_ms, bucket);
+    if !request.is_replayable(now_ms) {
         let mut state = lock(shared);
         state.points = Arc::default();
-        state.computed_for = Some((request.clone(), bucket));
+        state.computed_for = Some((request.clone(), window, false));
+        state.checked_replayable = Some((request.clone(), window, false));
         state.working = false;
         return;
     }
@@ -579,9 +662,15 @@ fn refresh(
         1 => series.into_iter().next().unwrap_or_default(),
         _ => sum_intraday(&series),
     };
+    let points = if points.iter().any(|point| !point.is_complete) {
+        Vec::new()
+    } else {
+        points
+    };
     let mut state = lock(shared);
     state.points = Arc::new(points);
-    state.computed_for = Some((request.clone(), bucket));
+    state.computed_for = Some((request.clone(), window, true));
+    state.checked_replayable = Some((request.clone(), window, true));
     state.working = false;
 }
 
@@ -646,6 +735,283 @@ mod tests {
             quote_currency,
             metadata: HashMap::new(),
         }
+    }
+
+    fn mixed_intraday_request(now: i64) -> (IntradayFeed, IntradayRequest) {
+        use PortfolioCurrency::{Eur, Usd};
+        let dollars = asset("usd", Usd);
+        let euros = asset("eur", Eur);
+        let request = IntradayRequest {
+            portfolios: vec![(1, Usd)],
+            reporting_currency: Usd,
+            transactions: Arc::new(vec![buy(1, dollars.clone(), 0), buy(2, euros.clone(), 0)]),
+        };
+        let feed = IntradayFeed::default();
+        let prices = IntradayBars {
+            bars: flat(0, 1),
+            span_ms: DAY_MS,
+        };
+        // Only the dollar holding has a price. Seed both entries to keep the test offline.
+        lock(&feed.state).bars = HashMap::from([
+            (dollars.key, (now, prices)),
+            (euros.key, (now, IntradayBars::default())),
+        ]);
+        (feed, request)
+    }
+
+    #[test]
+    fn lane_d4_rollback_across_a_usd_purchase_does_not_show_future_holdings() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let boundary = 2 * DAY_MS;
+        let (feed, mut request) = mixed_intraday_request(boundary);
+        let txs = Arc::make_mut(&mut request.transactions);
+        txs.pop();
+        txs[0].timestamp = DAY_MS;
+        let dollars = txs[0].asset.clone();
+        txs.push(buy(2, dollars, boundary));
+        let fx: Arc<dyn PortfolioFxRates> = Arc::new(Fx { no_rate_on: None });
+        let after = boundary + 5_000;
+        let corrected = boundary - 5_000;
+        refresh(
+            &feed.state,
+            &request,
+            fx.as_ref(),
+            after,
+            after / INTRADAY_STEP_MS,
+        );
+        let shown = feed.points(Notify::new(|| {}), &request, &fx, after);
+        assert_eq!(shown.last().map(|p| p.value), Some(200.0));
+        // While a refresh is in flight the corrected chart cannot keep the future purchase.
+        lock(&feed.state).working = true;
+        let pending = feed.points(Notify::new(|| {}), &request, &fx, corrected);
+        refresh(
+            &feed.state,
+            &request,
+            fx.as_ref(),
+            corrected,
+            corrected / INTRADAY_STEP_MS,
+        );
+        let finished = feed.points(Notify::new(|| {}), &request, &fx, corrected);
+        assert_eq!(finished.last().map(|p| p.value), Some(100.0));
+        assert!(
+            pending
+                .iter()
+                .all(|p| p.timestamp <= corrected && p.value == 100.0),
+            "before the purchase, the chart still includes {:?}",
+            pending.last()
+        );
+    }
+
+    #[test]
+    fn lane_d3_chart_rechecks_foreign_holdings_after_a_clock_correction() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let base = 2 * DAY_MS;
+        let (feed, mut request) = mixed_intraday_request(base);
+        let txs = Arc::make_mut(&mut request.transactions);
+        txs[1].timestamp = base + 60_000;
+        let eur = txs[1].asset.clone();
+        txs.push(trade(
+            3,
+            eur,
+            PortfolioTransactionType::Sell,
+            1.0,
+            base + 120_000,
+        ));
+        let fx: Arc<dyn PortfolioFxRates> = Arc::new(Fx { no_rate_on: None });
+        let after = base + 125_000;
+        let corrected = base + 115_000;
+        assert!(request.is_replayable(after));
+        assert!(!request.is_replayable(corrected));
+        refresh(
+            &feed.state,
+            &request,
+            fx.as_ref(),
+            after,
+            after / INTRADAY_STEP_MS,
+        );
+        assert!(
+            !feed
+                .points(Notify::new(|| {}), &request, &fx, after)
+                .is_empty()
+        );
+        lock(&feed.state).working = true;
+        let shown = feed.points(Notify::new(|| {}), &request, &fx, corrected);
+        assert!(
+            shown.is_empty(),
+            "clock was corrected to before the foreign sale, points = {}",
+            shown.len()
+        );
+    }
+
+    #[test]
+    fn lane_d2_intraday_revalidates_when_a_foreign_trade_falls_due_within_the_bucket() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let now = 2 * DAY_MS;
+        let (feed, mut request) = mixed_intraday_request(now);
+        let later = now + 60_000;
+        Arc::make_mut(&mut request.transactions)[1].timestamp = later;
+        let fx: Arc<dyn PortfolioFxRates> = Arc::new(Fx { no_rate_on: None });
+        refresh(
+            &feed.state,
+            &request,
+            fx.as_ref(),
+            now,
+            now / INTRADAY_STEP_MS,
+        );
+        assert!(
+            !feed
+                .points(Notify::new(|| {}), &request, &fx, now)
+                .is_empty()
+        );
+        assert!(!request.is_replayable(later));
+        let stale = feed.points(Notify::new(|| {}), &request, &fx, later);
+        assert!(
+            stale.is_empty(),
+            "stale intraday curve after the foreign purchase, last = {:?}",
+            stale.last()
+        );
+    }
+
+    #[test]
+    fn lane_d2_intraday_never_reuses_the_previous_usd_scope_with_a_missing_holding() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let now = 2 * DAY_MS;
+        let (feed, mut request) = mixed_intraday_request(now);
+        Arc::make_mut(&mut request.transactions)[1]
+            .asset
+            .quote_currency = PortfolioCurrency::Usd;
+        let mut previous = request.clone();
+        Arc::make_mut(&mut previous.transactions).pop();
+        let fx: Arc<dyn PortfolioFxRates> = Arc::new(Fx { no_rate_on: None });
+        refresh(
+            &feed.state,
+            &previous,
+            fx.as_ref(),
+            now,
+            now / INTRADAY_STEP_MS,
+        );
+        assert!(
+            !feed
+                .points(Notify::new(|| {}), &previous, &fx, now)
+                .is_empty()
+        );
+        lock(&feed.state).working = true;
+        let first_frame = feed.points(Notify::new(|| {}), &request, &fx, now);
+        refresh(
+            &feed.state,
+            &request,
+            fx.as_ref(),
+            now,
+            now / INTRADAY_STEP_MS,
+        );
+        let finished = feed.points(Notify::new(|| {}), &request, &fx, now);
+        assert!(
+            first_frame.is_empty() && finished.is_empty(),
+            "old USD series visible during replay, points before/after = {}/{}",
+            first_frame.len(),
+            finished.len()
+        );
+    }
+
+    #[test]
+    fn intraday_falls_back_instead_of_omitting_a_holding_from_the_day() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let now = 2 * DAY_MS;
+        let (feed, mut request) = mixed_intraday_request(now);
+        let replay = |request: &IntradayRequest| {
+            refresh(
+                &feed.state,
+                request,
+                &Fx { no_rate_on: None },
+                now,
+                now / INTRADAY_STEP_MS,
+            );
+            Arc::clone(&lock(&feed.state).points)
+        };
+        let points = replay(&request);
+        assert!(
+            points.is_empty(),
+            "expected daily history, got a partial intraday value of {}",
+            points[0].value
+        );
+        // A foreign holding sold before the window no longer needs a price.
+        let euros = request.transactions[1].asset.clone();
+        Arc::make_mut(&mut request.transactions).push(trade(
+            3,
+            euros,
+            PortfolioTransactionType::Sell,
+            1.0,
+            DAY_MS - 1,
+        ));
+        let points = replay(&request);
+        assert!(!points.is_empty());
+        assert!(points.iter().all(|p| p.is_complete && p.value == 100.0));
+    }
+
+    #[test]
+    fn intraday_falls_back_when_a_usd_holding_lacks_intraday_bars() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let now = 2 * DAY_MS;
+        let first = asset("a", PortfolioCurrency::Usd);
+        let second = asset("b", PortfolioCurrency::Usd);
+        let request = IntradayRequest {
+            portfolios: vec![(1, PortfolioCurrency::Usd)],
+            reporting_currency: PortfolioCurrency::Usd,
+            transactions: Arc::new(vec![buy(1, first.clone(), 0), buy(2, second.clone(), 0)]),
+        };
+        let feed = IntradayFeed::default();
+        let prices = IntradayBars {
+            bars: flat(0, 1),
+            span_ms: DAY_MS,
+        };
+        lock(&feed.state).bars = HashMap::from([
+            (first.key.clone(), (now, prices.clone())),
+            (second.key.clone(), (now, IntradayBars::default())),
+        ]);
+        refresh(
+            &feed.state,
+            &request,
+            &Fx { no_rate_on: None },
+            now,
+            now / INTRADAY_STEP_MS,
+        );
+        assert!(
+            lock(&feed.state).points.is_empty(),
+            "missing intraday bars for one USD holding must fall back to daily history"
+        );
+        lock(&feed.state).bars.insert(second.key, (now, prices));
+        refresh(
+            &feed.state,
+            &request,
+            &Fx { no_rate_on: None },
+            now,
+            now / INTRADAY_STEP_MS,
+        );
+        let points = Arc::clone(&lock(&feed.state).points);
+        assert!(!points.is_empty());
+        assert!(points.iter().all(|p| p.is_complete && p.value == 200.0));
+    }
+
+    #[test]
+    fn intraday_falls_back_as_soon_as_a_foreign_holding_is_added() {
+        use crate::model::portfolio::history::INTRADAY_STEP_MS;
+        let now = 2 * DAY_MS;
+        let (feed, request) = mixed_intraday_request(now);
+        let fx: Arc<dyn PortfolioFxRates> = Arc::new(Fx { no_rate_on: None });
+        let mut previous = request.clone();
+        Arc::make_mut(&mut previous.transactions).pop();
+        refresh(
+            &feed.state,
+            &previous,
+            fx.as_ref(),
+            now,
+            now / INTRADAY_STEP_MS,
+        );
+        let points = |request| feed.points(Notify::new(|| {}), request, &fx, now);
+        assert!(!points(&previous).is_empty());
+        // While a worker is busy, the previous replay must not mask the daily history.
+        lock(&feed.state).working = true;
+        assert!(points(&request).is_empty());
     }
 
     #[test]

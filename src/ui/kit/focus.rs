@@ -71,6 +71,13 @@ pub fn chords_reach(ui: &egui::Ui) -> bool {
     !ui.ctx().text_edit_focused() && ui.memory(|memory| memory.allows_interaction(ui.layer_id()))
 }
 
+/// Some sheets read shortcuts before drawing. The first key can arrive before egui records
+/// a newly opened sheet, but never belongs to it when something else is on top.
+pub fn modal_keys(ctx: &egui::Context, id: Id) -> bool {
+    ctx.memory(|memory| memory.top_modal_layer().is_none_or(|layer| layer.id == id))
+        && !any_menu_open(ctx)
+}
+
 /// Whether a menu or popup is up in this window, a text field's and a chart's right-click menu
 /// among them.
 pub fn any_menu_open(ctx: &egui::Context) -> bool {
@@ -123,7 +130,21 @@ fn take_press(ctx: &egui::Context, taken: Key) -> bool {
 /// Remembers whether a text field has the focus, for [`was_typing`] on the next frame. Call it
 /// every frame, after drawing what may hold one.
 pub fn note_typing(ctx: &egui::Context, id: Id) {
-    let noted = (ctx.cumulative_frame_nr(), ctx.text_edit_focused());
+    remember_typing(ctx, id, ctx.text_edit_focused());
+}
+
+/// A field on the sheet underneath can keep the focus while a question is on top of it.
+pub(super) fn note_sheet_typing(ctx: &egui::Context, id: Id, layer: egui::LayerId) {
+    let typing = ctx.text_edit_focused()
+        && ctx
+            .memory(|memory| memory.focused())
+            .and_then(|field| ctx.read_response(field))
+            .is_some_and(|field| field.layer_id == layer);
+    remember_typing(ctx, id, typing);
+}
+
+fn remember_typing(ctx: &egui::Context, id: Id, typing: bool) {
+    let noted = (ctx.cumulative_frame_nr(), typing);
     ctx.data_mut(|data| data.insert_temp(id.with("typing"), noted));
 }
 

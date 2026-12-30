@@ -114,11 +114,11 @@ impl PreviewState {
     pub(in crate::pine_studio) fn coverage(&self) -> Option<Coverage> {
         let (output, bars) = self.card.pine_computed()?;
         let ran = output.strategy.as_ref()?.equity.len();
-        let bars = &bars[..ran.min(bars.len())];
+        let count = ran.min(bars.len());
         Some(Coverage {
-            bars: bars.len(),
-            from_ms: bars.first()?.open_time,
-            to_ms: bars.last()?.open_time,
+            bars: count,
+            from_ms: bars.get(0)?.open_time,
+            to_ms: bars.get(count.checked_sub(1)?)?.open_time,
             loading: self.backfill.is_some(),
         })
     }

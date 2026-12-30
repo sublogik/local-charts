@@ -12,12 +12,13 @@ architecture index; use the topic documents for detail.
 | `service/` | Providers, network, caches, Keychain, and OS services |
 | `store/` | SQLite persistence and Swift import |
 | `sync/`, `native/swift/` | iCloud Sync: pure policy, merge and outbox logic, and the CloudKit bridge |
-| `trading/` | Order entry for every venue (paper and brokers) behind one trait; brokers come from the `degenview-brokers` crate |
+| `trading/` | Order entry for every venue (paper and brokers) behind one trait; brokers come from the `degenview-brokers` crate. `ibkr/` reads the person's IBKR account and cannot trade ([account-pages.md](account-pages.md)) |
 | `ui/` | Immediate-mode egui rendering |
 | `pine_studio/` | Script library, editor, preview, assistant, debugger and profiler panels |
 | `mcp/`, `host/mcp/` | Local MCP transport and app-thread bridge |
 | `ingest/` | The push API: local programs send their own data series ([push-api.md](push-api.md)) |
-| `http_server/` | Connection limits and token buckets the two local servers share |
+| `link/`, `host/link/` | The phone link: charts for the user's own phone over TLS, prices only ([phone-link.md](phone-link.md)) |
+| `http_server/` | Connection limits and token buckets the local servers share |
 | `bin/` | The login-item alert agent (`degenview-alert-agent`) |
 
 ## The market crates

@@ -7,7 +7,6 @@
 //! Placement and the submenu's safe triangle are pure functions below, with tests.
 
 use crate::model::chart::context::{Command, Entry, Glyph, Hint, Item};
-use crate::model::paper::PaperOrderSide;
 use crate::ui::icons::Icon;
 use crate::ui::{kit, shortcut};
 use eframe::egui::{self, Context, Id, Key, Order, Pos2, Rect, Vec2, pos2, vec2};
@@ -206,7 +205,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
     if let Some(glyph) = item.glyph {
         return Some(match glyph {
             Glyph::Template => Icon::Palette,
-            Glyph::Indicators => Icon::Indicators,
+            Glyph::Indicators => Icon::Waveform,
             Glyph::Layers => Icon::Layers,
             Glyph::Pause => Icon::PauseFill,
             Glyph::Play => Icon::PlayFill,
@@ -217,27 +216,28 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::SymbolInfo => Icon::InfoCircle,
         Command::SymbolNote => Icon::NoteTool,
         Command::ChooseSessionCharts => Icon::Layers,
-        Command::ChooseIndicator => Icon::Indicators,
+        Command::ChooseIndicator => Icon::Waveform,
         Command::CopyPrice => Icon::CopyDoc,
         Command::Paste | Command::PasteOriginal | Command::PasteScreen => Icon::Clipboard,
         Command::SelectDrawings => Icon::Layers,
-        Command::DuplicateChart => Icon::CopyDoc,
-        Command::AddAlert | Command::AddPineAlert(_) => Icon::Bell,
-        Command::QuickOrder(order) => match order.side {
-            PaperOrderSide::Sell => Icon::ArrowDown,
-            PaperOrderSide::Buy => Icon::ArrowUp,
-        },
-        Command::AddOrder | Command::LiveOrder(_) => Icon::Plus,
+        Command::DuplicateChart => Icon::Duplicate,
+        Command::AddAlert | Command::AddPineAlert(_) => Icon::BellPlus,
+        // The side, price and action are named in the command label.
+        Command::QuickOrder(_)
+        | Command::LiveOrder(_)
+        | Command::CancelOrder(_)
+        | Command::ClosePosition(_) => return None,
+        Command::AddOrder => Icon::ArrowLeftRight,
         Command::DrawHorizontalLine => Icon::LineHorizontal,
         Command::ToggleTimeLock => Icon::LockFill,
-        Command::ToggleTable => Icon::List,
+        Command::ToggleTable => Icon::TableTool,
         Command::ToggleObjectTree => Icon::Layers,
         Command::ToggleSessionStats => Icon::ChartUptrend,
         Command::OpenFinancials => Icon::BarChart,
         Command::ApplyTemplate(_) => Icon::Palette,
         Command::SaveTemplate => Icon::Plus,
         Command::ManageTemplates => Icon::Sliders,
-        Command::ResetTemplate | Command::ResetChartView => Icon::Undo,
+        Command::ResetTemplate | Command::ResetChartView => Icon::ResetView,
         Command::Legends(crate::model::chart::context::LegendAction::Collapse) => Icon::ChevronUp,
         Command::Legends(crate::model::chart::context::LegendAction::Expand) => Icon::ChevronDown,
         Command::Legends(crate::model::chart::context::LegendAction::Clear) => Icon::Trash,
@@ -257,12 +257,12 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::ToggleIndicator(_) => Icon::Eye,
         Command::HideNameMark => Icon::EyeSlash,
         Command::IndicatorSettings(_) | Command::OpenStatusSettings => Icon::Sliders,
-        Command::IndicatorSource(_) => Icon::Braces,
+        Command::IndicatorSource(_) => Icon::Code,
         Command::AddToCharts(_) => Icon::Plus,
         Command::SetFavorite(_, true) => Icon::Star,
         Command::SetFavorite(_, false) => Icon::StarFill,
         Command::IndicatorIntervals(_) => Icon::Clock,
-        Command::CancelOrder(_) | Command::ClosePosition(_) | Command::RemoveChart => Icon::Xmark,
+        Command::RemoveChart => Icon::Xmark,
         _ => return None,
     })
 }
@@ -698,6 +698,7 @@ fn show_menu(
 mod tests {
     use super::*;
     use crate::model::chart::context::{Command, Entry, Item};
+    use crate::model::paper::PaperOrderSide;
 
     fn bounds() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 700.0))
@@ -895,7 +896,7 @@ mod tests {
         assert_eq!(icon(Command::ApplyTemplate(1)), Some(Icon::Palette));
         assert_eq!(icon(Command::SaveTemplate), Some(Icon::Plus));
         assert_eq!(icon(Command::ManageTemplates), Some(Icon::Sliders));
-        assert_eq!(icon(Command::ResetTemplate), Some(Icon::Undo));
+        assert_eq!(icon(Command::ResetTemplate), Some(Icon::ResetView));
         assert_eq!(
             icon(Command::QuickOrder(
                 crate::model::chart::context::QuickOrder {
@@ -903,7 +904,7 @@ mod tests {
                     kind: crate::model::paper::PaperOrderType::Limit,
                 }
             )),
-            Some(Icon::ArrowDown)
+            None
         );
         assert_eq!(
             icon(Command::QuickOrder(
@@ -912,7 +913,7 @@ mod tests {
                     kind: crate::model::paper::PaperOrderType::Stop,
                 }
             )),
-            Some(Icon::ArrowUp)
+            None
         );
         // A submenu takes its glyph from the model, and a placeholder has none.
         let submenu = Item {

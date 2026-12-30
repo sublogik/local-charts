@@ -597,10 +597,6 @@ msgstr "已存在同名範本。"
 msgid "A theme with that name already exists."
 msgstr "已有同名主題。"
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "A token for one MCP client. It is shown once; only a hash is kept."
-msgstr "一個 MCP 用戶端的權杖。只顯示一次，僅保留其雜湊值。"
-
 #: src/service/snapshot/providers/self_hosted.rs
 msgid "A token has no spaces and only plain letters, digits and symbols."
 msgstr "權杖不含空格，只能由一般字母、數字和符號組成。"
@@ -887,7 +883,7 @@ msgstr "新增請求標頭"
 msgid "Add a new saved script to your library."
 msgstr "將新的已儲存腳本加入你的程式庫。"
 
-#: src/ui/alert/editor.rs src/ui/portfolio/transaction_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/portfolio/transaction_editor.rs
 msgid "Add a note (optional)"
 msgstr "新增備註（選填）"
 
@@ -902,10 +898,6 @@ msgstr "新增推送資料來源…"
 #: src/ui/settings/data_sources/mod.rs
 msgid "Add a source"
 msgstr "新增資料來源"
-
-#: src/ui/watchlist/sidebar/content.rs
-msgid "Add a stock, crypto, or prediction-market item to follow it here."
-msgstr "新增股票、加密貨幣或預測市場項目，在這裡追蹤。"
 
 #: src/ui/settings/data_sources/kinds.rs
 msgid "Add a stream…"
@@ -1262,11 +1254,7 @@ msgstr "提醒"
 msgid "Alert action failed"
 msgstr "提醒操作失敗"
 
-#: src/model/chart/canvas/axis.rs
-msgid "Alert lines"
-msgstr "提醒線"
-
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Alert me when the price"
 msgstr "當價格"
 
@@ -1289,10 +1277,6 @@ msgstr "此圖表無法使用提醒。"
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "只有在 Local Charts 開啟時才會檢查提醒。"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Alerts color"
-msgstr "提醒顏色"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -1684,7 +1668,7 @@ msgstr "估算值：{assets} 無法定價，已排除在外。"
 msgid "An https:// address that takes the image and answers with a link."
 msgstr "一個 https:// 位址，接收圖片並回傳連結。"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "An identical alert already exists"
 msgstr "已有相同的提醒"
 
@@ -1802,11 +1786,6 @@ msgstr "顯示為 CUSTOM:{code}。之後無法變更。"
 msgid "Applied all changes. Undo brings the old script back."
 msgstr "已套用所有變更。還原可取回舊腳本。"
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied automatically · {count} change (+{added} −{removed}). Undo brings the old script back."
-msgid_plural "Applied automatically · {count} changes (+{added} −{removed}). Undo brings the old script back."
-msgstr[0] "已自動套用 · {count} 項變更（+{added} −{removed}）。還原可取回舊腳本。"
-
 #: src/model/chart/template/mod.rs
 msgid "Applied the appearance to {count} chart."
 msgid_plural "Applied the appearance to {count} charts."
@@ -1843,14 +1822,6 @@ msgstr "已套用「{name}」（僅顏色和畫布）。"
 msgid "Applied “{name}”."
 msgstr "已套用「{name}」。"
 
-#: src/pine_studio/ai/host.rs
-msgid "Applied. Undo brings the old script back."
-msgstr "已套用。還原可取回舊腳本。"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Applies every change as one undo step"
-msgstr "將所有變更作為一個還原步驟套用"
-
 #: src/model/pine/bundled/mod.rs
 msgid "Applies the Stochastic to the RSI instead of price. It reaches the ends of its range far more often than RSI itself, so it times turns earlier and gives more false ones."
 msgstr "把隨機指標套用於 RSI，而不是價格。它比 RSI 本身更頻繁地觸及區間兩端，因此判斷轉折較早，但假訊號也較多。"
@@ -1871,22 +1842,6 @@ msgstr "將腳本套用到圖表"
 #: src/pine_studio/drawer/intro.rs
 msgid "Apply a strategy to the preview chart."
 msgstr "把策略套用到預覽圖表上。"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply all"
-msgstr "全部套用"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total}"
-msgstr "套用全部 {total} 項"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "Apply all {total} anyway"
-msgstr "仍然套用全部 {total} 項"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Apply anyway"
-msgstr "仍然套用"
 
 #: src/model/chart/template/mod.rs
 msgid "Apply appearance and canvas"
@@ -2134,10 +2089,6 @@ msgstr "自動 · {interval}"
 #: src/ui/portfolio/cmc_import.rs src/ui/tradingview/choose/symbols.rs
 msgid "Auto-matched"
 msgstr "自動比對"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Auto: a change that compiles is applied when Doji finishes, as one undo step. Click to review each change yourself."
-msgstr "自動：Doji 完成後，能通過編譯的變更會作為一個還原步驟自動套用。點擊改為自行逐項審閱。"
 
 #: src/ui/settings/graphics.rs
 msgid "Automatic"
@@ -2932,7 +2883,7 @@ msgid "Vietnamese Dong"
 msgstr "越南盾"
 
 #: src/pine_studio/profiler/ui.rs src/pine_studio/sheets.rs
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs src/ui/broker/panel.rs
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/templates/mod.rs
 #: src/ui/drawing/content/sheet.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/templates.rs src/ui/drawing/properties/tests.rs
@@ -3180,10 +3131,6 @@ msgstr "修改圖表上的腳本"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "修改自選清單"
-
-#: src/model/chart/context/mod.rs
-msgid "Change alerts color…"
-msgstr "變更提醒顏色…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -3648,7 +3595,7 @@ msgstr "選擇用於測試的市場"
 msgid "Choose the model"
 msgstr "選擇模型"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Choose watchlist symbols"
 msgstr "選擇自選清單標的"
 
@@ -3966,6 +3913,15 @@ msgstr "已平倉"
 #: src/ui/drawing/layer/forecast_shapes.rs
 msgid "Closed P&L: {amount}"
 msgstr "已平倉損益：{amount}"
+
+#: src/ui/account/positions.rs
+msgctxt "position"
+msgid "Closed"
+msgstr "已平倉"
+
+#: src/ui/account/positions.rs
+msgid "Closed today at {time}"
+msgstr "今天 {time} 已平倉"
 
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Closed trades"
@@ -4525,10 +4481,6 @@ msgstr "複製詳情"
 msgid "Copy image"
 msgstr "複製圖片"
 
-#: src/ui/settings/mcp/credentials.rs
-msgid "Copy it now. It is not stored and cannot be shown again."
-msgstr "現在就複製。它不會被儲存，也無法再次顯示。"
-
 #: src/model/chart/snapshot/mod.rs src/ui/drawing/layer/menu.rs
 #: src/ui/drawing/properties/content.rs
 msgid "Copy link"
@@ -4585,10 +4537,6 @@ msgstr "複製結果"
 #: src/ui/settings/broker_words.rs
 msgid "Copy the key name and the private key (shown once) into the fields below."
 msgstr "把金鑰名稱和私鑰（只顯示一次）複製到下方欄位中。"
-
-#: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
-msgstr "請現在複製權杖。Local Charts 不會保存它，也無法再次顯示。"
 
 #: src/ui/settings/about.rs
 msgid "Copy the version and build date for a bug report"
@@ -4880,7 +4828,7 @@ msgstr "無法重新整理 · 顯示上次結果（{error}）"
 msgid "Couldn't update to Local Charts {version}"
 msgstr "無法更新至 Local Charts {version}"
 
-#: src/model/watchlist/mod.rs src/workspace/watchlist.rs
+#: src/model/watchlist/mod.rs src/workspace/watchlist/mod.rs
 msgid "Couldn’t Save"
 msgstr "無法儲存"
 
@@ -4942,7 +4890,7 @@ msgid "Create Account"
 msgstr "建立帳戶"
 
 #: src/model/chart/context/mod.rs src/pine_studio/library/script_actions.rs
-#: src/pine_studio/rail.rs src/ui/alert/editor.rs
+#: src/pine_studio/rail.rs src/ui/alert/editor/mod.rs
 msgid "Create Alert"
 msgstr "建立提醒"
 
@@ -4962,7 +4910,7 @@ msgstr "建立投資組合"
 msgid "Create Portfolio…"
 msgstr "建立投資組合…"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Create Price Alert"
 msgstr "建立價格提醒"
 
@@ -5171,7 +5119,7 @@ msgstr "加密貨幣市值沒有可交易的價格，模擬交易會跳過它們
 msgid "Crypto sentiment"
 msgstr "加密市場情緒"
 
-#: src/ui/alert/editor.rs src/ui/paper/account_sheet.rs
+#: src/ui/alert/editor/mod.rs src/ui/paper/account_sheet.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "Currency"
 msgstr "幣別"
@@ -5188,7 +5136,7 @@ msgstr "外匯市場交易週"
 msgid "Currency pairs"
 msgstr "貨幣對"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Currency the alert is checked in"
 msgstr "提醒檢查所用的幣別"
 
@@ -5220,7 +5168,7 @@ msgstr "目前行"
 msgid "Current line number"
 msgstr "目前行號"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Current price"
 msgstr "目前價格"
 
@@ -6487,7 +6435,7 @@ msgstr "編輯目前主題"
 msgid "Edit Expression"
 msgstr "編輯運算式"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Edit Price Alert"
 msgstr "編輯價格提醒"
 
@@ -6514,10 +6462,6 @@ msgstr "編輯副本"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "編輯某一列即可修正價格或手續費。"
-
-#: src/ui/alert/lines.rs
-msgid "Edit alert, {caption}"
-msgstr "編輯提醒，{caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -6976,7 +6920,7 @@ msgstr "此帳戶中的所有部位、委託單、成交、歷史紀錄和日誌
 msgid "Every selected webhook is turned off in Settings, so nothing will be sent."
 msgstr "所選的 Webhook 在設定中都已關閉，因此不會傳送任何內容。"
 
-#: src/pine_studio/debug/mod.rs src/ui/alert/editor.rs
+#: src/pine_studio/debug/mod.rs src/ui/alert/editor/mod.rs
 msgid "Every time"
 msgstr "每次"
 
@@ -7185,7 +7129,7 @@ msgstr "匯出主題"
 msgid "Export to File…"
 msgstr "匯出到檔案…"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "Export watchlist"
 msgstr "匯出自選清單"
 
@@ -7417,7 +7361,7 @@ msgstr "單位：{currency}"
 msgid "File"
 msgstr "檔案"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "File Error"
 msgstr "檔案錯誤"
 
@@ -7626,15 +7570,15 @@ msgstr "觸發於 {time}"
 msgid "Fired. Re-enable it to watch again."
 msgstr "已觸發。重新啟用後會再次監控。"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires at {price}"
 msgstr "在 {price} 觸發"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires on each crossing, re-arming in between."
 msgstr "每次穿越都會觸發，期間自動重設。"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Fires once, then waits until you turn it back on."
 msgstr "觸發一次後暫停，直到你重新開啟。"
 
@@ -8100,10 +8044,6 @@ msgid "What data do the developers receive?"
 msgstr "開發者會收到哪些資料？"
 
 #: src/ui/workspace/help/topics.rs
-msgid "None. We run no backend for Local Charts. We receive no keys, charts, market data, watchlists, usage reports or crash logs.\nYour providers receive the requests and credentials they need. Optional services you use, such as AI or webhooks, receive the content you send them.\nOn Windows, check Credential Manager → Windows Credentials for LocalCharts entries. Use TCPView to inspect network connections independently."
-msgstr "完全不會。我們沒有營運 Local Charts 的後端伺服器，不會收到金鑰、圖表、市場資料、自選清單、使用報告或當機記錄。\n供應商會收到必要的請求和憑證。AI 或 Webhook 等選用服務會收到你傳送的內容。\n在 Windows 的認證管理員 → Windows 認證中尋找 LocalCharts。也可使用 TCPView 自行檢查網路連線。"
-
-#: src/ui/workspace/help/topics.rs
 msgid "Connection attempts"
 msgstr "連線嘗試"
 
@@ -8354,12 +8294,6 @@ msgstr "距高點"
 #: src/ui/watchlist/sidebar/stock.rs
 msgid "A dash means there is not enough history for that average."
 msgstr "破折號代表歷史資料不足，無法計算該均線。"
-
-#: src/ui/chart/settings/canvas.rs
-msgid ""
-"A dashed line across the chart at each alert's price. Off, only its triangle "
-"on the price axis shows."
-msgstr "在每個提醒的價格處顯示一條橫跨圖表的虛線。關閉後，只在價格軸上顯示三角形。"
 
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
@@ -8673,10 +8607,6 @@ msgstr "開啟均線距離以比較 12 條均線。選擇要納入的 SMA，按�
 msgid "CSV opens local files without a broker request. Use Screener export for any columns with a Symbol heading, or Daily history for grouped price bars."
 msgstr "CSV 會在本機開啟檔案，不向券商發送請求。含 Symbol 欄的表格請選篩選器匯出檔，分組 K 線請選日線歷史資料。"
 
-#: src/ui/workspace/help/mod.rs
-msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
-msgstr "設定 → 關於可選擇檢查 GitHub 更新及備份本機設定。更新會保留個人設定。預設關閉自動檢查。"
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "This period is already in use. Choose a different period or interval."
 msgstr "此週期已在使用中。請選擇其他週期或時間間隔。"
@@ -8781,10 +8711,6 @@ msgstr "適用於非貨幣數值，例如 % 或 BTC。"
 #: src/model/drawings/tool.rs
 msgid "Forecasting and measurement"
 msgstr "預測和測量"
-
-#: src/ui/alert/center.rs
-msgid "Foreground evaluation only"
-msgstr "僅在前景計算"
 
 #: src/ui/settings/window.rs
 msgid "Foreground only"
@@ -9363,10 +9289,6 @@ msgstr "隱藏 {app}"
 msgid "Hide {output}"
 msgstr "隱藏 {output}"
 
-#: src/ui/kit/field.rs
-msgid "Hide {title}"
-msgstr "隱藏 {title}"
-
 #: src/ui/chart/settings/canvas.rs
 msgid "Hiding a button group hides only the buttons: the wheel, the trackpad and the keyboard still work."
 msgstr "隱藏按鈕組只會隱藏按鈕：滾輪、觸控板和鍵盤仍然可用。"
@@ -9625,7 +9547,7 @@ msgstr "圖片顯示的時間軸範圍。向左拖移尺規可放大，向右拖
 msgid "How much the ranges and the path wander, in percent."
 msgstr "區間和路徑的波動幅度，按百分比計算。"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "How often"
 msgstr "觸發頻率"
 
@@ -10534,10 +10456,6 @@ msgstr "上次讀取"
 msgid "Last synced"
 msgstr "上次同步"
 
-#: src/ui/watchlist/sidebar/detail.rs
-msgid "Last update at {time}"
-msgstr "最後更新：{time}"
-
 #: src/ui/chart/settings/overlay.rs
 msgid "Last value tag"
 msgstr "最新值標籤"
@@ -10885,14 +10803,6 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "第 {line} 行：提供 {currency} → USD 的歷史匯率，或略過此交易。"
 
 #: src/model/portfolio/csv.rs
-msgid "Line {line}: the fee must be in {currency}, the currency of the price."
-msgstr "第 {line} 行：手續費必須以價格的貨幣 {currency} 計。"
-
-#: src/model/portfolio/csv.rs
-msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
-msgstr "第 {line} 行：quote_currency 不是投資組合支援的貨幣。"
-
-#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "第 {line} 行：手續費不是大於或等於零的數字。"
 
@@ -10992,7 +10902,7 @@ msgstr "流動性"
 msgid "Listening"
 msgstr "監聽中"
 
-#: src/model/watchlist/quote.rs src/ui/alert/editor.rs
+#: src/model/watchlist/quote.rs src/ui/alert/editor/mod.rs
 #: src/ui/chart/card/crosshair.rs src/ui/replay/bar.rs
 msgid "Live"
 msgstr "即時"
@@ -11394,10 +11304,6 @@ msgstr "管理範本…"
 #: src/ui/portfolio/transactions.rs src/ui/settings/network/mod.rs
 msgid "Manual"
 msgstr "手動"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Manual: you review and apply each change. Click to apply changes that compile automatically."
-msgstr "手動：由你審閱並套用每項變更。點擊改為自動套用能通過編譯的變更。"
 
 #: src/ui/trade/order_sheet/form.rs
 msgid "Margin"
@@ -11907,14 +11813,6 @@ msgstr "價格乘以"
 msgid "Must be a multiple of {step}."
 msgstr "必須是 {step} 的整數倍。"
 
-#: src/model/paper/engine.rs
-msgid "The take profit must be above {price} and the stop loss below it."
-msgstr "停利價必須高於 {price}，停損價必須低於該價格。"
-
-#: src/model/paper/engine.rs
-msgid "The take profit must be below {price} and the stop loss above it."
-msgstr "停利價必須低於 {price}，停損價必須高於該價格。"
-
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr "必須高於 {price}。"
@@ -12345,10 +12243,6 @@ msgstr "沒有腳本提醒"
 msgid "No Section"
 msgstr "無分組"
 
-#: src/ui/watchlist/sidebar/content.rs
-msgid "No Symbols"
-msgstr "沒有標的"
-
 #: src/ui/portfolio/asset_detail.rs src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
 msgid "No Transactions"
@@ -12658,7 +12552,7 @@ msgstr "無價格"
 msgid "No price at this point"
 msgstr "此處沒有價格"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "No price yet"
 msgstr "尚無價格"
 
@@ -12857,10 +12751,6 @@ msgstr "不允許"
 #: src/model/watchlist/text.rs
 msgid "Not an index Local Charts charts"
 msgstr "Local Charts 不支援顯示此指數"
-
-#: src/pine_studio/ai/host.rs
-msgid "Not applied automatically: {reason}"
-msgstr "未自動套用：{reason}"
 
 #: src/model/chart/context/mod.rs
 msgid "Not available during replay"
@@ -13378,7 +13268,7 @@ msgstr "能量潮：帶正負號成交量的累計值。"
 msgid "On-chain"
 msgstr "鏈上"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Once"
 msgstr "一次"
 
@@ -14409,7 +14299,7 @@ msgstr "計畫已就緒"
 msgid "Plate"
 msgstr "底板"
 
-#: src/ui/alert/editor.rs src/ui/replay/bar.rs
+#: src/ui/alert/editor/mod.rs src/ui/replay/bar.rs
 msgid "Play"
 msgstr "播放"
 
@@ -14425,7 +14315,7 @@ msgstr "模擬委託單成交時播放提示音"
 msgid "Play a sound when a paper order is filled."
 msgstr "模擬委託單成交時播放提示音。"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Play a sound when this alert triggers."
 msgstr "此提醒觸發時播放提示音。"
 
@@ -15813,7 +15703,7 @@ msgstr "重新命名…"
 msgid "Renko"
 msgstr "磚形圖"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Repeat"
 msgstr "重複"
 
@@ -16525,7 +16415,7 @@ msgstr "儲存"
 msgid "Save All"
 msgstr "全部儲存"
 
-#: src/ui/alert/editor.rs src/ui/portfolio/transaction_editor.rs
+#: src/ui/alert/editor/mod.rs src/ui/portfolio/transaction_editor.rs
 #: src/ui/webhook/editor.rs
 msgid "Save Changes"
 msgstr "儲存變更"
@@ -16671,7 +16561,7 @@ msgstr "已儲存「{name}」"
 msgid "Saves this chart's type, colors and canvas, so any chart can wear them. Nothing about its market, indicators or drawings is saved."
 msgstr "儲存此圖表的類型、顏色和畫布，供任何圖表套用。不會儲存其市場、指標或繪圖。"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Saving adds a second one that fires at the same time."
 msgstr "儲存後會多出一個同時觸發的提醒。"
 
@@ -17196,10 +17086,6 @@ msgid "Sent to {provider}  ·  Ask never edits  ·  {context}"
 msgstr "已傳送給 {provider}  ·  詢問模式不會修改  ·  {context}"
 
 #: src/pine_studio/ai/panel.rs
-msgid "Sent to {provider}  ·  Auto-applies clean changes  ·  {context}"
-msgstr "已傳送給 {provider}  ·  自動套用無誤的變更  ·  {context}"
-
-#: src/pine_studio/ai/panel.rs
 msgid "Sent to {provider}  ·  Plan never edits  ·  {context}"
 msgstr "已傳送給 {provider}  ·  計畫模式不會修改  ·  {context}"
 
@@ -17595,10 +17481,6 @@ msgstr "在圖表上顯示掛單"
 msgid "Show {output}"
 msgstr "顯示 {output}"
 
-#: src/ui/kit/field.rs
-msgid "Show {title}"
-msgstr "顯示 {title}"
-
 #: src/ui/pine/logs_view/mod.rs
 msgid "Showing messages written on these bars"
 msgstr "顯示這些 K 線上寫出的訊息"
@@ -17894,11 +17776,11 @@ msgstr "同步出錯"
 msgid "Sort By"
 msgstr "排序方式"
 
-#: src/ui/alert/editor.rs src/ui/alert/pine_editor.rs src/ui/settings/window.rs
+#: src/ui/alert/editor/mod.rs src/ui/alert/pine_editor.rs src/ui/settings/window.rs
 msgid "Sound"
 msgstr "聲音"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Sound alert"
 msgstr "聲音提醒"
 
@@ -18049,10 +17931,6 @@ msgstr "標準（1×）"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "標準 K 線"
-
-#: src/ui/alert/lines.rs
-msgid "Standard color"
-msgstr "標準顏色"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Standard deviations"
@@ -18450,10 +18328,6 @@ msgstr "強磁吸"
 msgid "Structure"
 msgstr "結構"
 
-#: src/ui/snapshot_studio/window/mod.rs src/ui/snapshot_studio/window/tests.rs
-msgid "Studio"
-msgstr "工作室"
-
 #: src/ui/chart/settings/style.rs src/ui/drawing/properties/mod.rs
 #: src/ui/drawing/properties/style.rs src/ui/pine/settings_popover.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
@@ -18734,7 +18608,7 @@ msgstr "直向長形"
 msgid "Target"
 msgstr "目標"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "Target price"
 msgstr "目標價格"
 
@@ -20074,10 +19948,6 @@ msgstr "在最新價下方顯示目前 K 線收盤前的剩餘時間。磚型圖
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "頂層"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts, on every chart."
-msgstr "所有圖表上全部提醒的三角形和線條。"
 
 #: src/ui/chart/session_stats_view/result.rs
 msgid "The two halves' 95% intervals do not overlap: the pattern may have changed."
@@ -22105,7 +21975,7 @@ msgstr "監看中"
 msgid "Watching the market."
 msgstr "正在監控市場。"
 
-#: src/ui/settings/appearance.rs src/workspace/watchlist.rs
+#: src/ui/settings/appearance.rs src/workspace/watchlist/mod.rs
 msgid "Watchlist"
 msgstr "自選清單"
 
@@ -23342,10 +23212,6 @@ msgstr "{ago} 至 {next} 分鐘前：淨 {net}（買進 {bought}，賣出 {sold}
 #: src/ui/market_flow/flow.rs
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "{ago} 至 {next} 分鐘前：未觀測到，連線尚未建立"
-
-#: src/ui/alert/lines.rs
-msgid "{alert} · paused"
-msgstr "{alert} · 已暫停"
 
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
@@ -24986,7 +24852,7 @@ msgstr "每頁 {size} 筆"
 msgid "{skipped} skipped"
 msgstr "略過 {skipped} 個"
 
-#: src/ui/alert/editor.rs
+#: src/ui/alert/editor/mod.rs
 msgid "{sound} · {repeat}"
 msgstr "{sound} · {repeat}"
 
@@ -25029,26 +24895,6 @@ msgstr "{style} 分頁標題"
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · 回放"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing down {price}"
-msgstr "{symbol} 向下穿越 {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing up {price}"
-msgstr "{symbol} 向上穿越 {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Crossing {price}"
-msgstr "{symbol} 穿越 {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Falling to {price}"
-msgstr "{symbol} 下跌至 {price}"
-
-#: src/ui/alert/lines.rs
-msgid "{symbol} Rising to {price}"
-msgstr "{symbol} 上漲至 {price}"
 
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
@@ -25411,10 +25257,6 @@ msgstr[0] "「{name}」：{count} 個分區"
 msgid "↑↓  navigate      ↵  open      esc  close"
 msgstr "↑↓  導覽      ↵  開啟      esc  關閉"
 
-#: src/pine_studio/ai/review_view.rs
-msgid "↑↓ move · space toggles"
-msgstr "↑↓ 移動 · 空白鍵切換"
-
 #: src/ui/drawing/layer/menu.rs
 msgid "− Column"
 msgstr "− 欄"
@@ -25431,14 +25273,6 @@ msgstr "≥ {amount}"
 msgid "⋯  {count} unchanged line  ·  click to show"
 msgid_plural "⋯  {count} unchanged lines  ·  click to show"
 msgstr[0] "⋯  {count} 行未變更  ·  點擊顯示"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✓ Accepted"
-msgstr "✓ 已接受"
-
-#: src/pine_studio/ai/review_view.rs
-msgid "✕ Rejected"
-msgstr "✕ 已拒絕"
 
 #: src/model/mcp/activity.rs
 msgctxt "MCP call"
@@ -25912,6 +25746,36 @@ msgctxt "order type"
 msgid "Stop-limit"
 msgstr "停損限價"
 
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market if touched"
+msgstr "觸價市價"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit if touched"
+msgstr "觸價限價"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Market on close"
+msgstr "收盤市價"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Limit on close"
+msgstr "收盤限價"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order type"
+msgid "Relative"
+msgstr "相對價格"
+
+#: src/ui/trade/ticket/labels.rs
+msgctxt "order duration"
+msgid "At the open"
+msgstr "開盤時"
+
 #: src/model/paper/note.rs
 msgctxt "order type in a sentence"
 msgid "Limit"
@@ -26194,11 +26058,6 @@ msgstr "注意"
 msgctxt "watchlist column, extended hours"
 msgid "Ext"
 msgstr "盤外"
-
-#: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
-msgctxt "watchlist columns"
-msgid "Columns"
-msgstr "欄"
 
 #: src/model/watchlist/quote.rs
 msgctxt "watchlist status"
@@ -28087,10 +27946,6 @@ msgstr "券商"
 msgid "CFD"
 msgstr "差價合約"
 
-#: src/workspace/chart/symbol_picker.rs
-msgid "Add it to see its price"
-msgstr "加入後即可看到價格"
-
 #: src/ui/settings/metatrader.rs
 msgid "MetaTrader 5 is busy downloading history"
 msgstr "MetaTrader 5 正在忙於下載歷史資料"
@@ -28165,10 +28020,6 @@ msgid "In its settings, open API ▸ Settings and turn on Enable ActiveX and Soc
 msgstr "在其設定中開啟 API ▸ Settings，並開啟 Enable ActiveX and Socket Clients。"
 
 #: src/ui/settings/ibkr.rs
-msgid "Leave Read-Only API on: Local Charts only reads prices and never places orders."
-msgstr "保持 Read-Only API 開啟：Local Charts 只讀取價格，從不下單。"
-
-#: src/ui/settings/ibkr.rs
 msgid "The first time Local Charts connects, the program may ask you to accept it."
 msgstr "Local Charts 首次連線時，該程式可能會請你接受連線。"
 
@@ -28189,16 +28040,8 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "留空則在 7496、7497、4001 和 4002 上尋找，這是兩個程式使用的連接埠。"
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
-msgstr "圖表和價格來自該程式的行情資料：你的 Interactive Brokers 帳戶有訂閱的顯示即時資料，否則為延遲資料。美國股票和基金，一般交易時段。這兩個程式在 Local Charts 中不需要金鑰或密碼。"
-
-#: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr "已連線到 Trader Workstation 或 IB Gateway。"
-
-#: src/ui/settings/ibkr.rs
-msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
-msgstr "透過 Trader Workstation、IB Gateway 或 IBKR Desktop 查看美國股票和基金的圖表，價格取決於你的 Interactive Brokers 帳戶。"
 
 #: src/ui/chart/card/error_state.rs
 msgid "{provider} isn't set up"
@@ -28298,9 +28141,6 @@ msgstr "顯示在你帳戶的 API 管理頁面上"
 
 msgid "Windows Notifications"
 msgstr "Windows 通知"
-
-msgid "Send alerts as Windows notifications while Local Charts is open."
-msgstr "Local Charts 開啟時，以 Windows 通知傳送提醒。"
 
 msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for Local Charts in Windows Settings."
 msgstr "提醒仍會觸發並記錄在這裡，但 Windows 不會顯示它們。請在 Windows「設定」中為 Local Charts 開啟通知。"
@@ -28533,8 +28373,8 @@ msgid "Go to last bar"
 msgstr "前往最後一根 K 棒"
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
-msgid "Select an action and press its new shortcut. Press Esc to cancel."
-msgstr "選擇動作並按下新的快速鍵。按 Esc 取消。"
+msgid "Select a command and press new keys. Esc cancels. Delete clears the shortcut."
+msgstr "選擇指令並按下新的按鍵組合。按 Esc 取消，按 Delete 清除快速鍵。"
 
 #: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
 msgid "Search shortcuts"
@@ -29093,11 +28933,11 @@ msgstr "任一側"
 msgid "Toggle MA alert (0.25%)"
 msgstr "切換均線提醒 (0.25%)"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert added."
 msgstr "已新增均線提醒。"
 
-#: src/workspace/watchlist.rs
+#: src/workspace/watchlist/mod.rs
 msgid "MA alert removed."
 msgstr "已移除均線提醒。"
 
@@ -29170,10 +29010,6 @@ msgstr "所需日 K 棒數"
 #: src/ui/chart/symbol_picker/futures.rs
 msgid "Dated contracts"
 msgstr "到期合約"
-
-#: src/ui/chart/symbol_picker/futures.rs
-msgid "Expiry unavailable"
-msgstr "無到期日資訊"
 
 #: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/portfolio/asset_picker.rs
@@ -29341,10 +29177,6 @@ msgid ""
 "Uses live regular-session quotes and today’s averages while Local Charts is "
 "open. No extra data requests."
 msgstr "Local Charts 開啟時會使用一般交易時段的即時報價和當日均線，不會額外要求資料。"
-
-#: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from Interactive Brokers."
-msgstr "正在等候 Interactive Brokers 傳回合約清單。"
 
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Watchlists have no market caps."
@@ -29528,22 +29360,6 @@ msgstr "套用平移設定"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "選擇「套用」儲存對預設集的變更，選擇「取消」將其捨棄。"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Apply alert lines"
-msgstr "套用提醒線"
-
-#: src/model/chart/context/mod.rs
-msgid "Apply alert lines to charts…"
-msgstr "將提醒線套用至圖表…"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Show the alert lines on the selected charts."
-msgstr "在所選圖表上顯示提醒線。"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Hide the alert lines on the selected charts."
-msgstr "在所選圖表上隱藏提醒線。"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
@@ -31182,21 +30998,307 @@ msgstr "此視窗"
 msgid "Window {number}"
 msgstr "視窗 {number}"
 
-#: src/ui/chart/session_menu.rs
-msgid "History starts in 2007."
-msgstr "歷史從 2007 年開始。"
+#: src/ui/settings/sync/device.rs
+msgid "A backup is saved on this device before the selected data is combined."
+msgstr "合併所選資料前，會在此裝置上儲存備份。"
 
-#: src/model/chart/context/mod.rs
-msgid "Not available with dividend adjustment, which covers regular hours only."
-msgstr "啟用股利調整時無法使用，股利調整僅涵蓋一般時段。"
+#: src/ui/settings/sync/device.rs
+msgid ""
+"A sync file could not be read. Check both app versions and let the folder "
+"finish syncing."
+msgstr "無法讀取同步檔案。請檢查兩端的應用程式版本，並等候資料夾完成同步。"
 
-#: src/workspace/chart/context/sessions.rs
-msgid "Only daily and longer charts whose feed has these hours are listed."
-msgstr "僅列出資料來源提供這些時段的日線及更長週期圖表。"
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Anyone with the code and storage access can read your workspace. Keep a "
+"private copy."
+msgstr "擁有配對碼和儲存空間存取權的人可以讀取你的工作區。請妥善保管配對碼。"
 
-#: src/ui/chart/session_menu.rs
-msgid "Overnight trades count from {date}."
-msgstr "夜盤成交自 {date} 起計入。"
+#: src/ui/settings/sync/device.rs
+msgid "Both versions were kept. Review the copies before removing either one."
+msgstr "兩個版本都已保留。請先檢查副本，再決定是否刪除其中一個。"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Broker connections, API keys, trading accounts and the script library stay on "
+"each device."
+msgstr "券商連線、API 金鑰、交易帳戶及指令碼庫都保留在各自的裝置上。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Cannot open sync storage. Check that it is available on this device."
+msgstr "無法開啟同步儲存空間。請檢查此裝置是否能存取該空間。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check folder access or the server token."
+msgstr "請檢查資料夾存取權或伺服器權杖。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check pairing"
+msgstr "檢查配對"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check the pairing code. Copy the full code from the other device."
+msgstr "請檢查配對碼。從另一台裝置複製完整的配對碼。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Check workspace"
+msgstr "檢查工作區"
+
+#: src/ui/settings/sync/device.rs
+msgid "Checking storage…"
+msgstr "正在檢查儲存空間…"
+
+#: src/ui/settings/sync/device.rs
+msgid "Choose folder"
+msgstr "選擇資料夾"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Choose the same mirrored folder on each device. Keep its files available "
+"offline."
+msgstr "在每台裝置上選擇相同的鏡像資料夾，並確保檔案可離線使用。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Confirm removals"
+msgstr "確認刪除"
+
+#: src/ui/settings/sync/device.rs
+msgid "Conflicting changes"
+msgstr "變更衝突"
+
+#: src/ui/settings/sync/device.rs
+msgid "Copy pairing code"
+msgstr "複製配對碼"
+
+#: src/ui/settings/sync/device.rs
+msgid "Create workspace"
+msgstr "建立工作區"
+
+#: src/ui/settings/window.rs
+msgid "Device sync"
+msgstr "裝置同步"
+
+#: src/ui/settings/sync/device.rs
+msgid "Enter the HTTPS server address without a path or sign-in details."
+msgstr "請輸入伺服器的 HTTPS 位址，不含路徑和登入資訊。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Join existing"
+msgstr "加入現有工作區"
+
+#: src/ui/settings/window.rs
+msgid "Keep a local copy on each device. Your main PC can be off."
+msgstr "每台裝置都會保留本機副本。主要電腦可以關機。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Keep shared copies"
+msgstr "保留共享副本"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Keep your code before disconnecting. This device will forget the key. Local "
+"data and shared files will stay in place."
+msgstr "中斷連線前請儲存配對碼。此裝置將移除金鑰，本機資料和共享檔案仍會保留。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Last synced {when}"
+msgstr "上次同步於{when}"
+
+#: src/ui/settings/sync/device.rs
+msgid "Merge and sync"
+msgstr "合併並同步"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"No complete workspace here yet. Check the location and wait for the files to "
+"sync."
+msgstr "此處還沒有完整的工作區。請檢查位置並等候檔案同步。"
+
+#: src/ui/settings/sync/device.rs
+msgid "On the first device, open Device sync and copy the pairing code."
+msgstr "在第一台裝置上開啟「裝置同步」，複製配對碼。"
+
+#: src/ui/setup/words.rs
+msgid "Open watchlists on Android"
+msgstr "在 Android 上開啟自選清單"
+
+#: src/ui/settings/sync/device.rs
+msgid "Own server"
+msgstr "自有伺服器"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair another device"
+msgstr "配對另一台裝置"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pair devices"
+msgstr "配對裝置"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pairing code"
+msgstr "配對碼"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pause sync"
+msgstr "暫停同步"
+
+#: src/ui/settings/sync/device.rs
+msgid "Pausing keeps all local data and shared files."
+msgstr "暫停時會保留所有本機資料和共享檔案。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove pairing"
+msgstr "取消配對"
+
+#: src/ui/settings/sync/device.rs
+msgid "Remove this pairing?"
+msgstr "要取消此配對嗎？"
+
+#: src/ui/settings/sync/device.rs
+msgid "Resume sync"
+msgstr "恢復同步"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review before syncing"
+msgstr "同步前檢查"
+
+#: src/ui/settings/sync/device.rs
+msgid "Review these removals before they reach your other devices."
+msgstr "請先檢查這些刪除操作，再套用到其他裝置。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Server address"
+msgstr "伺服器位址"
+
+#: src/ui/settings/sync/device.rs
+msgid "Server token"
+msgstr "伺服器權杖"
+
+#: src/ui/settings/sync/device.rs
+msgid "Set up here"
+msgstr "在此設定"
+
+#: src/ui/setup/words.rs
+msgid "Share watchlists and saved chart layouts across computers"
+msgstr "在多台電腦間共享自選清單和已儲存的圖表版面配置"
+
+#: src/ui/settings/sync/device.rs
+msgid "Shared workspace"
+msgstr "共享工作區"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start syncing"
+msgstr "開始同步"
+
+#: src/ui/settings/sync/device.rs
+msgid "Start with the selected data from this device."
+msgstr "從此裝置上的所選資料開始。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync interrupted"
+msgstr "同步中斷"
+
+#: src/ui/setup/words.rs
+msgid ""
+"Sync is free in Local Charts. Your storage or hosting provider may charge for "
+"usage."
+msgstr "Local Charts 的同步功能免費。儲存空間或主機代管服務商可能會按用量收費。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync now"
+msgstr "立即同步"
+
+#: src/ui/settings/sync/device.rs
+msgid "This storage holds a different workspace. Choose Join existing and use its pairing code, or choose other storage."
+msgstr "此儲存空間已有其他工作區。請選擇「加入現有工作區」並使用其配對碼，或選擇其他儲存空間。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Waiting for storage"
+msgstr "等待儲存空間"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is {percent}% full. Start a new workspace before it fills up."
+msgstr "同步儲存空間已使用 {percent}%。請在空間用完前建立新的工作區。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Could not copy the pairing code. Try again."
+msgstr "無法複製配對碼。請再試一次。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Sync storage is full. Local changes are still saved here."
+msgstr "同步儲存空間已滿。本機變更仍儲存在此裝置上。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Synced folder"
+msgstr "同步資料夾"
+
+#: src/ui/settings/sync/device.rs
+msgid "The server is unavailable. Check the connection and try again."
+msgstr "無法使用伺服器。請檢查連線後再試一次。"
+
+#: src/ui/settings/sync/device.rs
+msgid "The workspace changed. Pause sync and check the pairing."
+msgstr "工作區已變更。請暫停同步並檢查配對。"
+
+#: src/ui/settings/sync/device.rs
+msgid "This database is linked to another sync service."
+msgstr "此資料庫已連結到其他同步服務。"
+
+#: src/ui/settings/sync/device.rs
+msgid "This device"
+msgstr "此裝置"
+
+#: src/ui/settings/sync/device.rs
+msgid "Unlock your system credential store and try again."
+msgstr "請解鎖系統認證存放區後再試一次。"
+
+#: src/ui/settings/sync/device.rs
+msgid "Use a private Local Charts sync server you control. Hosting is separate."
+msgstr "使用你管理的私人 Local Charts 同步伺服器。主機代管服務需自行安排。"
+
+#: src/ui/setup/words.rs
+msgid "Use your charts on another device"
+msgstr "在另一台裝置上使用你的圖表"
+
+#: src/ui/setup/words.rs
+msgid "Use your own storage"
+msgstr "使用自己的儲存空間"
+
+#: src/ui/settings/sync/device.rs
+msgid ""
+"Watchlists, saved layouts, drawings and templates are encrypted before upload."
+" Layouts may include indicator code and images."
+msgstr "自選清單、已儲存的版面配置、繪圖和範本都會在上傳前加密。版面配置可能包含指標程式碼和圖片。"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I sync my laptop or Android phone?"
+msgstr "如何同步筆電或 Android 手機？"
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"New Windows profiles check GitHub every 30 minutes, download updates and "
+"install on exit. Change these options or back up local settings in Settings "
+"→ About."
+msgstr "新的 Windows 設定檔預設每 30 分鐘檢查一次 GitHub，下載更新並在結束時安裝。你可以在「設定 → 關於」中變更這些選項或備份本機設定。"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"On one device, choose Set up here. Use a mirrored folder or your own server. "
+"Select what to share and finish the first sync.\n"
+"On your other device, choose Join existing. Use the same storage and pairing "
+"code. Check the counts before merging. Keep the code private.\n"
+"Android syncs Favorites both ways and previews desktop layouts. Each device "
+"connects to its own feeds."
+msgstr "在一部裝置上選擇「在此設定」。使用鏡像資料夾或自己的伺服器。選擇要分享的內容，並完成首次同步。\n在另一部裝置上選擇「加入現有工作區」。使用相同的儲存位置和配對碼。合併前請核對數量。請妥善保管配對碼。\nAndroid 裝置可雙向同步最愛並預覽桌面版面配置。每部裝置各自連線至資料來源。"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"We receive no keys, charts, watchlists, usage reports or crash logs. If you "
+"enable Live updates, Cloudflare sees your IP address when the app connects for"
+" public version notices.\n"
+"Device sync sends encrypted changes to storage you choose. Your providers "
+"receive data needed for the features you use."
+msgstr "我們不會收到金鑰、圖表、觀察清單、使用報告或當機記錄。啟用即時更新後，應用程式連線取得公開版本通知時，Cloudflare 會看到你的 IP 位址。\n裝置同步會將變更加密後傳送至你選擇的儲存位置。服務供應商會收到你使用的功能所需的資料。"
 
 #: src/model/labels.rs
 msgctxt "trading session"
@@ -31210,6 +31312,4227 @@ msgstr "即時資料正在別處使用"
 #: src/ui/chart/card/header.rs
 msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr "Interactive Brokers 正將即時資料提供給以您的帳號登入的另一個應用程式，例如 TWS、IBKR Desktop 或手機應用程式。價格以及期間錯過的 K 線會自動恢復。"
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "夜盤成交自 {date} 起計入。"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "歷史從 2007 年開始。"
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "啟用股利調整時無法使用，股利調整僅涵蓋一般時段。"
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "僅列出資料來源提供這些時段的日線及更長週期圖表。"
+
+#: src/link/listen.rs
+msgid "No free port was found."
+msgstr "找不到可用的連接埠。"
+
+#: src/link/roster.rs src/ui/settings/link/phones.rs
+msgid "Remove a phone before you add another."
+msgstr "請先移除一部手機，再新增另一部。"
+
+#: src/host/link/mod.rs
+msgid "Local Charts has no data folder."
+msgstr "Local Charts 沒有資料檔案夾。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Phone link"
+msgstr "手機連線"
+
+#: src/ui/settings/link/mod.rs
+msgid "Let my phone read charts here"
+msgstr "允許我的手機讀取這裡的圖表"
+
+#: src/ui/settings/link/mod.rs
+msgid "Prices, history and symbol search only. Your phone gets no access to orders, accounts, files or settings."
+msgstr "僅限價格、歷史資料和代碼搜尋。手機無法存取訂單、帳戶、檔案或設定。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Works while Local Charts is open and this computer is awake."
+msgstr "僅在 Local Charts 開啟且這台電腦未休眠時可用。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Windows may ask about network access when you turn this on. Allow private networks only."
+msgstr "開啟時，Windows 可能會詢問網路存取權限。請僅允許私人網路。"
+
+#: src/ui/settings/link/mod.rs
+msgid "The list of paired phones cannot be read, so nothing is served. Make a new identity to start over."
+msgstr "無法讀取已配對手機的清單，因此不提供任何資料。請產生新的身分以重新開始。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Not used yet"
+msgstr "尚未使用"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway is closed"
+msgstr "Gateway 已關閉"
+
+#: src/ui/settings/link/mod.rs
+msgid "Gateway needs a sign-in"
+msgstr "Gateway 需要登入"
+
+#: src/ui/settings/link/mod.rs
+msgid "Port in use"
+msgstr "連接埠使用中"
+
+#: src/ui/settings/link/mod.rs
+msgid "None of the networks you picked is connected right now."
+msgstr "您選擇的網路目前均未連線。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Another program is using this port. Local Charts keeps trying. With another port, your phones have to scan a new code."
+msgstr "另一個程式正在使用此連接埠。Local Charts 會繼續重試。更換連接埠後，手機需要掃描新的配對碼。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Use another port"
+msgstr "使用其他連接埠"
+
+#: src/ui/settings/link/mod.rs
+msgid "If your phone cannot connect"
+msgstr "如果手機無法連線"
+
+#: src/ui/settings/link/mod.rs
+msgid "Check that the phone is on the same network or signed in to your Tailscale. If Windows Firewall blocks Local Charts, allow it on private networks."
+msgstr "請確認手機位於同一網路，或已登入您的 Tailscale。如果 Windows 防火牆封鎖了 Local Charts，請在私人網路上允許它。"
+
+#: src/ui/settings/link/mod.rs
+msgid "This command allows only this app, this port and your own networks. Run it in PowerShell as administrator."
+msgstr "此命令僅允許本應用程式、此連接埠和您自己的網路。請以系統管理員身分在 PowerShell 中執行。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Copy command"
+msgstr "複製命令"
+
+#: src/ui/settings/link/mod.rs
+msgid "Identity"
+msgstr "身分"
+
+#: src/ui/settings/link/mod.rs
+msgid "Your phones recognize this computer by a certificate. Make a new one if this computer's data was copied or damaged. Every phone then has to be added again."
+msgstr "手機透過憑證識別這台電腦。如果這台電腦的資料遭到複製或損毀，請產生新的憑證。之後每部手機都需要重新新增。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity…"
+msgstr "產生新的身分…"
+
+#: src/ui/settings/link/mod.rs
+msgid "It is disconnected at once. To use it again, add it with a new code."
+msgstr "它會立即中斷連線。若要再次使用，請用新的配對碼新增。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Make a new identity?"
+msgstr "產生新的身分？"
+
+#: src/ui/settings/link/mod.rs
+msgid "Every phone is removed and has to be added again."
+msgstr "所有手機都會被移除，需要重新新增。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Make new"
+msgstr "產生新身分"
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows marks this network as public. If it is your own, change it to private in Windows Settings."
+msgstr "Windows 將此網路標示為公用。如果這是您自己的網路，請在 Windows 設定中將其改為私人。"
+
+#: src/ui/settings/link/networks.rs
+msgid "Windows does not say whether this network is private."
+msgstr "Windows 未說明此網路是否為私人網路。"
+
+#: src/ui/settings/link/networks.rs
+msgid "Not connected now"
+msgstr "目前未連線"
+
+#: src/ui/settings/link/networks.rs
+msgid "For phones on the same network"
+msgstr "供同一網路中的手機使用"
+
+#: src/ui/settings/link/networks.rs
+msgid "For your phone when you are away"
+msgstr "供您外出時手機使用"
+
+#: src/ui/settings/link/networks.rs
+msgid "Networks"
+msgstr "網路"
+
+#: src/ui/settings/link/networks.rs
+msgid "Phones can connect only through the networks you pick."
+msgstr "手機只能透過您選擇的網路連線。"
+
+#: src/ui/settings/link/networks.rs
+msgid "Looking for networks…"
+msgstr "正在尋找網路…"
+
+#: src/ui/settings/link/networks.rs
+msgid "No network found. Connect to your home network or Tailscale."
+msgstr "找不到網路。請連線至家用網路或 Tailscale。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Add a phone"
+msgstr "新增手機"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} is added."
+msgstr "已新增 {name}。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "This code has expired."
+msgstr "此配對碼已過期。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "New code"
+msgstr "新配對碼"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Open Local Charts on your phone and scan this code. It works for one phone."
+msgstr "在手機上開啟 Local Charts 並掃描此配對碼。它只能用於一部手機。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Expires in {time}"
+msgstr "{time} 後過期"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone could not be saved: {error}"
+msgstr "無法儲存手機：{error}"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The code could not be copied. Try again."
+msgstr "無法複製配對碼。請再試一次。"
+
+#: src/ui/settings/link/phones.rs
+msgid "Last connected {when}"
+msgstr "上次連線於{when}"
+
+#: src/ui/settings/link/phones.rs
+msgid "Never connected"
+msgstr "從未連線"
+
+#: src/ui/settings/link/phones.rs
+msgid "Phones"
+msgstr "手機"
+
+#: src/ui/settings/link/phones.rs
+msgid "Add phone"
+msgstr "新增手機"
+
+#: src/ui/settings/link/phones.rs
+msgid "Turn the link on to add a phone."
+msgstr "開啟手機連線後才能新增手機。"
+
+#: src/ui/settings/window.rs
+msgid "Phone"
+msgstr "手機"
+
+#: src/ui/settings/window.rs
+msgid "See your Interactive Brokers charts on your own phone, read from this computer."
+msgstr "在自己的手機上查看從這台電腦讀取的 Interactive Brokers 圖表。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "{name} wants to read charts here."
+msgstr "{name} 想讀取這台電腦上的圖表。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Allow it only if your phone shows the same number."
+msgstr "僅當您的手機顯示相同的數字時才允許。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Do not allow"
+msgstr "不允許"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "The phone was not added, and its code no longer works."
+msgstr "未新增該手機，其配對碼已失效。"
+
+#: src/ui/settings/link/pair_sheet.rs
+msgid "Two phones used this code, so neither was added. Somebody else may have seen it."
+msgstr "有兩部手機使用了此配對碼，因此均未新增。可能有其他人看到了它。"
+
+#: src/ui/settings/link/mod.rs
+msgid "Local Charts is open twice, and the phone link belongs to the other window. Change it there, or close that one first."
+msgstr "Local Charts 已開啟兩次，手機連線由另一個視窗管理。請在那裡變更，或先關閉那個視窗。"
+
+#: src/host/link/mod.rs
+msgid "The phone is refused, but this could not be saved: {error}. Keep Local Charts open while it tries again."
+msgstr "已拒絕該手機，但無法儲存此變更：{error}。請保持 Local Charts 開啟，它會重試。"
+
+#: src/host/link/mod.rs
+msgid "The certificate could not be made."
+msgstr "無法產生憑證。"
+
+#: src/link/listen.rs
+msgid "Windows does not say which networks this computer is on."
+msgstr "Windows 未說明這台電腦連接了哪些網路。"
+
+#: src/ui/setup/words.rs
+msgid "Your Interactive Brokers charts on Android"
+msgstr "在 Android 上查看你的 Interactive Brokers 圖表"
+
+#: src/ui/setup/words.rs
+msgid "Your phone reads these charts from this computer and never signs in to Interactive Brokers. Keep Local Charts and IB Gateway open here while you use it."
+msgstr "手機從這台電腦讀取這些圖表，絕不會登入 Interactive Brokers。使用時，請讓這台電腦上的 Local Charts 和 IB Gateway 保持開啟。"
+
+#: src/ui/setup/words.rs
+msgid "Live charts, their history and symbol search in Local Charts for Android"
+msgstr "在 Android 版 Local Charts 中查看即時圖表及其歷史，並搜尋代碼"
+
+#: src/ui/setup/words.rs
+msgid "At home on your own network, and away through your own Tailscale"
+msgstr "在家使用自己的網路，外出時透過自己的 Tailscale"
+
+#: src/ui/setup/words.rs
+msgid "Prices only: no orders, accounts, files or settings"
+msgstr "只有價格：不含委託單、帳戶、檔案或設定"
+
+#: src/ui/alert/editor/options.rs
+msgid "Add condition"
+msgstr "新增條件"
+
+#: src/ui/alert/center.rs
+msgid "Alerts run while the app is open"
+msgstr "僅在應用程式開啟時執行提醒"
+
+#: src/ui/alert/editor/options.rs
+msgid "All conditions must match at the same time."
+msgstr "所有條件必須同時符合。"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "Change the expiry to watch again."
+msgstr "變更到期時間以恢復監控。"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Channel"
+msgstr "通道"
+
+#: src/ui/alert/monitor.rs
+msgid "Completed bars"
+msgstr "已收盤的 K 線"
+
+#: src/ui/alert/monitor.rs
+msgid "This market is checked on completed bars. Individual trades are not verified."
+msgstr "此市場按已收盤的 K 線檢查，逐筆成交未經驗證。"
+
+#: src/ui/alert/monitor.rs
+msgid "Checking price updates or completed bars in turn."
+msgstr "正在輪流檢查價格更新或已收盤的 K 線。"
+
+#: src/ui/alert/editor/options.rs
+msgid "Conditions and timing"
+msgstr "條件與時間"
+
+#: src/model/alert/notification.rs
+msgid "Crossed between {start} and {end} UTC · Noticed {noticed} UTC"
+msgstr "在 {start} 至 {end} UTC 之間穿越 · 於 {noticed} UTC 偵測到"
+
+#: src/model/alert/notification.rs
+msgid "Crossed {time} UTC · Noticed {noticed} UTC"
+msgstr "於 {time} UTC 穿越 · 於 {noticed} UTC 偵測到"
+
+#: src/ui/alert/monitor.rs
+msgid "Data gap"
+msgstr "資料缺口"
+
+#: src/ui/alert/editor/mod.rs
+msgid "Direction"
+msgstr "方向"
+
+#: src/model/alert/draft/mod.rs
+msgid "Each market is watched independently."
+msgstr "各市場分別監控。"
+
+#: src/ui/alert/editor/mod.rs
+msgid "Each market starts from its first eligible price."
+msgstr "每個市場以第一個符合要求的價格為基準。"
+
+#: src/model/alert/draft/mod.rs
+msgid "Enter a valid level for every condition."
+msgstr "請為每個條件輸入有效的水準值。"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/editor/options.rs
+msgid "Fibonacci level"
+msgstr "費波那契水準"
+
+#: src/ui/alert/monitor.rs
+msgid "In turn"
+msgstr "輪流檢查"
+
+#: src/ui/alert/monitor.rs
+msgid "Keep alerts running when the app is closed"
+msgstr "關閉應用程式後仍執行提醒"
+
+#: src/ui/alert/monitor.rs
+msgid ""
+"Live {live} · In turn {rotating} · Waiting {waiting} · Not watched {off}"
+msgstr "即時 {live} · 輪流檢查 {rotating} · 等待中 {waiting} · 未監控 {off}"
+
+#: src/ui/alert/editor/options.rs
+#: src/ui/alert/editor/mod.rs
+msgid "Minimum volume"
+msgstr "最低成交量"
+
+#: src/ui/alert/monitor.rs
+msgid "Not possible"
+msgstr "無法監控"
+
+#: src/ui/alert/monitor.rs
+msgid "Not watching"
+msgstr "未監控"
+
+#: src/ui/alert/delivery.rs
+msgid "Only prices during these hours can trigger this alert."
+msgstr "只有這些時段內的價格才能觸發此提醒。"
+
+#: src/ui/alert/monitor.rs
+msgid "Outside hours"
+msgstr "時段外"
+
+#: src/ui/alert/editor/options.rs
+msgid "Pause after a match (seconds)"
+msgstr "觸發後暫停（秒）"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price above"
+msgstr "價格高於"
+
+#: src/ui/alert/editor/options.rs
+msgid "Price below"
+msgstr "價格低於"
+
+#: src/ui/alert/monitor.rs
+msgid "Receiving individual trades."
+msgstr "正在接收逐筆成交資料。"
+
+#: src/platform.rs
+msgid "Send alerts as Windows notifications."
+msgstr "以 Windows 通知的形式傳送提醒。"
+
+#: src/ui/alert/banner.rs
+msgid "Snooze 15 min"
+msgstr "延後 15 分鐘"
+
+#: src/ui/alert/monitor.rs
+msgid "Snoozed"
+msgstr "已延後"
+
+#: src/model/alert/notification.rs
+#: src/ui/alert/banner.rs
+#: src/ui/alert/center.rs
+#: src/ui/alert/monitor.rs
+msgid "Test alert"
+msgstr "測試提醒"
+
+#: src/ui/alert/monitor.rs
+msgid "The alert service has not checked in."
+msgstr "提醒服務尚未回應。"
+
+#: src/ui/alert/banner.rs
+msgid "The alert was saved and delivered."
+msgstr "提醒已儲存並送達。"
+
+#: src/model/alert/draft/mod.rs
+msgid "The first matching market stops the whole alert."
+msgstr "任一市場符合條件後，整份清單的提醒即停止。"
+
+#: src/ui/alert/monitor.rs
+msgid "The watchlist is missing or has no markets."
+msgstr "自選清單不存在或沒有市場。"
+
+#: src/model/alert/draft/mod.rs
+#: src/ui/alert/monitor.rs
+msgid "This market or currency has no usable bars for this interval."
+msgstr "此市場或貨幣在這個週期內沒有可用的 K 線。"
+
+#: src/ui/alert/banner.rs
+msgid "Turn off"
+msgstr "關閉"
+
+#: src/ui/alert/editor/options.rs
+msgid "Uses the drawing as it was when you created the alert."
+msgstr "使用建立提醒時的繪圖。"
+
+#: src/ui/alert/editor/options.rs
+msgid "Volume is checked at bar close."
+msgstr "在 K 線收盤時檢查成交量。"
+
+#: src/model/alert/notification.rs
+msgid "Volume reached {volume}"
+msgstr "成交量達到 {volume}"
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the next scheduled session."
+msgstr "正在等待下一個排定的交易時段。"
+
+#: src/ui/alert/monitor.rs
+msgid "Waiting for the provider to fill missing bars."
+msgstr "正在等待資料供應商補齊缺少的 K 線。"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watch"
+msgstr "監控"
+
+#: src/ui/alert/monitor.rs
+msgid "Watching resumes after the snooze."
+msgstr "延後時間結束後會恢復監控。"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist unavailable"
+msgstr "自選清單無法使用"
+
+#: src/ui/alert/editor/options.rs
+msgid "Watchlist · {name}"
+msgstr "自選清單 · {name}"
+
+#: src/app/alert/window.rs
+msgid "Windows could not change the background alert setting."
+msgstr "Windows 無法變更背景提醒設定。"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} volume alert"
+msgstr "{symbol} 成交量提醒"
+
+#: src/model/alert/draft/mod.rs
+msgid "{ticker} volume reaches {volume}"
+msgstr "{ticker} 的成交量達到 {volume}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Apply the selection in one undo step"
+msgstr "套用所選變更，可一次還原"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Auto opens the review when a change compiles. You choose what to apply."
+msgstr "在自動模式下，變更編譯通過後會開啟審閱畫面。由你選擇要套用的變更。"
+
+#: src/pine_studio/ai/host.rs
+msgid "Automatic review paused · {reason}"
+msgstr "已暫停自動審閱 · {reason}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Back to editor"
+msgstr "返回編輯器"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Manual lets you open the review when you are ready."
+msgstr "在手動模式下，你可以隨時開啟審閱畫面。"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Selection compiles"
+msgstr "所選變更編譯通過"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Sent to {provider}  ·  Opens review automatically  ·  {context}"
+msgstr "已傳送給 {provider}  ·  自動開啟審閱畫面  ·  {context}"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "↑↓ move · Space toggles · Apply creates one undo step"
+msgstr "↑↓ 移動 · 空白鍵切換 · 套用後可一次還原"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Doji proposes {count} change"
+msgid_plural "Doji proposes {count} changes"
+msgstr[0] "Doji 建議變更 {count} 處"
+
+#: src/pine_studio/ai/review_view.rs
+msgid "Keep original"
+msgstr "保留原文"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Whole layout"
+msgstr "整個版面配置"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Layout & timeframes"
+msgstr "版面配置與週期"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose where the next indicator appears."
+msgstr "選擇下一個指標的顯示位置。"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Link settings, style and timeframes across compatible charts in this layout."
+msgstr "在此版面配置中支援該指標的圖表之間同步設定、樣式和週期。"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Link across layout"
+msgstr "在整個版面配置中同步"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to layout"
+msgstr "新增至版面配置"
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Show this indicator only on the timeframes you select."
+msgstr "僅在所選週期顯示此指標。"
+
+#: src/ui/chart/scope/intervals.rs
+msgid "Script alerts stay active on hidden timeframes."
+msgstr "在隱藏指標的週期，腳本提醒仍然有效。"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe. Script alerts stay active."
+msgstr "此週期已隱藏指標。腳本提醒仍然有效。"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Whole layout · {count} linked chart"
+msgid_plural "Whole layout · {count} linked charts"
+msgstr[0] "整個版面配置 · 已連結 {count} 張圖表"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Turn off to unlink just this chart and keep its settings."
+msgstr "關閉後，只會取消此圖表的連結並保留其設定。"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Add a linked copy to each other compatible chart. Existing copies stay separate."
+msgstr "為其他每個相容的圖表新增一份連結的副本。現有副本會保持獨立。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add block"
+msgstr "加入區塊"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Add the same block more than once to use different options."
+msgstr "可重複加入同一個區塊，分別設定不同選項。"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Advances and declines"
+msgstr "上漲與下跌家數"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "All windows"
+msgstr "所有視窗"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Appears during Bar Replay."
+msgstr "回放 K 棒時顯示。"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Bar countdown"
+msgstr "K 棒收盤倒數"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Bar height"
+msgstr "狀態列高度"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Block gallery"
+msgstr "區塊庫"
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Each MCP client gets its own token. Only a hash is kept."
+msgstr "每個 MCP 用戶端都有自己的權杖。系統只會儲存雜湊值。"
+
+#: src/ui/settings/mcp/credentials.rs
+msgid "Copy the token before closing. It cannot be recovered."
+msgstr "關閉前請複製權杖。權杖無法復原。"
+
+msgid "At {spot} · {pnl} {currency} before fees"
+msgstr "價格為 {spot} 時 · 扣費前 {pnl} {currency}"
+
+msgid "Based on the midpoint of the bid and ask"
+msgstr "依買賣報價中間值計算"
+
+msgid "Both"
+msgstr "兩側"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Chart events"
+msgstr "圖表事件"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Choose a block to see its options."
+msgstr "選取區塊即可查看選項。"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Choose quotes"
+msgstr "選擇報價"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "City, time zone or UTC offset"
+msgstr "城市、時區或 UTC 時差"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Clock"
+msgstr "時鐘"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Clock seconds"
+msgstr "時鐘顯示秒數"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Closes in {time}"
+msgstr "{time} 後收盤"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Company events"
+msgstr "公司事件"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Company mark"
+msgstr "公司標誌"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Connection warnings always stay visible. Other items move into More."
+msgstr "連線警告一律顯示，其他項目會移至「更多」。"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Could not load events."
+msgstr "無法載入事件。"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not mark alerts as read. Try again."
+msgstr "無法將警示標示為已讀，請再試一次。"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Could not save your status bar. Check the latest settings and try again."
+msgstr "無法儲存狀態列，請檢查最新設定後再試一次。"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Coverage"
+msgstr "涵蓋範圍"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Create a watchlist first."
+msgstr "請先建立自選清單。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Use All tools to show or hide the bar. F6 focuses it."
+msgstr "在「所有工具」中顯示或隱藏狀態列，按 F6 移至狀態列。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "{shortcut} shows or hides the bar. F6 focuses it."
+msgstr "按 {shortcut} 顯示或隱藏狀態列，按 F6 移至狀態列。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Customize status bar"
+msgstr "自訂狀態列"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Customize status bar…"
+msgstr "自訂狀態列…"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Data sources"
+msgstr "資料來源"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Date ranges"
+msgstr "日期範圍"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Day P&L"
+msgstr "當日損益"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day change"
+msgstr "當日漲跌"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day profit needs a connected trading account that reports it."
+msgstr "需連接提供當日損益的交易帳戶。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Day trading"
+msgstr "當沖"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Display"
+msgstr "顯示"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Drag or use Alt + ↑ / ↓ to move. Space shows or hides the selected item."
+msgstr "拖曳或按 Alt + ↑ / ↓ 移動。按空白鍵顯示或隱藏所選項目。"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Event settings"
+msgstr "事件設定"
+
+#: src/ui/workspace/bottom_bar/picks.rs
+msgid "Find a symbol or company"
+msgstr "搜尋代號或公司"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Fired"
+msgstr "已觸發"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "First visible close"
+msgstr "首筆可見收盤價"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Gainers"
+msgstr "漲幅榜"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Go to bar"
+msgstr "前往 K 棒"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Group date ranges"
+msgstr "合併日期範圍"
+
+#: src/ui/workspace/bottom_bar/news.rs
+msgid "Headlines need a news feed for this market or portfolio."
+msgstr "需要此市場或投資組合的新聞來源才能顯示標題。"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Hide figures"
+msgstr "隱藏數值"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Hide status bar"
+msgstr "隱藏狀態列"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Index movers need a dated membership list licensed for this use and a local "
+"screener snapshot."
+msgstr "需有註明日期且授權此用途的成分股清單，以及本機篩選器快照，才能顯示指數漲跌榜。"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Installed"
+msgstr "已安裝"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Intraday sparkline"
+msgstr "日內走勢圖"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items"
+msgstr "項目"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items and order"
+msgstr "項目與順序"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Items on the bar"
+msgstr "狀態列項目數"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Keep when narrow"
+msgstr "空間不足時保留"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Layout status"
+msgstr "版面狀態"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Live preview"
+msgstr "即時預覽"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Log"
+msgstr "對數"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Long term"
+msgstr "長期"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Losers"
+msgstr "跌幅榜"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage alerts"
+msgstr "管理警示"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Manage layouts"
+msgstr "管理版面"
+
+msgid "Calendar spread"
+msgstr "日曆價差"
+
+msgid "Center on spot (C)"
+msgstr "以現價為中心 (C)"
+
+#: src/ui/account/positions.rs
+msgid "52-week high"
+msgstr "52週最高"
+
+#: src/ui/account/positions.rs
+msgid "52-week low"
+msgstr "52週最低"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align left"
+msgstr "靠左對齊"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Align right"
+msgstr "靠右對齊"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "All {count} symbol"
+msgid_plural "All {count} symbols"
+msgstr[0] "全部 {count} 個標的"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Ascending"
+msgstr "遞增"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Automatic width"
+msgstr "自動欄寬"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Change over period"
+msgstr "區間漲跌"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Collapse"
+msgstr "收合"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Collapse watchlist"
+msgstr "收合自選清單"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Column options"
+msgstr "欄位選項"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Columns and rows"
+msgstr "直欄與橫列"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Columns in order"
+msgstr "欄位順序"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Comfortable"
+msgstr "舒適"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company"
+msgstr "公司"
+
+#: src/ui/watchlist/sidebar/editor.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Company blocks"
+msgstr "公司資訊區塊"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy columns to all lists"
+msgstr "將欄位複製到所有清單"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Detailed"
+msgstr "詳細"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Display as"
+msgstr "顯示為"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Drag or use Alt+↑ and Alt+↓. Changes apply immediately."
+msgstr "拖曳或使用 Alt+↑ 和 Alt+↓。變更立即生效。"
+
+#: src/ui/watchlist/appearance.rs
+msgid "EV/EBITDA"
+msgstr "EV/EBITDA"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Earnings history"
+msgstr "歷年盈餘"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Expand"
+msgstr "展開"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Expand watchlist"
+msgstr "展開自選清單"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Financial statements"
+msgstr "財務報表"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Fit width"
+msgstr "自動調整欄寬"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Follow the focused chart"
+msgstr "跟隨使用中的圖表"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Hide column"
+msgstr "隱藏欄位"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Keep the quote visible"
+msgstr "保持報價可見"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lead with"
+msgstr "優先顯示"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Lower numbers stay visible longer when space is tight."
+msgstr "空間不足時，數字越小的欄位越晚隱藏。"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Money"
+msgstr "金額"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move left"
+msgstr "向左移動"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Move right"
+msgstr "向右移動"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a compatible chart."
+msgstr "需要相容的圖表。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a declared dividend for a holding."
+msgstr "需要持股已公告的股利。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs a portfolio with current prices."
+msgstr "需要有最新報價的投資組合。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs an economic calendar."
+msgstr "需要經濟日曆。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Needs upcoming company events for the chart."
+msgstr "需要圖表中該公司近期的待辦事件資料。"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "New alert"
+msgstr "新增警示"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Next bar"
+msgstr "下一根 K 棒"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My alerts"
+msgstr "我的提醒"
+
+#: src/ui/watchlist/appearance.rs
+msgid "My position"
+msgstr "我的持倉"
+
+#: src/ui/watchlist/appearance.rs
+msgid "News"
+msgstr "新聞"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Needs an API key"
+msgstr "{source} · 需要 API 金鑰"
+
+#: src/ui/news/controls.rs
+msgid "{source} · Not available in this version"
+msgstr "{source} · 此版本不提供"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Next earnings (expected)"
+msgstr "下次財報（預計）"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "No matching columns"
+msgstr "找不到相符的欄位"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Open in this workspace"
+msgstr "此工作區中已開啟"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Opening price"
+msgstr "開盤價"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Period (days)"
+msgstr "期間（天）"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price reaction"
+msgstr "價格反應"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Price to cash flow"
+msgstr "股價現金流量比"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Priority"
+msgstr "優先順序"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Ranges and volume"
+msgstr "價格區間與成交量"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Reorder"
+msgstr "重新排序"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace columns in every list?"
+msgstr "要取代所有清單中的欄位嗎？"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row height"
+msgstr "列高"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Row style"
+msgstr "列樣式"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Save as preset"
+msgstr "儲存為預設"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "Scroll"
+msgstr "捲動"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid ""
+"Search for a market, import symbols or add a chart you already have open."
+msgstr "搜尋市場、匯入標的或加入已開啟的圖表。"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Show symbol subtitle"
+msgstr "顯示標的副標題"
+
+#: src/ui/watchlist/sidebar/header.rs
+msgid "Sidebar appearance"
+msgstr "側邊欄外觀"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Slim"
+msgstr "窄版"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Sort by"
+msgstr "排序依據"
+
+#: src/ui/watchlist/sidebar/content.rs
+msgid "Start a watchlist"
+msgstr "建立自選清單"
+
+#: src/workspace/watchlist/mod.rs
+msgid ""
+"The sidebar settings changed or could not be read. Your saved choices were "
+"kept."
+msgstr "側邊欄設定已變更或無法讀取。已保留原有設定。"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid ""
+"The whole list is sorted before it is divided into pages. Other pages keep "
+"their last quote and time. Alerts stay active on every page."
+msgstr "整份清單先排序再分頁。其他頁面保留上次報價和時間。所有頁面的提醒皆持續有效。"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "This name is already in use."
+msgstr "此名稱已在使用中。"
+
+#: src/ui/watchlist/appearance.rs
+msgid "Upcoming events"
+msgstr "近期事件"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Use colour"
+msgstr "使用顏色"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Visible blocks"
+msgstr "顯示的區塊"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} row"
+msgid_plural "{count} rows"
+msgstr[0] "{count} 列"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{count} symbol"
+msgid_plural "{count} symbols"
+msgstr[0] "{count} 個標的"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "{count} visible"
+msgstr "顯示 {count} 個"
+
+#: src/ui/watchlist/sidebar/pages.rs
+msgid "{start}–{end} of {total}"
+msgstr "{start}–{end}，共 {total} 個"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1D"
+msgstr "1日"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "1M"
+msgstr "1月"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "5 days"
+msgstr "5 天"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "52 weeks"
+msgstr "52 週"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "All earnings"
+msgstr "所有財報"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Average cost"
+msgstr "平均成本"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Company only"
+msgstr "僅顯示公司"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses above {price}"
+msgstr "向上突破 {price}"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses below {price}"
+msgstr "向下跌破 {price}"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Crosses {price}"
+msgstr "穿越 {price}"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Day"
+msgstr "日"
+
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Day range"
+msgstr "日內區間"
+
+#: src/ui/watchlist/sidebar/detail/alerts.rs
+msgid "Edit alert"
+msgstr "編輯提醒"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Expected earnings"
+msgstr "預計財報日期"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Financial overview"
+msgstr "財務概覽"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+#: src/ui/watchlist/sidebar/detail/mod.rs
+msgid "Financials"
+msgstr "財務資料"
+
+#: src/ui/account/flex_form.rs
+msgid "A query number has digits only."
+msgstr "查詢編號只包含數字。"
+
+#: src/ui/account/settings.rs
+msgid "Account pages"
+msgstr "帳戶頁面"
+
+#: src/ui/account/bar.rs
+msgid "Account settings"
+msgstr "帳戶設定"
+
+#: src/ui/account/balances.rs
+msgid "Accrued dividends"
+msgstr "應計股息"
+
+#: src/ui/account/flex_form.rs
+msgid "Add your Flex token first."
+msgstr "請先加入你的 Flex 權杖。"
+
+#: src/ui/account/balances.rs
+msgid "After expiry"
+msgstr "到期後"
+
+#: src/ui/account/bar.rs
+msgid "All accounts"
+msgstr "所有帳戶"
+
+#: src/ui/account/trades.rs
+msgid "All time"
+msgstr "全部時間"
+
+#: src/ui/account/trades.rs
+msgid "All types"
+msgstr "所有類型"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/gallery_tests.rs
+msgid "All, in {currency}"
+msgstr "全部，以 {currency} 計"
+
+#: src/ui/account/orders.rs
+msgid "Also works outside regular hours"
+msgstr "在正常時段以外也有效"
+
+#: src/ui/account/bands.rs
+msgid "Another copy of Local Charts already reads this account."
+msgstr "另一個 Local Charts 已在讀取此帳戶。"
+
+#: src/ui/account/trades.rs
+msgid "Assigned"
+msgstr "被指派"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "24/7 trading awaits weekend verification."
+msgstr "全天候交易仍須驗證週末交易功能。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A fresh live bid and ask are required."
+msgstr "需要最新的即時買價和賣價。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"A stop limit may trigger without filling. Early hours accept limit orders "
+"only."
+msgstr "停損限價單可能觸發但未成交。早盤時段僅接受限價單。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "A verified stop for the full quantity is required."
+msgstr "需要涵蓋全部數量且已驗證的停損單。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Add a target or stop."
+msgstr "新增目標價或停損價。"
+
+#: src/ui/trade/ticket/chart/mod.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Add exits"
+msgstr "新增平倉單"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Adjust exits"
+msgstr "調整平倉單"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "After"
+msgstr "之後"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "After entry ends"
+msgstr "進場單結束後"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "After the fill"
+msgstr "成交後"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "All orders…"
+msgstr "全部委託單…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An exit rounds to zero. Increase its size."
+msgstr "有一筆平倉單的數量取整後為零。請增加數量。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "An option exercise is unresolved."
+msgstr "有一筆選擇權履約尚未確認。"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "App estimate at {price} {currency}. The fill price may differ."
+msgstr "應用程式以 {price} {currency} 估算。成交價可能不同。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Available funds"
+msgstr "可用資金"
+
+#: src/ui/account/positions.rs
+msgid "Avg price"
+msgstr "均價"
+
+#: src/ui/account/positions.rs
+msgid "Avg volume"
+msgstr "平均成交量"
+
+#: src/ui/account/trades.rs
+msgid "Bought"
+msgstr "買進"
+
+#: src/ui/account/trades.rs
+msgid "Bought and sold"
+msgstr "買進與賣出"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Available funds are calculated from IBKR equity with loan minus initial "
+"margin."
+msgstr "可用資金為 IBKR 提供的含貸款權益減去初始保證金。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds are unavailable for this account type."
+msgstr "此帳戶類型不提供可用資金資料。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Available funds fall to 5% of equity or less."
+msgstr "可用資金將降至淨資產的 5% 或更低。"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid ""
+"Bid and ask buttons can send limit orders immediately for {account}. Market "
+"orders, USD amounts, short sales and changes to exits still require review. "
+"Reconnecting or switching accounts turns this off."
+msgstr "買價和賣價按鈕可立即為 {account} 送出限價單。市價單、依 USD 金額下單、放空和修改出場單仍須覆核。重新連線或切換帳戶後會關閉此功能。"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Borrow fee"
+msgstr "借券費率"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Bracket"
+msgstr "括號單"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy ask {price}"
+msgstr "按賣價 {price} 買進"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Buy market"
+msgstr "市價買進"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Buying power"
+msgstr "購買力"
+
+#: src/ui/account/balances.rs
+msgid "By currency"
+msgstr "依貨幣"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Cancel pending · unprotected"
+msgstr "等待撤單 · 無保護"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Change pending"
+msgstr "等待修改"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Chart orders are unavailable on synthetic prices."
+msgstr "無法在使用合成價格的圖表上下單。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Check the target and stop prices against the entry or market."
+msgstr "請對照進場價或市價檢查目標價和停損價。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid ""
+"Check the trail. A trailing limit needs either a limit price or an offset."
+msgstr "請檢查追蹤幅度。追蹤停損限價單需要指定限價或偏移量，二擇一。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose a supported trigger."
+msgstr "選擇支援的觸發方式。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Choose how to place the exits."
+msgstr "選擇平倉單的送出方式。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Close this position before opening one in the opposite direction."
+msgstr "請先平倉，再建立反向部位。"
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Configure…"
+msgstr "設定…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Confirm the IBKR account and whether it is live or paper."
+msgstr "請確認 IBKR 帳戶及其類型（實盤或模擬）。"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Contracts"
+msgstr "合約"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+msgid "Current FX rate · IBKR"
+msgstr "目前匯率 · IBKR"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Current position"
+msgstr "目前持倉"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "DRAFT"
+msgstr "草稿"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Double bid / ask"
+msgstr "連續兩次買價 / 賣價"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Drag on chart"
+msgstr "在圖表上拖曳"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "Drag to modify · Esc to cancel"
+msgstr "拖曳以修改 · 按 Esc 取消"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Each trailing stop starts separately."
+msgstr "每筆追蹤停損單分別啟動。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Early + day"
+msgstr "早盤 + 日盤"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Enable instant sending?"
+msgstr "啟用即時送出？"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a positive whole quantity."
+msgstr "輸入正整數數量。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter a valid price."
+msgstr "輸入有效價格。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Enter whole units or a percentage with up to two decimal places."
+msgstr "輸入整數單位或最多兩位小數的百分比。"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Entry orders"
+msgstr "開倉單"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Equity with loan"
+msgstr "含貸款權益"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Excess liquidity"
+msgstr "剩餘流動性"
+
+#: src/ui/account/balances.rs
+msgid "Excess liquidity as a share of net liquidation. At zero IBKR may close positions."
+msgstr "剩餘流動性占淨清算值的比例。降至零時，IBKR 可能會平倉。"
+
+#: src/ui/account/balances.rs
+msgid "Exchange rate"
+msgstr "匯率"
+
+#: src/ui/account/trades.rs
+msgid "Exercised"
+msgstr "已履約"
+
+#: src/ui/account/trades.rs
+msgid "Expiries and dividends"
+msgstr "到期與股息"
+
+#: src/ui/account/balances.rs
+msgid "FX cash"
+msgstr "外匯現金"
+
+#: src/ui/account/bands.rs
+msgid "Fetch Flex Report"
+msgstr "取得 Flex 報告"
+
+#: src/ui/account/flex_form.rs
+msgid "Fetch Now"
+msgstr "立即取得"
+
+#: src/ui/account/bar.rs
+msgid "Fetch a Flex report of past trades"
+msgstr "取得過往交易的 Flex 報告"
+
+#: src/ui/account/trades.rs
+msgid "Fetching your Flex report…"
+msgstr "正在取得你的 Flex 報告…"
+
+#: src/ui/account/orders.rs
+msgid "Fill price"
+msgstr "成交價"
+
+#: src/ui/account/orders.rs
+msgid "Filled / Quantity"
+msgstr "已成交 / 數量"
+
+#: src/ui/account/flex_form.rs
+msgid "Flex Web Service is switched off for this account. Turn it on in Client Portal."
+msgstr "此帳戶的 Flex Web Service 已關閉。請在 Client Portal 中開啟。"
+
+#: src/ui/account/bands.rs
+#: src/ui/account/mod.rs
+msgid "Follow It"
+msgstr "前往該位址"
+
+#: src/ui/account/flex_form.rs
+msgid "Forget Token"
+msgstr "移除權杖"
+
+#: src/ui/setup/words.rs
+msgid "Free with your IBKR account"
+msgstr "有 IBKR 帳戶即可免費使用"
+
+#: src/ui/account/balances.rs
+msgid "Futures options"
+msgstr "期貨選擇權"
+
+#: src/ui/account/balances.rs
+msgid "Gross position value"
+msgstr "部位總值"
+
+#: src/ui/account/balances.rs
+msgid "Heard from IBKR at {time}. It sends account values about every three minutes."
+msgstr "{time} 收到 IBKR 資料。它大約每三分鐘傳送一次帳戶數值。"
+
+#: src/ui/account/bar.rs
+msgid "Hide amounts and account numbers"
+msgstr "隱藏金額與帳號"
+
+#: src/ui/account/bands.rs
+msgid "IBKR Is Right"
+msgstr "以 IBKR 為準"
+
+#: src/ui/workspace/quick_access.rs
+#: src/ui/workspace/toolbar.rs
+msgid "IBKR account"
+msgstr "IBKR 帳戶"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this Flex token."
+msgstr "IBKR 不認得此 Flex 權杖。"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR does not know this query number."
+msgstr "IBKR 不認得此查詢編號。"
+
+#: src/ui/account/positions.rs
+msgid "IBKR does not say which currency this amount is in, and it cannot be told from the figures yet."
+msgstr "IBKR 沒有說明此金額的貨幣，目前也無法從數據得知。"
+
+#: src/ui/account/trades.rs
+msgid "IBKR has not sent it yet. For some trades it comes with the next Flex report."
+msgstr "IBKR 尚未傳送。部分交易要等下一份 Flex 報告。"
+
+#: src/ui/account/balances.rs
+msgid "IBKR has not sent the currencies yet."
+msgstr "IBKR 尚未傳送各貨幣資料。"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR is still making the report. It is asked for again later."
+msgstr "IBKR 仍在產生報告，稍後會再次請求。"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR refused the report (code {code})."
+msgstr "IBKR 拒絕了報告請求（代碼 {code}）。"
+
+#: src/ui/account/flex_form.rs
+msgid "IBKR takes no more requests for now."
+msgstr "IBKR 暫時不再接受請求。"
+
+#: src/ui/setup/words.rs
+msgid "IBKR trade history"
+msgstr "IBKR 交易紀錄"
+
+#: src/ui/account/positions.rs
+msgid "IBKR's average cost, commissions included. After a transfer or a corporate action it can be wrong; statements hold the official cost."
+msgstr "IBKR 的平均成本，含手續費。轉倉或公司行動後可能不正確；正式成本以對帳單為準。"
+
+#: src/ui/account/orders.rs
+msgid "IBKR's lists no longer have this order and do not say what became of it. Check it in IBKR's app."
+msgstr "IBKR 的清單中已沒有此委託單，也沒有說明其結果。請在 IBKR 的 App 中查看。"
+
+#: src/ui/account/balances.rs
+msgid "IBKR's server is resetting. These figures may be wrong for the moment."
+msgstr "IBKR 伺服器正在重設。這些數字暫時可能有誤。"
+
+#: src/ui/account/flex_form.rs
+msgid "In Client Portal, open Performance & Reports ▸ Flex Queries and make an Activity Flex Query."
+msgstr "在 Client Portal 中開啟 Performance & Reports ▸ Flex Queries，建立一個 Activity Flex Query。"
+
+#: src/ui/account/bar.rs
+msgid "In the account's currency"
+msgstr "以帳戶貨幣顯示"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Exchange hours only"
+msgstr "僅限交易所正常時段"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exit duration"
+msgstr "平倉有效期"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Exits"
+msgstr "平倉單"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Exits exceed the available quantity."
+msgstr "平倉數量超過可用數量。"
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Exits {exits} exceed position {held}"
+msgstr "平倉數量 {exits} 超過持倉 {held}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Exits · app estimates"
+msgstr "平倉單 · 應用程式估算"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Expires {date}"
+msgstr "{date} 到期"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Follow"
+msgstr "跟隨"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Futures margin not provided by IBKR"
+msgstr "IBKR 未提供期貨保證金"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Held {held} · Reserved {reserved} · Available {free}"
+msgstr "持倉 {held} · 已預留 {reserved} · 可用 {free}"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Hide quick buttons on all charts"
+msgstr "在所有圖表上隱藏快速按鈕"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept that up to {gap} of {total} ({percent}%) may have no stop between "
+"replies. An interruption can prolong this gap."
+msgstr "我接受兩次回覆之間最多有 {gap} / {total}（{percent}%）沒有停損保護。若發生中斷，這段時間可能延長。"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid ""
+"I accept the closest stop for all {qty} units at {price} until the other stops"
+" are in place."
+msgstr "我接受在其他停損單就位前，全部 {qty} 個單位使用最近的停損價 {price}。"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "I understand that {qty} units have no stop until protected separately."
+msgstr "我知道，在另外設定保護前，{qty} 個單位沒有停損保護。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR Canada blocks API orders on Canadian exchanges. Use an IBKR app."
+msgstr "IBKR Canada 禁止透過 API 在加拿大交易所下單。請使用 IBKR 應用程式。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR allows 15 working orders per side, including existing orders."
+msgstr "IBKR 每個方向最多允許 15 筆有效委託單，包括現有委託單。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "IBKR does not preview buying power or excess liquidity after the order."
+msgstr "IBKR 不提供下單後購買力或剩餘流動性的預覽。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR ignored extended hours"
+msgstr "IBKR 已略過延長交易時段"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "IBKR refused the order."
+msgstr "IBKR 拒絕了委託單。"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "IBKR will cancel the linked order too. The position may lose its stop."
+msgstr "IBKR 也會撤銷關聯委託單。該持倉可能失去停損保護。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Inactive"
+msgstr "未啟用"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes overnight trading, excluding the early session."
+msgstr "包含隔夜交易，不含早盤時段。"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes the early session. Limit orders only."
+msgstr "包含早盤時段。僅限價單。"
+
+#: src/ui/trade/ticket/editor/choices.rs
+msgid "Includes weekends. Limit orders only."
+msgstr "包含週末。僅限價單。"
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Initial margin"
+msgstr "初始保證金"
+
+#: src/ui/account/flex_form.rs
+msgid "Interactive Brokers could not be reached."
+msgstr "無法連線至 Interactive Brokers。"
+
+#: src/ui/account/trades.rs
+msgid "Is this account live or paper?"
+msgstr "此帳戶是實盤還是模擬？"
+
+#: src/ui/account/bands.rs
+msgid "Is this account live or paper? Show the amounts to see its number and answer."
+msgstr "此帳戶是實盤還是模擬？請顯示金額以查看帳號並回答。"
+
+#: src/ui/account/bands.rs
+msgid "Is {account} your live account or a paper account? IBKR does not say, so check the program you signed in to. Local Charts keeps the two apart."
+msgstr "{account} 是你的實盤帳戶還是模擬帳戶？IBKR 不會說明，請在你登入的程式中確認。Local Charts 會將兩者分開。"
+
+#: src/ui/account/trades.rs
+msgid "It comes with the next Flex report"
+msgstr "隨下一份 Flex 報告提供"
+
+#: src/ui/account/flex_form.rs
+msgid "It has accounts you have not called live or paper yet. Answer that on an account page and fetch it again."
+msgstr "其中有你尚未標明實盤或模擬的帳戶。請在帳戶頁面上回答，然後重新取得。"
+
+#: src/ui/setup/words.rs
+msgid "Kept on this computer and fetched once each morning"
+msgstr "保存在這台電腦上，每天早上取得一次"
+
+#: src/ui/account/bands.rs
+msgid "Last confirmed {time}."
+msgstr "上次確認：{time}。"
+
+#: src/ui/account/flex_form.rs
+msgid "Last report {time}"
+msgstr "上次報告 {time}"
+
+#: src/ui/settings/ibkr.rs
+msgid "Leave Read-Only API on: Local Charts reads prices and your account and never places orders."
+msgstr "請保持 Read-Only API 開啟：Local Charts 只讀取價格與你的帳戶，從不下單。"
+
+#: src/ui/account/balances.rs
+msgid "Liquidity and buying power"
+msgstr "流動性與購買力"
+
+#: src/ui/account/balances.rs
+msgid "Little is left above what IBKR requires. It may close positions without asking."
+msgstr "超出 IBKR 要求的餘裕很少。它可能不經詢問就平倉。"
+
+#: src/ui/account/bands.rs
+#: src/ui/account/gallery_tests.rs
+msgid "Live Account"
+msgstr "實盤帳戶"
+
+#: src/ui/account/trades.rs
+msgid "Local Charts was not connected for a while. Trades from then may be missing until a Flex report covers it."
+msgstr "Local Charts 有一段時間未連線。在 Flex 報告涵蓋之前，那段時間的交易可能缺漏。"
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead"
+msgstr "預期"
+
+#: src/ui/account/balances.rs
+msgid "Look-ahead takes effect {time}"
+msgstr "預期值於 {time} 生效"
+
+#: src/ui/book/sales.rs
+msgid "Average price"
+msgstr "平均價"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Best bid must be below best ask"
+msgstr "最高買價必須低於最低賣價"
+
+#: src/ui/book/input.rs
+msgid "BookTrader"
+msgstr "BookTrader"
+
+#: src/ui/book/sales.rs
+msgid "Bunched trade"
+msgstr "合併成交"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Buy Market"
+msgstr "市價買進"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy limit {qty} @ {price}"
+msgstr "限價買進 {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Buy stop {qty} @ {price}"
+msgstr "停損買進 {qty} @ {price}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel all"
+msgstr "全部取消"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Cancel {symbol} orders"
+msgstr "取消 {symbol} 的委託單"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Check quote"
+msgstr "檢查報價"
+
+#: src/ui/book/sales.rs
+msgid "Cond."
+msgstr "條件"
+
+#: src/ui/book/mod.rs
+msgid "Connection lost · {reason} · {time}"
+msgstr "連線中斷 · {reason} · {time}"
+
+msgid "Contract no longer listed"
+msgstr "合約已下市"
+
+msgid "Decrease ratio"
+msgstr "降低配比"
+
+msgid "Delayed · Frozen"
+msgstr "延遲 · 已凍結"
+
+msgid "Double-click to open the contract"
+msgstr "按兩下開啟合約"
+
+msgid "Estimated IV at the nearest strike"
+msgstr "最近履約價的估計隱波"
+
+msgid "European estimate · 4% rate · no dividends"
+msgstr "歐式模型估算 · 利率 4% · 無股息"
+
+msgid "Expiry P&L"
+msgstr "到期損益"
+
+msgid "First expiry · estimated"
+msgstr "首次到期 · 估計"
+
+msgid "Gamma"
+msgstr "Gamma"
+
+msgid "Guaranteed combo"
+msgstr "保證組合成交"
+
+#: src/ui/book/depth.rs
+msgid "Cumulative depth"
+msgstr "累計深度"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Custom quantity"
+msgstr "自訂數量"
+
+#: src/ui/book/sales.rs
+msgid "Day volume"
+msgstr "當日成交量"
+
+#: src/ui/book/depth.rs
+msgid "Depth {used}/{max}"
+msgstr "深度 {used}/{max}"
+
+#: src/ui/book/sales.rs
+msgid "Derivatively priced"
+msgstr "衍生定價"
+
+#: src/ui/book/sales.rs
+msgid "Earlier trades"
+msgstr "較早的成交"
+
+#: src/ui/book/ladder/controls.rs
+#: src/ui/book/sales.rs
+msgid "Enter a positive whole number"
+msgstr "請輸入正整數"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Enter a quantity"
+msgstr "輸入數量"
+
+#: src/ui/book/sales.rs
+msgid "Enter a whole number"
+msgstr "輸入整數"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Follow price"
+msgstr "跟隨價格"
+
+#: src/ui/futures/details.rs
+msgid "1-contract margin (for your account)"
+msgstr "1 口合約保證金（你的帳戶）"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "All roots"
+msgstr "所有商品"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "America Index"
+msgstr "美國股價指數"
+
+#: src/ui/futures/words.rs
+msgid "Another computer is sending orders."
+msgstr "另一部電腦正在傳送委託單。"
+
+#: src/ui/futures/words.rs
+msgid "Another session has market data. Last confirmed {time}."
+msgstr "另一個工作階段正在使用行情資料。上次確認時間為 {time}。"
+
+#: src/ui/futures/columns.rs
+msgid "Bid / Ask"
+msgstr "買價 / 賣價"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Calendar spreads"
+msgstr "跨月價差"
+
+#: src/ui/futures/words.rs
+msgid "Cancel pending"
+msgstr "等待刪單"
+
+#: src/ui/futures/columns.rs
+msgid "Change from settlement. An asterisk means the previous close was used."
+msgstr "相對於結算價的漲跌幅。星號表示採用前次收盤價。"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Charts only"
+msgstr "僅供圖表使用"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Check protection"
+msgstr "檢查保護"
+
+#: src/ui/futures/details.rs
+msgid "Check the next contract month."
+msgstr "請查看下一月份的合約。"
+
+#: src/ui/futures/details.rs
+msgid "Check the next month before first notice or the last trade."
+msgstr "請在第一通知日或最後交易前查看下一月份的合約。"
+
+#: src/ui/futures/controls.rs
+msgid "Check the root on line {line}."
+msgstr "請檢查第 {line} 行的商品代碼。"
+
+#: src/ui/futures/columns.rs
+msgid "Chg %"
+msgstr "漲跌幅"
+
+#: src/host/account/flex.rs
+msgid "Choose a Flex report"
+msgstr "選擇 Flex 報告"
+
+#: src/ui/account/bar.rs
+msgid "Choose a page"
+msgstr "選擇頁面"
+
+#: src/ui/account/bar.rs
+msgid "Choose an account"
+msgstr "選擇帳戶"
+
+#: src/ui/account/flex_form.rs
+msgid "Choose how long it lasts, up to a year. A new token ends the old one."
+msgstr "選擇有效期限，最長一年。新權杖會使舊權杖失效。"
+
+#: src/ui/account/bar.rs
+msgid "Choose what is shown"
+msgstr "選擇顯示內容"
+
+#: src/ui/account/orders.rs
+#: src/ui/account/trades.rs
+msgid "Combo ({legs} legs)"
+msgstr "組合（{legs} 腿）"
+
+#: src/ui/account/trades.rs
+msgid "Commissions"
+msgstr "手續費合計"
+
+#: src/ui/setup/words.rs
+msgid "Commissions and results that IBKR only settles overnight"
+msgstr "IBKR 隔夜才結算的手續費與損益"
+
+#: src/ui/account/orders.rs
+msgid "Completed"
+msgstr "已完成"
+
+#: src/ui/account/mod.rs
+msgid "Confirmed {time}"
+msgstr "{time} 確認"
+
+#: src/ui/account/mod.rs
+msgid "Connecting to Trader Workstation or IB Gateway…"
+msgstr "正在連線至 Trader Workstation 或 IB Gateway…"
+
+#: src/ui/account/bands.rs
+msgid "Connection lost. {reason}"
+msgstr "連線已中斷。{reason}"
+
+#: src/ui/account/list.rs
+msgid "Copy row"
+msgstr "複製列"
+
+#: src/ui/account/trades.rs
+msgid "Corrected"
+msgstr "已更正"
+
+#: src/ui/account/positions.rs
+msgid "Cost basis"
+msgstr "成本"
+
+#: src/ui/futures/words.rs
+msgid "Confirm the live or paper account first."
+msgstr "請先確認是實單帳戶還是模擬帳戶。"
+
+#: src/ui/futures/words.rs
+msgid "Connection lost. Last confirmed {time}."
+msgstr "連線中斷。上次確認時間為 {time}。"
+
+#: src/ui/futures/details.rs
+msgid "Continuous (charts only — orders use {front})"
+msgstr "連續合約（僅供圖表使用，下單採用 {front}）"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Contract"
+msgstr "合約"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/details.rs
+msgid "Contract details"
+msgstr "合約詳情"
+
+#: src/ui/futures/details.rs
+msgid "Contract value"
+msgstr "合約價值"
+
+#: src/ui/futures/words.rs
+msgid "Currencies"
+msgstr "貨幣"
+
+#: src/ui/account/balances.rs
+msgid "Current"
+msgstr "目前"
+
+#: src/ui/account/trades.rs
+msgid "Custom dates"
+msgstr "自訂日期"
+
+#: src/ui/account/positions.rs
+msgid "Daily % of account"
+msgstr "當日占帳戶 %"
+
+#: src/ui/account/positions.rs
+#: src/ui/account/summary.rs
+msgid "Daily P&L"
+msgstr "當日損益"
+
+#: src/ui/account/positions.rs
+msgid "Delayed price"
+msgstr "延遲價格"
+
+#: src/ui/account/trades.rs
+msgid "Each trade"
+msgstr "逐筆交易"
+
+#: src/ui/account/flex_form.rs
+msgid "Enter the query's number and the token here."
+msgstr "在此輸入查詢編號與權杖。"
+
+#: src/ui/account/balances.rs
+msgid "Equity and cash"
+msgstr "權益與現金"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Daily break"
+msgstr "每日休市時段"
+
+#: src/ui/futures/words.rs
+msgid "Delayed and frozen"
+msgstr "延遲且已凍結"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Delete group"
+msgstr "刪除群組"
+
+#: src/ui/futures/details.rs
+msgid "Double-click for contract details."
+msgstr "按兩下查看合約詳情。"
+
+#: src/ui/futures/controls.rs
+msgid "Duplicate root on line {line}."
+msgstr "第 {line} 行的商品代碼重複。"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Edit group"
+msgstr "編輯群組"
+
+#: src/ui/futures/navigation_tests.rs
+#: src/ui/futures/words.rs
+msgid "Energy"
+msgstr "能源"
+
+#: src/ui/futures/words.rs
+msgid "Exits exceed position"
+msgstr "平倉數量超過持有部位"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "Expired (2 years)"
+msgstr "已到期（2 年）"
+
+#: src/ui/futures/details.rs
+msgid "Expires in {days}d"
+msgstr "{days} 天後到期"
+
+#: src/ui/futures/words.rs
+msgid "Feed unconfirmed"
+msgstr "行情來源未確認"
+
+#: src/ui/futures/controls.rs
+msgid "Find a futures root"
+msgstr "尋找期貨商品代碼"
+
+#: src/ui/futures/details.rs
+msgid "First notice day"
+msgstr "第一通知日"
+
+#: src/ui/futures/cells.rs
+msgid "Front"
+msgstr "近月"
+
+#: src/ui/futures/words.rs
+msgid "Frozen"
+msgstr "已凍結"
+
+#: src/ui/book/depth.rs
+msgid "Group by price"
+msgstr "依價格分組"
+
+#: src/ui/book/sales.rs
+msgid "Highlight sweeps"
+msgstr "醒目顯示掃單"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "IBKR blocks orders on Canadian exchanges"
+msgstr "IBKR 禁止在加拿大交易所下單"
+
+#: src/ui/book/sales.rs
+msgid "IBKR has no live option ticks. Recent trades refresh every 15 seconds."
+msgstr "IBKR 不提供選擇權即時逐筆資料。最近成交每 15 秒更新一次。"
+
+#: src/ui/book/sales.rs
+msgid "IBKR tick limit · RTVolume has no venue or conditions"
+msgstr "已達 IBKR 逐筆上限 · RTVolume 無交易場所或成交條件"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant OFF"
+msgstr "即時已關"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant ON"
+msgstr "即時已開"
+
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Instant sending is on for bid and ask."
+msgstr "買價和賣價按鈕已啟用即時送出。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Insufficient margin"
+msgstr "保證金不足"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Largest temporary gap · {gap} units ({percent}%)"
+msgstr "暫時無保護的最大數量 · {gap} 個單位（{percent}%）"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Last confirmed · {time}"
+msgstr "上次確認 · {time}"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Linked exits need paper verification. Use one stop and price alerts."
+msgstr "關聯平倉單須先通過模擬交易驗證。請使用一筆停損單和價格提醒。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Live trading needs successful paper tests and approval."
+msgstr "實盤交易須成功完成模擬測試並取得核准。"
+
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Maintenance margin"
+msgstr "維持保證金"
+
+#: src/ui/account/balances.rs
+msgid "Margin and buying power are shown for each account and never added up."
+msgstr "保證金與購買力依帳戶顯示，從不相加。"
+
+#: src/ui/account/balances.rs
+msgid "Margin cushion"
+msgstr "保證金緩衝"
+
+#: src/ui/account/balances.rs
+msgid "Margin requirements"
+msgstr "保證金要求"
+
+#: src/ui/account/positions.rs
+msgid "Market value"
+msgstr "市值"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "Next payment"
+msgstr "下次配息"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Not enough history"
+msgstr "歷史資料不足"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Pin company"
+msgstr "固定公司"
+
+#: src/ui/account/trades.rs
+msgid "Mean price, by quantity"
+msgstr "依數量計算的均價"
+
+#: src/ui/account/balances.rs
+msgid "Month's interest"
+msgstr "本月利息"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Net liquidation"
+msgstr "淨清算值"
+
+#: src/ui/account/balances.rs
+msgid "Net liquidation uncertainty"
+msgstr "淨清算值不確定性"
+
+#: src/ui/account/positions.rs
+msgid "Next"
+msgstr "下一頁"
+
+#: src/ui/account/mod.rs
+msgid "No Trader Workstation or IB Gateway found"
+msgstr "找不到 Trader Workstation 或 IB Gateway"
+
+#: src/ui/account/gallery_tests.rs
+#: src/ui/account/orders.rs
+msgid "No orders today"
+msgstr "今天沒有委託單"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Margin impact"
+msgstr "保證金影響"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Market orders and buys at the ask"
+msgstr "市價單及按賣價買入"
+
+#: src/ui/trade/ticket/editor/mod.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "Master stop"
+msgstr "主停損單"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send OFF"
+msgstr "即時傳送已關閉"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Instant send ON"
+msgstr "即時傳送已開啟"
+
+#: src/ui/book/sales.rs
+msgid "Intermarket sweep"
+msgstr "跨市場掃單"
+
+#: src/ui/book/sales.rs
+msgid "Jump to latest"
+msgstr "跳至最新成交"
+
+#: src/ui/book/sales.rs
+msgid "Large trade size"
+msgstr "大單數量"
+
+#: src/ui/book/mod.rs
+msgid "Level 2"
+msgstr "第二檔行情"
+
+#: src/ui/book/depth.rs
+msgid "Level 2 subscription required"
+msgstr "需訂閱 Level 2 行情"
+
+#: src/ui/book/ladder/mod.rs
+#: src/ui/book/mod.rs
+msgid "Listing not verified"
+msgstr "上市地未驗證"
+
+#: src/ui/book/sales.rs
+msgid "Live ticks"
+msgstr "即時逐筆"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Lock ladder"
+msgstr "鎖定價格梯"
+
+#: src/ui/book/input.rs
+msgid "Market depth"
+msgstr "市場深度"
+
+#: src/ui/book/depth.rs
+msgid "Mid"
+msgstr "中間價"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "New review after fill"
+msgstr "成交後重新確認"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "No attached stop"
+msgstr "未附加停損單"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "No data"
+msgstr "暫無資料"
+
+#: src/ui/trade/ticket/rows.rs
+msgid "No open orders"
+msgstr "暫無未成交委託單"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "No stop for {qty} units"
+msgstr "{qty} 個單位沒有停損保護"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/figures.rs
+#: src/ui/trade/ticket/labels.rs
+#: src/ui/trade/ticket/panel.rs
+msgid "Not provided by IBKR"
+msgstr "IBKR 未提供"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Offline"
+msgstr "離線"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Offset"
+msgstr "偏移量"
+
+#: src/ui/trade/ticket/editor/exits.rs
+#: src/ui/trade/ticket/labels.rs
+msgid "One stop + alerts"
+msgstr "單一停損 + 提醒"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Order details changed. Request a new preview."
+msgstr "委託單詳情已變更。請重新要求預覽。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Outside session · unprotected"
+msgstr "非交易時段 · 無保護"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "PAPER"
+msgstr "模擬"
+
+#: src/ui/account/bands.rs
+msgid "Paper Account"
+msgstr "模擬帳戶"
+
+#: src/ui/account/trades.rs
+msgid "Partial: {count} trade waits for its cost"
+msgid_plural "Partial: {count} trades wait for their cost"
+msgstr[0] "部分：{count} 筆交易的成本待定"
+
+#: src/ui/account/orders.rs
+msgid "Partly filled"
+msgstr "部分成交"
+
+#: src/ui/account/flex_form.rs
+msgid "Past trades with Flex reports"
+msgstr "透過 Flex 報告取得過往交易"
+
+#: src/ui/account/balances.rs
+msgid "Pending card charges"
+msgstr "待處理的卡片扣款"
+
+#: src/ui/account/orders.rs
+msgid "Placed by another program, connection number {number}"
+msgstr "由其他程式下單，連線編號 {number}"
+
+#: src/ui/account/orders.rs
+msgid "Placed by {name}"
+msgstr "由 {name} 下單"
+
+#: src/ui/account/orders.rs
+msgid "Placed in one of IBKR's own apps"
+msgstr "在 IBKR 自己的 App 中下單"
+
+#: src/ui/account/positions.rs
+msgid "Positions are not known during the outage"
+msgstr "斷線期間無法得知部位"
+
+#: src/ui/account/settings.rs
+msgid "Positions, orders, trades and balances from your IBKR account. They only read. Off: nothing is connected, and trades already kept stay."
+msgstr "來自你 IBKR 帳戶的部位、委託單、交易與餘額，僅供讀取。關閉後：不建立任何連線，已保存的交易仍會保留。"
+
+#: src/ui/account/positions.rs
+msgid "Previous"
+msgstr "上一頁"
+
+#: src/ui/account/flex_form.rs
+msgid "Query number"
+msgstr "查詢編號"
+
+#: src/ui/account/bar.rs
+msgid "Read everything again"
+msgstr "重新讀取全部"
+
+#: src/ui/account/mod.rs
+msgid "Read-Only API is on in the program's settings."
+msgstr "程式設定中已開啟 Read-Only API。"
+
+#: src/ui/account/trades.rs
+msgid "Reading your trades…"
+msgstr "正在讀取你的交易…"
+
+#: src/ui/account/trades.rs
+msgid "Reinvested dividend"
+msgstr "股息再投資"
+
+#: src/ui/account/flex_form.rs
+msgid "Section Trades with Executions and all fields, format XML, date format yyyyMMdd, and every account you want."
+msgstr "Trades 部分選擇 Executions 與所有欄位，格式 XML，日期格式 yyyyMMdd，並包含你需要的所有帳戶。"
+
+#: src/ui/account/trades.rs
+msgid "Security type"
+msgstr "證券類型"
+
+#: src/ui/account/orders.rs
+msgid "Sending"
+msgstr "傳送中"
+
+#: src/ui/account/trades.rs
+msgid "Set Up Flex Reports…"
+msgstr "設定 Flex 報告…"
+
+#: src/ui/account/balances.rs
+msgid "Settled cash"
+msgstr "已交割現金"
+
+#: src/ui/account/trades.rs
+msgid "Several"
+msgstr "多個"
+
+#: src/ui/account/bands.rs
+msgid "Show Amounts"
+msgstr "顯示金額"
+
+#: src/ui/account/bar.rs
+msgid "Show amounts and account numbers"
+msgstr "顯示金額與帳號"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Past trades"
+msgstr "歷史成交"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Pinned"
+msgstr "已固定"
+
+#: src/ui/watchlist/sidebar/detail/prices.rs
+msgid "Profit"
+msgstr "損益"
+
+#: src/ui/watchlist/sidebar/detail/figures.rs
+msgid "SEC EDGAR"
+msgstr "SEC EDGAR"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Show watchlist"
+msgstr "顯示自選清單"
+
+#: src/ui/watchlist/sidebar/detail/card.rs
+msgid "Unpin company"
+msgstr "取消固定公司"
+
+#: src/ui/watchlist/frame.rs
+msgid "Dock in sidebar"
+msgstr "停駐在側邊欄"
+
+#: src/ui/watchlist/frame.rs
+msgid "Open in a window"
+msgstr "在視窗中開啟"
+
+#: src/ui/watchlist/frame.rs
+msgid "Show over chart"
+msgstr "顯示在圖表上方"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Plain stops only work in regular hours. Use a stop limit outside them."
+msgstr "一般停損單僅在正常交易時段有效。其他時段請使用停損限價單。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes a full fill before any attached exits."
+msgstr "持倉以訂單在所有附加出場單之前全部成交計算。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Position assumes each covered unit exits once."
+msgstr "持倉以每個已涵蓋單位僅出場一次計算。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Position exits"
+msgstr "持倉平倉單"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Preview valid for {seconds} s"
+msgstr "預覽還剩 {seconds} 秒有效"
+
+#: src/ui/trade/ticket/quick/header.rs
+msgid "Previous quantity · {qty}"
+msgstr "上次數量 · {qty}"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Protected"
+msgstr "已保護"
+
+#: src/ui/trade/ticket/controls.rs
+msgid "Protected {covered} / {held}"
+msgstr "已保護 {covered} / {held}"
+
+#: src/ui/book/sales.rs
+msgid "Min size"
+msgstr "最小數量"
+
+#: src/ui/book/depth.rs
+msgid "More venues available: {list}"
+msgstr "更多可用交易場所：{list}"
+
+#: src/ui/book/depth.rs
+msgid "Move depth slot here"
+msgstr "將深度名額移至此處"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My buy"
+msgstr "我的買單"
+
+#: src/ui/book/ladder/mod.rs
+msgid "My sell"
+msgstr "我的賣單"
+
+#: src/ui/book/sales.rs
+msgid "No matching trades"
+msgstr "沒有符合條件的成交"
+
+#: src/ui/book/mod.rs
+msgid "No quote · IBKR {code}"
+msgstr "尚無報價 · IBKR {code}"
+
+#: src/ui/book/depth.rs
+msgid "Odd"
+msgstr "零股"
+
+#: src/ui/book/sales.rs
+msgid "Odd lot"
+msgstr "零股"
+
+#: src/ui/book/depth.rs
+#: src/ui/book/sales.rs
+msgid "Odd lots"
+msgstr "零股"
+
+#: src/ui/book/sales.rs
+msgid "Option trades · 15 s"
+msgstr "選擇權成交 · 15 秒"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Paper"
+msgstr "模擬"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Pin to keep an item when space is short. Use the eye to show or hide it."
+msgstr "釘選項目可在空間不足時保留，按眼睛圖示可顯示或隱藏。"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+msgid "Pinned quotes"
+msgstr "已釘選報價"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio movers"
+msgstr "投資組合漲跌榜"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Portfolio value"
+msgstr "投資組合價值"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Positions and orders"
+msgstr "部位與委託"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Previous bar"
+msgstr "上一根 K 棒"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Previous month"
+msgstr "上個月"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Price scale"
+msgstr "價格刻度"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Quote"
+msgstr "報價"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Ready-made sets"
+msgstr "預設組合"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Remind me"
+msgstr "提醒我"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove block"
+msgstr "移除區塊"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Remove set"
+msgstr "移除組合"
+
+#: src/workspace/bottom_bar/mod.rs
+msgid "Replay is unavailable."
+msgstr "無法使用回放功能。"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Return to live"
+msgstr "返回即時圖表"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Rotate every five seconds"
+msgstr "每五秒輪播"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Run the screener to see movers for a large list."
+msgstr "執行篩選器，查看大型清單中的漲跌幅排行。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Save as new set"
+msgstr "另存為新組合"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Save failed"
+msgstr "儲存失敗"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Save now"
+msgstr "立即儲存"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Saved sets"
+msgstr "已儲存的組合"
+
+#: src/ui/workspace/bottom_bar/mod.rs
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+msgid "Screener snapshot"
+msgstr "篩選器快照"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Sector funds"
+msgstr "類股基金"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid ""
+"Select markets from your charts, watchlists or ready picks. Quotes stay in the"
+" order you choose."
+msgstr "從圖表、自選清單或推薦項目選取市場。報價會依照您選取的順序排列。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Set name"
+msgstr "組合名稱"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Shorten labels first"
+msgstr "先縮短標籤"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Show bar"
+msgstr "顯示狀態列"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Show figures"
+msgstr "顯示金額"
+
+#: src/ui/workspace/bottom_bar/popovers/chart.rs
+msgid "Show seconds"
+msgstr "顯示秒數"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Sign in for trading to see account figures."
+msgstr "登入交易帳戶以查看帳戶數據。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Simple"
+msgstr "簡易"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Start date"
+msgstr "開始日期"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Status bar"
+msgstr "狀態列"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "Strongest and weakest of the 11 US sector funds."
+msgstr "11 檔美國類股基金中表現最佳與最差的基金。"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+msgid "This layout"
+msgstr "此版面配置"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Trading panel"
+msgstr "交易面板"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Unsaved"
+msgstr "尚未儲存"
+
+#: src/pine_studio/ai/review_view.rs
+msgctxt "review line numbers"
+msgid "New"
+msgstr "新行"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Version & updates"
+msgstr "版本與更新"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Watchlist movers"
+msgstr "自選清單漲跌幅排行"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Working orders"
+msgstr "掛單"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "World clocks"
+msgstr "世界時鐘"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "YTD"
+msgstr "年初至今"
+
+#: src/ui/book/sales.rs
+msgid "Past limit"
+msgstr "超出限制"
+
+#: src/ui/book/sales.rs
+msgid "Paused · +{count} new"
+msgstr "已暫停 · +{count} 筆新成交"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Pos {qty}"
+msgstr "部位 {qty}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty"
+msgstr "數量"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Quick"
+msgstr "快速"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Quick buttons"
+msgstr "快速按鈕"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Quote or quantity changed. Nothing was sent."
+msgstr "報價或數量已變更。未送出委託單。"
+
+#: src/ui/trade/ticket/confirmation/reading.rs
+msgid "Read the full review to continue."
+msgstr "請閱讀完整確認內容後繼續。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Reduce exits first, wait for IBKR, then close and restore exits for the "
+"remaining position."
+msgstr "先減少平倉單數量，等待 IBKR 確認，然後平倉並恢復剩餘持倉的平倉單。"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Refresh preview"
+msgstr "重新整理預覽"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "Retained stop · {role} · #{pair}"
+msgstr "保留的停損單 · {role} · #{pair}"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review"
+msgstr "覆核"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review live order"
+msgstr "覆核實盤委託單"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Review paper order"
+msgstr "覆核模擬委託單"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Review {side} {qty} {symbol}"
+msgstr "核對{side} {qty} {symbol}"
+
+#: src/ui/trade/ticket/editor/form.rs
+msgid "Route"
+msgstr "路由"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a tradable contract with a real expiry."
+msgstr "請選擇有實際到期日的可交易合約。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Select a valid route."
+msgstr "選擇有效路由。"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell bid {price}"
+msgstr "按買價 {price} 賣出"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sell market"
+msgstr "市價賣出"
+
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Sells at the bid"
+msgstr "按買價賣出"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Shares"
+msgstr "股"
+
+#: src/ui/trade/ticket/figures.rs
+msgid "Shares available to short"
+msgstr "可放空股數"
+
+#: src/ui/trade/ticket/chart/captions.rs
+msgid "Shift+drag to move linked exits"
+msgstr "按住 Shift 拖曳以移動關聯平倉單"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Show amounts to trade."
+msgstr "請先顯示金額再交易。"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Show quick buttons on all charts"
+msgstr "在所有圖表上顯示快速按鈕"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Qty {qty} ▾"
+msgstr "數量 {qty} ▾"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Re-centre"
+msgstr "重新置中"
+
+#: src/ui/book/mod.rs
+msgid "Read only · {reason}"
+msgstr "唯讀 · {reason}"
+
+msgid "Review combo"
+msgstr "檢查組合"
+
+msgid "Risk reversal"
+msgstr "風險逆轉"
+
+msgid "Rotating · {time}"
+msgstr "輪替中 · {time}"
+
+msgid "SMART combo legs may fill separately"
+msgstr "SMART 組合的各腳可能分開成交"
+
+msgid "Select an ask to buy or a bid to sell."
+msgstr "選擇賣價買進，或選擇買價賣出。"
+
+msgid "Select at least two legs."
+msgstr "至少選擇兩腳。"
+
+#: src/ui/book/mod.rs
+msgid "Resetting depth…"
+msgstr "正在重設深度…"
+
+#: src/ui/book/sales.rs
+msgid "Sampled bid {bid} · ask {ask}"
+msgstr "取樣買價 {bid} · 賣價 {ask}"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Sell Market"
+msgstr "市價賣出"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell limit {qty} @ {price}"
+msgstr "限價賣出 {qty} @ {price}"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Sell stop {qty} @ {price}"
+msgstr "停損賣出 {qty} @ {price}"
+
+#: src/ui/futures/words.rs
+msgid "Gateway has automatic resubmission enabled."
+msgstr "Gateway 已啟用自動重新送單。"
+
+#: src/ui/futures/words.rs
+msgid "Gateway has the read-only API enabled."
+msgstr "Gateway 已啟用唯讀 API。"
+
+#: src/ui/futures/words.rs
+msgid "Grains"
+msgstr "穀物"
+
+#: src/ui/futures/controls.rs
+msgid "Group name"
+msgstr "群組名稱"
+
+#: src/ui/futures/words.rs
+msgid "IBKR Canada blocks orders on Canadian exchanges."
+msgstr "IBKR Canada 禁止在加拿大交易所下單。"
+
+msgid "Increase ratio"
+msgstr "提高配比"
+
+msgid "Iron condor"
+msgstr "鐵兀鷹組合"
+
+msgid "Lines {open}/{limit}"
+msgstr "行情線路 {open}/{limit}"
+
+msgid "Listing exchange unconfirmed"
+msgstr "上市交易所未確認"
+
+msgid "Live US options require OPRA (USD 1.50/month) and underlying data."
+msgstr "美國選擇權即時行情需要 OPRA（每月 1.50 美元）及標的行情。"
+
+msgid "Live quotes required"
+msgstr "需要即時報價"
+
+msgid "Net {bid} / {ask}"
+msgstr "淨價 {bid} / {ask}"
+
+msgid "No listed options"
+msgstr "沒有掛牌的選擇權"
+
+msgid "Option chain"
+msgstr "選擇權鏈"
+
+msgid "Paused · lines freed"
+msgstr "已暫停 · 線路已釋出"
+
+msgid "Paused · lines freed · {time}"
+msgstr "已暫停 · 線路已釋出 · {time}"
+
+msgid "Per calendar day"
+msgstr "每個日曆日"
+
+msgid "Per percentage point of volatility"
+msgstr "波動率每變動一個百分點"
+
+msgid "Position {qty} · Average {price} · Working {working}"
+msgstr "部位 {qty} · 均價 {price} · 委託中 {working}"
+
+#: src/ui/futures/mod.rs
+msgid "IBKR has not identified the front month."
+msgstr "IBKR 尚未確認近月合約。"
+
+#: src/ui/futures/words.rs
+msgid "IBKR signed out. Last confirmed {time}."
+msgstr "已登出 IBKR。上次確認時間為 {time}。"
+
+#: src/ui/futures/cells.rs
+msgid "Indicative"
+msgstr "參考價"
+
+#: src/ui/futures/details.rs
+msgid "Indicative spread. The near month minus the far month."
+msgstr "參考價差。以近月合約價格減去遠月合約價格。"
+
+#: src/ui/futures/details.rs
+msgid "Init {initial} / Maint {maintenance}"
+msgstr "原始 {initial} / 維持 {maintenance}"
+
+#: src/ui/futures/details.rs
+msgid "Initial {initial} · Maintenance {maintenance}"
+msgstr "原始保證金 {initial} · 維持保證金 {maintenance}"
+
+#: src/ui/futures/words.rs
+msgid "Interest rates"
+msgstr "利率"
+
+#: src/ui/futures/columns.rs
+msgid "LTD"
+msgstr "最後交易日"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Last price received"
+msgstr "最新收到的價格"
+
+#: src/ui/futures/details.rs
+msgid "Last trade in local time"
+msgstr "最後交易時間（本地）"
+
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+msgid "Last trading day"
+msgstr "最後交易日"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable"
+msgstr "無保證金資料"
+
+#: src/ui/futures/details.rs
+msgid "Margin unavailable (read-only)"
+msgstr "無保證金資料（唯讀）"
+
+#: src/ui/futures/details.rs
+msgid "Market data"
+msgstr "行情資料"
+
+#: src/ui/futures/words.rs
+msgid "Metals"
+msgstr "金屬"
+
+#: src/ui/futures/details.rs
+msgid "Mult {multiplier}"
+msgstr "乘數 {multiplier}"
+
+#: src/ui/futures/details.rs
+msgid "Multiplier {multiplier}"
+msgstr "合約乘數 {multiplier}"
+
+#: src/ui/futures/columns.rs
+msgid "Near − far"
+msgstr "近月 − 遠月"
+
+#: src/ui/futures/controls.rs
+#: src/ui/futures/navigation_tests.rs
+msgid "New group"
+msgstr "新增群組"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+msgid "Next month"
+msgstr "次月"
+
+#: src/ui/workspace/bottom_bar/popovers/markets.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Oldest quote"
+msgstr "最早報價"
+
+#: src/ui/futures/details.rs
+msgid "Next session in local time"
+msgstr "下一個交易時段（本地時間）"
+
+#: src/ui/futures/mod.rs
+msgid "No contracts to show."
+msgstr "沒有可顯示的合約。"
+
+#: src/ui/futures/mod.rs
+msgid "No later months to compare."
+msgstr "沒有可比較的更遠月份。"
+
+#: src/ui/futures/words.rs
+msgid "No stop"
+msgstr "無停損"
+
+#: src/ui/futures/columns.rs
+msgid "OI"
+msgstr "未平倉量"
+
+#: src/ui/futures/controls.rs
+msgid "One root per line"
+msgstr "每行一個商品代碼"
+
+#: src/ui/futures/details.rs
+msgid "Open position"
+msgstr "未平倉部位"
+
+#: src/ui/futures/interaction.rs
+msgid "Open the order ticket"
+msgstr "開啟下單面板"
+
+#: src/ui/futures/words.rs
+msgid "Partly protected"
+msgstr "部分受保護"
+
+#: src/ui/futures/words.rs
+msgid "Real-time"
+msgstr "即時"
+
+#: src/ui/futures/cells.rs
+msgid "Roll"
+msgstr "轉倉"
+
+#: src/ui/futures/cells.rs
+msgid "Roll · {days}d"
+msgstr "轉倉 · {days} 天"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Session in local time"
+msgstr "交易時段（本地時間）"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Settlement"
+msgstr "結算價"
+
+#: src/ui/futures/interaction.rs
+msgid "Show contract months"
+msgstr "顯示合約月份"
+
+#: src/ui/futures/controls.rs
+msgid "Show expired contracts (2 years)"
+msgstr "顯示近 2 年已到期合約"
+
+#: src/ui/futures/words.rs
+msgid "Sign in to IBKR"
+msgstr "登入 IBKR"
+
+#: src/ui/settings/market_data.rs src/ui/setup/words.rs
+msgid "Market news"
+msgstr "市場新聞"
+
+#: src/ui/settings/market_data.rs
+msgid "Use your free Finnhub key for market headlines. Your watchlists and positions stay private. For personal use only."
+msgstr "使用你的免費 Finnhub 金鑰查看市場要聞。自選清單和部位資訊不會傳給 Finnhub。僅限個人使用。"
+
+#: src/ui/setup/words.rs
+msgid "Market headlines alongside IBKR news"
+msgstr "市場要聞與 IBKR 新聞一起顯示"
+
+#: src/ui/setup/words.rs
+msgid "Search and filter on this device"
+msgstr "在此裝置上搜尋和篩選"
+
+#: src/ui/news/reader.rs
+msgid "Article unavailable"
+msgstr "文章無法使用"
+
+#: src/ui/news/list.rs
+msgid "Copy headline"
+msgstr "複製標題"
+
+#: src/ui/news/reader.rs
+msgid "Loading article…"
+msgstr "正在載入文章…"
+
+#: src/ui/news/list.rs
+msgid "Mark as read"
+msgstr "標示為已讀"
+
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+msgid "Market data settings"
+msgstr "市場資料設定"
+
+#: src/ui/workspace/bottom_bar/labels.rs
+msgid "Market sessions"
+msgstr "市場交易時段"
+
+#: src/ui/news/list.rs
+msgid "Mark as unread"
+msgstr "標示為未讀"
+
+#: src/ui/news/reader.rs
+msgid "No article text available"
+msgstr "暫無文章內文"
+
+#: src/ui/news/reader.rs
+msgid "Open SEDAR+"
+msgstr "開啟 SEDAR+"
+
+#: src/ui/news/list.rs
+msgid "Open in browser"
+msgstr "在瀏覽器中開啟"
+
+#: src/ui/news/controls.rs
+msgid "Finnhub settings…"
+msgstr "Finnhub 設定…"
+
+#: src/ui/news/controls.rs
+msgid "Gateway disconnected · IBKR news paused"
+msgstr "閘道已中斷連線 · IBKR 新聞已暫停"
+
+#: src/ui/news/controls.rs
+msgid "List"
+msgstr "清單"
+
+#: src/ui/news/controls.rs
+msgid "News history unavailable"
+msgstr "新聞歷史記錄無法使用"
+
+#: src/ui/news/controls.rs
+msgid "Pos."
+msgstr "部位"
+
+#: src/ui/news/controls.rs
+msgid "Search headlines"
+msgstr "搜尋標題"
+
+#: src/ui/news/controls.rs
+msgid "Snapshot · {time}"
+msgstr "快照 · {time}"
+
+msgid "Straddle"
+msgstr "跨式組合"
+
+msgid "Strangle"
+msgstr "勒式組合"
+
+msgid "Strikes"
+msgstr "履約價"
+
+msgid "Strikes {value}"
+msgstr "履約價 {value}"
+
+msgid "The quote is stale."
+msgstr "報價已過時。"
+
+msgid "These legs are not listed."
+msgstr "這些合約未掛牌。"
+
+msgid "Theta"
+msgstr "Theta"
+
+msgid "Time value"
+msgstr "時間價值"
+
+msgid "Unprotected short option"
+msgstr "未受保護的選擇權空頭"
+
+msgid "Vega"
+msgstr "Vega"
+
+msgid "Vertical spread"
+msgstr "垂直價差"
+
+msgid "Waiting for a valid bid and ask"
+msgstr "正在等候有效的買賣報價"
+
+msgid "{date} · {days}d"
+msgstr "{date} · {days}天"
+
+msgid "Leg limit reached"
+msgstr "已達策略腿數上限"
+
+msgid "Spot {price}"
+msgstr "現價 {price}"
+
+#: src/ui/account/trades.rs
+msgid "Sold"
+msgstr "賣出"
+
+#: src/ui/account/positions.rs
+msgid "Sold short"
+msgstr "放空"
+
+#: src/ui/account/mod.rs
+msgid "Start one of them on this computer and sign in."
+msgstr "請在這台電腦上啟動其中一個並登入。"
+
+#: src/ui/account/orders.rs
+msgid "Stop / Trail"
+msgstr "停損 / 追蹤"
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token has expired. Make a new one in Client Portal."
+msgstr "Flex 權杖已過期。請在 Client Portal 中建立新權杖。"
+
+#: src/ui/account/flex_form.rs
+msgid "The Flex token only works from another internet address."
+msgstr "此 Flex 權杖只能從另一個網際網路位址使用。"
+
+#: src/ui/account/mod.rs
+msgid "The account pages are off"
+msgstr "帳戶頁面已關閉"
+
+#: src/ui/account/bands.rs
+msgid "The connection to the program broke."
+msgstr "與程式的連線已中斷。"
+
+#: src/ui/account/flex_form.rs
+msgid "The file could not be read."
+msgstr "無法讀取檔案。"
+
+#: src/ui/account/bands.rs
+msgid "The program does not hand over its orders, so which ones are open is not known."
+msgstr "程式不提供其委託單，因此無法得知哪些尚未完成。"
+
+#: src/ui/account/mod.rs
+msgid "The program does not hand over its orders."
+msgstr "程式不提供其委託單。"
+
+#: src/ui/account/bands.rs
+msgid "The program does not let Local Charts in. In its API settings, turn on socket clients and accept this computer."
+msgstr "程式不允許 Local Charts 連入。請在其 API 設定中開啟通訊端用戶端並接受這台電腦。"
+
+#: src/ui/account/mod.rs
+msgid "The program does not say how its API is set."
+msgstr "程式沒有說明其 API 的設定。"
+
+#: src/ui/account/bands.rs
+msgid "The program has lost its own connection to Interactive Brokers."
+msgstr "程式本身與 Interactive Brokers 的連線已中斷。"
+
+#: src/ui/account/bands.rs
+msgid "The program has not answered for some seconds. What is shown may be old."
+msgstr "程式已有數秒沒有回應。顯示的內容可能已過時。"
+
+#: src/ui/account/bands.rs
+msgid "The program has stopped answering."
+msgstr "程式已停止回應。"
+
+#: src/ui/account/mod.rs
+msgid "The program is set to keep and resend orders after an outage."
+msgstr "程式設定為在斷線後保留並重新傳送委託單。"
+
+#: src/ui/account/bands.rs
+msgid "The program names no account."
+msgstr "程式沒有提供任何帳戶。"
+
+#: src/ui/account/bands.rs
+msgid "The program now listens at another address, which can be another account."
+msgstr "程式現在監聽另一個位址，那可能是另一個帳戶。"
+
+#: src/ui/account/flex_form.rs
+msgid "The report has no single trades. In the query's Trades section, select Executions."
+msgstr "報告中沒有逐筆交易。請在查詢的 Trades 部分選擇 Executions。"
+
+#: src/ui/account/flex_form.rs
+msgid "The report was read: {new} new trades, {completed} completed."
+msgstr "報告已讀取：{new} 筆新交易，{completed} 筆已補全。"
+
+#: src/ui/account/flex_form.rs
+msgid "The system's password storage did not keep the token. Enter it again."
+msgstr "系統的密碼儲存空間沒有保存權杖。請重新輸入。"
+
+#: src/ui/account/flex_form.rs
+msgid "The token can only read reports. Local Charts sends it to Interactive Brokers alone, once each morning and when you ask."
+msgstr "此權杖只能讀取報告。Local Charts 只將它傳送給 Interactive Brokers，每天早上一次，以及在你要求時。"
+
+#: src/ui/account/flex_form.rs
+msgid "The trades could not be saved."
+msgstr "無法儲存交易。"
+
+#: src/ui/account/flex_form.rs
+msgid "This is no Flex report. The query's format has to be XML."
+msgstr "這不是 Flex 報告。查詢的格式必須是 XML。"
+
+#: src/ui/account/trades.rs
+msgid "This month"
+msgstr "本月"
+
+#: src/ui/account/trades.rs
+msgid "This year"
+msgstr "今年"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/summary.rs
+msgid "Total cash"
+msgstr "現金總額"
+
+#: src/ui/account/balances.rs
+msgid "Total cash less settled cash"
+msgstr "現金總額減去已交割現金"
+
+#: src/ui/account/trades.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Local Charts keeps them from now on; a free Flex report brings the older ones."
+msgstr "Trader Workstation 與 IB Gateway 只提供最近的交易。Local Charts 從現在起會保存它們；更早的交易可由免費的 Flex 報告提供。"
+
+#: src/ui/setup/words.rs
+msgid "Trader Workstation and IB Gateway only hand over the last trades. Older ones come from IBKR's Flex Web Service, which needs a query and a token you make once in Client Portal. The token can only read reports."
+msgstr "Trader Workstation 與 IB Gateway 只提供最近的交易。更早的交易來自 IBKR 的 Flex Web Service，需要你在 Client Portal 中一次建立的查詢與權杖。該權杖只能讀取報告。"
+
+#: src/ui/account/bands.rs
+msgid "Trader Workstation or IB Gateway is not running, or nobody is signed in to it."
+msgstr "Trader Workstation 或 IB Gateway 沒有執行，或無人登入。"
+
+#: src/ui/account/trades.rs
+msgid "Trades are kept once you have answered above."
+msgstr "在上方回答後，交易才會保存。"
+
+#: src/ui/account/positions.rs
+msgid "Unrealized %"
+msgstr "未實現 %"
+
+#: src/ui/account/balances.rs
+msgid "Unsettled cash"
+msgstr "未交割現金"
+
+#: src/ui/account/orders.rs
+msgid "Until {time}"
+msgstr "至 {time}"
+
+#: src/ui/account/orders.rs
+msgid "Which orders there are is not known now"
+msgstr "目前無法得知有哪些委託單"
+
+#: src/ui/account/balances.rs
+msgid "Without intraday discounts"
+msgstr "不含日內優惠"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Stage inactive at IBKR"
+msgstr "在 IBKR 暫存為未啟用"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Staging is unavailable."
+msgstr "無法暫存未啟用的委託單。"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Stop losses"
+msgstr "停損單"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Stop triggered, not filled"
+msgstr "停損已觸發，未成交"
+
+#: src/ui/trade/ticket/chart/captions.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Syncing"
+msgstr "正在同步"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Take profits"
+msgstr "停利單"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Target / stop · app estimates"
+msgstr "目標價 / 停損價 · 應用程式估算"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Targets are alerts only. They cannot sell your position."
+msgstr "目標價僅供提醒，不會賣出持倉。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"Targets wait until the entry ends. The master stop covers the first fills."
+msgstr "開倉單結束後才會送出停利單。主停損單保護首批成交的部位。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The IBKR preview is incomplete."
+msgstr "IBKR 預覽不完整。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The gap exceeds your limit. Use one stop and price alerts."
+msgstr "無保護的數量超過你的上限。請使用一筆停損單和價格提醒。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "The order journal is unavailable. Only cancellations are allowed."
+msgstr "委託單日誌無法使用。只能撤單。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "The order price is over 5% from the market."
+msgstr "委託價格偏離市價超過 5%。"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "The position has no stop until the exits are placed."
+msgstr "送出平倉單之前，持倉沒有停損保護。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid ""
+"The selected account {selected} differs from this order’s account {order}."
+msgstr "所選帳戶 {selected} 與此委託單的帳戶 {order} 不同。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This bracket needs full stop coverage and paper verification."
+msgstr "此括號單需要全額停損保護並通過模擬交易驗證。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This limit may fill immediately."
+msgstr "此限價單可能立即成交。"
+
+#: src/ui/trade/ticket/chart/mod.rs
+msgid "This order can still fill until IBKR confirms cancellation."
+msgstr "在 IBKR 確認撤單前，此委託單仍可能成交。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This order type, duration or session is unavailable."
+msgstr "此委託類型、有效期或交易時段無法使用。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This preset does not apply to this product."
+msgstr "此預設不適用於這項商品。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review expired. Nothing was sent."
+msgstr "本次覆核已過期。未送出委託單。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This review has already been used."
+msgstr "本次覆核已使用。"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "This review is void. Nothing was sent."
+msgstr "本次確認已失效。未送出任何訂單。"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "This sale opens or increases a short position."
+msgstr "此賣單將建立或增加空頭部位。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "This session is unavailable."
+msgstr "此交易時段無法使用。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trade the remaining fraction in an IBKR app."
+msgstr "請在 IBKR 應用程式中交易剩餘的零碎股。"
+
+#: src/ui/trade/ticket/panel.rs
+msgid "Trade {symbol} ({exchange}, {ccy})"
+msgstr "交易 {symbol}（{exchange}，{ccy}）"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is disabled in replay."
+msgstr "重播時無法交易。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trading is unavailable."
+msgstr "無法交易。"
+
+#: src/ui/trade/ticket/chart/menus.rs
+msgid "Trading on chart"
+msgstr "圖表交易"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trail"
+msgstr "追蹤幅度"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop"
+msgstr "追蹤停損"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Trailing stop limit"
+msgstr "追蹤停損限價"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit live order"
+msgstr "送出實盤委託單"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+msgid "Transmit paper order"
+msgstr "送出模擬委託單"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Trigger price"
+msgstr "觸發價"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "USD sizing requires a USD stock and a price."
+msgstr "依 USD 計算數量需要以 USD 計價的股票及其價格。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Unconfirmed order. New entries are blocked."
+msgstr "有未確認的委託單。已禁止新開倉。"
+
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Units"
+msgstr "單位"
+
+#: src/ui/trade/ticket/editor/choices.rs
+#: src/ui/trade/ticket/editor/exits.rs
+msgid "Use stop limit"
+msgstr "使用停損限價單"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Use the price increment for this route."
+msgstr "請使用此路由的最小價格變動單位。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "View only. Manage this order in IBKR."
+msgstr "僅供檢視。請在 IBKR 中管理此委託單。"
+
+#: src/ui/trade/ticket/confirmation/mod.rs
+#: src/ui/trade/ticket/panel.rs
+#: src/ui/trade/ticket/quick/header.rs
+#: src/ui/trade/ticket/quick/mod.rs
+msgid "Waiting for IBKR preview…"
+msgstr "正在等候 IBKR 預覽…"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for confirmed positions and open orders."
+msgstr "正在等候持倉和未成交委託單確認。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for entry"
+msgstr "等待開倉"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for price increments."
+msgstr "正在等候最小價格變動單位。"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Waiting for the listing exchange."
+msgstr "正在等候上市交易所資訊。"
+
+#: src/ui/trade/ticket/editor/mod.rs
+msgid "Whole shares {qty} at {price} · {left} USD unspent"
+msgstr "以 {price} 買賣 {qty} 股整股 · 剩餘 {left} USD"
+
+#: src/ui/trade/ticket/labels.rs
+msgid "Working"
+msgstr "已生效"
+
+#: src/ui/account/orders.rs
+msgid "Working ({count})"
+msgstr "掛單中（{count}）"
+
+#: src/ui/account/settings.rs
+msgid "Your accounts"
+msgstr "你的帳戶"
+
+#: src/ui/setup/words.rs
+msgid "Your past trades from Interactive Brokers"
+msgstr "你在 Interactive Brokers 的過往交易"
+
+#: src/ui/setup/words.rs
+msgid "Your trades of this year and the four before it, on the Trades page"
+msgstr "今年及此前四年的交易，顯示在「交易」頁面"
+
+#: src/ui/account/bands.rs
+msgid "{account} changed while Local Charts was not connected, and no known trade explains it."
+msgstr "Local Charts 未連線期間，{account} 發生了變化，且沒有已知交易可以解釋。"
+
+#: src/ui/account/bar.rs
+msgid "{account}, live"
+msgstr "{account}，實盤"
+
+#: src/ui/account/bar.rs
+msgid "{account}, paper"
+msgstr "{account}，模擬"
+
+#: src/ui/account/bar.rs
+msgid "{count} per page"
+msgstr "每頁 {count} 筆"
+
+#: src/ui/account/trades.rs
+msgid "{count} trade"
+msgid_plural "{count} trades"
+msgstr[0] "{count} 筆交易"
+
+#: src/ui/account/flex_form.rs
+msgid "{count} trades could not be read. Check that the query's date format is yyyyMMdd and all fields are selected."
+msgstr "有 {count} 筆交易無法讀取。請檢查查詢的日期格式是否為 yyyyMMdd，並已選擇所有欄位。"
+
+#: src/ui/account/positions.rs
+msgid "{first}–{last} of {all}"
+msgstr "第 {first}–{last} 筆，共 {all} 筆"
+
+#: src/ui/account/bands.rs
+msgid "{name}: an open order is gone"
+msgstr "{name}：一筆未完成委託單已消失"
+
+#: src/ui/account/bands.rs
+msgid "{name}: {expected} by the known trades, {found} at IBKR"
+msgstr "{name}：依已知交易為 {expected}，IBKR 顯示為 {found}"
+
+#: src/ui/account/trades.rs
+msgid "{trades} trades: {bought} bought, {sold} sold"
+msgstr "{trades} 筆交易：{bought} 筆買進，{sold} 筆賣出"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Columns"
+msgstr "欄位"
+
+#: src/ui/account/bar.rs
+msgctxt "account view"
+msgid "Figures"
+msgstr "數值"
+
+#: src/ui/account/orders.rs
+msgctxt "order"
+msgid "Filled"
+msgstr "已成交"
+
+#: src/ui/account/orders.rs
+msgctxt "orders"
+msgid "All"
+msgstr "全部"
+
+#: src/ui/account/orders.rs
+msgctxt "outside regular hours"
+msgid "Ext"
+msgstr "盤外"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Live"
+msgstr "實盤"
+
+#: src/ui/account/settings.rs
+msgctxt "account standing"
+msgid "Paper"
+msgstr "模擬"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{amount} USD at {price} · {left} USD unspent"
+msgstr "{amount} USD，以 {price} 計 · 剩餘 {left} USD"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+msgstr "{side} {qty} {symbol} · {terms} · {ccy} · {route}"
+
+#: src/ui/trade/ticket/confirmation/details.rs
+msgid "— Not provided by IBKR"
+msgstr "— IBKR 未提供"
+
+#: src/ui/book/sales.rs
+msgid "Tick stream unavailable · RTVolume has no venue or conditions"
+msgstr "無法取得逐筆行情 · RTVolume 不提供交易場所與成交條件"
+
+#: src/ui/book/input.rs
+msgid "Time & Sales"
+msgstr "逐筆成交"
+
+#: src/ui/book/mod.rs
+msgid "Top of book only"
+msgstr "僅最佳報價"
+
+#: src/ui/book/sales.rs
+msgid "Trade data unavailable · IBKR {code}"
+msgstr "無法取得成交資料 · IBKR {code}"
+
+#: src/ui/futures/columns.rs
+msgid "Sort by delivery month"
+msgstr "依交割月份排序"
+
+#: src/ui/futures/words.rs
+msgid "Stop inactive outside regular hours"
+msgstr "一般交易時段外停損無效"
+
+#: src/ui/futures/words.rs
+msgid "Stop triggered but not filled"
+msgstr "停損已觸發但未成交"
+
+#: src/ui/futures/words.rs
+msgid "Take back session"
+msgstr "取回工作階段"
+
+#: src/ui/futures/controls.rs
+msgid "The list is too long. Remove extra spaces or blank lines."
+msgstr "清單太長。請刪除多餘的空格或空白行。"
+
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+msgid "The selected contract is unavailable."
+msgstr "所選合約無法使用。"
+
+#: src/ui/futures/controls.rs
+msgid "This group changed. Save these edits as a new group."
+msgstr "這個群組已變更。請將這些修改另存為新群組。"
+
+#: src/ui/futures/details.rs
+msgid "Tick value"
+msgstr "每跳價值"
+
+#: src/ui/futures/details.rs
+msgid "Tick {size} ({value})"
+msgstr "最小升降單位 {size}（{value}）"
+
+#: src/ui/futures/cells.rs
+#: src/ui/futures/columns.rs
+#: src/ui/futures/details.rs
+#: src/ui/futures/gallery.rs
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/interaction_tests.rs
+msgid "Trade"
+msgstr "交易"
+
+#: src/ui/futures/words.rs
+msgid "Trading is locked until IBKR confirms the listing."
+msgstr "IBKR 確認上市交易所後才能交易。"
+
+#: src/ui/futures/words.rs
+msgid "Trading is off."
+msgstr "交易已關閉。"
+
+#: src/ui/futures/interaction.rs
+#: src/ui/futures/words.rs
+msgid "Trading is unavailable for this contract."
+msgstr "此合約暫時無法交易。"
+
+#: src/ui/futures/words.rs
+msgid "Unconfirmed order"
+msgstr "未確認的委託單"
+
+#: src/ui/book/sales.rs
+msgid "Unreported"
+msgstr "未回報"
+
+#: src/ui/book/mod.rs
+msgid "Unverified"
+msgstr "未驗證"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Volume at each price in the latest 5,000 trades"
+msgstr "最近 5,000 筆成交中各價位的成交量"
+
+#: src/ui/book/ladder/controls.rs
+msgid "Volume at price"
+msgstr "分價成交量"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for a current live quote"
+msgstr "正在等待最新即時報價"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current account data"
+msgstr "正在等待最新帳戶資料"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for current depth"
+msgstr "正在等待最新深度資料"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for price increments"
+msgstr "正在等待最小升降單位"
+
+#: src/ui/book/ladder/mod.rs
+msgid "Waiting for prices"
+msgstr "正在等待價格"
+
+#: src/ui/book/sales.rs
+msgid "Waiting · {secs}s IBKR cooldown"
+msgstr "等待中 · IBKR 冷卻 {secs} 秒"
+
+#: src/ui/book/depth.rs
+msgid "{venue} · {time}\n"
+"Price {price} · Size {size}\n"
+"Cumulative {total} · {value} {currency}"
+msgstr "{venue} · {time}\n價格 {price} · 數量 {size}\n累計 {total} · {value} {currency}"
+
+#: src/ui/futures/columns.rs
+msgid "Up to 32 recent trade prices or daily closes"
+msgstr "最多顯示最近 32 個成交價或日收盤價"
+
+#: src/ui/futures/controls.rs
+msgid "Use ES or a root, exchange and currency like HSI HKFE HKD."
+msgstr "請輸入 ES，或輸入商品代碼、交易所及貨幣，例如 HSI HKFE HKD。"
+
+#: src/ui/futures/controls.rs
+msgid "Use a unique group name of up to 36 characters."
+msgstr "請使用不重複的群組名稱，最多 36 個字元。"
+
+#: src/ui/futures/controls.rs
+msgid "You can keep 24 groups of up to 64 roots each."
+msgstr "最多可儲存 24 個群組，每組最多 64 個商品。"
+
+#: src/ui/futures/words.rs
+msgid "{n}s"
+msgstr "{n} 秒"
+
+#: src/ui/futures/words.rs
+msgid "{size} · {warning}"
+msgstr "{size} · {warning}"
+
+#: src/ui/news/controls.rs
+msgid "Some headlines may be missing"
+msgstr "可能缺少部分新聞標題"
+
+#: src/ui/news/controls.rs
+msgid "Sources"
+msgstr "來源"
+
+#: src/ui/news/controls.rs
+msgid "Unavailable · {sources}"
+msgstr "無法使用 · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "Unread only"
+msgstr "只顯示未讀"
+
+#: src/ui/news/list.rs
+msgid "Add Finnhub…"
+msgstr "新增 Finnhub…"
+
+#: src/ui/news/list.rs
+msgid "Choose a news source"
+msgstr "選擇新聞來源"
+
+#: src/ui/news/list.rs
+msgid "Choose a symbol"
+msgstr "選擇商品"
+
+#: src/ui/news/list.rs
+msgid "Load more headlines"
+msgstr "載入更多標題"
+
+#: src/ui/news/list.rs
+msgid "Newer headlines"
+msgstr "較新的標題"
+
+#: src/ui/news/list.rs
+msgid "No headlines yet"
+msgstr "暫無新聞"
+
+#: src/ui/news/list.rs
+msgid "No matching headlines"
+msgstr "沒有相符的標題"
+
+#: src/ui/news/list.rs
+msgid "No positions"
+msgstr "暫無部位"
+
+#: src/ui/account/trades.rs
+msgid "No trades in this period"
+msgstr "此期間沒有交易"
+
+#: src/ui/account/orders.rs
+msgid "Not confirmed"
+msgstr "未確認"
+
+#: src/ui/account/balances.rs
+msgid "Nothing is about to expire."
+msgstr "沒有即將到期的部位。"
+
+#: src/ui/account/mod.rs
+msgid "Nothing is connected to your account."
+msgstr "沒有任何連線至你的帳戶。"
+
+#: src/ui/account/orders.rs
+#: src/ui/account/positions.rs
+#: src/ui/account/trades.rs
+msgid "Nothing matches your search"
+msgstr "沒有符合搜尋的內容"
+
+#: src/ui/account/bands.rs
+msgid "Numbers that start with DU are usually paper accounts."
+msgstr "以 DU 開頭的帳號通常是模擬帳戶。"
+
+#: src/ui/account/flex_form.rs
+msgid "On the same page, turn on Flex Web Service and make a token."
+msgstr "在同一頁面開啟 Flex Web Service 並建立權杖。"
+
+#: src/ui/account/bar.rs
+msgid "One scrolling list"
+msgstr "單一捲動清單"
+
+#: src/ui/account/flex_form.rs
+msgid "Open a Report File…"
+msgstr "開啟報告檔案…"
+
+#: src/ui/account/list.rs
+msgid "Open chart"
+msgstr "開啟圖表"
+
+#: src/ui/workspace/bottom_bar/strip.rs
+msgid "Opens in {time}"
+msgstr "{time} 後開盤"
+
+#: src/ui/account/balances.rs
+#: src/ui/account/trades.rs
+msgid "Options"
+msgstr "選擇權"
+
+#: src/ui/account/bar.rs
+msgid "Options under their stock"
+msgstr "選擇權歸於其股票之下"
+
+#: src/ui/account/trades.rs
+msgid "Order type"
+msgstr "委託類型"
+
+#: src/ui/news/list.rs
+msgid "No unread headlines"
+msgstr "沒有未讀新聞"
+
+#: src/ui/news/list.rs
+msgid "Older headlines"
+msgstr "較早的標題"
+
+#: src/ui/news/list.rs
+msgid "Watchlist is empty"
+msgstr "自選清單是空的"
+
+#: src/ui/news/controls.rs
+msgid "IBKR news paused · {time}"
+msgstr "IBKR 新聞已暫停 · {time}"
+
+#: src/ui/news/controls.rs
+msgid "Active · {sources}"
+msgstr "更新中 · {sources}"
+
+#: src/ui/news/controls.rs
+msgid "IBKR · {sources}"
+msgstr "IBKR · {sources}"
+
+msgid "Watchlist settings"
+msgstr "自選清單設定"
+
+msgid "Scrolling list"
+msgstr "捲動清單"
+
+msgid "Pages"
+msgstr "分頁"
+
+msgid "Rows per page"
+msgstr "每頁列數"
+
+msgid "Waiting for a quote"
+msgstr "正在等待報價"
+
+msgid "Waiting for a line"
+msgstr "正在等待行情線路"
+
+msgid "Received {time}"
+msgstr "於 {time} 收到"
+
+msgid "Quote time unknown"
+msgstr "報價時間未知"
+
+#: src/ui/settings/appearance.rs
+msgid "Long lists"
+msgstr "長清單"
+
+#: src/ui/settings/appearance.rs
+msgid "Portfolio positions"
+msgstr "投資組合持倉"
+
+#: src/ui/settings/appearance.rs
+msgid "One scrolling list, or pages of as many rows as you choose. Sorting and search always cover the whole list."
+msgstr "可顯示為一份捲動清單，也可依您選擇的列數分頁。排序和搜尋一律涵蓋整份清單。"
+
+#: src/ui/kit/pages.rs
+msgid "{count} row per page"
+msgid_plural "{count} rows per page"
+msgstr[0] "每頁 {count} 列"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "提醒線"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "提醒顏色"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "變更提醒顏色…"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "編輯提醒，{caption}"
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "在每個提醒的價格處顯示一條橫跨圖表的虛線。關閉後，只在價格軸上顯示三角形。"
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "第 {line} 行：手續費必須以價格的貨幣 {currency} 計。"
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "第 {line} 行：quote_currency 不是投資組合支援的貨幣。"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "停利價必須高於 {price}，停損價必須低於該價格。"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "停利價必須低於 {price}，停損價必須高於該價格。"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "標準顏色"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "所有圖表上全部提醒的三角形和線條。"
+
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · 已暫停"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} 向下穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} 向上穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} 穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} 下跌至 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} 上漲至 {price}"
+
+#: src/ui/settings/ibkr.rs
+msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
+msgstr "透過 Trader Workstation、IB Gateway 或 IBKR Desktop 查看美國股票和基金的圖表，價格取決於你的 Interactive Brokers 帳戶。"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from Interactive Brokers."
+msgstr "正在等候 Interactive Brokers 傳回合約清單。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "套用提醒線"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "將提醒線套用至圖表…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "在所選圖表上顯示提醒線。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "在所選圖表上隱藏提醒線。"
 
 msgid "Access token"
 msgstr "存取權杖"
@@ -31366,3 +35689,410 @@ msgstr "自你提出要求後連線已變更。未取消任何委託單。"
 #: src/ui/broker/panel/mod.rs
 msgid "{name}: {text}"
 msgstr "{name}：{text}"
+
+#: src/ui/alert/lines.rs
+msgid "Hide details"
+msgstr "隱藏詳細資訊"
+
+#: src/ui/settings/ibkr.rs
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
+msgstr "圖表和價格來自該程式的行情資料：你的 Interactive Brokers 帳戶有訂閱的顯示即時資料，否則為延遲資料。美國股票和基金，一般交易時段。這兩個程式在 Local Charts 中不需要金鑰或密碼。"
+
+#: src/ui/workspace/portion_overlay.rs
+msgid "Open in Studio"
+msgstr "在 Studio 中開啟"
+
+#: src/ui/snapshot_studio/window/mod.rs
+msgid "Screenshot Studio"
+msgstr "截圖工作室"
+
+#: src/ui/snapshot_studio/window/toolbar.rs
+msgid "Aspect ratio"
+msgstr "長寬比"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Framing"
+msgstr "取景"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Time zoom"
+msgstr "時間軸縮放"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Price zoom"
+msgstr "價格軸縮放"
+
+#: src/ui/snapshot_studio/window/footer.rs
+msgid "Frozen at {time} UTC"
+msgstr "擷取於 {time} UTC"
+
+#: src/ui/news/reaction.rs
+msgid "At publication"
+msgstr "發布時"
+
+#: src/ui/news/reaction.rs
+msgid "Since publication"
+msgstr "發布以來"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Choose a price on a chart and get notified when the market reaches it."
+msgstr "在圖表上選擇價格，當行情達到該價格時，你就會收到通知。"
+
+#: src/ui/alert/dock/mod.rs
+msgid "Live {live} · In turn {rotating}"
+msgstr "即時 {live} · 輪流檢查 {rotating}"
+
+#: src/ui/alert/dock/empty.rs
+msgid "Open the alert editor from the chart"
+msgstr "從圖表開啟提醒編輯器"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Current layout"
+msgstr "目前的版面配置"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Linked symbol"
+msgstr "連結標的"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Independent symbols"
+msgstr "各自獨立的標的"
+
+#: src/ui/workspace/layout_switcher/controls.rs
+msgid "Save copy"
+msgstr "儲存副本"
+
+#: src/ui/workspace/layout_switcher/mod.rs
+#: src/workspace/layout/switcher.rs
+msgid "The layout changed or is no longer available."
+msgstr "版面配置已變更或已無法使用。"
+
+#: src/workspace/panel/draw.rs
+msgid "A newer version of the app made this panel. It is kept as it is."
+msgstr "此面板由較新版本的 App 建立，會原樣保留。"
+
+#: src/workspace/panel/moving.rs
+msgid "A script alert runs on this chart, so it stays here."
+msgstr "此圖表上有指令碼警報在執行，因此會留在這裡。"
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Add panel"
+msgstr "加入面板"
+
+#: src/ui/panel/question.rs
+msgid "Add panels to “{layout}”?"
+msgstr "要在「{layout}」加入面板嗎？"
+
+#: src/ui/panel/bar.rs
+msgid "Add to this slot"
+msgstr "加入此位置"
+
+#: src/ui/panel/kept.rs
+msgid "As of {time}"
+msgstr "截至 {time}"
+
+#: src/ui/panel/bar.rs
+msgid "Close tab"
+msgstr "關閉分頁"
+
+#: src/ui/panel/bar.rs
+msgid "Close {name}"
+msgstr "關閉 {name}"
+
+#: src/ui/panel/question.rs
+msgid "Convert"
+msgstr "轉換"
+
+#: src/ui/panel/bar.rs
+msgid "Copy of the chart in use"
+msgstr "目前圖表的副本"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t delete the template: {error}"
+msgstr "無法刪除範本：{error}"
+
+#: src/workspace/layout/mod.rs
+msgid "Couldn’t save the template: {error}"
+msgstr "無法儲存範本：{error}"
+
+#: src/ui/panel/link.rs
+msgid "Follow tab"
+msgstr "跟隨分頁"
+
+#: src/ui/panel/link.rs
+msgid "Follows its tab"
+msgstr "跟隨所在分頁"
+
+#: src/ui/panel/link.rs
+msgid "Group {number}, {color}"
+msgstr "群組 {number}，{color}"
+
+#: src/workspace/panel/draw.rs
+msgid "It is open at the side."
+msgstr "已在側邊開啟。"
+
+#: src/workspace/panel/draw.rs
+msgid "It is open in another slot of this tab."
+msgstr "已在此分頁的另一個位置開啟。"
+
+#: src/store/panel/mod.rs
+msgid "Layout {id} was saved by a newer version of the app."
+msgstr "版面配置 {id} 由較新版本的 App 儲存。"
+
+#: src/ui/panel/link.rs
+msgid "Link: {state}"
+msgstr "連結：{state}"
+
+#: src/ui/panel/bar.rs
+msgid "Move here"
+msgstr "移到此處"
+
+#: src/ui/panel/bar.rs
+msgid "Move to tab"
+msgstr "移到分頁"
+
+#: src/ui/panel/question.rs
+msgid "New Layout"
+msgstr "新增版面配置"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "New layouts can start from it. Drawings are not part of a template."
+msgstr "新的版面配置可以從它開始。繪圖不包含在範本中。"
+
+#: src/ui/panel/bar.rs
+msgid "Pop out to window"
+msgstr "彈出為視窗"
+
+#: src/ui/panel/bar.rs
+msgid "Put back in its layout"
+msgstr "放回所屬版面配置"
+
+#: src/ui/panel/bar.rs
+msgid "Replace with {panel}"
+msgstr "替換為{panel}"
+
+#: src/workspace/panel/draw.rs
+msgid "Run again"
+msgstr "重新執行"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Save as New Layout"
+msgstr "另存為新版面配置"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Save as template"
+msgstr "另存為範本"
+
+#: src/workspace/panel/draw.rs
+msgid "Show here"
+msgstr "在此處顯示"
+
+#: src/ui/workspace/grid/menu.rs
+msgid "Stack on this chart"
+msgstr "疊放在此圖表上"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "The new layout takes the panel. The one it came from stays as it is."
+msgstr "面板會放入新的版面配置，原本的維持不變。"
+
+#: src/workspace/grid/preset.rs
+msgid "These leave this tab: {names}."
+msgstr "以下內容將從此分頁移除：{names}。"
+
+#: src/ui/panel/link.rs
+msgid "Unlinked"
+msgstr "未連結"
+
+#: src/model/panel/mod.rs
+msgid "Unsupported panel"
+msgstr "不支援的面板"
+
+#: src/workspace/grid/preset.rs
+msgid "Remove {count} slot?"
+msgid_plural "Remove {count} slots?"
+msgstr[0] "移除 {count} 個位置？"
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. Save a new layout and this one stays as it is, or convert this one."
+msgstr "帶面板的版面配置是一種新類型，舊版 App 無法開啟。你可以另存新的版面配置，讓這個維持不變，也可以轉換這個。"
+
+#: src/ui/panel/question.rs
+msgid "A layout with panels is a new kind that earlier versions of the app cannot open. This layout is shared with your other devices, so it stays as it is and the panels go in a new one."
+msgstr "帶面板的版面配置是一種新類型，舊版 App 無法開啟。這個版面配置與你的其他裝置共用，因此會維持不變，面板會放入新的版面配置。"
+
+#: src/store/panel/mod.rs
+msgid "This layout is shared with your other devices, so it stays as it is."
+msgstr "這個版面配置與你的其他裝置共用，因此會維持不變。"
+
+#: src/ui/settings/search/mod.rs
+msgid "Find settings"
+msgstr "尋找設定"
+
+#: src/ui/settings/search/mod.rs
+msgid "Search results"
+msgstr "搜尋結果"
+
+#: src/ui/settings/search/mod.rs
+msgid "Matches {matches} · Pages {pages}"
+msgstr "符合項目 {matches} · 頁面 {pages}"
+
+#: src/ui/settings/search/mod.rs
+msgid "Use the arrow keys to move, Enter to open and Esc to return."
+msgstr "按方向鍵移動，按 Enter 開啟，按 Esc 返回。"
+
+#: src/ui/settings/window.rs
+msgid "Workspace"
+msgstr "工作區"
+
+#: src/ui/settings/window.rs
+msgid "Data & connections"
+msgstr "資料與連線"
+
+#: src/ui/settings/window.rs
+msgid "Devices & system"
+msgstr "裝置與系統"
+
+#: src/ui/workspace/bottom_bar/editor.rs
+#: src/ui/workspace/bottom_bar/popovers/mod.rs
+#: src/ui/workspace/bottom_bar/tests.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Only when expanded"
+msgstr "僅在展開時顯示"
+
+#: src/ui/shortcut/custom.rs
+msgid "Expand or collapse status bar"
+msgstr "展開或收合狀態列"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Expand status bar ({count} hidden block)"
+msgid_plural "Expand status bar ({count} hidden blocks)"
+msgstr[0] "展開狀態列（已隱藏 {count} 個區塊）"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "One line"
+msgstr "一列"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Two lines"
+msgstr "兩列"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/gallery.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Three lines"
+msgstr "三列"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Tray"
+msgstr "面板"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+msgid "Open to"
+msgstr "展開為"
+
+#: src/ui/workspace/bottom_bar/tray/controls.rs
+#: src/ui/workspace/bottom_bar/tray/tests.rs
+msgid "Overlay charts"
+msgstr "覆蓋在圖表上"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Materials"
+msgstr "原物料"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Communications"
+msgstr "通訊"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Finance"
+msgstr "金融"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Industrials"
+msgstr "工業"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Technology"
+msgstr "科技"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Staples"
+msgstr "民生消費品"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Real estate"
+msgstr "不動產"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Utilities"
+msgstr "公用事業"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Health care"
+msgstr "醫療保健"
+
+#: src/ui/workspace/bottom_bar/tray/markets.rs
+msgid "Discretionary"
+msgstr "非必需消費品"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Ticker only"
+msgstr "僅代碼"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Name only"
+msgstr "僅名稱"
+
+#: src/ui/watchlist/identity/mod.rs
+msgid "Side by side"
+msgstr "並排顯示"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Logo size"
+msgstr "標誌大小"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Small chart"
+msgstr "小型圖表"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Quote status"
+msgstr "報價狀態"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Shade changes"
+msgstr "漲跌底色"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Section counts"
+msgstr "各區段的標的數"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Daily advances and declines"
+msgstr "當日漲跌家數"
+
+#: src/ui/watchlist/rows.rs
+msgid "{up} advancing, {down} declining"
+msgstr "上漲 {up}，下跌 {down}"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy row style to all lists"
+msgstr "將列樣式複製到所有清單"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace row styles in every list?"
+msgstr "要取代所有清單的列樣式嗎？"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Copy company header to all lists"
+msgstr "將公司標題複製到所有清單"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Replace the company header in every list?"
+msgstr "要取代所有清單的公司標題嗎？"
+
+#: src/ui/watchlist/sidebar/editor.rs
+msgid "Company header"
+msgstr "公司標題"

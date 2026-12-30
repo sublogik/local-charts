@@ -1,6 +1,6 @@
 # Bundled fonts
 
-Five fonts are compiled into DegenView (`include_bytes!` in `src/ui/theme/`), all under the
+Seven font files are compiled into DegenView (`include_bytes!` in `src/ui/theme/`), all under the
 **SIL Open Font License 1.1** and none with a Reserved Font Name. The licence texts are
 `OFL-JetBrainsMono.txt`, `OFL-NotoSansSymbols2.txt`, `OFL-Inter.txt`, `OFL-NotoSansSC.txt` and `OFL-NotoSansDevanagari.txt`. They are copied into the macOS app
 (`Contents/Resources/Licenses/`), the Flatpak (`/app/share/licenses/es.nico.degenview/`) and the Linux
@@ -14,6 +14,8 @@ their own licence.
 | `Inter-Regular.ttf` | Inter 4.1 Regular (static) | the text of the whole app, first in the proportional family on every platform | `OFL-Inter.txt` |
 | `NotoSansSymbols2-subset.ttf` | Noto Sans Symbols 2 2.008, subset | the last glyph fallback of every font family | `OFL-NotoSansSymbols2.txt` |
 | `NotoSansSC-language-names.otf` | Noto Sans SC Regular 2.004, subset | the Han characters of the languages' own names in the language picker | `OFL-NotoSansSC.txt` |
+| `NotoSansCJKSC-ui.otf` | Noto Sans CJK SC Regular 2.004, subset | Simplified Chinese labels on first use | `OFL-NotoSansSC.txt` |
+| `NotoSansCJKTC-ui.otf` | Noto Sans CJK TC Regular 2.004, subset | Traditional Chinese labels on first use | `OFL-NotoSansSC.txt` |
 | `NotoSansDevanagari-Regular.ttf` | Noto Sans Devanagari 2.007 Regular (unhinted) | Devanagari text (the Hindi interface, and names typed in it), a fallback of every family | `OFL-NotoSansDevanagari.txt` |
 
 ## JetBrains Mono
@@ -103,9 +105,9 @@ Symbols, not Symbols 2.
 (`OFL-NotoSansSC.txt`: the copyright notice of the font's name table, then the repository's `LICENSE`). It
 declares no Reserved Font Name.
 
-The language picker lists every language by its own name in every interface language, and no other
-bundled font has a Han character, so this holds exactly the six of `简体中文` and `繁體中文` (4,752 bytes of the
-original's 8,331,336). A Chinese interface is drawn with the system's font instead (`ui::theme::cjk`).
+The language picker lists every language by its own name in every interface language, and this small
+face holds exactly the six of `简体中文` and `繁體中文` (4,752 bytes of the
+original's 8,331,336). Other Chinese text uses the regional faces below.
 A new language whose own name needs characters no font has fails
 `every_language_s_own_name_draws_whatever_the_interface_language`: add its code points below, or its
 script's font beside this one.
@@ -121,6 +123,43 @@ curl -fsSLO https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/
 shasum -a 256 NotoSansSC-Regular.otf   # faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9
 hb-subset NotoSansSC-Regular.otf --unicodes=U+7B80,U+4F53,U+4E2D,U+6587,U+7E41,U+9AD4 \
   --layout-features= --no-hinting '--name-IDs=*' --output-file=NotoSansSC-language-names.otf
+```
+
+## Noto Sans CJK
+
+The two UI subsets use **Noto Sans CJK** Regular 2.004, © 2014–2021 Adobe
+(<https://github.com/notofonts/noto-cjk>), under the SIL Open Font License 1.1
+(`OFL-NotoSansSC.txt`, the same copyright and licence as the language names).
+There is no Reserved Font Name. The source is the regular OpenType collection in the Debian `fonts-noto-cjk` package, file `NotoSansCJK-Regular.ttc`.
+
+Each subset covers the union of the catalogs plus date and language names.
+This includes both forms of text in one face so mixed text keeps its regional
+glyphs. SC uses face 2 and TC uses face 3. The binary borrows only the face
+selected on first use. Both subsets together take 774,008 bytes on disk.
+
+```
+sha256  b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a  NotoSansCJK-Regular.ttc
+sha256  d93331d48975b680db4eb883d4e08ce8ef233999e2fd2e39f36dfd21e04733d0  NotoSansCJKSC-ui.otf
+sha256  e45926c0d7617ee0391a43389fa500153af3a1eaaf053b2962a4f8ed2f8e7d1c  NotoSansCJKTC-ui.otf
+```
+
+Run from the repository root with fonttools 4.61.1 and the source file
+above. Keep the copyright name record. If a translation adds a character
+and the coverage test fails, regenerate both subsets and update their sizes
+and hashes.
+
+```python
+from pathlib import Path
+import subprocess
+source='/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
+codes={ord(c) for po in Path('assets/locales').glob('*.po') for c in po.read_text() if 0x2e80<=ord(c)<=0x323af}
+codes.update(map(ord,'简体中文繁體中文〇一二三四五六七八九十百千万億年年月日周週星期天上午下午時时分秒和至、，。'))
+for number,region in [(2,'SC'),(3,'TC')]:
+    subprocess.run(['pyftsubset',source,'--font-number='+str(number),
+        '--unicodes='+','.join(f'U+{u:04X}' for u in sorted(codes)),
+        '--layout-features=','--no-hinting','--name-IDs=*',
+        '--output-file=assets/fonts/NotoSansCJK'+region+'-ui.otf'],check=True)
+print(len(codes),'codepoints')
 ```
 
 ## Noto Sans Devanagari

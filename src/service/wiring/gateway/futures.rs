@@ -1,14 +1,20 @@
 //! Find all active futures in one contract-details request per family, plus
 //! IBKR's separate continuous series. These are lookups, never quote streams.
-use super::{TwsGateway, lookup::now_ms};
+use super::{
+    TwsGateway,
+    lookup::{keep_rows, now_ms},
+};
+use crate::service::cache::memory;
 use ibapi::contracts::{Contract, ContractDetails, SecurityType};
 use local_charts_market::ports::gateway::{Error, Share};
+use local_charts_market_core::cache::{Budget, Resident};
 use local_charts_market_core::calendar::civil_from_days;
 use local_charts_market_core::market::{
     ibkr_listing::{self, FutureExpiry, FutureQuery, Kind},
     session,
 };
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const FRESH: Duration = Duration::from_secs(15 * 60);
@@ -173,14 +179,23 @@ impl Family {
 struct Entry {
     at: Instant,
     day: u32,
-    rows: Vec<Share>,
+    rows: Resident<Vec<Share>>,
 }
 
 /// The search lane serializes lookups on this connection. Keep the two
 /// products separate so a failed continuous request never hides dated months.
-#[derive(Default)]
 pub(super) struct Cache {
+    pool: Budget,
     entries: HashMap<(Family, bool), Entry>,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            pool: memory().clone(),
+            entries: HashMap::new(),
+        }
+    }
 }
 
 impl Cache {
@@ -189,6 +204,7 @@ impl Cache {
         for ((family, _), entry) in &self.entries {
             if family.root.eq_ignore_ascii_case(root)
                 && entry.at.elapsed() < FRESH
+                && entry.rows.is_resident()
                 && !found.contains(family)
             {
                 found.push(family.clone());
@@ -233,9 +249,10 @@ impl Cache {
             let held = self
                 .entries
                 .get(&key)
-                .filter(|held| held.day == day && now.saturating_duration_since(held.at) < FRESH);
+                .filter(|held| held.day == day && now.saturating_duration_since(held.at) < FRESH)
+                .and_then(|held| held.rows.get());
             let rows = if let Some(held) = held {
-                &held.rows
+                held
             } else {
                 let mut ids = HashSet::new();
                 let mut rows: Vec<_> = match fetch(&family.request(continuous)) {
@@ -276,17 +293,27 @@ impl Cache {
                     && let Some(old) = self
                         .entries
                         .iter()
-                        .min_by_key(|(_, e)| e.at)
+                        .filter(|(_, e)| !e.rows.is_pinned())
+                        .min_by_key(|(_, e)| (e.rows.is_resident(), e.at))
                         .map(|(k, _)| k.clone())
                 {
                     self.entries.remove(&old);
                 }
-                &self
-                    .entries
-                    .entry(key)
-                    .insert_entry(Entry { at: now, day, rows })
-                    .into_mut()
-                    .rows
+                let rows = Arc::new(rows);
+                let bytes = size_of::<(Family, bool, Entry)>()
+                    + key.0.root.capacity()
+                    + key.0.exchange.capacity()
+                    + key.0.currency.capacity();
+                let held = keep_rows(&self.pool, bytes, rows.clone());
+                self.entries.insert(
+                    key,
+                    Entry {
+                        at: now,
+                        day,
+                        rows: held,
+                    },
+                );
+                rows
             };
             results.extend(
                 rows.iter()
@@ -483,5 +510,34 @@ mod tests {
             .unwrap();
         assert_eq!(second.len(), 2);
         assert_eq!(second[0].kind, Kind::ContinuousFuture);
+    }
+
+    #[test]
+    fn a_family_is_reloaded_on_eviction_and_after_the_trading_day_changes() {
+        let pool = Budget::new(8192);
+        let mut cache = Cache {
+            pool: pool.clone(),
+            ..Default::default()
+        };
+        let family = Family::from(future_query("MES").unwrap());
+        let now = Instant::now();
+        let search = |cache: &mut Cache, day, id| {
+            cache
+                .search(&family, future_query("MESH7"), now, day, |_| {
+                    Ok(vec![row("MES", "MESH7", id, "202703", "20270319", false)])
+                })
+                .unwrap()[0]
+                .con_id
+        };
+        assert_eq!(search(&mut cache, 20261228, 1), 1);
+        assert_eq!(search(&mut cache, 20261228, 2), 1);
+        assert_eq!(search(&mut cache, 20261229, 3), 3);
+        let _pressure = pool.keep(
+            local_charts_market_core::cache::Class::Parsed,
+            8192,
+            Arc::new("pressure"),
+        );
+        assert!(cache.known_families("MES").is_empty());
+        assert_eq!(search(&mut cache, 20261229, 4), 4);
     }
 }

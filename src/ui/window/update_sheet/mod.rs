@@ -12,8 +12,8 @@ use crate::model::changelog::{Change, Group, ReleaseNotes};
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, disclosure, sheet, size};
 use crate::ui::theme;
 use eframe::egui::{
-    self, Color32, FontId, Id, Key, Margin, Stroke, TextFormat, Ui,
-    collapsing_header::CollapsingState, text::LayoutJob,
+    self, Color32, FontId, Id, Margin, Stroke, TextFormat, Ui, collapsing_header::CollapsingState,
+    text::LayoutJob,
 };
 
 mod art;
@@ -131,7 +131,7 @@ pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<O
     let mut outcome = None;
     let list_height = list_height(ctx.content_rect().height(), remembered_chrome(ctx, id));
     let width = sheet_width(ctx.content_rect().width());
-    let ((), outside) = sheet::show_dismissable(ctx, id, width, |ui| {
+    let ((), dismissed) = sheet::show_dismissable(ctx, id, width, |ui| {
         ui.add_space(TOP_SPACE);
         sheet::inset(ui, |ui| {
             sheet::header_picture(
@@ -183,7 +183,7 @@ pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<O
         });
         remember_chrome(ui, id, ui.min_rect().height() - shown_list);
     });
-    if outcome.is_none() && (outside || ctx.input(|input| input.key_pressed(Key::Escape))) {
+    if outcome.is_none() && dismissed {
         outcome = Some(Outcome::Cancel);
     }
     outcome

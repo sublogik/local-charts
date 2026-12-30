@@ -293,7 +293,8 @@ pub fn show(
     state: &mut PaperAccountSheetState,
 ) -> Option<AccountSheetOutcome> {
     let mut outcome = None;
-    sheet::show(ctx, Id::unique("paper-account-sheet"), WIDTH, |ui| {
+    let sheet_id = Id::unique("paper-account-sheet");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| form(ui, state));
         if let Some(error) = &state.submit_error {
@@ -312,7 +313,7 @@ pub fn show(
         ui.add_space(24.0);
         footer(ui, state, &mut outcome);
     });
-    if outcome.is_none() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if outcome.is_none() && escaped {
         outcome = Some(AccountSheetOutcome::Cancel);
     }
     outcome
@@ -581,6 +582,14 @@ mod tests {
         account.settings.leverage.crypto = 5.0;
         account.settings.commission = PaperCommissionConfiguration::Percentage { value: 0.1 };
         account
+    }
+
+    #[test]
+    fn a_covered_account_sheet_keeps_its_draft() {
+        let mut state = PaperAccountSheetState::create();
+        kit::sheet::under_another_sheet("min-account", egui::vec2(960.0, 620.0), |ctx| {
+            assert!(show(ctx, &mut state).is_none());
+        });
     }
 
     #[test]

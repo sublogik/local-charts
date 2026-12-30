@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "Add an indicator to the whole layout and choose the timeframes it appears on. Settings and style stay in sync across charts. Script alerts stay active even when the indicator is hidden.",
+      "de": "Füge einen Indikator zum gesamten Layout hinzu und wähle, in welchen Zeiteinheiten er erscheint. Einstellungen und Stil bleiben in allen Charts synchron. Skriptalarme bleiben auch bei ausgeblendetem Indikator aktiv.",
+      "es": "Añade un indicador a todo el diseño y elige en qué marcos temporales aparece. Los ajustes y el estilo se mantienen sincronizados entre gráficos. Las alertas del script siguen activas aunque el indicador esté oculto.",
+      "hi": "पूरे लेआउट में इंडिकेटर जोड़ें और चुनें कि वह किन टाइमफ़्रेम पर दिखे। सभी चार्ट में सेटिंग और स्टाइल सिंक रहते हैं। इंडिकेटर छिपा होने पर भी स्क्रिप्ट अलर्ट चालू रहते हैं।",
+      "pl": "Dodaj wskaźnik do całego układu i wybierz interwały, na których ma być widoczny. Ustawienia i styl są synchronizowane między wykresami. Alarmy skryptu pozostają aktywne nawet po ukryciu wskaźnika.",
+      "ru": "Добавьте индикатор на весь макет и выберите, на каких таймфреймах его показывать. Настройки и стиль синхронизируются между графиками. Оповещения скрипта работают, даже когда индикатор скрыт.",
+      "zh": "将指标添加到整个布局，并选择显示该指标的周期。各图表间的设置和样式会保持同步。即使隐藏指标，脚本提醒仍然有效。",
+      "zh-Hant": "將指標新增至整個版面配置，並選擇顯示該指標的週期。各圖表間的設定和樣式會保持同步。即使隱藏指標，腳本提醒仍然有效。"
+    }
+  }
+]

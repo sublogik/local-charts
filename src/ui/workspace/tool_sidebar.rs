@@ -112,8 +112,6 @@ struct Tile<'a> {
     badge: usize,
     /// Identity of the tile when its tooltip changes with its state; empty uses the tooltip.
     key: &'a str,
-    /// A one-letter caption in the corner (the magnet's strength).
-    mark: Option<&'a str>,
 }
 
 /// A tile at the top of the strip: one tool, or a tile that opens a menu of them.
@@ -327,7 +325,7 @@ pub fn tool_icon(tool: Tool) -> Icon {
         Tool::Signpost => Icon::SignpostTool,
         Tool::Table => Icon::TableTool,
         Tool::Image => Icon::ImageTool,
-        Tool::Post => Icon::XLogo,
+        Tool::Post => Icon::PostTool,
         Tool::XabcdPattern => Icon::PatternXabcd,
         Tool::CypherPattern => Icon::PatternCypher,
         Tool::HeadAndShoulders => Icon::PatternHeadShoulders,
@@ -385,7 +383,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
                     enabled: true,
                     badge: 0,
                     key: "",
-                    mark: None,
                 };
                 if tile_button(ui, rect, &tile, strip.right()).clicked() {
                     actions.push(ToolSidebarAction::Arm(tool));
@@ -408,7 +405,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         enabled: input.has_market,
         badge: 0,
         key: "",
-        mark: None,
     };
     // Like the options below, they give way to the bottom group on a short window.
     let limit = strip.bottom() - 135.0 - 10.0;
@@ -449,7 +445,7 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         theme::separator(),
     );
     y += SPACING / 2.0 + 2.0;
-    let toggle = |icon, label, tooltip, key, active_on: bool, enabled, mark| Tile {
+    let toggle = |icon, label, tooltip, key, active_on: bool, enabled| Tile {
         icon,
         label,
         tooltip,
@@ -462,22 +458,20 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         enabled,
         badge: 0,
         key,
-        mark,
     };
     let options = [
         (
             toggle(
-                Icon::Magnet,
+                match input.magnet {
+                    MagnetMode::Off => Icon::Magnet,
+                    MagnetMode::Weak => Icon::MagnetWeak,
+                    MagnetMode::Strong => Icon::MagnetStrong,
+                },
                 tr!("Magnet"),
                 input.magnet.label(),
                 "magnet",
                 input.magnet != MagnetMode::Off,
                 true,
-                match input.magnet {
-                    MagnetMode::Off => None,
-                    MagnetMode::Weak => Some("W"),
-                    MagnetMode::Strong => Some("S"),
-                },
             ),
             ToolSidebarAction::SetMagnet(input.magnet.next()),
         ),
@@ -493,7 +487,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
                 "keep",
                 input.keep_drawing,
                 true,
-                None,
             ),
             ToolSidebarAction::ToggleKeepDrawing,
         ),
@@ -530,7 +523,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
                 "lock",
                 input.all_locked,
                 input.has_drawings,
-                None,
             ),
             ToolSidebarAction::ToggleLockAll,
         ),
@@ -550,7 +542,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
                 "hide",
                 input.hide_all,
                 input.has_drawings || input.hide_all,
-                None,
             ),
             ToolSidebarAction::ToggleHideAll,
         ),
@@ -590,7 +581,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
             enabled: true,
             badge: input.unseen_alerts,
             key: "",
-            mark: None,
         },
         strip.right(),
     )
@@ -633,7 +623,6 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
             enabled: true,
             badge: 0,
             key: "",
-            mark: None,
         },
         strip.right(),
     )
@@ -778,7 +767,6 @@ fn cursor_tile(
         enabled: true,
         badge: 0,
         key: CURSOR_KEY,
-        mark: None,
     };
     let width = cursor_menu::width(ui);
     let picked = flyout_tile(
@@ -810,7 +798,7 @@ fn cursor_tile(
     }
 }
 
-/// The globe always opens its menu. Merely looking at the available modes must
+/// The sync button always opens its menu. Merely looking at the available modes must
 /// never change how far a drawing is shared.
 fn sync_tile(
     ui: &mut Ui,
@@ -827,7 +815,7 @@ fn sync_tile(
         Some(Reach::Global) => tr!("New drawings: sync globally"),
     };
     let tile = Tile {
-        icon: Icon::Globe,
+        icon: sync::icon(input.drawing_sync),
         label: title,
         tooltip: tip,
         active: if input.drawing_sync.is_some() {
@@ -839,11 +827,6 @@ fn sync_tile(
         enabled: true,
         badge: 0,
         key: SYNC_KEY,
-        mark: match input.drawing_sync {
-            None => None,
-            Some(Reach::Layout) => Some("L"),
-            Some(Reach::Global) => Some("G"),
-        },
     };
     let labels = sync::REACHES.map(sync::label);
     let switch = cursor_menu::toggle_width(ui, toggle);
@@ -929,7 +912,6 @@ fn menu_tile(
         enabled: true,
         badge: 0,
         key: menu.key(),
-        mark: None,
     };
     let picked = flyout_tile(
         ui,
@@ -1231,23 +1213,6 @@ fn tile_button(ui: &mut Ui, rect: Rect, tile: &Tile, strip_right: f32) -> egui::
         tile.icon,
         glyph,
     );
-    if let Some(mark) = tile.mark {
-        painter.text(
-            if tile.key == SYNC_KEY {
-                shape.right_top() + vec2(-3.0, 2.0)
-            } else {
-                shape.right_bottom() - vec2(5.0, 4.0)
-            },
-            if tile.key == SYNC_KEY {
-                egui::Align2::RIGHT_TOP
-            } else {
-                egui::Align2::RIGHT_BOTTOM
-            },
-            mark,
-            egui::FontId::proportional(9.0),
-            glyph,
-        );
-    }
     if tile.badge > 0 {
         badge(
             &child,

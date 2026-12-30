@@ -93,7 +93,7 @@ if barstate.islast
     }
 
     pub(in crate::ui) fn indicators(&self) -> IndicatorConfig {
-        self.harness.indicators
+        self.harness.indicators.clone()
     }
 
     pub(in crate::ui) fn drawings(&self) -> Vec<Drawing> {

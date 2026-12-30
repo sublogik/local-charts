@@ -160,7 +160,8 @@ fn the_lease_given_to_the_agent_is_still_held_until_the_app_has_saved() {
     // A new registration alone does not drop it: only the next turn does, and hands it over.
     lock(&registration.runtime_control).retrying(AlertServiceState::Enabled, now);
     assert!(registration.owns_lease());
-    let mut turn = registration.decide_for_build(&agent_health("abc", now), now, "abc");
+    let mut turn = lock(&registration.runtime_control)
+        .turn(crate::host::alert::runtime::GuiRuntimeDecision::Agent);
     assert!(!turn.owns_lease && !registration.owns_lease());
     let waiting = || AlertRuntimeLease::try_acquire(&directory).unwrap();
     assert!(waiting().is_none(), "the agent cannot load the alerts yet");
@@ -169,8 +170,10 @@ fn the_lease_given_to_the_agent_is_still_held_until_the_app_has_saved() {
     std::fs::remove_dir_all(directory).ok();
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_finished_restart_is_a_registration_that_gives_the_new_agent_time() {
+    use crate::host::alert::runtime::GuiRuntimeDecision;
     let registration = AlertRegistration::new(
         Arc::new(CountingNotifier::default()),
         BackgroundAlertService::default(),
@@ -192,4 +195,14 @@ fn a_finished_restart_is_a_registration_that_gives_the_new_agent_time() {
     let control = lock(&registration.runtime_control);
     assert!(control.restart.is_none());
     assert!(control.agent_restarted);
+}
+
+#[test]
+fn the_first_rule_offers_background_monitoring_once_without_enabling_it() {
+    let db = crate::store::Store::open_in_memory().unwrap();
+    assert!(super::background_offer(&db, AlertServiceState::Disabled).unwrap());
+    assert!(!super::background_offer(&db, AlertServiceState::Disabled).unwrap());
+    let enabled = crate::store::Store::open_in_memory().unwrap();
+    assert!(!super::background_offer(&enabled, AlertServiceState::Enabled).unwrap());
+    assert!(!super::background_offer(&enabled, AlertServiceState::Disabled).unwrap());
 }

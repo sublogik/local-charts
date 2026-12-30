@@ -94,10 +94,69 @@ fn whatever_happens_a_chart_has_the_candles_of_one_whole_read() {
                 NOW.fetch_add(if trades { 16_000 } else { 960_000 }, Ordering::SeqCst);
             }
             let whole = desk.whole(timeframe, chart.candles.len());
-            let at = whole.iter().zip(&chart.candles).position(|(a, b)| a != b);
+            let at = whole
+                .iter()
+                .zip(chart.candles.iter())
+                .position(|(a, b)| a != b);
             assert_eq!(at, None, "{timeframe} of {}: {story:?}", whole.len());
             assert_eq!(whole.len(), chart.candles.len());
         }
+    }
+}
+
+#[test]
+fn an_interrupted_hourly_opening_still_reads_the_short_window_on_reload() {
+    use crate::service::chart_series::Reload;
+    use crate::service::work_queue::wait_until;
+
+    const ZQI: &str = "ZQI@CME.USD.CONTFUT.9200008";
+    let tf = Timeframe::HOUR_1;
+    let ctx = egui::Context::default();
+    for manual in [false, true] {
+        let desk = Roll::start(ZQI, || MIDSESSION);
+        desk.fake.set_now(MIDSESSION / 1_000);
+        let mut chart = Chart::blank(1, ZQI, DataSource::Ibkr);
+        let (answer, inbox) = mpsc::channel();
+        chart.inbox = Some(inbox);
+        chart.last_fetch = Instant::now() - Duration::from_secs(1);
+        answer
+            .send(Err(ProviderError::interrupted(DataSource::Ibkr)))
+            .unwrap();
+        chart.receive_fetch(tf);
+        assert_eq!(chart.error.as_ref().unwrap().kind, ErrorKind::Interrupted);
+        assert!(chart.candles.is_empty());
+        if manual {
+            chart.retry_asked();
+            chart.reload = Some(Reload::Manual(Instant::now()));
+        } else {
+            chart.observe_ibkr(
+                service::ibkr::ChartLink {
+                    restored: Some(Instant::now()),
+                    ..Default::default()
+                },
+                crate::clock::now_ms(),
+            );
+        }
+        let read = |chart: &mut Chart| {
+            assert!(chart.refresh_due());
+            chart.fetch(tf, &ctx);
+            wait_until("continuous history after an interruption", || {
+                chart.receive_fetch(tf);
+                chart.inbox.is_none()
+            });
+            assert!(chart.error.is_none(), "{:?}", chart.error);
+        };
+
+        read(&mut chart);
+        assert_eq!(desk.fake.requests_of("historical").len(), 1);
+        assert_eq!(chart.candles.len(), 150, "manual={manual}");
+        assert_eq!(chart.partial, Some(Opening::Newest));
+        let shown = chart.candles.clone();
+        read(&mut chart);
+        assert_eq!(desk.fake.requests_of("historical").len(), 2);
+        assert_eq!(chart.candles.len(), 500);
+        assert!(chart.candles.ends_with(&shown));
+        assert!(chart.partial.is_none());
     }
 }
 

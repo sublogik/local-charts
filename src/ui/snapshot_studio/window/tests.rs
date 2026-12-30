@@ -170,6 +170,13 @@ fn each_swatch_picks_its_background_and_names_itself_on_hover() {
 fn each_include_toggle_flips_its_part_alone() {
     let scenario = Scenario::new(styled());
     let mut rig = ready(&scenario);
+    for label in ["Indicators", "Drawings", "Local Charts mark"] {
+        assert!(
+            rig.words.iter().any(|word| word == label),
+            "No visible {label} control: {:?}",
+            rig.words
+        );
+    }
     let off = |include: Include| Action::SetInclude(include);
     let all = Include::default();
     let at = centre(&rig, "Indicators, on");
@@ -603,11 +610,11 @@ fn the_window_draws_in_the_pseudo_locale() {
             let mut rig = Rig::new(vec2(960.0, 620.0), light);
             let (_, full) = rig.settle(&scenario);
             for word in [
-                tr!("Studio"),
+                tr!("Screenshot Studio"),
                 tr!("Include"),
                 tr!("Background"),
-                tr!("Width"),
-                tr!("Height"),
+                tr!("Time zoom"),
+                tr!("Price zoom"),
                 tr!("Download PNG"),
                 tr!("Copy image"),
             ] {
@@ -628,5 +635,29 @@ fn the_window_draws_in_the_pseudo_locale() {
                 rig.screen.save(&format!("studio-pseudo-{theme}"), full);
             }
         }
+    });
+}
+
+#[test]
+fn a_covered_studio_keeps_its_picture() {
+    let scenario = Scenario::new(styled());
+    let input = Input {
+        frozen_at: 0,
+        symbol: None,
+        config: &scenario.config,
+        areas: scenario.areas,
+        has_indicators: true,
+        has_drawings: true,
+        reframable: true,
+        preview: Preview {
+            image: None,
+            failure: None,
+        },
+        summary: Ok(scenario.summary.as_deref().unwrap()),
+        exporting: None,
+        can_export: false,
+    };
+    sheet::under_another_sheet("min-snapshot", vec2(960.0, 620.0), |ctx| {
+        assert!(show(ctx, Id::unique(rig::ID), &input).actions.is_empty());
     });
 }

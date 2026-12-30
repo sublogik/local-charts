@@ -18,8 +18,7 @@ pub(in crate::service) mod quote_stream;
 
 pub use book::WatchlistQuoteBook;
 pub use engine::Config;
-#[cfg(test)]
-pub use engine::SIDEBAR_LEASE_MS;
+pub(crate) use engine::SIDEBAR_LEASE_MS;
 use local_charts_market_core::lock::lock;
 pub use provider::QuoteProvider;
 #[cfg(test)]
@@ -72,6 +71,20 @@ pub struct QuoteAccess {
 }
 
 impl WatchlistQuoteCoordinator {
+    /// A real book and lease map, without a background loop or live ports.
+    #[cfg(test)]
+    pub(crate) fn offline(book: WatchlistQuoteBook) -> Self {
+        let ports = local_charts_market::ports::fakes::Rig::new();
+        let venues = local_charts_market::venues::Venues::new(&ports.context());
+        let provider = LiveProvider::over(&venues, |_, _| unreachable!());
+        Self {
+            inner: Arc::new(CoordinatorInner {
+                engine: Arc::new(Mutex::new(Engine::new(book, Config::default(), &provider))),
+                shutdown: Arc::new(AtomicBool::new(false)),
+            }),
+        }
+    }
+
     /// Starts the background loop. `repaint` is called (from that thread) whenever a
     /// quote changed.
     pub fn new(book: WatchlistQuoteBook, repaint: Arc<dyn Fn() + Send + Sync>) -> Self {
@@ -118,6 +131,29 @@ impl WatchlistQuoteCoordinator {
         lock(&self.inner.engine).update_leased(owner, instruments, visible, now_ms());
     }
 
+    pub(crate) fn renew_sidebar(&self, owner: u64) {
+        lock(&self.inner.engine).renew_sidebar(owner, now_ms());
+    }
+
+    /// Keep the rest of this list in the book without subscribing to it: `ranked` are read in
+    /// turns for a sort by a live column, `kept` only hold on to their last price.
+    pub fn set_sidebar_pages(
+        &self,
+        owner: u64,
+        visible: &[InstrumentId],
+        ranked: &[InstrumentId],
+        kept: &[InstrumentId],
+    ) {
+        let pages = engine::OtherPages::new(ranked, kept);
+        lock(&self.inner.engine).update_pages(owner, visible.to_vec(), pages, now_ms());
+    }
+
+    /// The footer is redrawn by the existing workspace clock. It never
+    /// schedules frames on behalf of a price change or to renew its lease.
+    pub(crate) fn set_status_demand(&self, owner: u64, instruments: Vec<InstrumentId>) {
+        lock(&self.inner.engine).update_status(owner, instruments, now_ms());
+    }
+
     /// The market `owner`'s sidebar has selected: the only row of a source on the shared trade
     /// socket (Alpaca's) that is streamed for the watchlist, and `None` for no selection. Charts
     /// ask the same socket for their own markets.
@@ -137,6 +173,16 @@ impl WatchlistQuoteCoordinator {
     }
 
     #[cfg(test)]
+    pub(crate) fn expire_hidden_views(&self) {
+        lock(&self.inner.engine).expire_leases(now_ms() + SIDEBAR_LEASE_MS + 1);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn subscriber_count(&self, instrument: &InstrumentId) -> usize {
+        lock(&self.inner.engine).subscriber_count(instrument)
+    }
+
+    #[cfg(test)]
     pub fn has_subscriptions(&self) -> bool {
         lock(&self.inner.engine).has_subscriptions()
     }
@@ -152,6 +198,20 @@ impl Drop for CoordinatorInner {
     }
 }
 
+/// Socket trades wake the coordinator between UI batches only while
+/// alerts need them. Routing still goes through the ordinary quote checks.
+struct Incoming(mpsc::Sender<StreamTick>, Notify);
+
+impl quote_stream::Listener for Incoming {
+    fn tick(&self, tick: StreamTick) -> bool {
+        if self.0.send(tick).is_err() {
+            return false;
+        }
+        self.1.notify();
+        true
+    }
+}
+
 fn run(
     engine: &Arc<Mutex<Engine>>,
     book: &WatchlistQuoteBook,
@@ -160,6 +220,16 @@ fn run(
     shutdown: &AtomicBool,
 ) {
     let (sender, receiver): (_, Receiver<StreamTick>) = mpsc::channel();
+    let wake = {
+        let thread = std::thread::current();
+        let book = book.clone();
+        Notify::new(move || {
+            if book.alerts().active() {
+                thread.unpark();
+            }
+        })
+    };
+    let listener = Arc::new(Incoming(sender, wake.clone()));
     let mut sockets: HashMap<DataSource, QuoteSocket> = HashMap::new();
     // The rows on the shared trade sockets (`QuoteStream::named_only`): the one connection of such a
     // source belongs to the trade hub, which also carries the open charts' markets.
@@ -171,11 +241,24 @@ fn run(
     // A key saved, replaced or removed opens, reopens or closes the socket that signs in with it
     // without a restart, so each socket's login stamp is read every tick (an atomic).
     let mut logins = LoginWatch::new(&streamed);
-    let mut seen_revision = book.revision();
+    let mut seen_revision = book.repaint_revision();
 
     while !shutdown.load(Ordering::Acquire) {
         let rows_streamed = rows.values().any(TradeFeed::wants_any);
-        std::thread::sleep(if rows_streamed { FOCUSED_TICK } else { TICK });
+        let interval = if rows_streamed { FOCUSED_TICK } else { TICK };
+        let start = std::time::Instant::now();
+        while let Some(left) = interval.checked_sub(start.elapsed()) {
+            std::thread::park_timeout(left);
+            if start.elapsed() >= interval {
+                break;
+            }
+            // Keep the heavier demand rebuilds, polls and repaints batched.
+            let mut ticks: Vec<_> = receiver.try_iter().collect();
+            ticks.extend(rows.values().flat_map(TradeFeed::drain));
+            if !ticks.is_empty() {
+                lock(engine).receive_ticks(ticks, now_ms());
+            }
+        }
         let now = now_ms();
         let changed = logins.changed(&streamed);
         if !changed.is_empty() {
@@ -212,7 +295,7 @@ fn run(
                 if let Some(feed) = rows.get(&source) {
                     feed.want(products.into_iter().map(row).collect());
                 } else if !products.is_empty()
-                    && let Some(feed) = trades::feed(source, Notify::new(|| {}))
+                    && let Some(feed) = trades::feed(source, wake.clone())
                 {
                     feed.want(products.into_iter().map(row).collect());
                     rows.insert(source, feed);
@@ -229,7 +312,7 @@ fn run(
             if !products.is_empty() {
                 sockets.insert(
                     source,
-                    QuoteSocket::connect(stream, products, sender.clone()),
+                    QuoteSocket::listened(stream, products, listener.clone()),
                 );
             }
         }
@@ -240,7 +323,7 @@ fn run(
             lock(engine).receive_ticks(ticks, now);
         }
 
-        if active && now - last_round >= interval {
+        if active && !(0..interval).contains(&now.saturating_sub(last_round)) {
             last_round = now;
             let missing = lock(engine).claim_chains(now);
             for instrument in missing {
@@ -259,7 +342,7 @@ fn run(
                     engine::fetch_claimed(&engine, provider.as_ref(), planned, &now_ms);
                 });
             }
-            let formulas = lock(engine).claim_formulas(now_ms());
+            let formulas = lock(engine).claim_formulas(now);
             for planned in formulas {
                 let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));
                 let Some((_, first)) = planned.requests.first() else {
@@ -284,7 +367,7 @@ fn run(
             }
         }
 
-        let revision = book.revision();
+        let revision = book.repaint_revision();
         if revision != seen_revision {
             seen_revision = revision;
             repaint();

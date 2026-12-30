@@ -61,7 +61,7 @@ pub(in crate::ui) fn corner(ui: &mut egui::Ui, closable: bool) -> Option<egui::R
     .inner
 }
 
-/// The star beside a card's title: a click adds the card to the watchlist or takes it off, as `tip`
+/// The list beside a card's title: a click adds the card to the watchlist or takes it off, as `tip`
 /// says, and a right-click picks the lists.
 pub(in crate::ui) fn star(
     ui: &mut egui::Ui,
@@ -72,9 +72,9 @@ pub(in crate::ui) fn star(
     action: &mut ChartCardAction,
 ) -> egui::Response {
     let (icon, color) = if is_favorite {
-        (Icon::StarFill, ink)
+        (Icon::WatchlistCheck, ink)
     } else {
-        (Icon::Star, theme::text_secondary())
+        (Icon::WatchlistAdd, theme::text_secondary())
     };
     let star =
         icons::button(ui, icon, SIZE, color, tip).on_hover_cursor(egui::CursorIcon::PointingHand);

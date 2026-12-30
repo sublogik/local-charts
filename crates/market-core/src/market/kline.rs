@@ -36,7 +36,12 @@ impl Kline {
         self.high = self.high.max(later.high);
         self.low = self.low.min(later.low);
         self.close = later.close;
-        self.volume += later.volume;
+        let sum = self.volume + later.volume;
+        self.volume = if sum.is_finite() || self.volume.is_nan() || later.volume.is_nan() {
+            sum
+        } else {
+            f64::MAX
+        };
     }
 }
 
@@ -90,5 +95,27 @@ mod tests {
             }
         }
         assert!(same_bars(&[], &[]));
+    }
+
+    #[test]
+    fn absorbing_large_volumes_clamps_instead_of_overflowing_and_keeps_nan() {
+        let bar = |volume| Kline {
+            open_time: 0,
+            close_time: 59_999,
+            open: 1.0,
+            high: 2.0,
+            low: 0.5,
+            close: 1.5,
+            volume,
+        };
+        let mut big = bar(1e308);
+        big.absorb(&bar(1e308));
+        assert_eq!(big.volume, f64::MAX);
+        let mut unknown = bar(f64::NAN);
+        unknown.absorb(&bar(1.0));
+        assert!(unknown.volume.is_nan());
+        let mut known = bar(1.0);
+        known.absorb(&bar(f64::NAN));
+        assert!(known.volume.is_nan());
     }
 }

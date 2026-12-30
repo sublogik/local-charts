@@ -5,15 +5,15 @@
 
 pub mod rows;
 
+use super::contracts::{self, OptionChain, OptionContract, OptionQuote, Right, option};
 use crate::service::work_queue::{self, Pending};
 use eframe::egui;
 use local_charts_market::error::ProviderError;
-use local_charts_market::venue::options::{OptionChain, OptionQuote};
 use local_charts_market::venue::search::{NAME_SEPARATOR, SearchResult};
 use local_charts_market_core::DataSource;
-use local_charts_market_core::market::option::{self, Right};
 use local_charts_market_core::market::well_known;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 /// The source asked where none was chosen: it needs no keys.
 pub const DEFAULT_SOURCE: DataSource = DataSource::Yahoo;
@@ -39,6 +39,7 @@ struct Open {
     expiry: Option<i64>,
     right: Right,
     aim: Option<Aim>,
+    requested: Option<OptionContract>,
 }
 
 /// One contract of the open chain, as a row.
@@ -62,8 +63,8 @@ pub struct PriceLine {
 #[derive(Clone, Debug, PartialEq)]
 pub struct StrikeRow {
     pub strike: f64,
-    pub call: Option<ContractRow>,
-    pub put: Option<ContractRow>,
+    pub call: Option<Arc<ContractRow>>,
+    pub put: Option<Arc<ContractRow>>,
     /// The side the cursor is on.
     pub side: Right,
     pub price_line: Option<PriceLine>,
@@ -76,8 +77,8 @@ pub struct StrikeRow {
 impl StrikeRow {
     pub fn contract(&self, side: Right) -> Option<&ContractRow> {
         match side {
-            Right::Call => self.call.as_ref(),
-            Right::Put => self.put.as_ref(),
+            Right::Call => self.call.as_deref(),
+            Right::Put => self.put.as_deref(),
         }
     }
 
@@ -97,12 +98,86 @@ impl StrikeRow {
     }
 }
 
+/// Build the paired rows and all contract names on the lookup worker once.
+/// Changing the strike filter then compares prefixes and shares the two legs.
+pub(super) struct Prepared {
+    pub(super) expiries: Vec<i64>,
+    expiry: Option<i64>,
+    underlying_price: Option<f64>,
+    rows: Vec<(String, StrikeRow)>,
+}
+
+impl Prepared {
+    fn new(
+        mut chain: OptionChain,
+        source: DataSource,
+        symbol: &str,
+        requested: Option<i64>,
+    ) -> Arc<Self> {
+        contracts::check_chain(&mut chain, source, symbol, requested);
+        let peak = chain
+            .calls
+            .iter()
+            .chain(&chain.puts)
+            .filter_map(|q| q.open_interest)
+            .max()
+            .unwrap_or(0);
+        let mut by_strike = BTreeMap::new();
+        if let Some(expiry) = chain.expiry {
+            for (side, quotes) in [(Right::Call, chain.calls), (Right::Put, chain.puts)] {
+                for quote in quotes {
+                    let strike = quote.strike;
+                    let key = (strike * 1000.).round() as i64;
+                    let row = by_strike.entry(key).or_insert_with(|| StrikeRow {
+                        strike,
+                        call: None,
+                        put: None,
+                        side,
+                        price_line: None,
+                        underlying_price: chain.underlying_price,
+                        peak_open_interest: peak,
+                    });
+                    let leg = Arc::new(ContractRow {
+                        result: result(source, &quote.symbol),
+                        quote,
+                        expiry,
+                    });
+                    match side {
+                        Right::Call => row.call = Some(leg),
+                        Right::Put => row.put = Some(leg),
+                    }
+                }
+            }
+        }
+        let rows = by_strike
+            .into_values()
+            .map(|row| (option::strike_text(row.strike), row))
+            .collect();
+        Arc::new(Self {
+            expiry: chain.expiry,
+            expiries: chain.expiries,
+            underlying_price: chain.underlying_price,
+            rows,
+        })
+    }
+}
+
+type Reply = Result<Arc<Prepared>, ProviderError>;
+
 /// Which chain the picker is looking at, and the answers it has had.
 pub struct Options {
     fetch: Fetch,
     open: Option<Open>,
-    answers: HashMap<Key, Answer>,
-    pending: HashMap<Key, Pending<Answer>>,
+    answers: HashMap<Key, Reply>,
+    dates: Vec<i64>,
+    pending: Option<Flight>,
+    generation: Option<u64>,
+}
+
+struct Flight {
+    key: Key,
+    receive: Pending<Reply>,
+    _ticket: Arc<()>,
 }
 
 impl Options {
@@ -111,7 +186,9 @@ impl Options {
             fetch,
             open: None,
             answers: HashMap::new(),
-            pending: HashMap::new(),
+            dates: Vec::new(),
+            pending: None,
+            generation: None,
         }
     }
 
@@ -132,14 +209,16 @@ impl Options {
 
     /// Opens `source`'s chain on `underlying`: the soonest date's calls, at the money.
     pub fn open(&mut self, source: DataSource, underlying: &str) {
-        // A failure of an earlier visit is asked again.
-        self.answers.retain(|_, answer| answer.is_ok());
+        self.pending = None;
+        self.answers.clear();
+        self.dates.clear();
         self.open = Some(Open {
             source,
             underlying: underlying.to_uppercase(),
             expiry: None,
             right: Right::Call,
             aim: Some(Aim::Money),
+            requested: None,
         });
     }
 
@@ -149,17 +228,56 @@ impl Options {
         let Some(contract) = source.option(symbol) else {
             return false;
         };
+        self.open_contract(source, contract);
+        true
+    }
+
+    pub(super) fn open_contract(&mut self, source: DataSource, contract: OptionContract) {
         self.open(source, &contract.root);
         if let Some(open) = &mut self.open {
             open.expiry = Some(contract.expiry_day);
             open.right = contract.right;
             open.aim = Some(Aim::Strike(contract.strike()));
+            open.requested = Some(contract);
         }
-        true
+    }
+
+    pub(super) fn requested(&self) -> Option<&OptionContract> {
+        self.open.as_ref()?.requested.as_ref()
+    }
+
+    pub(super) fn browse(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.requested = None;
+        }
+    }
+
+    pub(super) fn broker_generation(&mut self, generation: u64) -> bool {
+        if self
+            .generation
+            .replace(generation)
+            .is_some_and(|old| old != generation)
+        {
+            self.answers.clear();
+            self.dates.clear();
+            self.pending = None;
+            if let Some(open) = &mut self.open {
+                open.aim = Some(
+                    open.requested
+                        .as_ref()
+                        .map_or(Aim::Money, |c| Aim::Strike(c.strike())),
+                );
+            }
+            return true;
+        }
+        false
     }
 
     pub fn close(&mut self) {
         self.open = None;
+        self.pending = None;
+        self.answers.clear();
+        self.dates.clear();
     }
 
     /// Moves the cursor to the call or the put of the strike it is on.
@@ -173,6 +291,8 @@ impl Options {
         if self.expiry() != Some(expiry)
             && let Some(open) = &mut self.open
         {
+            self.pending = None;
+            open.requested = None;
             open.expiry = Some(expiry);
             open.aim = Some(Aim::Money);
         }
@@ -180,45 +300,66 @@ impl Options {
 
     /// Reads finished fetches and asks for the open chain's date if it is not held.
     pub fn refresh(&mut self, ctx: &egui::Context) {
-        let mut finished = Vec::new();
-        for (key, pending) in &mut self.pending {
-            if let Some(answer) = pending.poll_or(|| Err(ProviderError::interrupted(key.0))) {
-                finished.push((key.clone(), answer));
-            }
-        }
-        for (key, answer) in finished {
-            self.pending.remove(&key);
-            // The soonest date is also the answer for that date by name.
-            if key.2.is_none()
-                && let Ok(chain) = &answer
-                && let Some(expiry) = chain.expiry
-            {
-                self.answers
-                    .insert((key.0, key.1.clone(), Some(expiry)), answer.clone());
-            }
-            self.answers.insert(key, answer);
-        }
-        let Some(open) = &self.open else {
-            return;
-        };
+        let Some(open) = &self.open else { return };
         let key = (open.source, open.underlying.clone(), open.expiry);
-        if !self.answers.contains_key(&key) && !self.pending.contains_key(&key) {
+        if let Some(flight) = &mut self.pending {
+            if flight.key == key {
+                let Some(answer) = flight
+                    .receive
+                    .poll_or(|| Err(ProviderError::interrupted(key.0)))
+                else {
+                    return;
+                };
+                if let Ok(chain) = &answer
+                    && !chain.expiries.is_empty()
+                {
+                    // Use the latest confirmed choices, including while switching
+                    // dates. Iteration order of the answer cache is arbitrary.
+                    self.dates.clone_from(&chain.expiries);
+                }
+                if key.2.is_none()
+                    && let Ok(chain) = &answer
+                    && let Some(day) = chain.expiry
+                {
+                    self.answers
+                        .insert((key.0, key.1.clone(), Some(day)), answer.clone());
+                }
+                self.answers.insert(key.clone(), answer);
+            }
+            self.pending = None;
+        }
+        if !self.answers.contains_key(&key) {
             let (fetch, source, underlying, expiry) = (self.fetch, key.0, key.1.clone(), key.2);
-            let job = move || fetch(source, &underlying, expiry);
-            let pending = work_queue::start_search(source, Some(ctx.into()), job);
-            self.pending.insert(key, pending);
+            let ticket = Arc::new(());
+            let wanted = Arc::downgrade(&ticket);
+            let job = move || {
+                if wanted.strong_count() == 0 {
+                    return Err(ProviderError::interrupted(source));
+                }
+                let chain = fetch(source, &underlying, expiry)?;
+                if wanted.strong_count() == 0 {
+                    return Err(ProviderError::interrupted(source));
+                }
+                Ok(Prepared::new(chain, source, &underlying, expiry))
+            };
+            let receive = work_queue::start_search(source, Some(ctx.into()), job);
+            self.pending = Some(Flight {
+                key,
+                receive,
+                _ticket: ticket,
+            });
         }
     }
 
     /// The answer for the open chain's date; `None` while it is on the way.
-    pub fn answer(&self) -> Option<&Answer> {
+    pub(super) fn answer(&self) -> Option<&Reply> {
         let open = self.open.as_ref()?;
         let key = (open.source, open.underlying.clone(), open.expiry);
         self.answers.get(&key)
     }
 
-    fn chain(&self) -> Option<&OptionChain> {
-        self.answer()?.as_ref().ok()
+    fn chain(&self) -> Option<&Prepared> {
+        self.answer()?.as_deref().ok()
     }
 
     /// The date shown: the one chosen, else the one the answer turned out to be.
@@ -229,14 +370,7 @@ impl Options {
     /// Every date of the open chain, from whichever answer has them: they stay in the pull-down
     /// while another date is on the way.
     pub fn expiries(&self) -> &[i64] {
-        let Some(open) = &self.open else {
-            return &[];
-        };
-        self.answers
-            .iter()
-            .filter(|((source, on, _), _)| *source == open.source && *on == open.underlying)
-            .find_map(|(_, answer)| answer.as_ref().ok())
-            .map_or(&[], |chain| &chain.expiries)
+        &self.dates
     }
 
     pub fn underlying_price(&self) -> Option<f64> {
@@ -246,52 +380,31 @@ impl Options {
     /// The strikes of the open date that begin as `filter` does, lowest first, each with its call
     /// and its put.
     pub fn strikes(&self, filter: &str) -> Vec<StrikeRow> {
-        let (Some(source), Some(chain), Some(expiry)) =
-            (self.source(), self.chain(), self.expiry())
-        else {
+        let (Some(source), Some(chain)) = (self.source(), self.chain()) else {
             return Vec::new();
         };
-        let filter = filter.trim();
-        let row = |quote: &OptionQuote| ContractRow {
-            result: result(source, &quote.symbol),
-            quote: quote.clone(),
-            expiry,
+        // An explicitly requested leg is never substituted by the nearest strike or the
+        // opposite side. Once confirmed, present its neighbours for ordinary browsing.
+        let filter = if let Some(expected) = self.requested() {
+            if !chain.rows.iter().any(|(_, row)| {
+                row.strike == expected.strike()
+                    && row.contract(expected.right).is_some_and(|leg| {
+                        source.option(&leg.quote.symbol).as_ref() == Some(expected)
+                    })
+            }) {
+                return Vec::new();
+            }
+            ""
+        } else {
+            filter.trim()
         };
-        // A strike is a multiple of a thousandth, which keys it without comparing floats.
-        let key = |quote: &OptionQuote| (quote.strike * 1000.0).round() as i64;
-        let mut by_strike: BTreeMap<i64, (f64, Option<ContractRow>, Option<ContractRow>)> =
-            BTreeMap::new();
-        for quote in &chain.calls {
-            by_strike
-                .entry(key(quote))
-                .or_insert((quote.strike, None, None))
-                .1 = Some(row(quote));
-        }
-        for quote in &chain.puts {
-            by_strike
-                .entry(key(quote))
-                .or_insert((quote.strike, None, None))
-                .2 = Some(row(quote));
-        }
-        let peak = chain
-            .calls
+        let mut rows: Vec<_> = chain
+            .rows
             .iter()
-            .chain(&chain.puts)
-            .filter_map(|quote| quote.open_interest)
-            .max()
-            .unwrap_or(0);
-        let side = self.right();
-        let mut rows: Vec<StrikeRow> = by_strike
-            .into_values()
-            .filter(|(strike, ..)| option::strike_text(*strike).starts_with(filter))
-            .map(|(strike, call, put)| StrikeRow {
-                strike,
-                call,
-                put,
-                side,
-                price_line: None,
-                underlying_price: chain.underlying_price,
-                peak_open_interest: peak,
+            .filter(|(label, _)| label.starts_with(filter))
+            .map(|(_, row)| StrikeRow {
+                side: self.right(),
+                ..row.clone()
             })
             .collect();
         if let Some(price) = chain.underlying_price {
@@ -308,6 +421,10 @@ impl Options {
             }
         }
         rows
+    }
+
+    pub(super) fn aiming(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.aim.is_some())
     }
 
     /// Which of the listed `strikes` the highlight should move to, once, when they first show.
@@ -373,10 +490,13 @@ mod tests {
 
     /// An open chain with `calls` already answered.
     fn answered(calls: &[&str], price: f64) -> Options {
+        answered_with(calls, price, |_| {})
+    }
+    fn answered_with(calls: &[&str], price: f64, change: impl FnOnce(&mut OptionChain)) -> Options {
         let mut options = Options::new(unreachable_fetch);
         options.open(YAHOO, "aapl");
         let expiry = option::parse(calls[0]).expect("contract").expiry_day;
-        let chain = OptionChain {
+        let mut chain = OptionChain {
             underlying: "AAPL".into(),
             underlying_price: Some(price),
             expiries: vec![expiry, expiry + 28],
@@ -384,9 +504,12 @@ mod tests {
             calls: calls.iter().map(|symbol| quote(symbol)).collect(),
             puts: Vec::new(),
         };
+        change(&mut chain);
+        let prepared = Prepared::new(chain, YAHOO, "AAPL", None);
+        options.dates.clone_from(&prepared.expiries);
         options
             .answers
-            .insert((YAHOO, "AAPL".into(), None), Ok(chain));
+            .insert((YAHOO, "AAPL".into(), None), Ok(prepared));
         options
     }
 
@@ -426,14 +549,12 @@ mod tests {
 
     #[test]
     fn a_strike_holds_its_call_and_its_put() {
-        let mut options = answered(&CALLS, 200.0);
-        let Some(Ok(chain)) = options.answers.get_mut(&(YAHOO, "AAPL".into(), None)) else {
-            panic!("answered");
-        };
-        chain.puts = ["AAPL261218P00200000", "AAPL261218P00220000"]
-            .iter()
-            .map(|symbol| quote(symbol))
-            .collect();
+        let mut options = answered_with(&CALLS, 200., |chain| {
+            chain.puts = ["AAPL261218P00200000", "AAPL261218P00220000"]
+                .iter()
+                .map(|symbol| quote(symbol))
+                .collect()
+        });
         let rows = options.strikes("");
         let strikes: Vec<f64> = rows.iter().map(|row| row.strike).collect();
         assert_eq!(strikes, [190.0, 200.0, 210.0, 220.0]);
@@ -470,12 +591,10 @@ mod tests {
 
     #[test]
     fn a_full_open_interest_bar_is_the_largest_of_the_date() {
-        let mut options = answered(&CALLS, 200.0);
-        let Some(Ok(chain)) = options.answers.get_mut(&(YAHOO, "AAPL".into(), None)) else {
-            panic!("answered");
-        };
-        chain.calls[1].open_interest = Some(9_000);
-        chain.calls[2].open_interest = Some(400);
+        let options = answered_with(&CALLS, 200., |chain| {
+            chain.calls[1].open_interest = Some(9_000);
+            chain.calls[2].open_interest = Some(400);
+        });
         let rows = options.strikes("");
         assert!(rows.iter().all(|row| row.peak_open_interest == 9_000));
     }

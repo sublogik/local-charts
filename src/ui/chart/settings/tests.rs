@@ -41,6 +41,7 @@ fn draw_in(
                 ui.ctx(),
                 state,
                 ChartSettingsContext {
+                    preview: Default::default(),
                     title: "BTC/USDT",
                     symbol: "BTCUSDT",
                     source: DataSource::Binance,
@@ -55,6 +56,35 @@ fn draw_in(
         });
         output.textures_delta.clear();
     }
+}
+
+#[test]
+fn a_covered_chart_settings_sheet_waits_for_its_own_escape() {
+    let store = test_store();
+    let mut card = ChartCard::default();
+    let mut state = ChartSettingsState::default();
+    let mut indicators = IndicatorConfig::default();
+    sheet::under_another_sheet("min-chart-settings", egui::vec2(960.0, 620.0), |ctx| {
+        assert!(
+            show(
+                ctx,
+                &mut state,
+                ChartSettingsContext {
+                    preview: Default::default(),
+                    title: "BTC/USDT",
+                    symbol: "BTCUSDT",
+                    source: DataSource::Binance,
+                    indicators: &mut indicators,
+                    card: &mut card,
+                    scale_mode: PriceScaleMode::Regular,
+                    scale_inverted: false,
+                    store: &store,
+                    event_data: EventData::default()
+                }
+            )
+            .is_none()
+        );
+    });
 }
 
 #[test]
@@ -125,6 +155,7 @@ fn event_setup_links_open_each_missing_source_once_on_an_ibkr_chart() {
                 ui.ctx(),
                 &mut state,
                 ChartSettingsContext {
+                    preview: Default::default(),
                     title: "AAPL · IBKR",
                     symbol: "AAPL",
                     source: DataSource::Ibkr,
@@ -186,6 +217,7 @@ fn disabled_sources_and_provider_failures_do_not_ask_for_an_unrelated_login() {
             ui.ctx(),
             &mut state,
             ChartSettingsContext {
+                preview: Default::default(),
                 title: "AAPL",
                 symbol: "AAPL",
                 source: DataSource::Yahoo,
@@ -267,6 +299,7 @@ fn the_compare_page_lists_every_market_however_many_and_says_what_is_wrong_with_
                 ui.ctx(),
                 &mut state,
                 ChartSettingsContext {
+                    preview: Default::default(),
                     title: "BTC/USDT",
                     symbol: "BTCUSDT",
                     source: DataSource::Binance,
@@ -439,6 +472,7 @@ fn appearance_text(source: DataSource) -> String {
                 ui.ctx(),
                 &mut state,
                 ChartSettingsContext {
+                    preview: Default::default(),
                     title: "Chart",
                     symbol: "SYM",
                     source,
@@ -604,6 +638,7 @@ fn gallery_of_chart_settings() {
                     ui.ctx(),
                     &mut state,
                     ChartSettingsContext {
+                        preview: Default::default(),
                         title: "NVDA",
                         symbol: "NVDA",
                         source: DataSource::Ibkr,
@@ -658,6 +693,7 @@ fn gallery_of_the_scripts_page() {
                     ui.ctx(),
                     &mut state,
                     ChartSettingsContext {
+                        preview: Default::default(),
                         title: "BTC/USDT",
                         symbol: "BTCUSDT",
                         source: DataSource::Binance,
@@ -775,6 +811,7 @@ fn gallery_of_the_compare_page() {
                     ui.ctx(),
                     &mut state,
                     ChartSettingsContext {
+                        preview: Default::default(),
                         title: "BTC/USDT",
                         symbol: "BTCUSDT",
                         source: DataSource::Binance,
@@ -833,6 +870,7 @@ fn every_page_draws_in_the_pseudo_locale() {
                             ui.ctx(),
                             &mut state,
                             ChartSettingsContext {
+                                preview: Default::default(),
                                 title: "BTC/USDT",
                                 symbol: "BTCUSDT",
                                 source: DataSource::Binance,
@@ -889,6 +927,7 @@ fn escape_in_a_number_field_leaves_the_field_before_the_sheet() {
                 ui.ctx(),
                 &mut state,
                 ChartSettingsContext {
+                    preview: Default::default(),
                     title: "BTC/USDT",
                     symbol: "BTCUSDT",
                     source: DataSource::Binance,

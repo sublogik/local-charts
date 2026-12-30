@@ -78,8 +78,9 @@ fn persisted_session_round_trips() {
             custom_title: None,
             link: None,
             unsaved: None,
-            shared: Vec::new(),
+            shared: Default::default(),
             start_blank: false,
+            panels: None,
         }))],
     };
     let encoded = serde_json::to_string(&session).expect("serialize session");
@@ -132,6 +133,7 @@ fn old_chart_tab_shape_and_portfolio_tab_both_decode() {
             id: 9,
             kind: PersistedSpecialTabKind::Portfolio,
             editor: None,
+            news: None,
         })
     );
 }

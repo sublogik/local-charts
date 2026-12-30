@@ -6,7 +6,7 @@
 //! from everything under it, and the cards stand back (`ChartCard::set_snapshot_select`: no
 //! pan, wheel, drawing hover or pick).
 //!
-//! One press and release is the whole mode. Nothing is written while it runs and nothing when it
+//! Release lets the user adjust the crop. Only confirmation takes a picture. Nothing is written while it runs and nothing when it
 //! ends: no undo step, no layout save, no drawing, no change of view. A selection that ends well
 //! freezes what it covers (read-only, on the UI thread) into a [`StudioSession`].
 
@@ -22,10 +22,13 @@ use crate::ui::snapshot_studio::capture::{
 use crate::ui::workspace::portion_overlay;
 use eframe::egui::{Pos2, Rect};
 
-/// The mode: waiting for a press, then dragging.
+/// The mode waits for a press, tracks the drag, then lets the user adjust or confirm it.
 #[derive(Default)]
 pub(super) struct Selecting {
     drag: Option<Drag>,
+    pub(super) review: Option<Rect>,
+    controls: Option<Rect>,
+    geometry: Vec<(u64, Rect)>,
     /// The frame the mode was last driven in, to notice it went unseen (another tab).
     seen: Option<u64>,
 }
@@ -35,6 +38,7 @@ pub(super) struct Selecting {
 struct Drag {
     origin: Pos2,
     to: Pos2,
+    edit: Option<(selection::Grip, Rect)>,
 }
 
 /// What a frame's input says to the selection.
@@ -84,8 +88,8 @@ pub(super) enum Step {
     Dragging(Rect),
     /// Escape, a second button, a lost window, a skipped frame or a selection too small ended it.
     Cancelled,
-    /// The pointer was released on a selection large enough to capture.
-    Done(Rect),
+    /// A crop ready for review, until it is adjusted, cancelled or confirmed.
+    Review(Rect),
 }
 
 impl Selecting {
@@ -98,25 +102,39 @@ impl Selecting {
             return Step::Cancelled;
         }
         if self.drag.is_none() {
-            let Some(origin) = input.pressed.filter(|origin| {
-                input.over_grid && bodies.iter().any(|body| body.contains(*origin))
+            let Some(origin) = input.pressed.filter(|p| {
+                input.over_grid
+                    && (bodies.iter().any(|body| body.contains(*p))
+                        || self
+                            .review
+                            .is_some_and(|rect| selection::Grip::hit(rect, *p).is_some()))
             }) else {
-                return Step::Waiting;
+                return self.review.map_or(Step::Waiting, Step::Review);
             };
-            self.drag = Some(Drag { origin, to: origin });
+            let edit = self
+                .review
+                .take()
+                .and_then(|rect| selection::Grip::hit(rect, origin).map(|grip| (grip, rect)));
+            self.drag = Some(Drag {
+                origin,
+                to: origin,
+                edit,
+            });
         }
-        let Some(drag) = self.drag.as_mut() else {
-            return Step::Waiting;
-        };
+        let drag = self.drag.as_mut().expect("a press starts the drag");
         if let Some(pointer) = input.pointer {
             drag.to = pointer;
         }
-        // A button that went up where egui did not report it ends the drag as a release does.
+        let adjusted = drag
+            .edit
+            .map(|(grip, rect)| grip.adjust(rect, drag.to - drag.origin, area));
+        // A button that went up outside the window ends the drag as a release does.
         if input.released || !input.down {
-            return selection::released(drag.origin, drag.to, area)
-                .map_or(Step::Cancelled, Step::Done);
+            self.review = adjusted.or_else(|| selection::released(drag.origin, drag.to, area));
+            self.drag = None;
+            return self.review.map_or(Step::Cancelled, Step::Review);
         }
-        Step::Dragging(selection::dragged(drag.origin, drag.to, area))
+        Step::Dragging(adjusted.unwrap_or_else(|| selection::dragged(drag.origin, drag.to, area)))
     }
 }
 
@@ -174,7 +192,11 @@ impl ChartWorkspace {
         self.charts
             .iter()
             .enumerate()
-            .filter(|(_, chart)| chart.is_market() && chart.chart.body_rect().is_positive())
+            .filter(|(_, chart)| {
+                chart.is_market()
+                    && !self.is_behind(chart.id)
+                    && chart.chart.body_rect().is_positive()
+            })
             .map(|(index, chart)| Region {
                 index,
                 body: chart.chart.body_rect(),
@@ -184,7 +206,7 @@ impl ChartWorkspace {
     }
 
     /// One frame of Select portion over `grid`, the area the charts are drawn in: lays the layer
-    /// over it, follows the pointer, paints the rectangle, and on release freezes what it covers.
+    /// over it, follows the pointer, paints the rectangle, and on confirmation freezes what it covers.
     /// Returns whether an Escape was spent ending the mode, so the workspace's own Escape does
     /// not also act.
     pub(in crate::workspace) fn drive_portion_selection(
@@ -200,39 +222,66 @@ impl ChartWorkspace {
             self.snapshot.selecting = None;
             return false;
         }
-        let layer = portion_overlay::shield(ctx, Id::unique(("snapshot-select", self.id)), grid);
-        let input = Input::read(ctx, layer.hovered());
+        let id = Id::unique(("snapshot-select", self.id));
+        let layer = portion_overlay::shield(ctx, id, grid);
         let bodies: Vec<Rect> = regions.iter().map(|region| region.body).collect();
-        let area = union(regions.iter().map(|region| region.body));
-        let Some(step) = self
-            .snapshot
-            .selecting
-            .as_mut()
-            .map(|selecting| selecting.step(&input, &bodies, area))
-        else {
-            return false;
-        };
+        let area = union(bodies.iter().copied());
+        let selecting = self.snapshot.selecting.as_mut().expect("selecting");
+        let over_bar = selecting.controls.is_some_and(|rect| {
+            ctx.pointer_hover_pos()
+                .is_some_and(|pos| rect.contains(pos))
+        });
+        let input = Input::read(ctx, layer.hovered() && !over_bar);
+        let geometry: Vec<_> = regions
+            .iter()
+            .map(|region| (self.charts[region.index].id, region.body))
+            .collect();
+        if !selecting.geometry.is_empty() && selecting.geometry != geometry {
+            // Neither a resize nor a replacement plot should make confirmation capture a different area.
+            self.snapshot.selecting = None;
+            return input.escape;
+        }
+        let step = selecting.step(&input, &bodies, area);
+        if selecting.geometry.is_empty() && matches!(step, Step::Dragging(_) | Step::Review(_)) {
+            selecting.geometry = geometry;
+        }
+        let painter = &ctx.layer_painter(layer.layer_id);
+        selecting.controls = None;
+        let mut cursor = egui::CursorIcon::Crosshair;
         match step {
-            Step::Waiting => {
-                portion_overlay::paint(&ctx.layer_painter(layer.layer_id), grid, area, None);
-            }
+            Step::Waiting => portion_overlay::paint(painter, grid, area, None),
             Step::Dragging(rect) => {
-                portion_overlay::paint(&ctx.layer_painter(layer.layer_id), grid, area, Some(rect));
+                portion_overlay::paint(painter, grid, area, Some(rect));
+                if let Some((grip, _)) = selecting.drag.and_then(|d| d.edit) {
+                    cursor = portion_overlay::cursor(grip);
+                }
             }
-            Step::Cancelled => self.snapshot.selecting = None,
-            Step::Done(rect) => {
+            Step::Cancelled => {
                 self.snapshot.selecting = None;
-                self.finish_portion(ctx, rect, &regions);
+                return input.escape;
+            }
+            Step::Review(rect) => {
+                portion_overlay::paint(painter, grid, area, Some(rect));
+                if let Some(grip) = input
+                    .pointer
+                    .and_then(|pos| selection::Grip::hit(rect, pos))
+                {
+                    cursor = portion_overlay::cursor(grip);
+                }
+                let (controls, action) =
+                    portion_overlay::review(ctx, id.with("review"), grid, rect);
+                selecting.controls = Some(controls);
+                if let Some(open) = action {
+                    self.snapshot.selecting = None;
+                    if open {
+                        self.finish_portion(ctx, rect, &regions);
+                    }
+                    return input.escape;
+                }
             }
         }
-        if layer.hovered()
-            || self
-                .snapshot
-                .selecting
-                .as_ref()
-                .is_some_and(|s| s.drag.is_some())
-        {
-            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        if input.over_grid || selecting.drag.is_some() {
+            ctx.set_cursor_icon(cursor);
         }
         input.escape
     }

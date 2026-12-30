@@ -56,17 +56,12 @@ impl ChartWorkspace {
                 )
             })
             .unwrap_or_default();
-        let action = egui::Panel::right(egui::Id::unique(("economic_calendar", self.id)))
-            .resizable(true)
-            .default_size(402.0)
-            .min_size(300.0)
-            .max_size(620.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(ui::theme::chrome())
-                    .inner_margin(egui::Margin::ZERO),
-            )
-            .show(ui, |ui| {
+        let action = ui::watchlist::frame::panel(
+            ui,
+            egui::Id::unique(("economic_calendar", self.id)),
+            crate::i18n::tr!("Economic calendar"),
+            [402., 300., 620.],
+            |ui| {
                 let monday = state.monday;
                 let week = host.week(ui.ctx(), monday);
                 let countries = host.countries(ui.ctx());
@@ -83,8 +78,9 @@ impl ChartWorkspace {
                     tab: self.id,
                 };
                 panel::show(ui, state, &input)
-            })
-            .inner;
+            },
+        )
+        .unwrap_or(Some(Action::Close));
         match action {
             Some(Action::Close) => self.calendar_panel = None,
             Some(Action::SetFilters(filters)) => {

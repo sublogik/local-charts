@@ -120,27 +120,20 @@ fn run_bounded(
         let _ = child.wait();
         Err(message.to_owned())
     };
+    let check_size = |watch: &Path, max_bytes: u64| match directory_bytes(watch) {
+        Ok(bytes) if bytes <= max_bytes => Ok(()),
+        Ok(_) => Err(tr!("it unpacks to more data than an update should").to_owned()),
+        // A size that cannot be measured cannot be bounded: stop rather than let it grow.
+        Err(error) => Err(tr!("could not measure it ({error})", error = error)),
+    };
     loop {
         match child.try_wait().map_err(|error| error.to_string())? {
-            Some(status) if status.success() => return Ok(()),
+            Some(status) if status.success() => return check_size(watch, max_bytes),
             Some(status) => return Err(tr!("unpacking failed ({status})", status = status)),
             None => {}
         }
-        match directory_bytes(watch) {
-            Ok(bytes) if bytes <= max_bytes => {}
-            Ok(_) => {
-                return fail(
-                    &mut child,
-                    tr!("it unpacks to more data than an update should"),
-                );
-            }
-            // A size that cannot be measured cannot be bounded: stop rather than let it grow.
-            Err(error) => {
-                return fail(
-                    &mut child,
-                    &tr!("could not measure it ({error})", error = error),
-                );
-            }
+        if let Err(message) = check_size(watch, max_bytes) {
+            return fail(&mut child, &message);
         }
         if started.elapsed() > timeout {
             return fail(&mut child, tr!("unpacking took too long"));
@@ -592,6 +585,23 @@ mod tests {
             run_bounded(&mut command, &out, 1024 * 1024, Duration::from_secs(10)).unwrap_err();
         assert!(error.contains("more data"), "{error}");
         assert!(started.elapsed() < Duration::from_secs(4));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fast_oversized_extraction_is_still_refused() {
+        let root = scratch("runaway-fast");
+        let out = root.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let mut command = Command::new("/bin/sh");
+        command
+            .arg("-c")
+            .arg("dd if=/dev/zero of=\"$0/big\" bs=1048576 count=2 2>/dev/null")
+            .arg(&out);
+        let error =
+            run_bounded(&mut command, &out, 1024 * 1024, Duration::from_secs(10)).unwrap_err();
+        assert!(error.contains("more data"), "{error}");
         let _ = fs::remove_dir_all(root);
     }
 

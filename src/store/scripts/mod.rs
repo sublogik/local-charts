@@ -16,6 +16,7 @@
 mod disk;
 mod looks;
 mod pending;
+mod recovery;
 pub mod registry;
 pub mod saved;
 
@@ -592,11 +593,15 @@ impl ScriptStore {
         let untouched = template(script.script_type, &script.name);
         // Invalid source saves too; its errors are recorded in the compile record.
         let status = describe(&mut script);
-        // Other editors do not take our lock. Check again after compiling, and write the
-        // actual file (including the spelling of its extension) identified by the scan.
-        if read_source(&path).as_deref() != Some(&previous) {
-            return Err(ScriptStoreError::ChangedOnDisk);
-        }
+        // Other editors do not take our lock. Check the actual file identified by the scan
+        // before writing versions and again after compiling and flushing them.
+        let check_file = || {
+            if read_source(&path).as_deref() != Some(&previous) {
+                return Err(ScriptStoreError::ChangedOnDisk);
+            }
+            Ok(())
+        };
+        check_file()?;
         let new_version = source != previous || script.latest_revision_id.is_none();
         let replaced = if previous == untouched {
             None
@@ -628,6 +633,7 @@ impl ScriptStore {
             });
         }
         self.read_again(id);
+        check_file()?;
         // This decides: the text is saved, or nothing has changed. What fails after it is made up
         // for by the next scan.
         disk::write(&path, source.as_bytes(), true)?;
@@ -740,7 +746,7 @@ impl ScriptStore {
         let dir = self.dir(&draft.script_id);
         disk::create_dir_all(&dir)?;
         let path = dir.join("draft.json");
-        if matches!(read_stored::<ScriptDraft>(&path)?, Stored::Damaged) {
+        if matches!(stored_draft(&path, &draft.script_id)?, Stored::Damaged) {
             disk::set_aside(&path);
         }
         disk::write_json(draft, &path, true)?;
@@ -760,7 +766,7 @@ impl ScriptStore {
 
     fn read_draft(&self, id: &str) -> Result<Option<ScriptDraft>> {
         // A damaged draft must not keep the script itself from opening.
-        Ok(match read_stored(&self.dir(id).join("draft.json"))? {
+        Ok(match stored_draft(&self.dir(id).join("draft.json"), id)? {
             Stored::Read(draft) => Some(draft),
             Stored::Missing | Stored::Damaged => None,
         })
@@ -773,7 +779,9 @@ impl ScriptStore {
     }
 
     fn discard_draft_locked(&self, id: &str) -> Result<()> {
-        disk::remove_file(&self.dir(id).join("draft.json"))?;
+        let path = self.dir(id).join("draft.json");
+        stored_draft(&path, id)?;
+        disk::remove_file(&path)?;
         Ok(())
     }
 
@@ -836,8 +844,7 @@ impl ScriptStore {
     }
 
     /// The index itself is replaced atomically, so lock a separate, stable file.
-    /// Keep the returned file alive through the whole read, edit and publish.
-    fn locked_index(&self) -> Result<(fs::File, HashMap<ScriptId, String>)> {
+    fn library_lock(&self) -> Result<fs::File> {
         disk::create_dir_all(&self.scripts_dir)?;
         disk::create_dir_all(&self.meta_root)?;
         let lock = fs::File::options()
@@ -846,7 +853,31 @@ impl ScriptStore {
             .read(true)
             .write(true)
             .open(self.meta_root.join("library.lock"))?;
+        Ok(lock)
+    }
+
+    /// Keep the returned file alive through the whole read, edit and publish.
+    fn locked_index(&self) -> Result<(fs::File, HashMap<ScriptId, String>)> {
+        let lock = self.library_lock()?;
         lock.lock()?;
+        Ok((lock, self.read_locked_index()?))
+    }
+
+    /// A scheduled sync scan can wait until a later tick. Never mistake a busy
+    /// library for an empty one, or publish stale entries as a fresh scan.
+    pub(crate) fn try_sync_scripts(&mut self) -> Result<Option<Vec<LocalScript>>> {
+        let lock = self.library_lock()?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+        let names = self.read_locked_index()?;
+        self.rescan(names)?;
+        Ok(Some(self.metadata.values().cloned().collect()))
+    }
+
+    fn read_locked_index(&self) -> Result<HashMap<ScriptId, String>> {
         let names = match read_stored(&self.index_path())? {
             Stored::Read(names) => names,
             lost => self.recover_index(matches!(lost, Stored::Damaged))?,
@@ -855,16 +886,15 @@ impl ScriptStore {
         // the scan would give the file it tells of to a new script.
         let (names, _) = self.settle(names)?;
         self.clear_leftovers(&names);
-        Ok((lock, names))
+        Ok(names)
     }
 
-    /// The index from its backup and from what this store read earlier. Without either, each file
-    /// goes to the script whose metadata has its text, and only the others get new ids.
+    /// An older build can have renamed files since this backup. Keep the bindings
+    /// that still hold, then try to identify the remaining files by their saved text.
     fn recover_index(&self, damaged: bool) -> Result<HashMap<ScriptId, String>> {
         let mut names: HashMap<ScriptId, String> = match read_stored(&self.index_backup_path())? {
             Stored::Read(names) => names,
-            _ if self.loaded => HashMap::new(),
-            _ => self.names_by_text(),
+            _ => HashMap::new(),
         };
         let taken: HashSet<String> = names.values().cloned().collect();
         for (id, name) in &self.file_names {
@@ -872,6 +902,7 @@ impl ScriptStore {
                 names.entry(id.clone()).or_insert_with(|| name.clone());
             }
         }
+        self.recover_missing_names(&mut names, false)?;
         if damaged {
             disk::set_aside(&self.index_path());
         }
@@ -880,48 +911,6 @@ impl ScriptStore {
             let _ = disk::write_json(&names, &self.index_path(), true);
         }
         Ok(names)
-    }
-
-    /// Which file is whose, by the text each script was last saved with. Of two scripts with one
-    /// text, the one last worked on has the first file.
-    fn names_by_text(&self) -> HashMap<ScriptId, String> {
-        let list = |folder: &Path| disk::list(folder).into_iter().flatten();
-        let mut records: Vec<Record> = list(&self.meta_root)
-            .filter_map(|entry| read_json(&entry.path().join("script.json")))
-            .collect();
-        if records.is_empty() {
-            return HashMap::new();
-        }
-        records.sort_by(|a, b| (b.modified_at_ms, &b.id).cmp(&(a.modified_at_ms, &a.id)));
-        let mut files: Vec<(String, String)> = list(&self.scripts_dir)
-            .filter_map(|entry| {
-                let name = file_name_of(&entry.path())?;
-                let is_script = Path::new(&name)
-                    .extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case(FILE_EXTENSION));
-                let source = is_script.then(|| read_source(&entry.path()))??;
-                Some((name, hash_source(&with_trailing_newline(&source))))
-            })
-            .collect();
-        files.sort();
-        let mut names = HashMap::new();
-        for record in records {
-            let version = record.latest_revision_id.as_ref().and_then(|latest| {
-                let folder = self.dir(&record.id).join("Revisions");
-                read_json::<ScriptVersion>(&folder.join(format!("{latest}.json")))
-            });
-            let texts = [
-                record.compile_record.map(|compiled| compiled.source_hash),
-                version.map(|version| hash_source(&with_trailing_newline(&version.source))),
-            ];
-            let file = files
-                .iter()
-                .position(|(_, text)| texts.iter().flatten().any(|known| known == text));
-            if let Some(file) = file {
-                names.insert(record.id, files.remove(file).0);
-            }
-        }
-        names
     }
 
     /// Creating many new scripts in a row only needs the names, not a reread of every source.
@@ -956,7 +945,7 @@ impl ScriptStore {
     }
 
     /// Rebuilds the catalog against the index read after taking the library lock.
-    fn rescan(&mut self, index: HashMap<ScriptId, String>) -> Result<()> {
+    fn rescan(&mut self, mut index: HashMap<ScriptId, String>) -> Result<()> {
         type Found = (PathBuf, Option<ScriptId>, Option<Listed>);
         let mut entries = disk::list(&self.scripts_dir)?;
         if self.finish_renames(&entries, &index) {
@@ -977,6 +966,20 @@ impl ScriptStore {
                 (p, id, Listed::of(&e))
             })
             .collect();
+        // A readable index can be older than the files. Before assigning any new id,
+        // check for a matching saved script missing from that index. A normal scan
+        // still needs only the directory listing to know that no recovery is due.
+        let known_names: HashSet<_> = index.values().collect();
+        let unlisted = files
+            .iter()
+            .any(|(path, ..)| file_name_of(path).is_some_and(|name| !known_names.contains(&name)));
+        let repaired = if unlisted {
+            let before = index.clone();
+            self.recover_missing_names(&mut index, true)?;
+            index != before
+        } else {
+            false
+        };
         // A Finder duplicate copies the extended attribute too. The file the index already
         // knows under that id keeps it; any other claimant gets a new id.
         let known = |entry: &Found| {
@@ -1086,6 +1089,9 @@ impl ScriptStore {
                     continue;
                 }
             };
+            if !read_before {
+                self.bound_again(&script_id);
+            }
             self.complete_save(&mut script);
             if let Some(look) = look {
                 looks.insert(script_id.clone(), look);
@@ -1098,7 +1104,9 @@ impl ScriptStore {
         for (name, id) in ids_by_name {
             names.entry(id).or_insert(name);
         }
-        if names != index && disk::write_json(&names, &self.index_path(), true).is_err() {
+        if (repaired || names != index)
+            && disk::write_json(&names, &self.index_path(), true).is_err()
+        {
             // An id that is not kept would be another one next time: files that are new wait until it
             // can be, and the scripts known already do not wait with them.
             names.retain(|id, _| index.contains_key(id));
@@ -1381,6 +1389,7 @@ impl ScriptStore {
             self.record_saved(&script);
         }
         self.remember_name(&script.id, file_name);
+        self.bound_again(&script.id);
         self.metadata.insert(script.id.clone(), script.clone());
         self.finish();
         Ok(script)
@@ -1567,6 +1576,15 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     match read_stored(path) {
         Ok(Stored::Read(value)) => Some(value),
         _ => None,
+    }
+}
+
+/// Even two scripts with the same saved text cannot share a draft. A misplaced draft
+/// still belongs to its authoring script, so do not promote, overwrite or remove it.
+fn stored_draft(path: &Path, id: &str) -> Result<Stored<ScriptDraft>> {
+    match read_stored::<ScriptDraft>(path)? {
+        Stored::Read(draft) if draft.script_id != id => Err(ScriptStoreError::UnreadableFile),
+        stored => Ok(stored),
     }
 }
 

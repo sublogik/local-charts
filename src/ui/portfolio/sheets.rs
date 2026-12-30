@@ -2,12 +2,12 @@
 //! currency) and "Manage Portfolios" (rename, reorder, duplicate, delete). Pure views over
 //! plain values; the host owns the ledger and applies the actions.
 
+use super::dialog;
 use crate::i18n::{tr, tr_n};
 use crate::model::portfolio::format::PORTFOLIO_CURRENCIES;
 use crate::model::portfolio::{
     MAX_NAME_LENGTH, Portfolio, PortfolioCurrency, is_duplicate_name, is_valid_name, normalize_name,
 };
-use crate::ui::chart::picker_kit::{art, widgets};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::sheet;
 use crate::ui::kit::sheet_parts::{card_background, pill};
@@ -97,12 +97,12 @@ pub fn show_create(
     existing_names: &[String],
 ) -> Option<CreateOutcome> {
     let mut outcome = None;
-    sheet::show(ctx, Id::unique("portfolio-create"), 480.0, |ui| {
-        ui.add_space(24.0);
-        sheet::inset(ui, |ui| {
-            widgets::header(
+    let size = dialog::size(ctx, Vec2::new(480., 640.));
+    let (_, escaped) = sheet::show_escapable(ctx, Id::unique("portfolio-create"), size.x, |ui| {
+        let buttons = dialog::Buttons::new(tr!("Create Portfolio"));
+        dialog::body(ui, size.y - buttons.height(ui), |ui, _| {
+            dialog::heading(
                 ui,
-                art::Scene::Portfolio,
                 tr!("New Portfolio"),
                 tr!("Group transactions and track them together."),
             );
@@ -188,39 +188,25 @@ pub fn show_create(
                 ))
                 .wrap(),
             );
-            ui.add_space(24.0);
         });
         let duplicate = state.is_duplicate(existing_names);
-        sheet::footer(ui, |ui| {
-            if kit::footer_button(
-                ui,
-                tr!("Create Portfolio"),
-                kit::FooterButton::Primary,
-                state.is_valid() && !duplicate,
-                150.0,
-            )
-            .clicked()
-            {
-                outcome = state.outcome_unless(duplicate);
-            }
-            if kit::footer_button(ui, tr!("Cancel"), kit::FooterButton::Secondary, true, 0.0)
-                .clicked()
-            {
-                outcome = Some(CreateOutcome::Cancel);
-            }
-        });
+        match buttons.show(ui, state.is_valid() && !duplicate, false) {
+            Some(dialog::Action::Accept) => outcome = state.outcome_unless(duplicate),
+            Some(dialog::Action::Cancel) => outcome = Some(CreateOutcome::Cancel),
+            None => {}
+        }
     });
-    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if escaped {
         outcome = Some(CreateOutcome::Cancel);
     }
     outcome
 }
 
-/// Three columns of selectable currency tiles: glyph, code and name. The tiles are one width
+/// Two or three columns of selectable currencies: glyph, code and name. The tiles are one width
 /// and [`TILE_GAP`] apart in both directions, and each is a button: focusable, labelled for
 /// screen readers, with a ring while it has keyboard focus.
 fn currency_grid(ui: &mut egui::Ui, selected: &mut PortfolioCurrency) {
-    let columns = 3;
+    let columns = if ui.available_width() >= 400. { 3 } else { 2 };
     let tile_width = (ui.available_width() - TILE_GAP * (columns - 1) as f32) / columns as f32;
     for (row_index, row) in PORTFOLIO_CURRENCIES.chunks(columns).enumerate() {
         if row_index > 0 {
@@ -290,8 +276,7 @@ fn currency_tile(
             egui::StrokeKind::Outside,
         );
     }
-    let badge = rect.left_center() + Vec2::new(12.0 + 14.0, 0.0);
-    painter.circle_filled(badge, 14.0, tint.gamma_multiply(0.18));
+    let badge = rect.left_center() + Vec2::new(17., 0.);
     painter.text(
         badge,
         Align2::CENTER_CENTER,
@@ -299,7 +284,7 @@ fn currency_tile(
         egui::FontId::proportional(14.0),
         tint,
     );
-    let text_left = rect.left() + 12.0 + 28.0 + 10.0;
+    let text_left = rect.left() + 34.;
     let text_width = (rect.right() - 8.0 - text_left).max(0.0);
     let code = kit::galley(
         ui,
@@ -335,7 +320,7 @@ fn currency_tile(
             theme::text_primary(),
         );
     }
-    response
+    response.on_hover_text(currency.display_name())
 }
 
 // MARK: Manage portfolios
@@ -395,7 +380,7 @@ pub fn delete_message(transactions: usize) -> String {
 
 const MANAGE_SIZE: Vec2 = Vec2::new(620.0, 640.0);
 /// The footer's hairline, padding and 28 pt buttons.
-const MANAGE_FOOTER: f32 = 58.0;
+
 const MANAGE_ROW: f32 = 68.0;
 const MANAGE_GAP: f32 = 8.0;
 const GRIP_WIDTH: f32 = 30.0;
@@ -408,21 +393,23 @@ pub fn show_manage(
     input: &ManageInput,
 ) -> Vec<ManageAction> {
     let mut actions = Vec::new();
-    sheet::show(ctx, Id::unique("portfolio-manage"), MANAGE_SIZE.x, |ui| {
-        ui.set_height(MANAGE_SIZE.y);
+    let size = dialog::size(ctx, MANAGE_SIZE);
+    let (_, escaped) = sheet::show_escapable(ctx, Id::unique("portfolio-manage"), size.x, |ui| {
+        let buttons = dialog::Buttons {
+            accept: tr!("Done"),
+            cancel: tr!("New Portfolio\u{2026}"),
+        };
         let top = ui.cursor().top();
-        ui.add_space(24.0);
+        ui.add_space(16.);
         sheet::inset(ui, |ui| {
-            widgets::header(
+            dialog::heading(
                 ui,
-                art::Scene::Portfolio,
                 tr!("Manage Portfolios"),
                 &manage_subtitle(input.rows.len()),
-            );
+            )
         });
-        ui.add_space(16.0);
-        // `set_height` made the sheet's own rect tall, so measure from the cursor.
-        let height = MANAGE_SIZE.y - (ui.cursor().top() - top) - MANAGE_FOOTER - 8.0;
+        ui.add_space(16.);
+        let height = (size.y - (ui.cursor().top() - top) - buttons.height(ui) - 8.).max(30.);
         if input.rows.is_empty() {
             sheet::inset(ui, |ui| {
                 let (area, _) =
@@ -509,43 +496,15 @@ pub fn show_manage(
             }
         }
         ui.add_space(8.0);
-        let (mut new, mut done) = (false, false);
-        sheet::footer_split(
-            ui,
-            |ui| {
-                if kit::footer_button(
-                    ui,
-                    tr!("New Portfolio\u{2026}"),
-                    kit::FooterButton::Secondary,
-                    true,
-                    0.0,
-                )
-                .clicked()
-                {
-                    new = true;
-                }
-            },
-            |ui| {
-                if kit::footer_button(ui, tr!("Done"), kit::FooterButton::Primary, true, 90.0)
-                    .clicked()
-                {
-                    done = true;
-                }
-            },
-        );
-        if new {
-            actions.push(ManageAction::New);
-        }
-        if done {
-            actions.push(ManageAction::Done);
+        match buttons.show(ui, true, false) {
+            Some(dialog::Action::Accept) => actions.push(ManageAction::Done),
+            Some(dialog::Action::Cancel) => actions.push(ManageAction::New),
+            None => {}
         }
     });
     delete_dialog(ctx, state, input, &mut actions);
     // A name being edited has spent its own Esc by now.
-    if actions.is_empty()
-        && state.pending_delete.is_none()
-        && ctx.input(|input| input.key_pressed(egui::Key::Escape))
-    {
+    if actions.is_empty() && state.pending_delete.is_none() && escaped {
         actions.push(ManageAction::Done);
     }
     actions
@@ -595,9 +554,11 @@ fn manage_row(
     actions: &mut Vec<ManageAction>,
 ) -> (egui::Rect, bool, bool) {
     let portfolio = row.portfolio;
-    let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), MANAGE_ROW), Sense::hover());
-    let middle = rect.center().y;
+    let compact = ui.available_width() < 465.;
+    let height = if compact { 104. } else { MANAGE_ROW };
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+    let middle = rect.top() + MANAGE_ROW / 2.;
+    let controls = if compact { rect.bottom() - 24. } else { middle };
     let primary = theme::text_primary();
     let secondary = theme::text_secondary();
     let current = input.current == Some(portfolio.id);
@@ -629,12 +590,11 @@ fn manage_row(
         }
     }
 
-    // The base currency on a tile of its own.
+    // Keep the currency beside the name, even when the actions wrap.
     let tile = egui::Rect::from_center_size(
         egui::pos2(rect.left() + GRIP_WIDTH + CODE_TILE / 2.0, middle),
         Vec2::splat(CODE_TILE),
     );
-    ui.painter().rect_filled(tile, 10.0, theme::quaternary(1.0));
     let code = kit::galley(
         ui,
         portfolio.base_currency.code(),
@@ -652,8 +612,8 @@ fn manage_row(
     // From the trailing edge in: the two actions, then the badges.
     let mut right = rect.right() - 12.0;
     let buttons = egui::Rect::from_min_max(
-        egui::pos2(right - 2.0 * ROW_BUTTON - 4.0, middle - ROW_BUTTON / 2.0),
-        egui::pos2(right, middle + ROW_BUTTON / 2.0),
+        egui::pos2(right - 2.0 * ROW_BUTTON - 4.0, controls - ROW_BUTTON / 2.0),
+        egui::pos2(right, controls + ROW_BUTTON / 2.0),
     );
     let mut button_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -674,7 +634,7 @@ fn manage_row(
     }
     if icons::button(
         &mut button_ui,
-        Icon::CopyDoc,
+        Icon::Duplicate,
         ROW_BUTTON,
         secondary,
         tr!("Duplicate, including its transactions"),
@@ -697,15 +657,18 @@ fn manage_row(
             .size()
             .x
             + 14.0;
-        pill(ui, right - width, middle, label, tint);
+        pill(ui, right - width, controls, label, tint);
         right -= width + 6.0;
     }
 
     // The name, editable in place; the holdings line under it, or why the name is refused.
-    let text_left = tile.right() + 14.0;
+    if compact {
+        right = rect.right() - 8.;
+    }
+    let text_left = tile.right() + if compact { 4. } else { 14. };
     let field = egui::Rect::from_min_max(
         egui::pos2(text_left - 8.0, middle - 25.0),
-        egui::pos2((right - 4.0).max(text_left + 80.0), middle + 1.0),
+        egui::pos2((right - 4.0).max(text_left + 30.0), middle + 1.0),
     );
     let name_id = Id::unique(("portfolio-manage-name", portfolio.id));
     let focused = ui.memory(|memory| memory.has_focus(name_id));
@@ -775,6 +738,14 @@ fn manage_row(
     } else {
         (holdings_line(row.transactions, row.assets), secondary)
     };
+    ui.interact(
+        rect.with_min_x(text_left)
+            .with_min_y(middle + 4.)
+            .with_max_y(middle + 26.),
+        name_id.with("caption"),
+        Sense::hover(),
+    )
+    .on_hover_text(&caption);
     let caption = kit::galley(
         ui,
         &caption,
@@ -948,6 +919,44 @@ mod tests {
         assert!(state.outcome_unless(false).is_some());
         assert_eq!(state.outcome_unless(true), None);
         assert!(state.is_duplicate(&["main".to_owned()]));
+    }
+
+    #[test]
+    fn escape_closes_only_the_top_portfolio_sheet() {
+        use crate::ui::kit::focus::testing::key;
+        use crate::ui::render_tests::Screen;
+        let mut screen = Screen::new(egui::vec2(960.0, 620.0));
+        let mut manage = ManageState::default();
+        let mut create = CreateState {
+            focus: false,
+            ..Default::default()
+        };
+        let input = ManageInput {
+            rows: &[],
+            current: None,
+        };
+        let mut child = None;
+        let mut parent = Vec::new();
+        for events in [
+            vec![],
+            vec![],
+            vec![],
+            vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+        ] {
+            let output = screen.run(events, |ui| {
+                parent.extend(show_manage(ui.ctx(), &mut manage, &input));
+                child = show_create(ui.ctx(), &mut create, &[]).or(child.take());
+                assert!(
+                    !ui.input(|i| i.key_pressed(egui::Key::Escape)),
+                    "leaked to the tab"
+                );
+            });
+            if child.is_some() {
+                screen.save("min-portfolios-stacked", output);
+            }
+        }
+        assert_eq!(child, Some(CreateOutcome::Cancel));
+        assert!(parent.is_empty());
     }
 
     #[test]

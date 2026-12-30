@@ -218,28 +218,7 @@ fn advanced(ui: &mut egui::Ui, form: &mut WebForm) {
         "60",
         &mut form.every_secs,
     );
-    row(ui, tr!("Method"), |ui| {
-        let methods = [
-            (Method::Get, "GET".to_owned()),
-            (Method::Post, "POST".to_owned()),
-            (Method::Put, "PUT".to_owned()),
-        ];
-        if let Some(method) = pick(ui, &methods, &form.method) {
-            form.method = method;
-        }
-    });
-    if form.method != Method::Get {
-        multiline(
-            ui,
-            "data-source-body",
-            tr!("Request body"),
-            r#"{"after": {since}}"#,
-            &mut form.body,
-        );
-    }
-    headers(ui, form);
-    kit::divider(ui);
-    paging(ui, form);
+    request_details(ui, "", form);
     kit::divider(ui);
     start_field(
         ui,
@@ -254,8 +233,38 @@ fn advanced(ui: &mut egui::Ui, form: &mut WebForm) {
     }
 }
 
-fn stream_advanced(ui: &mut egui::Ui, form: &mut WebForm) {
-    headers(ui, form);
+fn request_details(ui: &mut egui::Ui, scope: &str, form: &mut WebForm) {
+    row(ui, tr!("Method"), |ui| {
+        let methods = [
+            (Method::Get, "GET".to_owned()),
+            (Method::Post, "POST".to_owned()),
+            (Method::Put, "PUT".to_owned()),
+        ];
+        if let Some(method) = pick(ui, &methods, &form.method) {
+            form.method = method;
+        }
+    });
+    if form.method != Method::Get {
+        let body_id = if scope.is_empty() {
+            "data-source-body".to_owned()
+        } else {
+            format!("data-source-{scope}-body")
+        };
+        multiline(
+            ui,
+            &body_id,
+            tr!("Request body"),
+            r#"{"after": {since}}"#,
+            &mut form.body,
+        );
+    }
+    headers(ui, scope, form);
+    kit::divider(ui);
+    paging(ui, scope, form);
+}
+
+pub(super) fn stream_advanced(ui: &mut egui::Ui, form: &mut WebForm) {
+    headers(ui, "", form);
     kit::divider(ui);
     let Some(fields) = &mut form.stream else {
         return;
@@ -338,6 +347,10 @@ fn stream_advanced(ui: &mut egui::Ui, form: &mut WebForm) {
     );
     let history = !fields.history.trim().is_empty();
     if history {
+        ui.push_id("data-source-history-request", |ui| {
+            request_details(ui, "history", &mut fields.history_request);
+        });
+        kit::divider(ui);
         start_field(
             ui,
             form,
@@ -412,12 +425,12 @@ pub(super) fn multiline(
         });
 }
 
-fn headers(ui: &mut egui::Ui, form: &mut WebForm) {
+fn headers(ui: &mut egui::Ui, scope: &str, form: &mut WebForm) {
     let mut removed = None;
     for (index, (name, value)) in form.headers.iter_mut().enumerate() {
         text_field(
             ui,
-            ("data-source-header", index),
+            ("data-source-header", scope, index),
             tr!("Header"),
             None,
             "Accept",
@@ -425,7 +438,7 @@ fn headers(ui: &mut egui::Ui, form: &mut WebForm) {
         );
         text_field(
             ui,
-            ("data-source-header-value", index),
+            ("data-source-header-value", scope, index),
             tr!("Value"),
             None,
             "application/json",
@@ -443,11 +456,14 @@ fn headers(ui: &mut egui::Ui, form: &mut WebForm) {
     }
 }
 
-fn paging(ui: &mut egui::Ui, form: &mut WebForm) {
+fn paging(ui: &mut egui::Ui, scope: &str, form: &mut WebForm) {
     row(ui, tr!("More pages"), |ui| {
         let kinds = PageKind::ALL.map(|kind| (kind, words::pages(kind).to_owned()));
-        if let Some(kind) = pick(ui, &kinds, &form.pages) {
+        if let Some(kind) = pick(ui, &kinds, &form.pages)
+            && kind != form.pages
+        {
             form.pages = kind;
+            form.window_secs_kept = None;
         }
     });
     if matches!(
@@ -456,7 +472,7 @@ fn paging(ui: &mut egui::Ui, form: &mut WebForm) {
     ) {
         text_field(
             ui,
-            "data-source-page-param",
+            ("data-source-page-param", scope),
             tr!("Query parameter"),
             Some(tr!(
                 "Leave empty where the address or body already names it."
@@ -468,7 +484,7 @@ fn paging(ui: &mut egui::Ui, form: &mut WebForm) {
     if matches!(form.pages, PageKind::Cursor | PageKind::NextUrl) {
         text_field(
             ui,
-            "data-source-pointer",
+            ("data-source-pointer", scope),
             tr!("Where the answer says what is next"),
             Some(tr!("A JSON Pointer into the answer.")),
             "/meta/next",
@@ -478,22 +494,25 @@ fn paging(ui: &mut egui::Ui, form: &mut WebForm) {
     if form.pages == PageKind::Page {
         text_field(
             ui,
-            "data-source-first-page",
+            ("data-source-first-page", scope),
             tr!("First page number"),
             None,
             "1",
             &mut form.first_page,
         );
     }
-    if form.pages == PageKind::Window {
-        text_field(
+    if form.pages == PageKind::Window
+        && text_field(
             ui,
-            "data-source-window",
+            ("data-source-window", scope),
             tr!("Length of one window (minutes)"),
             None,
             "1440",
             &mut form.window_minutes,
-        );
+        )
+        .changed()
+    {
+        form.window_secs_kept = None;
     }
     if form.has_ordered_pages() {
         row(ui, tr!("Oldest rows come first"), |ui| {

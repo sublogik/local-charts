@@ -9,11 +9,11 @@ use crate::venue::search::{
     EventInfo, EventStats, Found, SearchResult, SymbolSearch, whole_dollars,
 };
 use local_charts_market_core::DataSource;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Series {
     ticker: String,
     title: String,
@@ -21,17 +21,13 @@ pub(super) struct Series {
     tags: Vec<String>,
 }
 
-pub(super) type SeriesStore = Mutex<Option<(Instant, Vec<Series>)>>;
-
 impl Kalshi {
-    /// The series list is one unpaginated request (~18 MB), held in memory for 12 hours.
-    fn series_list(&self) -> Result<Vec<Series>, ProviderError> {
-        if let Some((fetched, list)) = self.series.lock().ok().and_then(|guard| guard.clone())
-            && fetched.elapsed() < Duration::from_secs(12 * 3_600)
-        {
-            return Ok(list);
-        }
+    fn series_list(&self) -> Result<Arc<Vec<Series>>, ProviderError> {
+        self.series.get(|| self.download_series())
+    }
 
+    /// The whole response is about 18 MB. Keep only what search and ranking use.
+    fn download_series(&self) -> Result<Vec<Series>, ProviderError> {
         let url = format!("{BASE_URL}/series");
         let body = self.http.fetch(
             DataSource::Kalshi,
@@ -40,7 +36,7 @@ impl Kalshi {
         let value: Value = serde_json::from_str(&body)
             .map_err(|error| ProviderError::malformed(DataSource::Kalshi, error))?;
 
-        let list: Vec<Series> = value
+        Ok(value
             .get("series")
             .and_then(Value::as_array)
             .map(Vec::as_slice)
@@ -77,12 +73,7 @@ impl Kalshi {
                     tags,
                 })
             })
-            .collect();
-
-        if let Ok(mut guard) = self.series.lock() {
-            *guard = Some((Instant::now(), list.clone()));
-        }
-        Ok(list)
+            .collect())
     }
 
     fn open_events(&self, series: &str) -> Result<Vec<Value>, ProviderError> {
@@ -335,5 +326,50 @@ mod tests {
             stats.ends_at_ms,
             local_charts_market_core::calendar::parse_timestamp("2026-11-30 00:00")
         );
+    }
+
+    #[test]
+    fn the_series_list_charges_nested_tags_and_is_released_when_search_finishes() {
+        use local_charts_market_core::cache::Budget;
+        use std::time::Duration;
+
+        let mut rig = Rig::new();
+        Arc::get_mut(&mut rig.cache).unwrap().pool = Budget::new(0);
+        rig.http.on(
+            "/series",
+            &format!(
+                r#"{{"series":[{{"ticker":"ONE","title":"First","tags":["{}"]}}]}}"#,
+                "s".repeat(4096)
+            ),
+        );
+        let kalshi = venue(&rig);
+        let pool = &rig.cache.pool;
+        let active = kalshi.series_list().unwrap();
+        pool.trim();
+        assert!(pool.bytes() >= 4096);
+        assert!(Arc::ptr_eq(&active, &kalshi.series_list().unwrap()));
+        let released = Arc::downgrade(&active);
+        drop(active);
+        pool.trim();
+        assert!(released.upgrade().is_none());
+
+        // The user returns to Predictions before the twelve-hour catalog expires.
+        rig.clock.advance(Duration::from_secs(12 * 3_600 - 1));
+        let again = kalshi.series_list();
+        assert_eq!(rig.http.sent().len(), 1, "a second catalog download");
+        let again = again.expect("the unexpired catalog is still available");
+        assert_eq!(again[0].ticker, "ONE");
+        assert_eq!(again[0].tags, ["s".repeat(4096)]);
+        assert_eq!(venue(&rig).series_list().unwrap()[0].ticker, "ONE");
+        assert_eq!(rig.http.sent().len(), 1);
+
+        // Reading the cached copy did not extend its lifetime.
+        rig.clock.advance(Duration::from_secs(1));
+        rig.http.on(
+            "/series",
+            r#"{"series":[{"ticker":"TWO","title":"Second"}]}"#,
+        );
+        assert_eq!(venue(&rig).series_list().unwrap()[0].ticker, "TWO");
+        assert_eq!(rig.http.sent().len(), 2);
     }
 }

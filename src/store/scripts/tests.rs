@@ -465,6 +465,120 @@ fn concurrent_stores_commit_the_union_of_their_creates() {
 }
 
 #[test]
+fn index_recovery_follows_a_rename_that_the_backup_has_not_seen() {
+    let (mut store, root) = temp_store("old-backup");
+    let source = "plot(open)\n";
+    let renamed = store.adopt(&new_id(), "Foo", source, true).unwrap();
+    // Only the unclaimed file and id may be matched by text.
+    let kept = store.adopt(&new_id(), "Kept", source, false).unwrap();
+    let draft = ScriptDraft {
+        script_id: renamed.id.clone(),
+        source: "plot(low)\n".into(),
+        modified_at_ms: 5,
+        based_on_revision_id: renamed.latest_revision_id.clone(),
+        saved_source: Some(renamed.source.clone()),
+    };
+    store.save_draft(&draft).unwrap();
+    let backup: HashMap<ScriptId, String> = read_json(&store.index_backup_path()).unwrap();
+    assert_eq!(backup[&renamed.id], "Foo.pine");
+    assert_eq!(backup[&kept.id], "Kept.pine");
+    // An older build changed the name without updating the backup. Write a new file
+    // so this also exercises recovery on systems that store ids as file attributes.
+    fs::remove_file(root.join("Scripts/Foo.pine")).unwrap();
+    fs::write(root.join("Scripts/Bar.pine"), source).unwrap();
+    fs::write(store.index_path(), [0; 64]).unwrap();
+    for _ in 0..2 {
+        let mut cold = beside(&root);
+        let files = cold.all_scripts().unwrap();
+        assert_eq!(files.len(), 2);
+        assert!(files.iter().any(|s| s.name == "Kept" && s.id == kept.id));
+        let found = files.iter().find(|s| s.name == "Bar").unwrap();
+        assert_eq!(found.id, renamed.id);
+        assert!(found.is_favorite);
+        assert_eq!(found.latest_revision_id, renamed.latest_revision_id);
+        assert_eq!(cold.draft(&found.id).unwrap().as_ref(), Some(&draft));
+        assert_eq!(cold.editor_scripts().unwrap().len(), 2);
+        assert!(cold.knows_all());
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn index_recovery_keeps_the_chart_id_when_a_renamed_scripts_name_was_reused() {
+    for missing in [None, Some("Foo"), Some("Bar")] {
+        check_reused_name(missing);
+    }
+}
+
+fn check_reused_name(missing: Option<&str>) {
+    let (mut store, root) = temp_store("reused-name");
+    let original = store.adopt(&new_id(), "Foo", "plot(open)\n", true).unwrap();
+    let backup = fs::read(store.index_backup_path()).unwrap();
+    store.rename(&original.id, "Bar").unwrap();
+    let replacement = store
+        .adopt(&new_id(), "Foo", "plot(close)\n", false)
+        .unwrap();
+
+    // A restored plain-text library has no extended attributes to tell the files apart.
+    for (name, source) in [("Bar", &original.source), ("Foo", &replacement.source)] {
+        let file = root.join(format!("Scripts/{name}.pine"));
+        fs::remove_file(&file).unwrap();
+        fs::write(file, source).unwrap();
+    }
+    fs::write(store.index_path(), [0; 64]).unwrap();
+    fs::write(store.index_backup_path(), backup).unwrap();
+    for (name, script) in [("Bar", &original), ("Foo", &replacement)] {
+        if missing == Some(name) {
+            fs::remove_file(store.record_path(&script.id)).unwrap();
+        }
+    }
+    for _ in 0..2 {
+        let mut cold = beside(&root);
+        let chart = cold.script(&original.id).unwrap().unwrap();
+        assert_eq!(chart.source, original.source);
+        assert_eq!(chart.name, "Bar");
+        if missing != Some("Bar") {
+            assert!(chart.is_favorite);
+        }
+        assert_eq!(chart.latest_revision_id, original.latest_revision_id);
+        let other = cold.script(&replacement.id).unwrap().unwrap();
+        assert_eq!(other.name, "Foo");
+        assert_eq!(other.source, replacement.source);
+        assert!(!other.is_favorite);
+        assert_eq!(other.latest_revision_id, replacement.latest_revision_id);
+        assert_eq!(cold.all_scripts().unwrap().len(), 2);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_damaged_index_is_never_replaced_with_guesses() {
+    let (mut store, root) = temp_store("corrupt-index-create");
+    let first = store
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap();
+    let index = store.index_path();
+    fs::write(&index, b"{").unwrap();
+    // Creating the next script, without first listing the library, must keep the
+    // existing binding and the damaged bytes that had to be replaced.
+    let second = store
+        .create("Two", ScriptType::Indicator, None, false)
+        .unwrap();
+    assert_eq!(
+        fs::read(index.with_extension("json.damaged")).unwrap(),
+        b"{"
+    );
+    let mut reopened = beside(&root);
+    assert_eq!(reopened.all_scripts().unwrap().len(), 2);
+    for script in [first, second] {
+        let found = reopened.script(&script.id).unwrap().unwrap();
+        assert_eq!(found.name, script.name);
+        assert_eq!(found.source, script.source);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_damaged_or_missing_index_costs_no_script_its_id() {
     let (mut store, root) = temp_store("corrupt-index");
     let mut expected = HashSet::new();
@@ -515,6 +629,84 @@ fn a_damaged_or_missing_index_costs_no_script_its_id() {
         .unwrap();
     assert_eq!(ids(&mut beside(&root)), ids(&mut cold));
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn index_recovery_keeps_unmatched_drafts_in_the_editor_across_restarts() {
+    let (mut store, root) = temp_store("recover-drafts");
+    let mut drafts = Vec::new();
+    for (name, source) in [("Changed", "plot(open)\n"), ("Gone", "plot(high)\n")] {
+        let saved = store.adopt(&new_id(), name, source, true).unwrap();
+        let draft = ScriptDraft {
+            script_id: saved.id,
+            source: format!("// draft of {name}\n{source}"),
+            modified_at_ms: 5,
+            based_on_revision_id: saved.latest_revision_id,
+            saved_source: Some(saved.source),
+        };
+        store.save_draft(&draft).unwrap();
+        drafts.push(draft);
+    }
+    for name in ["Changed", "Gone"] {
+        fs::remove_file(root.join(format!("Scripts/{name}.pine"))).unwrap();
+    }
+    let outside = "plot(low)\n";
+    fs::write(root.join("Scripts/Changed.pine"), outside).unwrap();
+    fs::write(store.index_path(), [0; 64]).unwrap();
+    fs::remove_file(store.index_backup_path()).unwrap();
+
+    for _ in 0..2 {
+        let mut cold = beside(&root);
+        let files = cold.all_scripts().unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].source, outside);
+        let editor = cold.editor_scripts().unwrap();
+        for draft in &drafts {
+            let recovered = editor
+                .iter()
+                .find(|script| script.id == draft.script_id)
+                .expect("the editor must still offer the typed text");
+            assert!(recovered.is_favorite);
+            assert_eq!(recovered.latest_revision_id, draft.based_on_revision_id);
+            assert_eq!(cold.draft(&recovered.id).unwrap().as_ref(), Some(draft));
+        }
+        assert!(!root.join("Scripts/Gone.pine").exists());
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn index_recovery_waits_for_a_locked_script_or_record_before_binding_ids() {
+    use std::os::windows::fs::OpenOptionsExt;
+    for lock_source in [true, false] {
+        let (mut store, root) = temp_store("recover-locked");
+        let saved = store
+            .adopt(&new_id(), "Held", "plot(open)\n", true)
+            .unwrap();
+        let path = if lock_source {
+            root.join("Scripts/Held.pine")
+        } else {
+            store.record_path(&saved.id)
+        };
+        fs::write(store.index_path(), [0; 64]).unwrap();
+        fs::remove_file(store.index_backup_path()).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let result = beside(&root).all_scripts();
+        drop(held);
+        assert!(result.is_err(), "recovery read past a lock on {path:?}");
+        assert_eq!(fs::read(store.index_path()).unwrap(), [0; 64]);
+        assert!(!store.index_backup_path().exists());
+        let found = beside(&root).all_scripts().unwrap().remove(0);
+        assert_eq!(found.id, saved.id);
+        assert_eq!(found.latest_revision_id, saved.latest_revision_id);
+        assert!(found.is_favorite);
+        fs::remove_dir_all(root).unwrap();
+    }
 }
 
 #[test]
@@ -918,6 +1110,66 @@ fn concurrent_checked_saves_cannot_both_replace_the_same_original() {
         first.script(&script.id).unwrap().unwrap().source,
         saved.source
     );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_bad_script_record_does_not_reset_its_metadata() {
+    let (mut store, root) = temp_store("bad-record-warm");
+    let script = store
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap();
+    store.set_favorite(&script.id, true).unwrap();
+    let saved = store.save(&script.id, "plot(open)\n").unwrap();
+    let path = store.record_path(&script.id);
+    fs::write(&path, b"{").unwrap();
+    assert!(store.all_scripts().unwrap().remove(0).is_favorite);
+    assert_eq!(fs::read(path.with_extension("json.damaged")).unwrap(), b"{");
+    let found = beside(&root).script(&script.id).unwrap().unwrap();
+    assert!(found.is_favorite);
+    assert_eq!(found.latest_revision_id, saved.latest_revision_id);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_misplaced_draft_cannot_be_saved_or_lost_through_another_script() {
+    let (mut store, root) = temp_store("draft-owner");
+    let first = store
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap();
+    let other = store
+        .create("Two", ScriptType::Indicator, Some(&first.source), false)
+        .unwrap();
+    let mut draft = ScriptDraft {
+        script_id: other.id,
+        source: "plot(open)\n".into(),
+        modified_at_ms: 5,
+        based_on_revision_id: None,
+        saved_source: Some(other.source),
+    };
+    let path = store.dir(&first.id).join("draft.json");
+    let bytes = serde_json::to_vec(&draft).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    assert!(matches!(
+        store.draft(&first.id),
+        Err(ScriptStoreError::UnreadableFile)
+    ));
+    assert!(matches!(
+        store.save_closed_draft(&first.id, &first.name),
+        Err(ScriptStoreError::UnreadableFile)
+    ));
+    draft.script_id = first.id.clone();
+    assert!(matches!(
+        store.save_draft(&draft),
+        Err(ScriptStoreError::UnreadableFile)
+    ));
+    assert!(matches!(
+        store.discard_draft(&first.id),
+        Err(ScriptStoreError::UnreadableFile)
+    ));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let found = beside(&root).script(&first.id).unwrap().unwrap();
+    assert_eq!(found.source, first.source);
     fs::remove_dir_all(root).unwrap();
 }
 

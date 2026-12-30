@@ -186,6 +186,29 @@ fn keep_only_copy(staging: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Resolves relative `DEGENVIEW_CACHE_DIR` / `DEGENVIEW_DATA_DIR` values before handing them to a
+/// relaunched or installer process whose working directory may differ.
+pub(crate) fn absolute_dir_override(
+    name: &std::ffi::OsStr,
+    value: &std::ffi::OsStr,
+) -> Option<OsString> {
+    let matches = name.to_str().is_some_and(|name| {
+        ["DEGENVIEW_CACHE_DIR", "DEGENVIEW_DATA_DIR"]
+            .iter()
+            .any(|target| {
+                if cfg!(windows) {
+                    target.eq_ignore_ascii_case(name)
+                } else {
+                    *target == name
+                }
+            })
+    });
+    if !matches || Path::new(value).is_absolute() {
+        return None;
+    }
+    std::path::absolute(value).ok().map(OsString::from)
+}
+
 // Called by the macOS and Windows strategies; Linux inherits its environment (tests use it everywhere).
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 fn forwarded_env(
@@ -202,6 +225,10 @@ fn forwarded_env(
                 }
             })
         })
+    })
+    .map(|(name, value)| {
+        let value = absolute_dir_override(&name, &value).unwrap_or(value);
+        (name, value)
     })
     .collect()
 }

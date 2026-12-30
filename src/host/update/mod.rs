@@ -324,7 +324,17 @@ impl UpdateHost {
     }
 
     fn repaint(&self, ctx: &egui::Context) {
-        let viewers: Vec<_> = self.lock().viewers.iter().copied().collect();
+        let live = crate::host::get_live_viewports(ctx);
+        let viewers: Vec<_> = {
+            let mut state = self.lock();
+            if let Some(slot) = &live
+                && let Ok(guard) = slot.read()
+                && let Some(set) = guard.as_ref()
+            {
+                state.viewers.retain(|viewer| set.contains(viewer));
+            }
+            state.viewers.iter().copied().collect()
+        };
         for viewer in viewers {
             ctx.request_repaint_of(viewer);
         }
@@ -1319,5 +1329,26 @@ mod tests {
         assert!(!host.view().checking);
         assert_eq!(host.view().phase, Phase::Unchecked);
         assert!(host.lock().last_started.is_none());
+    }
+
+    #[test]
+    fn update_host_repaint_prunes_closed_viewers() {
+        let host = host();
+        let ctx = ctx();
+        let closed = egui::ViewportId::from_hash_of("closed settings window");
+        let mut raw = egui::RawInput::default();
+        raw.viewports
+            .insert(egui::ViewportId::ROOT, Default::default());
+        let mut out = ctx.run_ui(raw, |_| {});
+        out.textures_delta.clear();
+        crate::host::publish_live_viewports(&ctx, [egui::ViewportId::ROOT].into_iter().collect());
+        host.lock().viewers.insert(closed);
+        host.lock().viewers.insert(egui::ViewportId::ROOT);
+        host.repaint(&ctx);
+        assert!(
+            !host.lock().viewers.contains(&closed),
+            "closed viewport stayed registered in UpdateHost::viewers"
+        );
+        assert!(host.lock().viewers.contains(&egui::ViewportId::ROOT));
     }
 }

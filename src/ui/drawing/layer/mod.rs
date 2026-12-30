@@ -180,6 +180,7 @@ pub struct DrawingFrame<'a> {
     /// The user asked for a price alert at this price (a horizontal line's); the workspace opens
     /// the alert editor for them to review.
     pub alert_price: Option<f64>,
+    pub(crate) alert_levels: Option<Vec<crate::ui::alert::drawing::Level>>,
 }
 
 /// What can be asked of a Post card that only the workspace can do.
@@ -254,6 +255,7 @@ impl<'a> DrawingFrame<'a> {
             copy_image: None,
             link_request: None,
             alert_price: None,
+            alert_levels: None,
         }
     }
 
@@ -446,6 +448,9 @@ pub(in crate::ui) struct Projection<'a> {
     /// chart type, whose bars may never have traded. What says whether the price reached a level
     /// (a position, a forecast) reads these.
     pub market: &'a [Kline],
+    /// Monotonic revision tokens from the bar owners so historical edits invalidate caches in O(1).
+    pub drawn_revision: u64,
+    pub market_revision: u64,
     /// Global index of the first shown candle.
     pub start: usize,
     pub slot_width: f32,
@@ -475,23 +480,26 @@ struct ProjectionKey {
     /// The scale's range, its screen span, and whether it is logarithmic or inverted: turning
     /// the scale over moves every shape and leaves the rest of the tuple as it was.
     price: (f64, f64, f32, f32, bool, bool),
+    format: PriceFormat,
+    pixels_per_point: u32,
     drawn: SeriesKey,
     /// Apart from `drawn`: on a price-based chart a tick can change the market's candle and no bar.
     market: SeriesKey,
 }
 
-/// A series' length, first and last times, and its newest bar's open, high, low, close and volume:
-/// a regression is fitted to prices, a VWAP and a profile to prices and volume, and the live bar
-/// changes them without changing the bars' count or times.
+/// A series' length, first and last times, newest bar's OHLCV, and owner revision token:
+/// a regression is fitted to prices, a VWAP and a profile to prices and volume, and historical
+/// adjustments or patched bars bump `revision` in O(1) without altering count, bounds or last.
 #[derive(Clone, Copy, PartialEq)]
 struct SeriesKey {
     len: usize,
     times: (i64, i64),
     newest: [u64; 5],
+    revision: u64,
 }
 
 impl SeriesKey {
-    fn of(bars: &[Kline]) -> Self {
+    fn of(bars: &[Kline], revision: u64) -> Self {
         let first = bars.first().map_or(0, |bar| bar.open_time);
         let last = bars.last();
         Self {
@@ -500,6 +508,7 @@ impl SeriesKey {
             newest: last.map_or([0; 5], |bar| {
                 [bar.open, bar.high, bar.low, bar.close, bar.volume].map(f64::to_bits)
             }),
+            revision,
         }
     }
 }
@@ -630,8 +639,10 @@ impl Projection<'_> {
                 self.scale.logarithmic,
                 self.scale.inverted,
             ),
-            drawn: SeriesKey::of(self.times.bars()),
-            market: SeriesKey::of(self.market),
+            format: self.format,
+            pixels_per_point: self.pixels_per_point.to_bits(),
+            drawn: SeriesKey::of(self.times.bars(), self.drawn_revision),
+            market: SeriesKey::of(self.market, self.market_revision),
         }
     }
 

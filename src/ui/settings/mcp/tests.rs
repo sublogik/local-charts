@@ -238,6 +238,19 @@ fn the_page_and_both_sheets_lay_out_without_acting_on_their_own() {
     let global = PermissionSet::read_only();
     let input = sample(&status, &settings, &clients, &global);
 
+    let mut state = McpSettingsState {
+        sheet: Some(Editing::Client("b".into())),
+        ..Default::default()
+    };
+    crate::ui::kit::sheet::under_another_sheet(
+        "min-permissions",
+        egui::vec2(520.0, 650.0),
+        |ctx| {
+            permissions_sheet(ctx, &mut state, &input, &mut Vec::new());
+            assert!(state.sheet.is_some());
+        },
+    );
+
     for width in [360.0, 560.0, 900.0] {
         let mut state = McpSettingsState::default();
         assert!(
@@ -635,4 +648,22 @@ fn a_sheet_for_a_client_that_no_longer_exists_closes_itself() {
     };
     assert!(frame(&mut state, &input, 600.0).is_empty());
     assert!(state.sheet.is_none() && !state.confirm_revoke);
+}
+
+#[test]
+fn a_new_credential_can_be_copied_without_painting_it() {
+    use crate::ui::render_tests::Screen;
+    let settings = McpSettings::default();
+    let global = PermissionSet::read_only();
+    let mut input = sample(&McpStatus::Disabled, &settings, &[], &global);
+    input.fresh_token = Some(("Client", "sample-secret-value"));
+    let mut screen = Screen::new(vec2(420.0, 900.0));
+    let mut state = McpSettingsState::default();
+    let output = screen.run(vec![], |ui| {
+        credentials::credentials_section(ui, &mut state, &input, &mut Vec::new())
+    });
+    let words = Screen::words(&output);
+    assert!(words.iter().any(|s| s == "Copy Credential"));
+    assert!(!words.iter().any(|s| s.contains("sample-secret-value")));
+    assert!(output.platform_output.commands.is_empty());
 }

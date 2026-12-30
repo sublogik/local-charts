@@ -3,7 +3,7 @@ use crate::model::SavedView;
 use crate::store::Store;
 use local_charts_market_core::{DataSource, Timeframe};
 
-fn view(id: u64, unlinked: bool) -> SavedView {
+pub(in crate::store::chart) fn view(id: u64, unlinked: bool) -> SavedView {
     let chart = |id: u64, timeframe: Option<Timeframe>| {
         serde_json::from_value(json!({
             "id": id,
@@ -35,12 +35,13 @@ fn view(id: u64, unlinked: bool) -> SavedView {
         last_opened_at_ms: None,
         autosave: None,
         sync,
+        panels: None,
     }
 }
 
 /// Writes the rows back as a build from before per-chart timeframes does: without them, past the
 /// store's own write path.
-fn rewrite_as_an_older_build(store: &Store, edit: impl Fn(&mut Value)) {
+pub(in crate::store::chart) fn rewrite_as_an_older_build(store: &Store, edit: impl Fn(&mut Value)) {
     let rows: Vec<Value> = store
         .connection
         .prepare("SELECT payload FROM saved_view ORDER BY position")
@@ -75,6 +76,17 @@ fn timeframes_an_older_build_dropped_come_back() {
     store
         .replace_saved_views(&[view(1, true), view(2, false)])
         .unwrap();
+    // The previous writer used indentation. A later save which preserves
+    // those bytes must still retain the independent chart timeframes.
+    let pretty = serde_json::to_string_pretty(&view(1, true)).unwrap();
+    store
+        .connection
+        .execute(
+            "UPDATE saved_view SET payload = ?1 WHERE id = '1'",
+            [&pretty],
+        )
+        .unwrap();
+    store.replace_saved_views(&store.saved_views()).unwrap();
     rewrite_as_an_older_build(&store, |_| {});
 
     let views = store.saved_views();

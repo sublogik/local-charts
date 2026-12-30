@@ -52,18 +52,35 @@ impl ChartWorkspace {
                 .find(|instance| instance.script_id.as_deref() == Some(id))
                 .map(|i| i.id)
         {
-            let before = Snapshot::scripts_of(chart);
+            let links: Vec<_> = chart
+                .chart
+                .pine_instances()
+                .iter()
+                .filter(|instance| instance.script_id.as_deref() == Some(id))
+                .filter_map(PineInstance::link)
+                .collect();
             let current = SavedScript {
                 id: id.to_owned(),
                 name: script.name,
                 source: script.source,
             };
-            if chart
-                .chart
-                .update_pine_instances(|instance| instance.take_saved(&current))
-            {
-                self.history.record(chart_id, before);
+            // Applying an unsaved revision keeps linked copies on one
+            // schema. Other charts' independent instances still run the library.
+            let mut parts = Vec::new();
+            for peer in &mut self.charts {
+                let own = peer.id == chart_id;
+                if !own && links.is_empty() {
+                    continue;
+                }
+                let before = Snapshot::scripts_of(peer);
+                if peer.chart.update_pine_instances(|instance| {
+                    (own || instance.link().is_some_and(|group| links.contains(&group)))
+                        && instance.take_saved(&current)
+                }) {
+                    parts.push((peer.id, before));
+                }
             }
+            self.history.record_change(chart_id, parts);
             return AddOutcome::Added(existing);
         }
         self.add_script_on_focused(script)
@@ -86,6 +103,48 @@ impl ChartWorkspace {
                 .saved_script_id()
                 .and_then(saved::current)
                 .is_some_and(|script| instance.take_saved(&script))
+        });
+    }
+
+    pub(in crate::workspace) fn reload_attached_scripts(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        store: crate::store::scripts::ScriptStore,
+    ) {
+        let ids: std::collections::HashSet<_> = self
+            .charts
+            .iter()
+            .flat_map(|chart| chart.chart.pine_instances())
+            .filter_map(|instance| instance.saved_script_id().map(str::to_owned))
+            .collect();
+        if ids.is_empty() {
+            self.script_reload = None;
+            return;
+        }
+        self.script_reload = Some(
+            crate::service::work_queue::SCRIPTS
+                .start(Some(ctx.into()), move || saved::refresh_files(store, ids)),
+        );
+    }
+
+    pub(in crate::workspace) fn poll_script_reload(&mut self) {
+        let Some(files) = self
+            .script_reload
+            .as_mut()
+            .and_then(|job| job.poll_or(Vec::new))
+        else {
+            return;
+        };
+        self.script_reload = None;
+        self.update_scripts(|instance| {
+            let Some(id) = instance.saved_script_id() else {
+                return false;
+            };
+            // Check the current library and attached source again. A save or an
+            // editor Apply may have arrived while the files were being checked.
+            saved::replacement(id, &instance.source).is_some_and(|replacement| {
+                files.contains(&replacement) && instance.take_saved(&replacement)
+            })
         });
     }
 
@@ -122,18 +181,27 @@ impl ChartWorkspace {
     pub fn edit_script(&mut self, chart_id: u64, command: &ScriptCommand) -> Option<bool> {
         let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
         let instance = command.instance();
-        if !chart
+        let old = chart
             .chart
             .pine_instances()
             .iter()
-            .any(|candidate| candidate.id == instance)
-        {
-            return None;
-        }
+            .find(|candidate| candidate.id == instance)?;
+        let old = old.link().map(|_| old.clone());
         let before = Snapshot::scripts_of(chart);
         let changed = chart.chart.apply_script_command(command);
         if changed {
-            self.history.record(chart_id, before);
+            let mut parts = vec![(chart_id, before)];
+            if let Some(old) = old
+                && let Some(now) = chart
+                    .chart
+                    .pine_instances()
+                    .iter()
+                    .find(|s| s.id == instance)
+                    .cloned()
+            {
+                parts.extend(self.follow_script_edits(chart_id, &old, &now));
+            }
+            self.history.record_change(chart_id, parts);
         }
         Some(changed)
     }

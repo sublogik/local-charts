@@ -404,13 +404,13 @@ fn tile_menu(ui: &mut Ui, tile: &Tile) -> Option<TileAction> {
             if menu_row(ui, Icon::Pencil, tr!("Edit…"), false) {
                 action = Some(TileAction::Customize(tile.selection));
             }
-            if menu_row(ui, Icon::CopyDoc, tr!("Duplicate"), false) {
+            if menu_row(ui, Icon::Duplicate, tr!("Duplicate"), false) {
                 action = Some(TileAction::Duplicate(ThemeSource::Custom(id)));
             }
             if menu_row(ui, Icon::TextFormat, tr!("Rename…"), false) {
                 action = Some(TileAction::Rename(id));
             }
-            if menu_row(ui, Icon::Download, tr!("Export…"), false) {
+            if menu_row(ui, Icon::ShareUp, tr!("Export…"), false) {
                 action = Some(TileAction::Export(ThemeSource::Custom(id)));
             }
             kit::menu_separator(ui);
@@ -419,11 +419,11 @@ fn tile_menu(ui: &mut Ui, tile: &Tile) -> Option<TileAction> {
             }
         }
         (selection, None) => {
-            if menu_row(ui, Icon::Palette, tr!("Duplicate & Customize"), false) {
+            if menu_row(ui, Icon::Duplicate, tr!("Duplicate & Customize"), false) {
                 action = Some(TileAction::Customize(selection));
             }
             if selection != ThemeSelection::Auto
-                && menu_row(ui, Icon::Download, tr!("Export…"), false)
+                && menu_row(ui, Icon::ShareUp, tr!("Export…"), false)
             {
                 action = Some(TileAction::Export(source_of(selection)));
             }
@@ -609,7 +609,8 @@ pub(in crate::ui) fn typography_controls(
 
 /// A small "back to the editor's own" button, drawn only for a value a theme sets.
 fn reset_button(ui: &mut Ui, shown: bool, tooltip: &str, clicked: &mut bool) {
-    if shown && icons::button(ui, Icon::Undo, 22.0, theme::text_secondary(), tooltip).clicked() {
+    if shown && icons::button(ui, Icon::ResetView, 22.0, theme::text_secondary(), tooltip).clicked()
+    {
         *clicked = true;
     }
 }
@@ -758,7 +759,11 @@ fn customization(ui: &mut Ui, state: &mut PineStudioState, host: &EditorThemeHos
     card::card_reserving(ui, Icon::Palette, title, Some(hint), 190.0, |ui| {
         if kit::push_button(
             ui,
-            Some(if custom { Icon::Pencil } else { Icon::CopyDoc }),
+            Some(if custom {
+                Icon::Pencil
+            } else {
+                Icon::Duplicate
+            }),
             button,
             true,
         )
@@ -956,7 +961,7 @@ fn dialogs(ctx: &egui::Context, state: &mut PineStudioState, host: &EditorThemeH
                 ctx,
                 Id::unique("editor-theme-reset"),
                 &kit::Confirm {
-                    icon: Icon::Undo,
+                    icon: Icon::ResetView,
                     title: tr!("Reset this theme?"),
                     message: &message,
                     destructive: tr!("Reset Theme"),

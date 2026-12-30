@@ -37,6 +37,10 @@ pub(in crate::workspace) fn copy_for_another_chart(
 ) -> PineInstance {
     let mut copy = PineInstance::new(0, applied.script_id.clone(), &applied.name, &applied.source);
     copy_settings(applied, &mut copy, schema);
+    copy.study_rule.clone_from(&applied.study_rule);
+    if applied.link().is_some() {
+        copy.visual_order = applied.visual_order;
+    }
     copy
 }
 
@@ -46,7 +50,13 @@ impl ChartWorkspace {
     pub(super) fn prepare_strip(&self, editor: &mut PineSettingsPopover, current: &PineInstance) {
         let read_from = self.places_key(|chart, key| {
             for script in chart.chart.pine_instances() {
-                (script.id, &script.script_id, script.source.as_ptr()).hash(key);
+                (
+                    script.id,
+                    &script.script_id,
+                    script.source.as_ptr(),
+                    script.link(),
+                )
+                    .hash(key);
             }
         });
         // The chooser says what each copy is set to, which edits elsewhere may have changed.
@@ -59,7 +69,22 @@ impl ChartWorkspace {
             return;
         }
         let places = self.script_places(editor, current);
+        let layout = self
+            .charts_in_grid()
+            .filter(|(_, c)| c.takes_indicators())
+            .map(|(_, c)| {
+                if c.id == editor.chart_id() {
+                    Destination::Change {
+                        chart: c.id,
+                        instance: current.id,
+                    }
+                } else {
+                    Destination::Add { chart: c.id }
+                }
+            })
+            .collect();
         if let Some(strip) = editor.strip_mut() {
+            strip.set_layout(current.link().is_some(), layout);
             strip.refresh(places, read_from);
         } else {
             let here = Destination::Change {
@@ -68,6 +93,7 @@ impl ChartWorkspace {
             };
             let mut strip = Strip::new(here, places, read_from);
             strip.keeps_own = has_own_inputs(editor.input_schema());
+            strip.set_layout(current.link().is_some(), layout);
             editor.set_strip(strip, &self.scope_memory, &subject(current));
         }
     }
@@ -80,7 +106,7 @@ impl ChartWorkspace {
                 .chart
                 .pine_instances()
                 .iter()
-                .filter(|other| same_indicator(current, other))
+                .filter(|other| same_indicator(current, other) && current.link() == other.link())
                 .cloned()
                 .collect()
         };
@@ -115,7 +141,14 @@ impl ChartWorkspace {
             }
             let own = chart.id == editor.chart_id();
             let same = copies(chart);
-            let chosen = if own {
+            let chosen = if current.link().is_some() {
+                // The link, not the position or current input values, identifies a copy.
+                if own {
+                    at
+                } else {
+                    (same.len() == 1).then_some(0)
+                }
+            } else if own {
                 at
             } else {
                 let there: Vec<_> = same.iter().map(settings).collect();
@@ -155,6 +188,9 @@ impl ChartWorkspace {
                         Offer::Extra
                     };
                     list(id, detail, offer);
+                } else if same_indicator(current, script) && script.link() != current.link() {
+                    known = true;
+                    list(id, tr!("Whole layout").to_owned(), Offer::Blocked);
                 } else if script.script_id.is_some() && script.script_id == current.script_id {
                     known = true;
                     let reason = tr!("Uses a different version of this script").to_owned();
@@ -210,8 +246,24 @@ impl ChartWorkspace {
         draft: &PineInstance,
     ) -> Vec<(u64, u64)> {
         let schema = editor.input_schema();
+        let previous_group = draft.link();
+        let mut relinked;
+        let draft = if editor.changing_link() {
+            relinked = draft.clone();
+            let mut rule = draft.rule().cloned().unwrap_or_default();
+            rule.link = previous_group.is_none().then(|| self.fresh_study_link());
+            relinked.set_rule(rule);
+            &relinked
+        } else {
+            draft
+        };
         let mut parts = vec![];
         let mut added = vec![];
+        let mut pending = vec![];
+        let interactive = targets
+            .iter()
+            .any(|id| matches!(id, Destination::Add { .. }))
+            && InputSetup::adding(schema).is_some();
         for chart in &mut self.charts {
             if !chart.takes_indicators() {
                 continue;
@@ -227,7 +279,10 @@ impl ChartWorkspace {
                         chart: chart.id,
                         instance: instance.id,
                     };
-                    if !targets.contains(&id) || !same_indicator(draft, instance) {
+                    if !targets.contains(&id)
+                        || !same_indicator(draft, instance)
+                        || previous_group != instance.link()
+                    {
                         return None;
                     }
                     let current = editor.is_for(chart.id, instance.id);
@@ -240,6 +295,10 @@ impl ChartWorkspace {
                 changed |= chart.chart.apply_script_command(&command);
             }
             if targets.contains(&Destination::Add { chart: chart.id }) {
+                if interactive {
+                    pending.push(chart.id);
+                    continue;
+                }
                 let mut copy = copy_for_another_chart(draft, schema);
                 copy.id = chart.chart.reserve_instance_id();
                 added.push((chart.id, copy.id));
@@ -257,6 +316,10 @@ impl ChartWorkspace {
             self.history.record_live_settings(edited, parts);
         } else {
             self.history.record_change(editor.chart_id(), parts);
+        }
+        if !pending.is_empty() {
+            let declaration = Arc::new(ScriptDeclaration::of(&draft.source));
+            self.place_copies(&pending, copy_for_another_chart(draft, schema), declaration);
         }
         if others {
             self.say_changed(changed);
@@ -288,9 +351,13 @@ impl ChartWorkspace {
         applied: &PineInstance,
         outcome: &Outcome,
     ) {
-        let draft = drafted(applied, outcome);
+        let mut draft = drafted(applied, outcome);
+        editor.apply_intervals(&mut draft);
         self.apply_script_settings(editor, &editor.targets(), &draft);
-        if let Some(strip) = editor.strip() {
+        if let Some(strip) = editor.strip()
+            && !strip.linked
+            && !strip.changing_link
+        {
             self.scope_memory = strip.remember(&subject(applied));
         }
     }
@@ -306,8 +373,17 @@ impl ChartWorkspace {
             chart: editor.chart_id(),
             instance: editor.instance_id(),
         };
-        self.apply_script_settings(editor, &[here], &drafted(applied, outcome));
-        editor.follow_soon();
+        let mut draft = drafted(applied, outcome);
+        editor.apply_intervals(&mut draft);
+        if applied.link().is_some() || editor.changing_link() {
+            let _ = editor.take_follow(true);
+            let targets = editor.targets();
+            self.apply_script_settings(editor, &targets, &draft);
+            editor.note_sent(&targets, &draft);
+        } else {
+            self.apply_script_settings(editor, &[here], &draft);
+            editor.follow_soon();
+        }
     }
 
     /// The other charts take the edits already on this one, once they have waited long enough.
@@ -475,7 +551,10 @@ fn change_for(
             Some(start) => copy_changes(start, draft, &mut next, schema),
             None => copy_settings(draft, &mut next, schema),
         };
-        if !changed {
+        let intervals = baseline.is_none_or(|start| start.study_rule != draft.study_rule);
+        if intervals {
+            next.set_rule(draft.rule().cloned().unwrap_or_default());
+        } else if !changed {
             return None;
         }
         &next
@@ -483,7 +562,10 @@ fn change_for(
     let inputs = (instance.inputs != next.inputs).then(|| next.input_values());
     let style =
         (instance.style_overrides != next.style_overrides).then(|| next.style_overrides.clone());
-    (inputs.is_some() || style.is_some()).then_some(ScriptChange {
+    let rule =
+        (instance.study_rule != next.study_rule).then(|| next.rule().cloned().unwrap_or_default());
+    (inputs.is_some() || style.is_some() || rule.is_some()).then_some(ScriptChange {
+        rule,
         inputs,
         style,
         ..ScriptChange::default()

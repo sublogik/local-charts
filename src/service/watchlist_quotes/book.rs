@@ -26,20 +26,37 @@ struct Published {
 
 #[derive(Default)]
 struct Inner {
+    alerts: crate::service::alert::inbox::Inbox,
     quotes: RwLock<HashMap<String, WatchlistQuote>>,
     /// What each workspace's charts hold, by workspace: a row reads it from whichever window it
     /// is drawn in.
     charted: RwLock<HashMap<u64, Published>>,
     revision: AtomicU64,
+    /// The status bar samples on the workspace heartbeat. An update only it
+    /// requested is still published, without waking every chart window.
+    repaint_revision: AtomicU64,
 }
 
 impl WatchlistQuoteBook {
+    pub(crate) fn alerts(&self) -> &crate::service::alert::inbox::Inbox {
+        &self.inner.alerts
+    }
+
     pub fn get(&self, instrument: &InstrumentId) -> Option<WatchlistQuote> {
         self.get_by_key(&instrument.key())
     }
 
     pub fn get_by_key(&self, key: &str) -> Option<WatchlistQuote> {
         self.inner.quotes.read().ok()?.get(key).cloned()
+    }
+
+    /// Only these markets can change price on the clock alone. Include observations
+    /// from idle tabs too, since the same price can become current again on return.
+    pub(crate) fn has_chart(&self, instrument: &InstrumentId) -> bool {
+        let key = instrument.key();
+        local_charts_market_core::lock::read(&self.inner.charted)
+            .values()
+            .any(|published| published.held.contains_key(&key))
     }
 
     /// The quote a watchlist row shows: the book's, at the price a chart of the market shows
@@ -108,6 +125,10 @@ impl WatchlistQuoteBook {
         self.inner.revision.load(Ordering::Acquire)
     }
 
+    pub(super) fn repaint_revision(&self) -> u64 {
+        self.inner.repaint_revision.load(Ordering::Acquire)
+    }
+
     /// Forgets quotes nobody asks for any more. Returns whether any was held.
     pub fn remove(&self, keys: &[String]) -> bool {
         let Ok(mut quotes) = self.inner.quotes.write() else {
@@ -119,6 +140,7 @@ impl WatchlistQuoteBook {
         }
         let changed = quotes.len() != before;
         if changed {
+            self.inner.repaint_revision.fetch_add(1, Ordering::AcqRel);
             self.inner.revision.fetch_add(1, Ordering::AcqRel);
         }
         changed
@@ -126,16 +148,40 @@ impl WatchlistQuoteBook {
 
     /// Replaces quotes for the given keys; an unchanged quote does not count as a change.
     /// Returns whether anything changed.
+    #[cfg(test)]
     pub fn apply(&self, updates: HashMap<String, WatchlistQuote>) -> bool {
+        self.apply_for(updates, |_| true)
+    }
+
+    pub(super) fn apply_for(
+        &self,
+        updates: HashMap<String, WatchlistQuote>,
+        wakes: impl Fn(&str) -> bool,
+    ) -> bool {
         let Ok(mut quotes) = self.inner.quotes.write() else {
             return false;
         };
         let mut changed = false;
-        for (key, quote) in updates {
+        let mut wake = false;
+        let apply = |(key, quote): (String, WatchlistQuote)| {
             if quotes.get(&key) != Some(&quote) {
+                wake |= wakes(&key);
+                self.alerts().snapshot(&key, &quote);
                 quotes.insert(key, quote);
                 changed = true;
             }
+        };
+        // The first matching market spends a one-shot list alert. Use the same key order
+        // as the alert engine for a simultaneous batch. Trades arrive separately in wire order.
+        if updates.len() > 1 && self.alerts().active() {
+            let mut batch: Vec<_> = updates.into_iter().collect();
+            batch.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+            batch.into_iter().for_each(apply);
+        } else {
+            updates.into_iter().for_each(apply);
+        }
+        if wake {
+            self.inner.repaint_revision.fetch_add(1, Ordering::AcqRel);
         }
         if changed {
             self.inner.revision.fetch_add(1, Ordering::AcqRel);
@@ -219,6 +265,44 @@ mod tests {
         assert!(book.remove(&[id.key()]));
         assert!(book.get(&id).is_none());
         assert_eq!(book.revision(), revision + 1);
+    }
+
+    #[test]
+    fn alert_snapshots_follow_market_key_order_without_reordering_streamed_trades() {
+        let book = WatchlistQuoteBook::default();
+        let keys: Vec<_> = (0..24).map(|n| format!("K{n:02}")).collect();
+        let inbox = book.alerts().listen(
+            keys.iter().cloned().collect(),
+            crate::service::notify::Notify::new(|| {}),
+        );
+        let batch = || {
+            keys.iter()
+                .rev()
+                .map(|key| (key.clone(), quote(105.)))
+                .collect()
+        };
+        book.apply(batch());
+        let order: Vec<_> = inbox
+            .try_iter()
+            .map(|(key, _, streamed)| {
+                assert!(!streamed);
+                key
+            })
+            .collect();
+        assert_eq!(order, keys);
+        book.apply(batch());
+        assert!(inbox.try_recv().is_err(), "unchanged prices are silent");
+        book.alerts().send("K21", &quote(100.));
+        book.alerts().send("K01", &quote(110.));
+        book.alerts().send("K21", &quote(99.));
+        let order: Vec<_> = inbox
+            .try_iter()
+            .map(|(key, _, streamed)| {
+                assert!(streamed);
+                key
+            })
+            .collect();
+        assert_eq!(order, ["K21", "K01", "K21"]);
     }
 
     #[test]

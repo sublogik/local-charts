@@ -679,9 +679,11 @@ local_key!(
 
 chart_key!(OPEN_LAYOUT, Chord::new(Key::Period));
 chart_key!(DATA_WINDOW, Chord::new(Key::D).alt());
+chart_key!(STATUS_BAR, Chord::new(Key::B).primary().shift());
 chart_key!(CHART_AI, Chord::new(Key::K).alt());
 chart_key!(SWITCH_SESSION, Chord::new(Key::E).alt().shift());
 chart_key!(GO_TO_DATE, Chord::new(Key::G).alt());
+chart_key!(TOGGLE_STATUS_TRAY, Chord::new(Key::B).alt());
 chart_key!(SYMBOL_NOTE, Chord::new(Key::N).alt());
 chart_key!(FULLSCREEN, Chord::new(Key::F).shift());
 chart_key!(PAN_ONE_LEFT, Chord::new(Key::ArrowLeft));
@@ -858,6 +860,7 @@ mod tests {
         ("snapshot download", SNAPSHOT_DOWNLOAD),
         ("open layout", OPEN_LAYOUT),
         ("data window", DATA_WINDOW),
+        ("status bar", STATUS_BAR),
         ("ask doji", CHART_AI),
         ("switch session", SWITCH_SESSION),
         ("go to date", GO_TO_DATE),

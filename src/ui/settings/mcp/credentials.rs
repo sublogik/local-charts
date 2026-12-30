@@ -8,7 +8,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::Tone;
 use crate::ui::settings::window::section;
 use crate::ui::{kit, theme};
-use eframe::egui::{self, Align, Id, Layout, Margin, Stroke, Ui};
+use eframe::egui::{self, Id, Margin, Stroke, Ui};
 
 pub(super) fn credentials_section(
     ui: &mut Ui,
@@ -22,7 +22,7 @@ pub(super) fn credentials_section(
             ui,
             Icon::Key,
             tr!("Generate Credential"),
-            tr!("A token for one MCP client. It is shown once; only a hash is kept."),
+            tr!("Each MCP client gets its own token. Only a hash is kept."),
             |ui| {
                 let mut submit = kit::sheet_button(ui, tr!("Generate"), true, ready).clicked();
                 let width = ui.available_width();
@@ -87,7 +87,7 @@ fn token_card(
                     ));
                     caption(
                         ui,
-                        tr!("Copy it now. It is not stored and cannot be shown again."),
+                        tr!("Copy the token before closing. It cannot be recovered."),
                     );
                 });
             });
@@ -99,7 +99,7 @@ fn token_card(
                     ui.set_width(ui.available_width());
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(token)
+                            egui::RichText::new("•••• •••• ••••")
                                 .monospace()
                                 .size(12.0)
                                 .color(theme::text_primary()),
@@ -107,7 +107,7 @@ fn token_card(
                         .wrap(),
                     );
                 });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 copy_button(
                     ui,
@@ -125,11 +125,9 @@ fn token_card(
                     false,
                     || connection_json(&input.settings.endpoint(), Some(token)),
                 );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if kit::sheet_button(ui, tr!("Done"), false, true).clicked() {
-                        actions.push(McpAction::DismissToken);
-                    }
-                });
+                if kit::sheet_button(ui, tr!("Done"), false, true).clicked() {
+                    actions.push(McpAction::DismissToken);
+                }
             });
         });
 }

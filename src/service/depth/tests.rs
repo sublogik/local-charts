@@ -204,12 +204,15 @@ fn a_tick_size_is_learned_and_an_unlisted_market_is_marked_so() {
     let record = Mutex::new(DepthRecord::new(venue.book_sync()));
     assert_eq!(
         follow(&worker, &venue, &record).learn_tick(),
-        Some(price("0.01"))
+        Some(Ok(price("0.01")))
     );
 
     let mut unlisted = Scripted::new();
     unlisted.tick = Err(DepthError::UnknownSymbol("NOPEUSDT".to_owned()));
-    assert_eq!(follow(&worker, &unlisted, &record).learn_tick(), None);
+    assert_eq!(
+        follow(&worker, &unlisted, &record).learn_tick(),
+        Some(Err(()))
+    );
     assert_eq!(
         lock(&record).snapshot(view(), now_ms()).link,
         Link::Unlisted
@@ -223,6 +226,94 @@ fn a_tick_size_is_learned_and_an_unlisted_market_is_marked_so() {
         lock(&record).snapshot(view(), now_ms()).link,
         Link::Connecting
     );
+}
+
+impl DepthFeed {
+    pub(crate) fn lane_d_unlisted(record: &Mutex<DepthRecord>, lease: Lease) -> Self {
+        let mut venue = Scripted::new();
+        venue.tick = Err(DepthError::UnknownSymbol("NOPEUSDT".to_owned()));
+        let stream = Stream::lane_d_inline(lease, |worker| {
+            Follower {
+                worker,
+                venue: &venue,
+                symbol: "NOPEUSDT",
+                record,
+            }
+            .run();
+        });
+        Self { stream }
+    }
+}
+
+#[test]
+fn an_unlisted_market_stops_retrying_and_wakes_the_viewer() {
+    struct CountingUnlisted {
+        calls: AtomicUsize,
+        sessions_calls: AtomicUsize,
+    }
+    impl DepthVenue for CountingUnlisted {
+        fn sessions(&self, _symbol: &str) -> Sessions {
+            self.sessions_calls.fetch_add(1, Ordering::AcqRel);
+            Scripted::new().sessions("")
+        }
+        fn tick_size(&self, _symbol: &str) -> Result<Price, DepthError> {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            Err(DepthError::UnknownSymbol("NOPEUSDT".to_owned()))
+        }
+        fn book_sync(&self) -> Box<dyn BookSync> {
+            Box::new(DiffStream::default())
+        }
+        fn snapshot(&self, _symbol: &str) -> Result<Snapshot, DepthError> {
+            Err(DepthError::Unsupported)
+        }
+        fn parse(&self, _text: &str) -> Vec<Event> {
+            Vec::new()
+        }
+    }
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&wakes);
+    let worker = Worker::detached_with(
+        false,
+        Notify::new(move || {
+            counter.fetch_add(1, Ordering::AcqRel);
+        }),
+    );
+    let venue = CountingUnlisted {
+        calls: AtomicUsize::new(0),
+        sessions_calls: AtomicUsize::new(0),
+    };
+    let record = Mutex::new(DepthRecord::new(venue.book_sync()));
+    // Run on a thread with a short timeout so a broken retry loop fails instead of hanging.
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = Arc::clone(&done);
+    let handle = std::thread::spawn(move || {
+        Follower {
+            worker: &worker,
+            venue: &venue,
+            symbol: "NOPEUSDT",
+            record: &record,
+        }
+        .run();
+        flag.store(true, Ordering::Release);
+        (
+            venue.calls.load(Ordering::Acquire),
+            venue.sessions_calls.load(Ordering::Acquire),
+            lock(&record).snapshot(view(), now_ms()).link,
+        )
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(
+        done.load(Ordering::Acquire),
+        "unlisted market kept retrying tick_size"
+    );
+    let (calls, sessions_calls, link) = handle.join().unwrap();
+    assert_eq!(calls, 1);
+    assert_eq!(
+        sessions_calls, 0,
+        "unlisted market must not open book or trade sockets"
+    );
+    assert_eq!(link, Link::Unlisted);
+    assert!(wakes.load(Ordering::Acquire) >= 1);
 }
 
 #[test]

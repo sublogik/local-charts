@@ -6,6 +6,7 @@
 //! under the store's lock (Settings does) can draw a form; `inputs` and `apply` take the store as an
 //! argument and are called with it already held.
 
+use crate::host::account::AccountHost;
 use crate::i18n::tr;
 use crate::pine_studio::ai::history::History;
 use crate::service::fundamentals;
@@ -35,9 +36,15 @@ struct Inner {
     sec_contact: ChangeCached<String>,
     /// The saved connection to Trader Workstation or IB Gateway, read again only after a write.
     ibkr: ChangeCached<crate::service::ibkr::Connection>,
+    account: Option<AccountHost>,
 }
 
 impl SharedForms {
+    /// Whose account the account forms show and change.
+    pub fn attach_account(&self, host: AccountHost) {
+        lock(&self.0).account = Some(host);
+    }
+
     /// The saved values the forms show. The assistant prefs are read again every second: the
     /// assistant panel changes them too, in another window.
     pub fn inputs(&self, store: &Store) -> FormInputs {
@@ -72,6 +79,11 @@ impl SharedForms {
             },
             metatrader: crate::service::metatrader::bridge().settings(),
             dxfeed: crate::service::dxfeed::link().settings(),
+            account: inner
+                .account
+                .as_ref()
+                .map(|host| host.inputs(store))
+                .unwrap_or_default(),
         }
     }
 
@@ -122,6 +134,11 @@ impl SharedForms {
                         error = error
                     ))),
                 };
+            }
+            FormAction::Account(ask) => {
+                if let Some(host) = &inner.account {
+                    host.carry_out(ask);
+                }
             }
             FormAction::SetIbkrDesktop(change) => {
                 let form = &mut inner.forms.ibkr_desktop;

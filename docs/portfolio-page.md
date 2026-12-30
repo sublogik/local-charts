@@ -289,6 +289,13 @@ all the bar is dropped with the section strip (`shows_header`).
   taller of the bars and the side column. Below `WIDE_MIN` the Win Rate, P&L and activity cards
   stack. The P&L rows share their panel's height within 30 to 54 pt; below 520 pt the percentage
   column is dropped.
+- Holdings scroll as one list or show in pages of 1 to 100 rows (the pull-down beside the search
+  field, or Settings ▸ Appearance ▸ Long lists): one choice for every portfolio, kept on this
+  device in the `portfolio.positionPages` setting (`PortfolioHost::position_pages`). The whole list
+  is searched and sorted before it is cut, a page turns with the arrows or Page Up and Page Down,
+  and another search, sort or portfolio starts at the first page. The band and its total are over
+  every position, so all of them keep asking for prices, unlike a watchlist's other pages. The
+  widgets are `ui/kit/pages.rs`, shared with the watchlists.
 - Holdings: a summary band (total value and profit; one bar of how the money divides, in the
   colours the Overview's donut gives the same assets) above the search field and the table.
   Rows are 52 pt: the 24 h move is a tinted pill, the allocation cell carries a bar against the

@@ -9,20 +9,24 @@
 //! 5. a static icon set, for long-established symbols the APIs could not place.
 //!
 //! Answers are persisted (`cache::lookup`, namespace `icon_url`): a relaunch knows each market's
-//! artwork — and each clean miss — without walking the chain again, so `get_url` answers on the
-//! first frame. A stored artwork older than `URL_TTL` is used as it is and re-resolved in the
+//! artwork — and each clean miss — without walking the chain again, with disk reads on workers. A stored artwork older than `URL_TTL` is used as it is and re-resolved in the
 //! background; a *failed* lookup is never stored. The image bytes behind a URL are cached
 //! separately (`image::loader`).
 //!
 //! Equities (every stock source: Alpaca, Yahoo), and the perpetuals an exchange lists as
 //! something other than a coin, are kept out of every coin-oriented step: an absent logo must become a
 //! monogram, never a plausible but wrong crypto match. Polymarket artwork is looked up by
-//! token; the other prediction markets have none. Callers draw a monogram until `get_url` has an answer.
+//! token; the other prediction markets have none. Callers draw a monogram until `artwork` has an answer.
 
-use crate::service::cache::lookup::{self, Hit, LookupCache};
+use crate::service::cache::{
+    display,
+    lookup::{self, Hit, LookupCache},
+    memory,
+};
 use crate::service::discovery::coin_index;
 use local_charts_market::venue::coins::CoinDirectory;
 use local_charts_market_core::DataSource;
+use local_charts_market_core::cache::{Class as CacheClass, Resident};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::crypto_cap::Art;
 use local_charts_market_core::market::emblem::Mark;
@@ -30,7 +34,7 @@ use local_charts_market_core::market::grammar::biquote::Class;
 use local_charts_market_core::market::yahoo_listing;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const STATIC_CDN: &str =
@@ -48,8 +52,7 @@ const FOREX_COINS: [&str; 4] = ["bch", "btc", "eth", "ltc"];
 
 /// Persisted answers: `(source, ticker) → artwork URL`.
 const URL_NAMESPACE: &str = "icon_url";
-/// The lookup namespaces this module reads on its first frame; `cache::control::launch` loads
-/// them before then.
+/// The lookup namespaces to warm on a worker at launch.
 pub const NAMESPACES: [&str; 2] = [URL_NAMESPACE, coin_index::NAMESPACE];
 /// How long a found artwork is trusted before it is re-resolved in the background.
 const URL_TTL: Duration = Duration::from_secs(30 * 86_400);
@@ -65,12 +68,10 @@ const MAX_CACHE_ENTRIES: usize = 2_048;
 
 #[derive(Default)]
 struct Entry {
-    url: Option<String>,
-    resolving: bool,
+    url: Option<Resident<String>>,
+    resolving: Option<Arc<display::Delivery>>,
     /// Not asked again before this: a day after a clean miss, a few minutes after a failure.
     retry_after: Option<Instant>,
-    /// The persisted answer has been looked at.
-    seeded: bool,
     /// `url` came from storage past `URL_TTL`: show it, but resolve again.
     revalidate: bool,
 }
@@ -84,8 +85,15 @@ fn ensure_entry(cache: &mut HashMap<String, Entry>, key: String) -> &mut Entry {
     if !cache.contains_key(&key) && cache.len() >= MAX_CACHE_ENTRIES {
         let evicted = cache
             .iter()
-            .find(|(_, entry)| !entry.resolving && entry.url.is_none())
-            .or_else(|| cache.iter().find(|(_, entry)| !entry.resolving))
+            .find(|(_, entry)| {
+                entry.resolving.is_none() && !entry.url.as_ref().is_some_and(Resident::is_resident)
+            })
+            .or_else(|| {
+                cache.iter().find(|(_, entry)| {
+                    entry.resolving.is_none()
+                        && !entry.url.as_ref().is_some_and(Resident::is_pinned)
+                })
+            })
             .map(|(k, _)| k.clone());
         if let Some(evicted) = evicted {
             cache.remove(&evicted);
@@ -104,25 +112,51 @@ fn key(source: DataSource, ticker: &str) -> String {
     }
 }
 
-/// Reads the persisted answer into a fresh entry, once.
-fn seed(entry: &mut Entry, key: &str, store: &LookupCache) {
-    entry.seeded = true;
-    let stored = store.get::<Option<String>>(URL_NAMESPACE, key, URL_TTL);
-    match stored {
-        Some(Hit {
-            value: Some(url),
-            fresh,
-            ..
-        }) => {
-            entry.url = Some(url);
-            entry.revalidate = !fresh;
+impl Entry {
+    fn current(&self, token: &Arc<display::Delivery>) -> bool {
+        self.resolving
+            .as_ref()
+            .is_some_and(|t| Arc::ptr_eq(token, t))
+    }
+
+    fn waiting(&self) -> bool {
+        self.retry_after.is_some_and(|when| Instant::now() < when)
+    }
+
+    fn url(&self) -> Option<Arc<String>> {
+        self.url.as_ref()?.get()
+    }
+
+    fn set_url(&mut self, key: &str, url: String) -> Arc<String> {
+        let value = Arc::new(url);
+        self.url = Some(memory().keep(
+            CacheClass::Text,
+            key.len() + value.capacity() + size_of::<Entry>(),
+            value.clone(),
+        ));
+        self.retry_after = None;
+        value
+    }
+
+    fn seed(&mut self, key: &str, stored: Option<Hit<Option<String>>>) -> Option<Arc<String>> {
+        match stored? {
+            Hit {
+                value: Some(url),
+                fresh,
+                ..
+            } => {
+                self.revalidate = !fresh;
+                Some(self.set_url(key, url))
+            }
+            Hit {
+                value: None, age, ..
+            } => {
+                if age < NEGATIVE_TTL {
+                    self.retry_after = Some(Instant::now() + (NEGATIVE_TTL - age));
+                }
+                None
+            }
         }
-        Some(Hit {
-            value: None, age, ..
-        }) if age < NEGATIVE_TTL => {
-            entry.retry_after = Some(Instant::now() + (NEGATIVE_TTL - age));
-        }
-        _ => {}
     }
 }
 
@@ -139,90 +173,119 @@ pub fn country_flag_url(code: &str) -> String {
     )
 }
 
-/// The cached icon URL for a market, or `None` if unresolved (callers draw a monogram).
-pub fn get_url(source: DataSource, ticker: &str) -> Option<String> {
-    // Also what an earlier version stored for such a market: another market's artwork.
-    if has_no_artwork(source, ticker) {
+/// Show warm answers immediately. A cold lookup goes to a worker even
+/// when the answer is on disk. Keep showing expired artwork while the
+/// worker revalidates it.
+pub fn artwork(source: DataSource, ticker: &str, base: Option<&str>) -> Option<String> {
+    // Synthetic desktop galleries must use monograms. Do not read or warm
+    // the profile cache and do not queue a logo lookup for a sample symbol.
+    #[cfg(test)]
+    if std::env::var_os("DEGENVIEW_GALLERY_DIR").is_some() {
         return None;
     }
-    let cache_key = key(source, ticker);
-    let mut guard = lock(cache());
-    if let Some(entry) = guard.get(&cache_key)
-        && entry.seeded
-    {
-        return entry.url.clone();
+    let (url, request) = cached(source, ticker, cache(), lookup::shared());
+    if let Some(token) = request {
+        let key = key(source, ticker);
+        let base = source
+            .multiple_of(ticker)
+            .unwrap_or_else(|| base.map_or_else(|| base_symbol(source, ticker), str::to_owned))
+            .to_lowercase();
+        let ticker = ticker.to_owned();
+        crate::service::work_queue::IMAGES.submit(move || {
+            load(cache(), lookup::shared(), &key, &token, || {
+                resolve(source, &ticker, &base)
+            });
+            token.wake();
+        });
     }
-    let entry = ensure_entry(&mut guard, cache_key.clone());
-    if !entry.seeded {
-        seed(entry, &cache_key, lookup::shared());
-    }
-    entry.url.clone()
+    let url = url?;
+    display::show(&url);
+    Some((*url).clone())
 }
 
-/// Ensure an icon is resolving in the background; the URL appears via `get_url`. The base
-/// asset is read off the ticker (`SEIUSDT` → `sei`).
-pub fn request(source: DataSource, ticker: &str) {
-    request_with_base(source, ticker, &base_symbol(source, ticker));
-}
-
-/// Like `request`, for callers that know the market's base asset already (a portfolio asset's
-/// ticker, while its `ticker` is the provider's own id: a CoinGecko coin id, a DEX pair address).
-pub fn request_with_base(source: DataSource, ticker: &str, base: &str) {
-    let cache_key = key(source, ticker);
-    {
-        let mut guard = lock(cache());
-        let entry = ensure_entry(&mut guard, cache_key.clone());
-        if entry.resolving {
-            return;
-        }
-        if !entry.seeded {
-            seed(entry, &cache_key, lookup::shared());
-        }
-        if entry.url.is_some() && !entry.revalidate {
-            return;
-        }
-        if entry
-            .retry_after
-            .is_some_and(|after| Instant::now() < after)
-        {
-            return;
-        }
-        entry.resolving = true;
+fn cached(
+    source: DataSource,
+    ticker: &str,
+    cache: &Mutex<HashMap<String, Entry>>,
+    store: &LookupCache,
+) -> (Option<Arc<String>>, Option<Arc<display::Delivery>>) {
+    if has_no_artwork(source, ticker) {
+        return (None, None);
     }
-
-    let base = source
-        .multiple_of(ticker)
-        .unwrap_or_else(|| base.to_owned())
-        .to_lowercase();
-    let ticker = ticker.to_owned();
-    crate::service::work_queue::IMAGES.submit(move || {
-        let (url, failed) = resolve(source, &ticker, &base);
-        let mut guard = lock(cache());
-        if let Some(entry) = guard.get_mut(&cache_key) {
-            finish(entry, &cache_key, url, failed, lookup::shared());
-        }
-    });
+    begin(cache, store, &key(source, ticker))
 }
 
-/// Records what the chain found. An entry that is gone — the cache was cleared while the lookup
-/// ran — is not brought back by the answer.
-fn finish(entry: &mut Entry, key: &str, url: Option<String>, failed: bool, store: &LookupCache) {
-    entry.resolving = false;
-    entry.revalidate = false;
-    match url {
-        Some(url) => {
-            store.put(URL_NAMESPACE, key, &Some(&url));
-            entry.url = Some(url);
+fn begin(
+    cache: &Mutex<HashMap<String, Entry>>,
+    store: &LookupCache,
+    key: &str,
+) -> (Option<Arc<String>>, Option<Arc<display::Delivery>>) {
+    let mut cache = lock(cache);
+    let entry = ensure_entry(&mut cache, key.to_owned());
+    let mut url = entry.url();
+    if let Some(job) = &entry.resolving {
+        job.join();
+        return (url, None);
+    }
+    if entry.waiting() {
+        return (url, None);
+    }
+    if url.is_none() {
+        url = entry.seed(key, store.peek(URL_NAMESPACE, key, URL_TTL));
+    }
+    if (url.is_some() && !entry.revalidate) || entry.waiting() {
+        return (url, None);
+    }
+    let token = Arc::new(display::requested());
+    entry.resolving = Some(token.clone());
+    (url, Some(token))
+}
+
+fn load(
+    cache: &Mutex<HashMap<String, Entry>>,
+    store: &LookupCache,
+    key: &str,
+    token: &Arc<display::Delivery>,
+    resolve: impl FnOnce() -> (Option<String>, bool),
+) {
+    // No disk access while holding the map the frame reads.
+    let stored = store.get(URL_NAMESPACE, key, URL_TTL);
+    let stale = {
+        let mut cache = lock(cache);
+        let Some(entry) = cache.get_mut(key).filter(|e| e.current(token)) else {
+            return;
+        };
+        let url = entry.url().or_else(|| entry.seed(key, stored));
+        if let Some(url) = &url {
+            token.hold(url);
         }
-        // Re-resolving a stored artwork found nothing now: keep showing it.
-        None if entry.url.is_some() => {}
-        None => {
+        if (url.is_some() && !entry.revalidate) || entry.waiting() {
+            entry.resolving = None;
+            return;
+        }
+        url
+    };
+    if stale.is_some() {
+        token.wake();
+    }
+    let (url, failed) = resolve();
+    // A miss or failure never replaces the stale picture. A failed
+    // search does not prove there is no artwork for this market.
+    if url.is_some() || (!failed && stale.is_none()) {
+        let answer = url.clone().map_or(Value::Null, Value::String);
+        store.put_if(URL_NAMESPACE, key, answer, || {
+            lock(cache).get(key).is_some_and(|e| e.current(token))
+        });
+    }
+    let mut cache = lock(cache);
+    if let Some(entry) = cache.get_mut(key).filter(|e| e.current(token)) {
+        entry.resolving = None;
+        entry.revalidate = false;
+        if let Some(url) = url {
+            token.hold(&entry.set_url(key, url));
+        } else if stale.is_none() {
             entry.retry_after =
                 Some(Instant::now() + if failed { FAILURE_RETRY } else { NEGATIVE_TTL });
-            // Only a clean miss is an answer; a failure says nothing about the coin.
-            if !failed {
-                store.put(URL_NAMESPACE, key, &None::<String>);
-            }
         }
     }
 }
@@ -403,52 +466,74 @@ fn is_plausible_symbol(symbol: &str) -> bool {
 
 // MARK: Symbol lookups (search, static set)
 
+// The per-symbol lock serializes searches. A cleared map drops its
+// reference, so even a late answer cannot replace a new search.
+type Lookups = Mutex<HashMap<String, Arc<Mutex<Option<Lookup>>>>>;
+
 enum Lookup {
-    Pending,
-    /// The answer, and when to ask again if it was none.
-    Done(Option<String>, Instant),
+    Found(Resident<String>),
+    Miss { retry_after: Instant, failed: bool },
 }
 
-fn symbol_lookups() -> &'static Mutex<HashMap<String, Lookup>> {
-    static LOOKUPS: OnceLock<Mutex<HashMap<String, Lookup>>> = OnceLock::new();
-    LOOKUPS.get_or_init(|| Mutex::new(HashMap::new()))
+fn symbol_lookups() -> &'static Lookups {
+    static LOOKUPS: OnceLock<Lookups> = OnceLock::new();
+    LOOKUPS.get_or_init(Default::default)
 }
 
-/// CoinGecko search, then the static set, once per base symbol: a hundred markets of one coin
-/// share a single search, the others wait for it. Also reports whether a step failed.
 fn resolve_symbol(symbol: &str) -> (Option<String>, bool) {
-    loop {
-        {
-            let Ok(mut lookups) = symbol_lookups().lock() else {
-                return (None, true);
-            };
-            match lookups.get(symbol) {
-                Some(Lookup::Done(url, _)) if url.is_some() => {
-                    return (url.clone(), false);
-                }
-                Some(Lookup::Done(None, retry_after)) if Instant::now() < *retry_after => {
-                    return (None, false);
-                }
-                Some(Lookup::Pending) => {}
-                _ => {
-                    lookups.insert(symbol.to_owned(), Lookup::Pending);
-                    break;
-                }
+    search_once(symbol_lookups(), symbol, || {
+        let searched = coingecko_search_icon(symbol);
+        let failed = searched.is_err();
+        let found = searched.ok().flatten().or_else(|| static_icon(symbol));
+        let failed = failed && found.is_none();
+        (found, failed)
+    })
+}
+
+fn search_once(
+    cache: &Lookups,
+    symbol: &str,
+    search: impl FnOnce() -> (Option<String>, bool),
+) -> (Option<String>, bool) {
+    let slot = {
+        let mut slots = lock(cache);
+        if slots.len() >= MAX_CACHE_ENTRIES && !slots.contains_key(symbol) {
+            // A shared slot is in use. Never split a live flight.
+            if let Some(old) = slots
+                .iter()
+                .find(|(_, v)| Arc::strong_count(v) == 1)
+                .map(|(k, _)| k.clone())
+            {
+                slots.remove(&old);
             }
         }
-        std::thread::sleep(Duration::from_millis(150));
-    }
-    let searched = coingecko_search_icon(symbol);
-    let found = match &searched {
-        Ok(Some(url)) => Some(url.clone()),
-        _ => static_icon(symbol),
+        slots.entry(symbol.to_owned()).or_default().clone()
     };
-    // A failed search leaves the answer open: retried soon, not after a day.
-    let failed = found.is_none() && searched.is_err();
-    if let Ok(mut lookups) = symbol_lookups().lock() {
-        let retry_after = Instant::now() + if failed { FAILURE_RETRY } else { NEGATIVE_TTL };
-        lookups.insert(symbol.to_owned(), Lookup::Done(found.clone(), retry_after));
+    let mut answer = lock(&slot);
+    match &*answer {
+        Some(Lookup::Found(url)) => {
+            if let Some(url) = url.get() {
+                return (Some((*url).clone()), false);
+            }
+        }
+        Some(Lookup::Miss {
+            retry_after,
+            failed,
+        }) if Instant::now() < *retry_after => return (None, *failed),
+        _ => {}
     }
+    let (found, failed) = search();
+    *answer = Some(match &found {
+        Some(url) => Lookup::Found(memory().keep(
+            CacheClass::Text,
+            url.len() + symbol.len() + size_of::<Lookup>(),
+            Arc::new(url.clone()),
+        )),
+        None => Lookup::Miss {
+            retry_after: Instant::now() + if failed { FAILURE_RETRY } else { NEGATIVE_TTL },
+            failed,
+        },
+    });
     (found, failed)
 }
 
@@ -625,7 +710,10 @@ mod tests {
 
     fn seeded(store: &LookupCache) -> Entry {
         let mut entry = Entry::default();
-        seed(&mut entry, "binance:btcusdt", store);
+        entry.seed(
+            "binance:btcusdt",
+            store.get(URL_NAMESPACE, "binance:btcusdt", URL_TTL),
+        );
         entry
     }
 
@@ -634,13 +722,19 @@ mod tests {
         let (store, clock) = store();
         store.put(URL_NAMESPACE, "binance:btcusdt", &Some("https://x/btc.png"));
         let entry = seeded(&store);
-        assert_eq!(entry.url.as_deref(), Some("https://x/btc.png"));
-        assert!(!entry.revalidate && entry.seeded);
+        assert_eq!(
+            entry.url().as_deref().map(String::as_str),
+            Some("https://x/btc.png")
+        );
+        assert!(!entry.revalidate);
 
         // Past `URL_TTL` it still shows, and is looked up again behind it.
         clock.fetch_add(31 * DAY_MS, Ordering::Relaxed);
         let entry = seeded(&store);
-        assert_eq!(entry.url.as_deref(), Some("https://x/btc.png"));
+        assert_eq!(
+            entry.url().as_deref().map(String::as_str),
+            Some("https://x/btc.png")
+        );
         assert!(entry.revalidate);
     }
 
@@ -669,30 +763,38 @@ mod tests {
         assert!(entry.url.is_none() && entry.retry_after.is_none() && !entry.revalidate);
     }
 
+    fn resolve_test(store: &LookupCache, key: &str, found: Option<String>, failed: bool) -> Entry {
+        let cache = Mutex::default();
+        let (_, token) = begin(&cache, store, key);
+        load(&cache, store, key, &token.unwrap(), || (found, failed));
+        cache.into_inner().unwrap().remove(key).unwrap()
+    }
+
     #[test]
     fn a_found_artwork_is_stored_and_a_clean_miss_too_but_a_failure_is_not() {
         let (store, _) = store();
-        let mut found = Entry::default();
-        finish(
-            &mut found,
-            "k:found",
-            Some("https://x/a.png".into()),
-            false,
-            &store,
+        let url = "https://x/a.png";
+        let found = resolve_test(&store, "k:found", Some(url.into()), false);
+        assert_eq!(found.url().as_deref().map(String::as_str), Some(url));
+        assert_eq!(
+            store
+                .get::<Option<String>>(URL_NAMESPACE, "k:found", URL_TTL)
+                .unwrap()
+                .value
+                .as_deref(),
+            Some(url)
         );
-        assert_eq!(found.url.as_deref(), Some("https://x/a.png"));
-        let hit = store.get::<Option<String>>(URL_NAMESPACE, "k:found", URL_TTL);
-        assert_eq!(hit.unwrap().value.as_deref(), Some("https://x/a.png"));
-
-        let mut missed = Entry::default();
-        finish(&mut missed, "k:missed", None, false, &store);
-        assert!(missed.retry_after.is_some());
-        let hit = store.get::<Option<String>>(URL_NAMESPACE, "k:missed", URL_TTL);
-        assert_eq!(hit.unwrap().value, None);
-
-        let mut failed = Entry::default();
-        finish(&mut failed, "k:failed", None, true, &store);
-        assert!(failed.retry_after.is_some(), "retried soon");
+        let missed = resolve_test(&store, "k:missed", None, false);
+        assert!(missed.waiting());
+        assert!(
+            store
+                .get::<Option<String>>(URL_NAMESPACE, "k:missed", URL_TTL)
+                .unwrap()
+                .value
+                .is_none()
+        );
+        let failed = resolve_test(&store, "k:failed", None, true);
+        assert!(failed.waiting());
         assert!(
             store
                 .get::<Option<String>>(URL_NAMESPACE, "k:failed", URL_TTL)
@@ -702,65 +804,109 @@ mod tests {
 
     #[test]
     fn re_resolving_a_stored_artwork_that_now_finds_nothing_keeps_showing_it() {
-        let (store, _) = store();
-        let mut entry = Entry {
-            url: Some("https://x/old.png".into()),
-            revalidate: true,
-            resolving: true,
-            ..Entry::default()
-        };
-        finish(&mut entry, "k:old", None, false, &store);
-        assert_eq!(entry.url.as_deref(), Some("https://x/old.png"));
-        assert!(!entry.revalidate && !entry.resolving);
-        assert!(
+        let (store, clock) = store();
+        let old = "https://x/old.png";
+        store.put(URL_NAMESPACE, "k:old", &Some(old));
+        clock.fetch_add(31 * DAY_MS, Ordering::Relaxed);
+        let cache = Mutex::default();
+        let (url, token) = begin(&cache, &store, "k:old");
+        assert_eq!(url.as_deref().map(String::as_str), Some(old));
+        load(&cache, &store, "k:old", &token.unwrap(), || (None, false));
+        let (url, token) = begin(&cache, &store, "k:old");
+        assert_eq!(url.as_deref().map(String::as_str), Some(old));
+        assert!(token.is_none());
+        assert_eq!(
             store
-                .get::<Option<String>>(URL_NAMESPACE, "k:old", URL_TTL)
-                .is_none(),
-            "the stored artwork is not overwritten by a miss"
+                .get::<String>(URL_NAMESPACE, "k:old", URL_TTL)
+                .unwrap()
+                .value,
+            old
         );
-
-        finish(
-            &mut entry,
-            "k:old",
-            Some("https://x/new.png".into()),
-            false,
-            &store,
+        let updated = resolve_test(&store, "k:old", Some("https://x/new.png".into()), false);
+        assert_eq!(
+            updated.url().as_deref().map(String::as_str),
+            Some("https://x/new.png")
         );
-        assert_eq!(entry.url.as_deref(), Some("https://x/new.png"));
     }
 
     #[test]
     fn the_first_look_does_not_resolve_what_is_already_stored() {
-        // The global store is memory-only under test: this is the public path end to end.
-        let cache_key = key(DataSource::Binance, "PERSISTEDTESTUSDT");
-        lookup::shared().put(URL_NAMESPACE, &cache_key, &Some("https://x/p.png"));
+        let (store, _) = store();
+        let cache = Mutex::default();
+        store.put(URL_NAMESPACE, "key", &Some("https://x/p.png"));
+        let (url, token) = begin(&cache, &store, "key");
+        assert_eq!(url.as_deref().map(String::as_str), Some("https://x/p.png"));
+        assert!(token.is_none());
+    }
+
+    #[test]
+    fn a_cold_frame_uses_the_stored_answer_on_the_worker_and_clearing_retires_the_job() {
+        let (store, _) = store();
+        let cache = Mutex::default();
+        let (_, token) = begin(&cache, &store, "key");
+        let (wake, count) = crate::service::notify::counting::counter();
+        let mut display = display::Window::default();
+        display.begin(wake);
+        assert!(begin(&cache, &store, "key").1.is_none(), "only one worker");
+        display.end();
+        let token = token.unwrap();
+        store.put(URL_NAMESPACE, "key", &Some("https://x/a.png"));
+        load(&cache, &store, "key", &token, || {
+            panic!("unnecessary lookup")
+        });
+        token.wake();
+        assert_eq!(count.load(Ordering::SeqCst), 1);
         assert_eq!(
-            get_url(DataSource::Binance, "PERSISTEDTESTUSDT").as_deref(),
-            Some("https://x/p.png")
+            begin(&cache, &store, "key")
+                .0
+                .as_deref()
+                .map(String::as_str),
+            Some("https://x/a.png")
         );
-        request(DataSource::Binance, "PERSISTEDTESTUSDT");
-        let guard = cache().lock().unwrap();
-        // (Another test may have cleared the map meanwhile; either way nothing is resolving.)
-        assert!(
-            !guard.get(&cache_key).is_some_and(|entry| entry.resolving),
-            "no lookup was started"
+        let (_, token) = begin(&cache, &store, "other");
+        load(&cache, &store, "other", &token.unwrap(), || {
+            lock(&cache).clear();
+            assert!(begin(&cache, &store, "other").1.is_some());
+            (Some("old".into()), false)
+        });
+        assert!(store.get_value(URL_NAMESPACE, "other", URL_TTL).is_none());
+        let entry = &lock(&cache)["other"];
+        assert!(entry.resolving.is_some() && entry.url().is_none());
+    }
+
+    #[test]
+    fn a_failed_coin_lookup_is_never_promoted_to_a_persistent_miss() {
+        let cache = Lookups::default();
+        assert_eq!(search_once(&cache, "test", || (None, true)), (None, true));
+        assert_eq!(
+            search_once(&cache, "test", || panic!("retried early")),
+            (None, true)
         );
+        assert_eq!(
+            search_once(&cache, "ok", || (Some("url".into()), false)),
+            (Some("url".into()), false)
+        );
+        assert_eq!(
+            search_once(&cache, "ok", || panic!("not shared")),
+            (Some("url".into()), false)
+        );
+        search_once(&cache, "old", || {
+            lock(&cache).clear();
+            (Some("old".into()), false)
+        });
+        assert!(lock(&cache).is_empty());
     }
 
     #[test]
     fn artwork_once_stored_for_a_grain_is_no_longer_shown() {
         for (market, shown) in [("CORN_USD", false), ("BTC_USD", true)] {
-            let cache_key = key(DataSource::Oanda, market);
-            cache().lock().unwrap().insert(
-                cache_key,
-                Entry {
-                    url: Some("https://x/coin.png".into()),
-                    seeded: true,
-                    ..Entry::default()
-                },
-            );
+            let key = key(DataSource::Oanda, market);
+            let mut entry = Entry::default();
+            let _pin = entry.set_url(&key, "https://x/coin.png".into());
+            let held = Mutex::new(HashMap::from([(key.clone(), entry)]));
+            let (store, _) = store();
             assert_eq!(
-                get_url(DataSource::Oanda, market).is_some(),
+                cached(DataSource::Oanda, market, &held, &store).0.is_some(),
                 shown,
                 "{market}"
             );
@@ -769,17 +915,10 @@ mod tests {
 
     #[test]
     fn clearing_memory_forgets_what_was_resolved() {
-        let cache_key = key(DataSource::Binance, "CLEARTESTUSDT");
-        cache().lock().unwrap().insert(
-            cache_key.clone(),
-            Entry {
-                url: Some("https://x/c.png".into()),
-                seeded: true,
-                ..Entry::default()
-            },
-        );
+        let key = key(DataSource::Binance, "CLEARTESTUSDT");
+        lock(cache()).insert(key.clone(), Entry::default());
         clear_memory();
-        assert!(!cache().lock().unwrap().contains_key(&cache_key));
+        assert!(!lock(cache()).contains_key(&key));
     }
 
     #[test]
@@ -901,7 +1040,7 @@ mod tests {
         map.insert(
             "inflight".to_owned(),
             Entry {
-                resolving: true,
+                resolving: Some(Arc::new(display::requested())),
                 ..Entry::default()
             },
         );

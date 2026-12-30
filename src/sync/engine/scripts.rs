@@ -4,7 +4,7 @@
 use crate::store::Store;
 use crate::store::sync::Reconciled;
 use crate::sync::record::policy::EntityKind;
-use crate::sync::record::project::{Projected, project_script};
+use crate::sync::record::project::{Projected, ScriptSnapshot, project_script};
 use crate::sync::record::scripts::{ScriptCache, ScriptSink};
 use std::collections::HashMap;
 
@@ -17,15 +17,38 @@ pub fn scan_scripts(
     sink: &mut dyn ScriptSink,
     cache: &ScriptCache,
 ) -> rusqlite::Result<Reconciled> {
+    if store
+        .disabled_categories()
+        .contains(&crate::sync::record::policy::Category::Scripts)
+    {
+        return Ok(Reconciled::default());
+    }
     let Ok(scripts) = sink.all() else {
         return Ok(Reconciled::default());
     };
+    queue_scripts(store, sink, cache, &scripts)
+}
+
+/// A scheduled scan reads files before acquiring the shared database handle.
+pub(crate) fn queue_scripts(
+    store: &Store,
+    sink: &dyn ScriptSink,
+    cache: &ScriptCache,
+    scripts: &[ScriptSnapshot],
+) -> rusqlite::Result<Reconciled> {
     let current: HashMap<String, Projected> = scripts
         .iter()
         .map(|script| (script.id.clone(), project_script(script)))
         .collect();
+    // Keep the previous snapshot available to the uploader until every
+    // corresponding outbox change has succeeded.
+    let done = store.in_transaction(|| {
+        store.reconcile_kind_with_deletions(EntityKind::Script, &current, |id| {
+            sink.can_confirm_deletion(id)
+        })
+    })?;
     if let Ok(mut shared) = cache.lock() {
-        *shared = current.clone();
+        *shared = current;
     }
-    store.reconcile_kind(EntityKind::Script, &current)
+    Ok(done)
 }

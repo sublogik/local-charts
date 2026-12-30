@@ -76,7 +76,8 @@ pub fn show(
     }
     let range = range_of(timeline);
     let mut result = None;
-    sheet::show(ctx, egui::Id::unique("start-replay"), 400.0, |ui| {
+    let sheet_id = egui::Id::unique("start-replay");
+    let (_, escaped) = sheet::show_escapable(ctx, sheet_id, 400.0, |ui| {
         egui::Frame::new()
             .inner_margin(egui::Margin::same(20))
             .show(ui, |ui| {
@@ -115,7 +116,7 @@ pub fn show(
                 }
             });
     });
-    if result.is_none() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+    if result.is_none() && escaped {
         result = Some(ReplayDateSheetResult::Cancel);
     }
     state.open = result.is_none();
@@ -453,6 +454,20 @@ fn random_unit() -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_covered_date_picker_waits_for_its_own_escape() {
+        let mut state = ReplayDateSheetState::default();
+        let timeline = [1_700_000_000_000, 1_700_000_060_000];
+        state.open(&timeline);
+        crate::ui::kit::sheet::under_another_sheet(
+            "min-replay-date",
+            egui::vec2(960.0, 620.0),
+            |ctx| {
+                assert!(show(ctx, &mut state, &timeline).is_none());
+            },
+        );
+    }
 
     #[test]
     fn escape_out_of_a_number_is_not_the_sheets_too() {

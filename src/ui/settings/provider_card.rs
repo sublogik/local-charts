@@ -300,6 +300,10 @@ pub fn provider_card(
         }
     } else if head.clicked() {
         *open = Some(!is_open);
+        if is_open && form.autosave.is_pending() {
+            // The fields go with the fold, so none of them can say that it was left.
+            form.autosave.touch();
+        }
     }
     if is_open {
         inner.add_space(12.0);

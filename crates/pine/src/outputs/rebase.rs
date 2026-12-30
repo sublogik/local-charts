@@ -58,7 +58,7 @@ impl BarMap {
     }
 
     /// Whether the first `run_bars` bars of the run are all of the chart's, each in its place.
-    fn is_identity(&self, run_bars: usize) -> bool {
+    pub fn is_identity(&self, run_bars: usize) -> bool {
         let first = self.shared[0];
         run_bars == self.bar_count && first.run == 0 && first.chart == 0 && first.len >= run_bars
     }
@@ -194,8 +194,12 @@ impl VisualOutput {
             precision,
         } = self;
         for plot in &mut plots {
-            map.series_ahead(&mut plot.values, &mut plot.ahead.values, run_bars);
-            map.series_ahead(&mut plot.colors, &mut plot.ahead.colors, run_bars);
+            let mut values = plot.values.to_vec();
+            let mut colors = plot.colors.to_vec();
+            map.series_ahead(&mut values, &mut plot.ahead.values, run_bars);
+            map.series_ahead(&mut colors, &mut plot.ahead.colors, run_bars);
+            plot.values = values.into();
+            plot.colors = colors.into();
             map.drawn_from(&mut plot.drawn_from);
         }
         for marker in &mut markers {

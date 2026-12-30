@@ -1,13 +1,13 @@
 //! Reading and settling the outbox: what is due, the live entity an entry uploads, the cloud's
 //! acknowledgements, retries, and the held large deletes the user confirms or drops.
 
-use super::CloudVersion;
+use super::{CATEGORY_OFF, CloudVersion};
+use crate::clock::now_ms;
 use crate::store::Store;
-use crate::sync::record::policy::EntityKind;
-use crate::sync::record::project::{
-    Projected, project_row_in, project_setting, project_transaction,
-};
+use crate::sync::record::policy::{EntityKind, category_of};
+use crate::sync::record::project::{Projected, project_row_in, project_transaction};
 use rusqlite::{OptionalExtension, params};
+use std::collections::HashSet;
 
 /// The longest an entry waits before it is tried again, whatever the server asked for.
 pub const LONGEST_WAIT_MS: i64 = 24 * 60 * 60 * 1_000;
@@ -48,6 +48,9 @@ pub enum OutboxState {
 
 /// The outbox note on an edit that is waiting to be merged with the cloud's newer version.
 pub const OUTBOX_MERGING: &str = "merging with the cloud";
+/// The error on an edit of something the cloud no longer has: it waits until what became of that
+/// has been fetched.
+pub const OUTBOX_UNKNOWN: &str = "no longer in the cloud";
 
 /// The result of loading an outbox entry's live entity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,19 +73,65 @@ const SYNC_REVIVED: &str = "sync.revived_portfolios";
 /// The transactions whose deletes were queued when one of those was brought back. Named rather
 /// than counted by queue position, which changes when a delete is sent again.
 const SYNC_REVIVED_DELETES: &str = "sync.revived_deletes";
+/// The same for layouts and the drawings shared on their charts, which name their layout only
+/// inside their record as well.
+const SYNC_REVIVED_LAYOUTS: &str = "sync.revived_layouts";
+const SYNC_REVIVED_SHARED: &str = "sync.revived_shared";
+
+/// Monotonic local sequence for ordering upload acknowledgements against deferred remote deletions
+/// independently of wall-clock jumps.
+const SYNC_EVENT_SEQ: &str = "sync.event_seq";
 
 impl Store {
+    /// How many changes are to be sent, held and blocked, without those of a category that is off:
+    /// they wait until it is on again. The status line only needs counts. Avoid allocating and
+    /// sorting the whole outbox while offline or importing a large workspace.
+    pub(crate) fn outbox_counts(&self) -> rusqlite::Result<(usize, usize, usize)> {
+        if !self.disabled_categories().is_empty() {
+            let mut counts = (0, 0, 0);
+            for row in self.outbox_enabled()? {
+                match row.state {
+                    OutboxState::Pending => counts.0 += 1,
+                    OutboxState::Held => counts.1 += 1,
+                    OutboxState::Blocked => counts.2 += 1,
+                }
+            }
+            return Ok(counts);
+        }
+        self.connection.prepare_cached(
+            "SELECT count(*) FILTER(WHERE state = 'pending'), count(*) FILTER(WHERE state = 'held'),
+                count(*) FILTER(WHERE state = 'blocked') FROM sync_outbox"
+        )?.query_row([], |row| Ok((row.get::<_, i64>(0)? as usize, row.get::<_, i64>(1)? as usize, row.get::<_, i64>(2)? as usize)))
+    }
+
     /// Everything waiting to upload, oldest first.
     pub fn outbox(&self) -> rusqlite::Result<Vec<OutboxRow>> {
         self.outbox_where("1 = 1", [])
     }
 
-    /// Pending entries whose retry time has come, oldest first.
+    /// [`outbox`](Self::outbox) without what belongs to a category that is off.
+    pub fn outbox_enabled(&self) -> rusqlite::Result<Vec<OutboxRow>> {
+        Ok(self.without_disabled(self.outbox()?))
+    }
+
+    fn without_disabled(&self, mut rows: Vec<OutboxRow>) -> Vec<OutboxRow> {
+        let off = self.disabled_categories();
+        rows.retain(|row| !off.contains(&category_of(row.kind, &row.sync_id)));
+        rows
+    }
+
+    /// Pending entries whose retry time has come, oldest first. Not those of a category that was
+    /// switched off after they were queued. The deletes come together, once none of them has to
+    /// wait: a layout and what was on it are deleted as one, or a device that sees only a part keeps
+    /// the rest.
     pub fn outbox_due(&self, now_ms: i64) -> rusqlite::Result<Vec<OutboxRow>> {
-        self.outbox_where(
-            "state = 'pending' AND (next_attempt_ms IS NULL OR next_attempt_ms <= ?1)",
+        let due = self.outbox_where(
+            "state = 'pending' AND (next_attempt_ms IS NULL OR next_attempt_ms <= ?1)
+                AND (op != 'delete' OR NOT EXISTS (SELECT 1 FROM sync_outbox
+                    WHERE op = 'delete' AND state = 'pending' AND next_attempt_ms > ?1))",
             [now_ms],
-        )
+        )?;
+        Ok(self.without_disabled(due))
     }
 
     fn outbox_where<P: rusqlite::Params>(
@@ -161,6 +210,9 @@ impl Store {
         let ids = self.id_space();
         let pick = |table: &str, id: &str, payload: Option<String>| {
             payload
+                .filter(|payload| {
+                    table == crate::store::asset_store::TABLE || super::row_decodes(table, payload)
+                })
                 .into_iter()
                 .flat_map(|payload| project_row_in(ids, table, id, &payload))
                 .find(|entity| entity.kind == kind && entity.sync_id == sync_id)
@@ -170,6 +222,7 @@ impl Store {
             EntityKind::PaperAccount => {
                 let local = ids.to_local_string(sync_id);
                 self.paper_parts(&local)?
+                    .filter(super::paper_parts_decodes)
                     .and_then(|parts| crate::sync::record::paper::project(ids, parts))
             }
             EntityKind::Portfolio => {
@@ -179,6 +232,7 @@ impl Store {
             EntityKind::PortfolioTransaction => {
                 let local = ids.to_local_string(sync_id);
                 by_id("portfolio_transaction", &local)?
+                    .filter(|payload| super::row_decodes("portfolio_transaction", payload))
                     .and_then(|payload| project_transaction(ids, &local, &payload))
             }
             EntityKind::SyncedDrawing => {
@@ -202,6 +256,7 @@ impl Store {
                     })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 rows.into_iter()
+                    .filter(|(_, payload)| super::row_decodes("watchlist", payload))
                     .flat_map(|(id, payload)| project_row_in(ids, "watchlist", &id, &payload))
                     .find(|entity| entity.sync_id == sync_id)
             }
@@ -227,10 +282,51 @@ impl Store {
                         |row| row.get(0),
                     )
                     .optional()?;
-                value.and_then(|value| project_setting(sync_id, &value))
+                self.project_local_setting(sync_id, value.as_deref())?
             }
         };
         Ok(found.map_or(Load::Gone, Load::Found))
+    }
+
+    /// Drops a queued delete for an entity whose local row is still present but unreadable to this
+    /// version, and restores `sync_entity.deleted = 0` so a legacy reconcile delete cannot erase
+    /// the cloud copy after an upgrade.
+    pub fn cancel_unreadable_delete(
+        &self,
+        kind: EntityKind,
+        sync_id: &str,
+        seq: Option<i64>,
+    ) -> rusqlite::Result<()> {
+        self.in_transaction(|| {
+            match seq {
+                Some(seq) => {
+                    self.connection.execute(
+                        "DELETE FROM sync_outbox WHERE seq = ?1 AND op = 'delete'",
+                        [seq],
+                    )?;
+                }
+                None => {
+                    self.connection.execute(
+                        "DELETE FROM sync_outbox
+                         WHERE entity_type = ?1 AND sync_id = ?2 AND op = 'delete'",
+                        params![kind.prefix(), sync_id],
+                    )?;
+                }
+            }
+            self.connection.execute(
+                "UPDATE sync_entity SET deleted = 0, deleted_ms = NULL
+                 WHERE entity_type = ?1 AND sync_id = ?2 AND deleted = 1",
+                params![kind.prefix(), sync_id],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Allocates the next monotonic local sync event sequence number.
+    pub fn next_sync_event_seq(&self) -> rusqlite::Result<i64> {
+        let next = self.setting_strict::<i64>(SYNC_EVENT_SEQ)?.unwrap_or(0) + 1;
+        self.set_setting(SYNC_EVENT_SEQ, &next)?;
+        Ok(next)
     }
 
     /// The cloud accepted an upload. Records what the cloud now holds, then removes the outbox
@@ -245,9 +341,10 @@ impl Store {
         now_ms: i64,
     ) -> rusqlite::Result<()> {
         self.in_transaction(|| {
+            let ack_seq = self.next_sync_event_seq()?;
             self.connection.execute(
                 "UPDATE sync_entity SET synced_hash = ?3, system_fields = ?4, cloud_modified_ms = ?5,
-                    server_modified_ms = ?6
+                    server_modified_ms = ?6, unanswered = NULL, ack_seq = ?7
                  WHERE entity_type = ?1 AND sync_id = ?2",
                 params![
                     kind.prefix(),
@@ -255,7 +352,8 @@ impl Store {
                     sent_hash,
                     version.system_fields,
                     now_ms,
-                    version.server_modified_ms
+                    version.server_modified_ms,
+                    ack_seq
                 ],
             )?;
             self.connection
@@ -284,7 +382,7 @@ impl Store {
                 _ => {
                     self.connection.execute(
                         "UPDATE sync_entity SET synced_hash = NULL, system_fields = NULL,
-                            server_modified_ms = NULL
+                            server_modified_ms = NULL, ack_seq = NULL
                          WHERE entity_type = ?1 AND sync_id = ?2",
                         params![kind.prefix(), sync_id],
                     )?;
@@ -313,64 +411,81 @@ impl Store {
     ///
     /// What was deleted along with it is gone from this Mac, so it comes back too, by fetching
     /// everything again ([`SYNC_REFETCH`]). A layout's drawings are named by their ids and their
-    /// deletes go now; a transaction names its portfolio only inside its record, so its delete
-    /// goes when that record is fetched ([`SYNC_REVIVED`]).
+    /// deletes go now; a transaction names its portfolio only inside its record, and a shared
+    /// drawing its layout, so its delete goes when that record is fetched ([`SYNC_REVIVED`]).
     pub fn withdraw_delete(&self, kind: EntityKind, sync_id: &str) -> rusqlite::Result<()> {
         self.in_transaction(|| {
             if !self.delete_queued(kind, sync_id)? {
                 return Ok(());
             }
             self.cancel_outbox(kind, sync_id)?;
-            let children = |prefix: &str, matching: String| {
-                self.connection.query_row(
-                    "SELECT COUNT(*) FROM sync_outbox
-                     WHERE entity_type = ?1 AND op = 'delete' AND sync_id LIKE ?2",
-                    params![prefix, matching],
-                    |row| row.get::<_, i64>(0),
-                )
-            };
             match kind {
                 EntityKind::Layout => {
                     let prefix = EntityKind::LayoutDrawing.prefix();
                     let matching = format!("{sync_id}.%");
-                    if children(prefix, matching.clone())? > 0 {
-                        self.connection.execute(
-                            "DELETE FROM sync_outbox
-                             WHERE entity_type = ?1 AND op = 'delete' AND sync_id LIKE ?2",
-                            params![prefix, matching],
-                        )?;
+                    let withdrawn = self.connection.execute(
+                        "DELETE FROM sync_outbox
+                         WHERE entity_type = ?1 AND op = 'delete' AND sync_id LIKE ?2",
+                        params![prefix, matching],
+                    )?;
+                    if withdrawn > 0 {
+                        self.owe_refetch()?;
+                    }
+                    let shared = self.queued_deletes(EntityKind::SyncedDrawing)?;
+                    if !shared.is_empty() {
+                        self.add_revived(SYNC_REVIVED_LAYOUTS, vec![sync_id.to_string()])?;
+                        self.add_revived(SYNC_REVIVED_SHARED, shared)?;
                         self.owe_refetch()?;
                     }
                 }
                 EntityKind::Portfolio => {
-                    let prefix = EntityKind::PortfolioTransaction.prefix();
-                    if children(prefix, "%".into())? > 0 {
-                        let mut revived = self.revived_portfolios();
-                        revived.push(sync_id.to_string());
-                        self.set_setting(SYNC_REVIVED, &revived)?;
-                        let mut deletes: Vec<String> =
-                            self.setting(SYNC_REVIVED_DELETES).unwrap_or_default();
-                        let mut queued = self.connection.prepare(
-                            "SELECT sync_id FROM sync_outbox
-                             WHERE entity_type = ?1 AND op = 'delete'",
-                        )?;
-                        for id in queued.query_map([prefix], |row| row.get(0))? {
-                            deletes.push(id?);
-                        }
-                        self.set_setting(SYNC_REVIVED_DELETES, &deletes)?;
+                    let transactions = self.queued_deletes(EntityKind::PortfolioTransaction)?;
+                    if !transactions.is_empty() {
+                        self.add_revived(SYNC_REVIVED, vec![sync_id.to_string()])?;
+                        self.add_revived(SYNC_REVIVED_DELETES, transactions)?;
                         self.owe_refetch()?;
                     }
                 }
+                // Back: deleted again, that is a delete like any other.
                 EntityKind::PortfolioTransaction => {
-                    if let Some(mut deletes) = self.setting::<Vec<String>>(SYNC_REVIVED_DELETES) {
-                        deletes.retain(|id| id != sync_id);
-                        self.set_setting(SYNC_REVIVED_DELETES, &deletes)?;
-                    }
+                    self.drop_revived(SYNC_REVIVED_DELETES, sync_id)?;
                 }
+                EntityKind::SyncedDrawing => self.drop_revived(SYNC_REVIVED_SHARED, sync_id)?,
                 _ => {}
             }
             Ok(())
         })
+    }
+
+    fn queued_deletes(&self, kind: EntityKind) -> rusqlite::Result<Vec<String>> {
+        self.connection
+            .prepare("SELECT sync_id FROM sync_outbox WHERE entity_type = ?1 AND op = 'delete'")?
+            .query_map([kind.prefix()], |row| row.get(0))?
+            .collect()
+    }
+
+    fn add_revived(&self, setting: &str, ids: Vec<String>) -> rusqlite::Result<()> {
+        let mut all: Vec<String> = self.setting(setting).unwrap_or_default();
+        all.extend(ids);
+        self.set_setting(setting, &all)
+    }
+
+    fn drop_revived(&self, setting: &str, id: &str) -> rusqlite::Result<()> {
+        if let Some(mut ids) = self.setting::<Vec<String>>(setting) {
+            ids.retain(|held| held != id);
+            self.set_setting(setting, &ids)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the delete queued for the shared `drawing` on `layout` was waiting when the layout
+    /// was brought back. As [`Self::revival_covers`].
+    pub fn layout_revival_covers(&self, layout: &str, drawing: &str) -> bool {
+        let names = |setting: &str, id: &str| {
+            let ids: Vec<String> = self.setting(setting).unwrap_or_default();
+            ids.iter().any(|held| held == id)
+        };
+        names(SYNC_REVIVED_LAYOUTS, layout) && names(SYNC_REVIVED_SHARED, drawing)
     }
 
     pub fn revived_portfolios(&self) -> Vec<String> {
@@ -404,11 +519,63 @@ impl Store {
         self.in_transaction(|| {
             if self.refetch_owed() == served {
                 self.remove_setting(SYNC_REFETCH)?;
-                self.remove_setting(SYNC_REVIVED)?;
-                self.remove_setting(SYNC_REVIVED_DELETES)?;
+                self.settle_revived_shared()?;
+                self.finish_revival(
+                    SYNC_REVIVED,
+                    SYNC_REVIVED_DELETES,
+                    EntityKind::PortfolioTransaction,
+                )?;
+                self.finish_revival(
+                    SYNC_REVIVED_LAYOUTS,
+                    SYNC_REVIVED_SHARED,
+                    EntityKind::SyncedDrawing,
+                )?;
             }
             Ok(())
         })
+    }
+
+    /// Forgets what was brought back, but for the `children` that were handed over while their
+    /// category was off: they are applied when it is on again, and are to be known then.
+    fn finish_revival(
+        &self,
+        parents: &str,
+        children: &str,
+        kind: EntityKind,
+    ) -> rusqlite::Result<()> {
+        let mut waiting: Vec<String> = self.setting(children).unwrap_or_default();
+        if !waiting.is_empty() {
+            let held: HashSet<String> = self
+                .inbox()?
+                .into_iter()
+                .filter(|record| record.reason == CATEGORY_OFF)
+                .map(|record| record.record_name)
+                .collect();
+            waiting.retain(|id| held.contains(&format!("{}.{id}", kind.prefix())));
+        }
+        if waiting.is_empty() {
+            self.remove_setting(parents)?;
+            return self.remove_setting(children);
+        }
+        self.set_setting(children, &waiting)
+    }
+
+    /// Shared drawings whose delete was waiting when their layout came back, and that the cloud
+    /// does not have (yet): there is nothing to delete, and whoever brought the layout back may
+    /// still be sending them.
+    fn settle_revived_shared(&self) -> rusqlite::Result<()> {
+        let kind = EntityKind::SyncedDrawing;
+        let waiting: Vec<String> = self.setting(SYNC_REVIVED_SHARED).unwrap_or_default();
+        for id in waiting {
+            let held = self
+                .entity_meta(kind, &id)?
+                .is_some_and(|meta| meta.system_fields.is_some());
+            if !held && self.delete_queued(kind, &id)? {
+                self.tombstone_entity(kind, &id, &id, now_ms())?;
+                self.cancel_outbox(kind, &id)?;
+            }
+        }
+        Ok(())
     }
 
     /// An upload failed and will be retried at `next_attempt_ms`.
@@ -468,6 +635,18 @@ impl Store {
                 )?;
             }
             Ok(())
+        })
+    }
+
+    /// The cloud no longer has what this edit was made to. It goes again only after a fetch asked
+    /// for from now on.
+    pub fn await_news_of(&self, seq: i64) -> rusqlite::Result<()> {
+        self.in_transaction(|| {
+            self.connection.execute(
+                "UPDATE sync_outbox SET next_attempt_ms = NULL, last_error = ?2 WHERE seq = ?1",
+                params![seq, OUTBOX_UNKNOWN],
+            )?;
+            self.renumber_outbox(&[seq])
         })
     }
 
@@ -544,9 +723,11 @@ impl Store {
         sync_id: &str,
     ) -> rusqlite::Result<Option<OutboxRow>> {
         Ok(self
-            .outbox()?
-            .into_iter()
-            .find(|row| row.kind == kind && row.sync_id == sync_id))
+            .outbox_where(
+                "entity_type = ?1 AND sync_id = ?2",
+                params![kind.prefix(), sync_id],
+            )?
+            .pop())
     }
 
     pub fn cancel_outbox(&self, kind: EntityKind, sync_id: &str) -> rusqlite::Result<()> {

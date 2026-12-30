@@ -26,8 +26,11 @@ fn keys_are_stable() {
         "coinmarketcap",
         "schwab",
         "massive",
+        "finnhub",
         "ibkr-desktop",
         "metatrader",
+        "ibkr-flex",
+        "phone-link",
         "icloud-sync",
         "tradingview",
     ];
@@ -289,9 +292,9 @@ fn position_counts_steps_only() {
     assert_eq!(plan.position(), None);
     plan.show(Tiingo);
     assert_eq!(plan.position(), Some((4, StepKey::ORDER.len())));
-    assert_eq!(plan.index_of(SecEdgar), Some(1));
-    assert_eq!(plan.index_of(Tiingo), Some(3));
-    assert_eq!(plan.index_of(Sync), Some(10));
+    for (index, step) in StepKey::ORDER.into_iter().enumerate() {
+        assert_eq!(plan.index_of(step), Some(index));
+    }
     while plan.advance(&StepSet::new()) {}
     assert_eq!(plan.page(), Page::Finish);
     assert_eq!(plan.position(), None);

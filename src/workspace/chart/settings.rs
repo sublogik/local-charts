@@ -5,6 +5,7 @@ use crate::model::BuiltIn;
 use crate::model::chart::preferences::Preferences;
 use crate::model::indicators::catalog::EntryKey;
 use crate::ui::chart::settings::{self, ChartSettingsAction, ChartSettingsContext};
+use crate::workspace::undo::Snapshot;
 use crate::workspace::{ChartWorkspace, WorkspaceAction, events};
 use eframe::egui;
 use local_charts_market_core::{DataSource, InstrumentId};
@@ -49,12 +50,20 @@ impl ChartWorkspace {
         };
         let before = Preferences {
             appearance: chart.chart.appearance(),
-            indicators: chart.indicators,
+            indicators: chart.indicators.clone(),
         };
         let outcome = settings::show(
             ctx,
             &mut self.settings_state,
             ChartSettingsContext {
+                preview: settings::templates::Preview::new(
+                    &chart.symbol,
+                    chart.timeframe_in(self.shared_timeframe),
+                    chart.adjustment.display(
+                        &chart.candles,
+                        self.replay.cut_for(chart, self.shared_timeframe),
+                    ),
+                ),
                 title: &title,
                 symbol: &chart.symbol,
                 source: chart.source,
@@ -86,7 +95,7 @@ impl ChartWorkspace {
         // The sheet switches built-in indicators on in place.
         let after = Preferences {
             appearance: chart.chart.appearance(),
-            indicators: chart.indicators,
+            indicators: chart.indicators.clone(),
         };
         if let Some(scope) = self.settings_state.take_applied_template() {
             let targets = self.settings_state.targets(chart_id);
@@ -241,8 +250,13 @@ impl ChartWorkspace {
     /// Use the destination's own type setter for synthetic-series invalidation.
     fn apply_preference_edit(&mut self, chart_id: u64, before: &Preferences, after: &Preferences) {
         let selected = self.settings_state.targets(chart_id);
-        if selected.len() <= 1 {
-            return;
+        let mut edits = Vec::new();
+        if before.indicators != after.indicators {
+            edits.push((
+                chart_id,
+                before.indicators.clone(),
+                after.indicators.clone(),
+            ));
         }
         for chart in &mut self.charts {
             if !chart.is_market() || chart.id == chart_id || !selected.contains(&chart.id) {
@@ -251,7 +265,7 @@ impl ChartWorkspace {
             let original = chart.chart.appearance();
             let mut target = Preferences {
                 appearance: original,
-                indicators: chart.indicators,
+                indicators: chart.indicators.clone(),
             };
             target.edit(
                 before,
@@ -260,7 +274,14 @@ impl ChartWorkspace {
                 &chart.symbol,
                 chart.chart.has_volume(chart.source),
             );
-            chart.indicators = target.indicators;
+            if chart.indicators != target.indicators {
+                edits.push((
+                    chart.id,
+                    chart.indicators.clone(),
+                    target.indicators.clone(),
+                ));
+                chart.indicators = target.indicators;
+            }
             let next = target.appearance.style.chart_type;
             target.appearance.style.chart_type = original.style.chart_type;
             if target.appearance != original {
@@ -270,6 +291,14 @@ impl ChartWorkspace {
                 chart.chart.set_chart_type(next);
             }
         }
+        // A colour or period can also change here, outside the study's own
+        // editor. Peers already reached by the sheet must only be saved once.
+        let mut parts = Vec::new();
+        for (id, was, now) in edits {
+            parts.extend(self.follow_native_edits(id, &was, &now));
+            parts.push((id, Snapshot::BuiltIns(was)));
+        }
+        self.history.record_change(chart_id, parts);
     }
 
     /// Gives the chosen charts of this workspace `appearance`. The plan is made first, for every
@@ -369,9 +398,9 @@ mod tests {
         let original = workspace.charts[1].chart.appearance();
         let before = Preferences {
             appearance: workspace.charts[0].chart.appearance(),
-            indicators: workspace.charts[0].indicators,
+            indicators: workspace.charts[0].indicators.clone(),
         };
-        let mut after = before;
+        let mut after = before.clone();
         after.appearance.canvas.scale_left = !before.appearance.canvas.scale_left;
         after.appearance.canvas.alert_lines = false;
         let mut selected_look = original;
@@ -395,6 +424,54 @@ mod tests {
         assert_eq!(workspace.charts[2].chart.appearance(), selected_look);
         assert_eq!(workspace.charts[1].symbol, "ETHUSDT");
         assert_eq!(workspace.charts[2].symbol, "SOLUSDT");
+    }
+
+    #[test]
+    fn native_edits_outside_the_study_editor_keep_linked_periods_in_step_and_undo_together() {
+        use crate::model::indicators::intervals::Rule;
+        let ctx = egui::Context::default();
+        let mut w = empty_workspace(7);
+        let [a, b, _] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"].map(|symbol| {
+            w.add_chart_for(&InstrumentId::new(DataSource::Binance, symbol), &ctx)
+                .chart_id
+        });
+        let kind = BuiltIn::Ema;
+        let group = Some(w.fresh_study_link());
+        for chart in &mut w.charts {
+            kind.set_applied(&mut chart.indicators, true);
+            if chart.id == a || chart.id == b {
+                kind.set_rule(
+                    &mut chart.indicators,
+                    Rule {
+                        link: group,
+                        ..Rule::default()
+                    },
+                );
+            }
+        }
+        let before = Preferences {
+            appearance: w.charts[0].chart.appearance(),
+            indicators: w.charts[0].indicators.clone(),
+        };
+        let mut after = before.clone();
+        after.indicators.ema_period = 50;
+        w.charts[0].indicators = after.indicators.clone();
+        let steps = w.history.steps();
+        w.apply_preference_edit(a, &before, &after);
+        let periods = |w: &ChartWorkspace| {
+            w.charts
+                .iter()
+                .map(|c| c.indicators.ema_period)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(periods(&w), [50, 50, 20]);
+        w.apply_indicator(b, kind, Some(200)).unwrap();
+        assert_eq!(periods(&w), [200, 200, 20]);
+        assert_eq!(w.history.steps(), steps + 2);
+        w.undo(&ctx);
+        assert_eq!(periods(&w), [50, 50, 20]);
+        w.undo(&ctx);
+        assert_eq!(periods(&w), [20; 3]);
     }
 
     #[test]

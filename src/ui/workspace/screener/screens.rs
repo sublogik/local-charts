@@ -121,6 +121,7 @@ pub(super) struct Library {
     undo: Vec<Step>,
     redo: Vec<Step>,
     travel: bool,
+    resync_sort: bool,
 }
 
 struct Prompt {
@@ -134,6 +135,7 @@ struct Prompt {
 struct Step {
     name: Option<String>,
     screen: Screen,
+    sort: table::Sort,
 }
 
 impl Library {
@@ -185,6 +187,7 @@ impl Library {
         *hidden = false;
         *desk = controls::Desk::default();
         desk.find_filter();
+        self.resync_sort = true;
     }
     pub fn keys(
         &mut self,
@@ -193,6 +196,7 @@ impl Library {
         hidden: &mut bool,
         desk: &mut controls::Desk,
         section: &mut Section,
+        sort: &mut table::Sort,
     ) {
         use shortcut::*;
         if self.editing() || kit::focus::any_menu_open(ctx) || ctx.text_edit_focused() {
@@ -224,15 +228,30 @@ impl Library {
                     to.push(Step {
                         name: self.current.take(),
                         screen: Screen::capture(prefs, *section),
+                        sort: *sort,
                     });
                     prior.screen.apply(prefs);
                     *section = prior.screen.section;
+                    if prior.screen.sort_column.is_none() && prior.sort.is_study() {
+                        *sort = prior.sort;
+                        self.resync_sort = false;
+                    } else {
+                        self.resync_sort = true;
+                    }
                     self.current = prior.name;
                     *desk = controls::Desk::default();
                     self.travel = true;
                 }
             }
         }
+    }
+
+    pub(super) fn request_resync(&mut self) {
+        self.resync_sort = true;
+    }
+
+    pub(super) fn take_resync(&mut self) -> bool {
+        std::mem::take(&mut self.resync_sort)
     }
 
     pub fn remember(
@@ -242,6 +261,7 @@ impl Library {
         old: Section,
         section: Section,
         name: Option<String>,
+        sort: table::Sort,
     ) {
         if std::mem::take(&mut self.travel) {
             return;
@@ -269,6 +289,7 @@ impl Library {
         self.undo.push(Step {
             name,
             screen: Screen::capture(before, old),
+            sort,
         });
         self.redo.clear();
     }
@@ -285,6 +306,7 @@ impl Library {
         *section = screen.section;
         *desk = Default::default();
         self.current = Some(name.to_owned());
+        self.resync_sort = true;
     }
 
     pub fn menu(
@@ -383,7 +405,7 @@ impl Library {
             }
             if kit::menu_item(
                 ui,
-                if pinned { Icon::StarFill } else { Icon::Star },
+                if pinned { Icon::PinFill } else { Icon::Pin },
                 toggle,
                 true,
                 false,
@@ -391,7 +413,7 @@ impl Library {
                 prefs.toggle_screen_pin(current.clone());
                 ui.close();
             }
-            if kit::menu_item(ui, Icon::ArrowUpRightSquare, export, true, false) {
+            if kit::menu_item(ui, Icon::ShareUp, export, true, false) {
                 action = Some(Action::ExportTemplate);
                 ui.close();
             }
@@ -431,7 +453,7 @@ impl Library {
                                     icon: prefs
                                         .pinned_screens
                                         .contains(&PinnedScreen::Saved(name.clone()))
-                                        .then_some(Icon::StarFill),
+                                        .then_some(Icon::PinFill),
                                     ..kit::MenuRow::new(name)
                                 },
                             )
@@ -457,6 +479,7 @@ impl Library {
         response: &egui::Response,
         prefs: &mut Preferences,
         section: Section,
+        extended: bool,
     ) {
         let id = egui::Popup::default_response_id(response);
         let opening = self.columns || response.clicked();
@@ -470,7 +493,7 @@ impl Library {
             return;
         }
         let filters = prefs.filters();
-        let mut offered = table::choices(prefs, section)
+        let mut offered = table::choices(prefs, section, extended)
             .into_iter()
             .map(|column| (column, column.title(prefs.preset, &filters)))
             .collect::<Vec<_>>();
@@ -583,9 +606,9 @@ impl Library {
         };
         let id = egui::Id::unique("name-stock-screen");
         let mut accepted = false;
-        let mut cancelled = kit::focus::escape_below_popups(ctx);
+        let mut cancelled = false;
         let width = (ctx.content_rect().width() - 32.0).clamp(238.0, 400.0);
-        kit::sheet::show(ctx, id, width, |ui| {
+        let (_, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {
             egui::Frame::new().inner_margin(20).show(ui,|ui|{
                 ui.spacing_mut().item_spacing=egui::vec2(8.,10.);
                 let title=if dialog.delete{tr!("Delete screen")}else if dialog.rename.is_some(){tr!("Rename screen")}else{tr!("Save screen")};
@@ -648,9 +671,20 @@ impl Library {
                 self.current = Some(name);
             }
         }
-        if accepted || cancelled {
+        if accepted || cancelled || escaped {
             self.prompt = None;
         }
         accepted
     }
+}
+
+#[test]
+fn a_covered_screen_name_keeps_its_draft() {
+    let mut library = Library::default();
+    library.name_screen(false);
+    let mut prefs = Preferences::default();
+    kit::sheet::under_another_sheet("min-screen-name", egui::vec2(960.0, 620.0), |ctx| {
+        library.prompt(ctx, &mut prefs, Section::Overview);
+        assert!(library.editing());
+    });
 }

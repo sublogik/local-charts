@@ -17,6 +17,153 @@ fn mapping(text: &str) -> Mapping {
 }
 
 #[test]
+fn lane_d2_the_only_date_array_survives_a_wide_import() {
+    let mut arrays = serde_json::Map::new();
+    arrays.insert(
+        "when".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    arrays.insert("Price".into(), serde_json::json!([1, 2]));
+    let sample = found(&Value::Object(arrays.clone()).to_string());
+    assert!(sample.mapping.is_some());
+    for i in 0..300 {
+        arrays.insert(format!("S{i}"), serde_json::json!([42, 43]));
+    }
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.len() <= 256);
+    assert!(
+        preview.columns.iter().any(|c| c == "when"),
+        "missing only date array"
+    );
+    assert!(preview.mapping.is_some());
+}
+
+#[test]
+fn lane_d_nested_prices_stay_distinct_from_slash_prefixed_fields() {
+    let rows = r#"[{"meta":{"price":100},"/meta/price":999}]"#;
+    let preview = found(rows);
+    let cell = |name: &str| {
+        let column = preview.columns.iter().position(|s| s == name).unwrap();
+        preview.rows[0][column].as_str()
+    };
+    // The saved nested path and the newly detected literal must each read their own value.
+    let value: Value = serde_json::from_str(rows).unwrap();
+    let record = Record::Json(&value[0]);
+    let price = |name| match record.get(name) {
+        Some(Cell::Number(number)) => number.as_i64(),
+        _ => None,
+    };
+    assert_eq!(price("/meta/price"), Some(100));
+    assert_eq!(cell("/meta/price"), "100");
+    assert_eq!(price("/~1meta~1price"), Some(999));
+    assert_eq!(cell("/~1meta~1price"), "999");
+}
+
+#[test]
+fn lane_d_populated_parallel_arrays_survive_the_preview_limit() {
+    let mut arrays = serde_json::Map::new();
+    for i in 0..300 {
+        arrays.insert(format!("k{i}"), serde_json::json!([]));
+    }
+    arrays.insert(
+        "time".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    arrays.insert("price".into(), serde_json::json!([1, 2]));
+    let preview = found(&Value::Object(arrays).to_string());
+    let cells = |name: &str| {
+        let index = preview
+            .columns
+            .iter()
+            .position(|s| s == name)
+            .unwrap_or_else(|| panic!("missing populated column {name}"));
+        preview
+            .rows
+            .iter()
+            .map(|r| r[index].as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cells("time"), ["2024-03-01", "2024-03-02"]);
+    assert_eq!(cells("price"), ["1", "2"]);
+    assert!(preview.columns.len() <= 256);
+}
+
+#[test]
+fn lane_d2_a_missing_nested_price_stays_missing_beside_a_literal_path() {
+    let rows = r#"[{"meta":{"price":100},"/meta/price":999},{"meta":{},"/meta/price":999}]"#;
+    let preview = found(rows);
+    let column = preview
+        .columns
+        .iter()
+        .position(|s| s == "/meta/price")
+        .unwrap();
+    assert_eq!(preview.rows[0][column], "100");
+    assert_eq!(
+        preview.rows[1][column], "",
+        "a different field is not a price"
+    );
+}
+
+#[test]
+fn lane_d2_null_parallel_arrays_do_not_hide_the_only_price() {
+    let mut arrays = serde_json::Map::new();
+    for i in 0..300 {
+        arrays.insert(format!("A{i}"), serde_json::json!([null, null]));
+    }
+    arrays.insert(
+        "time".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    arrays.insert("price".into(), serde_json::json!([1, 2]));
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.iter().any(|column| column == "price"));
+    assert!(preview.mapping.is_some());
+}
+
+#[test]
+fn object_and_text_parallel_arrays_do_not_hide_the_only_price() {
+    for sample in [
+        serde_json::json!([{}, {}]),
+        serde_json::json!(["tag", "tag"]),
+    ] {
+        let mut arrays = serde_json::Map::new();
+        for i in 0..300 {
+            arrays.insert(format!("A{i}"), sample.clone());
+        }
+        arrays.insert(
+            "time".into(),
+            serde_json::json!(["2024-03-01", "2024-03-02"]),
+        );
+        arrays.insert("price".into(), serde_json::json!([1, 2]));
+        let preview = found(&Value::Object(arrays).to_string());
+        assert!(
+            preview.columns.iter().any(|column| column == "price"),
+            "sample {sample} evicted price"
+        );
+        assert!(preview.mapping.is_some(), "sample {sample} dropped mapping");
+    }
+}
+
+#[test]
+fn lane_d4_wide_ticker_close_arrays_cannot_evict_the_only_time_column() {
+    let mut arrays = serde_json::Map::new();
+    for i in 0..260 {
+        arrays.insert(format!("S{i:03}/close"), serde_json::json!([101, 102]));
+    }
+    arrays.insert(
+        "time".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.len() <= 256);
+    assert!(
+        preview.columns.iter().any(|key| key == "time"),
+        "no time in the picker"
+    );
+    assert_eq!(preview.mapping.expect("date and prices").time, "time");
+}
+
+#[test]
 fn daily_candles_with_their_length() {
     let detection = found(
         "Date,Open,High,Low,Close,Adj Close,Volume\n\
@@ -238,4 +385,159 @@ fn trades_are_known_by_the_short_names_exchanges_use() {
             }
         );
     }
+}
+
+#[test]
+fn parallel_json_columns_are_capped_like_object_rows() {
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "time".to_owned(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    object.insert("price".to_owned(), serde_json::json!([1.0, 2.0]));
+    for index in 0..300 {
+        object.insert(format!("k{index}"), serde_json::json!([]));
+    }
+    let bytes = serde_json::to_vec(&serde_json::Value::Object(object)).unwrap();
+    let detection = detect(&bytes, true).unwrap();
+    assert!(
+        detection.columns.len() <= 256,
+        "expected at most 256 columns, got {}",
+        detection.columns.len()
+    );
+    assert!(
+        detection
+            .rows
+            .iter()
+            .all(|row| row.len() == detection.columns.len())
+    );
+}
+
+#[test]
+fn time_column_survives_more_than_256_populated_parallel_arrays() {
+    let mut object = serde_json::Map::new();
+    for index in 0..300 {
+        object.insert(
+            format!("S{index:03}"),
+            serde_json::json!([index, index + 1]),
+        );
+    }
+    object.insert(
+        "time".to_owned(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    let preview = found(&Value::Object(object).to_string());
+    assert_eq!(preview.columns.len(), 256);
+    let index = preview
+        .columns
+        .iter()
+        .position(|column| column == "time")
+        .expect("missing time column");
+    assert_eq!(preview.rows[0][index], "2024-03-01");
+    assert_eq!(preview.rows[1][index], "2024-03-02");
+}
+
+#[test]
+fn json_keys_with_pointer_characters_round_trip_without_collisions() {
+    let bytes = br#"[{"meta":{"usd/eur":1.1,"a~b":2},"/price":100,"price":999}]"#;
+    let detection = detect(bytes, true).unwrap();
+    let cell = |name: &str| {
+        let index = detection
+            .columns
+            .iter()
+            .position(|column| column == name)
+            .unwrap_or_else(|| panic!("missing column {name:?} in {:?}", detection.columns));
+        detection.rows[0][index].as_str()
+    };
+    assert_eq!(cell("/meta/usd~1eur"), "1.1");
+    assert_eq!(cell("/meta/a~0b"), "2");
+    assert_eq!(cell("/~1price"), "100");
+    assert_eq!(cell("price"), "999");
+
+    let value: Value = serde_json::from_slice(&bytes[1..bytes.len() - 1]).unwrap();
+    let record = Record::Json(&value);
+    let num = |name: &str| match record.get(name) {
+        Some(Cell::Number(number)) => number.as_f64(),
+        _ => None,
+    };
+    assert_eq!(num("/price"), Some(999.0));
+    assert_eq!(num("/~1price"), Some(100.0));
+    assert_eq!(num("/meta/usd~1eur"), Some(1.1));
+    let legacy: Value = serde_json::json!({"/only": 100});
+    let legacy = Record::Json(&legacy);
+    let get = |name| match legacy.get(name) {
+        Some(Cell::Number(number)) => number.as_f64(),
+        _ => None,
+    };
+    assert_eq!(get("/~1only"), Some(100.0));
+    assert_eq!(get("/only"), None);
+}
+
+#[test]
+fn wide_parallel_ranking_matches_escaped_column_names() {
+    let mut arrays = serde_json::Map::new();
+    arrays.insert(
+        "time".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    arrays.insert("/~1price".into(), serde_json::json!([999, 998]));
+    for i in 0..260 {
+        arrays.insert(format!("z{i:03}"), serde_json::json!([i, i + 1]));
+    }
+    arrays.insert("/price".into(), serde_json::json!([100, 101]));
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.iter().any(|c| c == "/~1price"));
+    let index = preview
+        .columns
+        .iter()
+        .position(|c| c == "/~1price")
+        .unwrap();
+    assert_eq!(preview.rows[0][index], "100");
+}
+
+#[test]
+fn wide_parallel_ranking_resists_adversarial_time_and_non_numeric_role_columns() {
+    // (a) Non-time-valued TIME_NAMES ("Q1"/"Q2") must not exhaust time slots and evict /feed/time.
+    let mut arrays = serde_json::Map::new();
+    for i in 0..8 {
+        arrays.insert(format!("A{i:03}/period"), serde_json::json!(["Q1", "Q2"]));
+    }
+    for i in 0..260 {
+        arrays.insert(format!("S{i:03}/close"), serde_json::json!([101, 102]));
+    }
+    arrays.insert(
+        "/feed/time".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.iter().any(|c| c == "/~1feed~1time"));
+    assert_eq!(preview.mapping.expect("mapping").time, "/~1feed~1time");
+
+    // (b) 260 exact-name time columns must not crowd out close/price.
+    let mut arrays = serde_json::Map::new();
+    for i in 0..260 {
+        arrays.insert(
+            format!("time{}", "_".repeat(i)),
+            serde_json::json!(["2024-03-01", "2024-03-02"]),
+        );
+    }
+    arrays.insert("close".into(), serde_json::json!([101, 102]));
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.iter().any(|c| c == "close"));
+    assert!(preview.mapping.is_some());
+
+    // (c) Non-numeric "A000/close" must not steal the Tier-2 close slot from numeric "feed/close".
+    let mut arrays = serde_json::Map::new();
+    arrays.insert("A000/close".into(), serde_json::json!(["n/a", "n/a"]));
+    for i in 0..260 {
+        arrays.insert(format!("B{i:03}/val"), serde_json::json!([1, 2]));
+    }
+    arrays.insert(
+        "time".into(),
+        serde_json::json!(["2024-03-01", "2024-03-02"]),
+    );
+    arrays.insert("feed/close".into(), serde_json::json!([101, 102]));
+    let preview = found(&Value::Object(arrays).to_string());
+    assert!(preview.columns.iter().any(|c| c == "feed/close"));
+    assert!(preview.mapping.is_some());
 }

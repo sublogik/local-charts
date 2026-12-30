@@ -23,6 +23,83 @@ const CANDLES: &str = "Date,Open,High,Low,Close,Volume\n\
     2024-03-04,1,2,0.5,1.5,10\n\
     2024-03-05,1,2,0.5,1.5,10\n";
 
+fn wide_document(mut data: serde_json::Value) -> String {
+    let object = data.as_object_mut().unwrap();
+    for index in 0..256 {
+        object.insert(format!("z{index:03}"), serde_json::json!([1, 2, 3, 4]));
+    }
+    data.to_string()
+}
+
+#[test]
+fn lane_d3_wide_candles_keep_markets_separate() {
+    let data = wide_document(serde_json::json!({
+        "Time": ["2024-03-01", "2024-03-01", "2024-03-02", "2024-03-02"],
+        "Symbol": ["AAPL", "MSFT", "AAPL", "MSFT"],
+        "Open": [10, 20, 11, 21], "High": [11, 21, 12, 22],
+        "Low": [9, 19, 10, 20], "Close": [11, 21, 12, 22]
+    }));
+    let proposal = draft("daily.json", &data, &[]);
+    assert_eq!(proposal.kind, DataKind::Candles);
+    let (_, series) = proposal.build("id").expect("ready for import");
+    let symbols: Vec<_> = series.iter().map(|s| s.code.as_str()).collect();
+    assert_eq!(symbols, ["AAPL", "MSFT"]);
+}
+
+#[test]
+fn lane_d3_string_prices_still_identify_trades_in_wide_files() {
+    let data = wide_document(serde_json::json!({
+        "Time": ["2024-03-01", "2024-03-02", "2024-03-03", "2024-03-04"],
+        "Price": ["10.5", "20.5", "30.5", "40.5"], "Size": [2, 3, 4, 5]
+    }));
+    let proposal = draft("trades.json", &data, &[]);
+    assert_eq!(proposal.kind, DataKind::Trades);
+    assert_eq!(proposal.column(Role::Price), Some("Price"));
+}
+
+#[test]
+fn lane_d3_equivalent_number_encodings_chart_the_same_first_field() {
+    let numeric = draft(
+        "fund.json",
+        r#"{"Time":["2024-03-01"],"AAPL":[10],"MSFT":[20]}"#,
+        &[],
+    );
+    let strings = draft(
+        "fund.json",
+        r#"{"Time":["2024-03-01"],"AAPL":["10"],"MSFT":[20]}"#,
+        &[],
+    );
+    assert_eq!(numeric.fields[0].1, "AAPL");
+    assert_eq!(strings.fields[0], numeric.fields[0]);
+}
+
+#[test]
+fn lane_d4_parallel_leading_slash_preserves_the_market_column() {
+    let data = r#"{
+        "time":["2024-03-01","2024-03-01","2024-03-02","2024-03-02"],
+        "/feed/symbol":["AAPL","MSFT","AAPL","MSFT"],
+        "open":[10,20,11,21], "high":[11,21,12,22],
+        "low":[9,19,10,20], "close":[11,21,12,22]
+    }"#;
+    for text in [data.replace("/feed/symbol", "feed/symbol"), data.to_owned()] {
+        let proposal = draft("daily.json", &text, &[]);
+        let (_, series) = proposal.build("id").expect("ready for import");
+        let symbols: Vec<_> = series.iter().map(|s| s.code.as_str()).collect();
+        assert_eq!(symbols, ["AAPL", "MSFT"], "input {text}");
+    }
+}
+
+#[test]
+fn lane_d4_parallel_leading_slash_preserves_the_unix_time_column() {
+    let data = r#"{"/feed/time":[1709596800,1709683200],"price":[100,101]}"#;
+    for text in [data.replace("/feed/time", "feed/time"), data.to_owned()] {
+        let proposal = draft("daily.json", &text, &[]);
+        assert!(proposal.time.is_some(), "no time in {text}");
+        assert_eq!(proposal.kind, DataKind::Ticks);
+        assert!(proposal.build("id").is_some());
+    }
+}
+
 #[test]
 fn a_candle_file_can_be_added_as_found() {
     let draft = draft("/data/My Fund (daily).csv", CANDLES, &[]);
@@ -265,4 +342,58 @@ fn another_list_of_rows_can_be_read_and_stays_chosen_when_edited() {
     assert_eq!(edit.row_places(), (vec!["/caps", "/prices"], 0));
     assert_eq!(edit.columns, ["cap", "time"]);
     assert_eq!(edit.connector.format(), source.connector.format());
+}
+
+#[test]
+fn legacy_parallel_setup_opened_in_draft_stays_in_escaped_column_namespace() {
+    use local_charts_data::ingest::Ingest;
+    use local_charts_data_core::{MemoryStore, ObservationStore, Range, SymbolCode, Values};
+
+    let data = r#"{"time":["2024-03-01"],"/price":[100],"price":[999]}"#;
+    let legacy_setup = Setup::parse(
+        &serde_json::json!({
+            "version": 1,
+            "format": {"type": "json"},
+            "watch": false,
+            "mapping": {"time": "time", "values": {"kind": "ticks", "price": "/price"}},
+            "series": [SymbolDefinition::new(SymbolCode::parse("TEST").unwrap(), "s", DataKind::Ticks)]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    assert!(!legacy_setup.mapping.parallel_pointers);
+
+    let mut edit = Draft::from_setup(
+        file("prices.json"),
+        detect(data.as_bytes(), true).unwrap(),
+        legacy_setup,
+        Reuse::Saved,
+        None,
+        Default::default(),
+    );
+    assert!(edit.columns.iter().any(|c| c == "/~1price"));
+    assert_eq!(edit.column(Role::Price), Some("/~1price"));
+    // Explicitly re-selecting the escaped column from draft.columns must read 100.0, not drop rows.
+    edit.set_column(Role::Price, Some("/~1price".to_owned()));
+    let (source, series) = edit.build("id").expect("valid source");
+    assert!(source.mapping.parallel_pointers);
+    let mut ingest = Ingest::new(
+        source.connector.format(),
+        &source.mapping,
+        &source.aliases,
+        &series,
+    )
+    .unwrap();
+    let store = MemoryStore::new();
+    let mut sink = |code: &SymbolCode, batch: &[local_charts_data_core::Observation]| {
+        store.write(code, batch).unwrap();
+        Ok::<_, std::convert::Infallible>(())
+    };
+    ingest.push(data.as_bytes(), 1, &mut sink).unwrap().unwrap();
+    ingest.end_document(1, &mut sink).unwrap().unwrap();
+    let held = store
+        .read(&SymbolCode::parse("TEST").unwrap(), Range::default())
+        .unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].values, Values::Tick { price: 100.0 });
 }

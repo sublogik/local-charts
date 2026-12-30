@@ -2,6 +2,7 @@
 //! Indices and labels tell copies apart. Only stable chart or instance keys leave here.
 
 mod groups;
+pub mod intervals;
 pub mod strip;
 
 use crate::i18n::tr;

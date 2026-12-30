@@ -14,9 +14,13 @@ pub fn run(command: ReplayRequest, tabs: &impl McpTabs) -> Result<McpReply, McpE
         ReplayRequest::Control {
             workspace_id,
             command,
-        } => tabs.with_workspace(workspace_id, |workspace| {
-            control_replay(workspace, command).map(McpReply::Replay)
-        }),
+        } => {
+            // The clock steps through the bars of every chart in the workspace.
+            super::rouse_charts(tabs, workspace_id, None);
+            tabs.with_workspace(workspace_id, |workspace| {
+                control_replay(workspace, command).map(McpReply::Replay)
+            })
+        }
     }
 }
 

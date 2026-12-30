@@ -109,7 +109,7 @@ pub fn send_section(
     kit::toggle_card(
         ui,
         id,
-        Icon::ArrowUpRightSquare,
+        Icon::Webhook,
         tr!("Send to webhooks"),
         &subtitle,
         *is_on && picked.selected > 0,
@@ -186,7 +186,7 @@ fn badge(ui: &Ui, rect: Rect, on: bool) {
     icons::paint(
         ui.painter(),
         Rect::from_center_size(rect.center(), Vec2::splat(13.0)),
-        Icon::ArrowUpRightSquare,
+        Icon::Webhook,
         tint,
     );
 }

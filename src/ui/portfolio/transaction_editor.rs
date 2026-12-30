@@ -3,10 +3,10 @@
 //! `model::portfolio::editor`) that returns an outcome; the host saves it to the ledger and
 //! reports a rejection back through `TransactionEditorState::failed`.
 
+use super::dialog;
 use crate::i18n::{tr, tr_c};
 use crate::model::portfolio::editor::{Category, EditorField, Summary, TransactionDraft};
 use crate::model::portfolio::{PortfolioCurrency, PortfolioTransaction};
-use crate::ui::chart::picker_kit::{art, widgets};
 use crate::ui::icons::Icon;
 use crate::ui::kit::date_picker;
 use crate::ui::kit::sheet;
@@ -156,35 +156,43 @@ pub fn show(
         date_picker::close(ctx, date_id());
     }
     let picker_was_open = date_picker::is_open(ctx, date_id());
-    sheet::show(
+    let size = dialog::size(ctx, Vec2::new(WIDTH, 720.));
+    let (_, escaped) = sheet::show_escapable(
         ctx,
         Id::unique("portfolio-transaction-editor"),
-        WIDTH,
+        size.x,
         |ui| {
-            egui::ScrollArea::vertical()
-                .max_height((ctx.content_rect().height() - 120.0).clamp(240.0, 650.0))
-                .show(ui, |ui| {
-                    ui.add_space(24.0);
-                    sheet::inset(ui, |ui| form(ui, state));
-                    ui.add_space(20.0);
-                });
-            ui.separator();
-            sheet::inset(ui, |ui| {
-                ui.add_space(12.0);
-                footer(ui, state, &mut outcome);
-                ui.add_space(8.0);
+            let buttons = dialog::Buttons::new(state.mode.submit_title());
+            dialog::body(ui, size.y - buttons.height(ui), |ui, _| {
+                form(ui, state);
+                if state.submitting {
+                    ui.spinner();
+                }
             });
+            match buttons.show(ui, state.draft.can_submit(), state.submitting) {
+                Some(dialog::Action::Accept) => {
+                    if let Some(transaction) = state
+                        .draft
+                        .make_transaction(&state.base, crate::clock::now_ms())
+                    {
+                        state.submitting = true;
+                        state.error = None;
+                        outcome = Some(TransactionEditorOutcome::Save {
+                            transaction: Box::new(transaction),
+                            mode: state.mode,
+                        });
+                    }
+                }
+                Some(dialog::Action::Cancel) => outcome = Some(TransactionEditorOutcome::Cancel),
+                None => {}
+            }
         },
     );
     if state.draft != previous_draft {
         state.error = None;
     }
     state.first_frame = false;
-    if outcome.is_none()
-        && !state.submitting
-        && !picker_was_open
-        && ctx.input(|i| i.key_pressed(egui::Key::Escape))
-    {
+    if outcome.is_none() && !state.submitting && !picker_was_open && escaped {
         outcome = Some(TransactionEditorOutcome::Cancel);
     }
     if outcome.is_some() {
@@ -332,7 +340,7 @@ fn asset_card(ui: &mut egui::Ui, asset: &crate::model::portfolio::PortfolioAsset
         kit::size::SUBHEADLINE + 1.0,
         kit::MEDIUM,
         theme::text_secondary(),
-        180.0,
+        (rect.width() * 0.28).min(180.),
     );
     let source_left = rect.right() - 16.0 - source.size().x;
     ui.painter().galley(
@@ -380,19 +388,14 @@ fn asset_card(ui: &mut egui::Ui, asset: &crate::model::portfolio::PortfolioAsset
 }
 
 fn form(ui: &mut egui::Ui, state: &mut TransactionEditorState) {
-    widgets::header(
-        ui,
-        art::Scene::Portfolio,
-        state.mode.title(),
-        state.mode.subtitle(),
-    );
+    dialog::heading(ui, state.mode.title(), state.mode.subtitle());
     ui.add_space(14.0);
     asset_card(ui, &state.base.asset);
     ui.add_space(16.0);
 
     // Type: category tabs, then the types inside a multi-type category.
     let mut category = state.draft.category();
-    kit::tab_bar(
+    dialog::tabs(
         ui,
         Id::unique("portfolio-transaction-category"),
         &[
@@ -435,8 +438,8 @@ fn form(ui: &mut egui::Ui, state: &mut TransactionEditorState) {
     let types = state.draft.category().types();
     if types.len() > 1 {
         ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6., 4.);
             for kind in types {
                 let selected = state.draft.kind == *kind;
                 let tint = type_tint(*kind);
@@ -499,11 +502,9 @@ fn form(ui: &mut egui::Ui, state: &mut TransactionEditorState) {
         ui.add_space(16.0);
     }
 
-    let date_width = (ui.available_width() - 162.0).max(140.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        ui.vertical(|ui| {
-            ui.set_width(150.0);
+    paired(ui, Some(150.), |ui, first| {
+        let width = ui.available_width();
+        if first {
             label(ui, tr!("Fee"));
             field(
                 ui,
@@ -512,12 +513,10 @@ fn form(ui: &mut egui::Ui, state: &mut TransactionEditorState) {
                 "0",
                 state.base.fee_currency.code(),
                 issues.contains_key(&EditorField::Fee),
-                (150.0, false),
+                (width, false),
             );
             footnote(ui, issues.get(&EditorField::Fee), None);
-        });
-        ui.vertical(|ui| {
-            ui.set_width(date_width);
+        } else {
             label(ui, tr!("Date & time"));
             let zone = state.draft.utc_offset_secs();
             date_picker::show(
@@ -525,12 +524,12 @@ fn form(ui: &mut egui::Ui, state: &mut TransactionEditorState) {
                 date_id(),
                 &mut state.draft.date_text,
                 zone,
-                date_width,
+                width,
                 date_picker::Look::Roomy,
                 issues.contains_key(&EditorField::Date),
             );
             footnote(ui, issues.get(&EditorField::Date), None);
-        });
+        }
     });
     ui.add_space(16.0);
 
@@ -620,6 +619,29 @@ fn form(ui: &mut egui::Ui, state: &mut TransactionEditorState) {
     ui.add_space(8.0);
 }
 
+// Keep the fields in reading order when a narrow sheet needs a single column.
+fn paired(ui: &mut egui::Ui, left: Option<f32>, mut field: impl FnMut(&mut egui::Ui, bool)) {
+    let width = ui.available_width();
+    if width < 390. {
+        field(ui, true);
+        ui.add_space(12.);
+        field(ui, false);
+    } else {
+        let left = left.unwrap_or((width - 12.) / 2.);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.;
+            ui.vertical(|ui| {
+                ui.set_width(left);
+                field(ui, true);
+            });
+            ui.vertical(|ui| {
+                ui.set_width(width - left - 12.);
+                field(ui, false);
+            });
+        });
+    }
+}
+
 fn price_fields(
     ui: &mut egui::Ui,
     state: &mut TransactionEditorState,
@@ -627,99 +649,54 @@ fn price_fields(
     currency: PortfolioCurrency,
     ticker: &str,
 ) {
-    ui.columns(2, |columns| {
-        let price_width = columns[0].available_width();
-        let total_width = columns[1].available_width();
-        label(&mut columns[0], &price_label(ticker));
-        let mut price = state.draft.displayed_price();
-        let changed = field(
-            &mut columns[0],
-            "price",
-            &mut price,
-            "0.00",
-            currency.code(),
-            issues.contains_key(&EditorField::Price),
-            (price_width, state.market_price.is_some()),
-        );
-        let (response, market_clicked) = changed;
-        let changed = response.changed();
-        if changed {
-            state.draft.set_price(&price);
-        }
-        if market_clicked && let Some(market) = state.market_price {
-            let text = state.draft.text_for_market_price(market);
-            state.draft.set_price(&text);
-        }
-        footnote(
-            &mut columns[0],
-            issues.get(&EditorField::Price),
-            Some(price_hint(state.draft.requires_price())),
-        );
-
-        label(&mut columns[1], tr!("Total"));
-        let mut total = state.draft.displayed_total();
-        let changed = field(
-            &mut columns[1],
-            "total",
-            &mut total,
-            "0.00",
-            currency.code(),
-            issues.contains_key(&EditorField::Total),
-            (total_width, false),
-        )
-        .0
-        .changed();
-        if changed {
-            state.draft.set_total(&total);
-        }
-        footnote(&mut columns[1], issues.get(&EditorField::Total), None);
-    });
-}
-
-fn footer(
-    ui: &mut egui::Ui,
-    state: &mut TransactionEditorState,
-    outcome: &mut Option<TransactionEditorOutcome>,
-) {
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        if kit::footer_button(
-            ui,
-            tr!("Cancel"),
-            kit::FooterButton::Secondary,
-            !state.submitting,
-            0.0,
-        )
-        .clicked()
-        {
-            *outcome = Some(TransactionEditorOutcome::Cancel);
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let submit = kit::footer_button(
+    paired(ui, None, |ui, first| {
+        let width = ui.available_width();
+        if first {
+            label(ui, &price_label(ticker));
+            let mut price = state.draft.displayed_price();
+            let changed = field(
                 ui,
-                state.mode.submit_title(),
-                kit::FooterButton::Primary,
-                state.draft.can_submit() && !state.submitting,
-                130.0,
+                "price",
+                &mut price,
+                "0.00",
+                currency.code(),
+                issues.contains_key(&EditorField::Price),
+                (width, state.market_price.is_some()),
             );
-            if state.submitting {
-                ui.spinner();
+            let (response, market_clicked) = changed;
+            let changed = response.changed();
+            if changed {
+                state.draft.set_price(&price);
             }
-            if submit.clicked()
-                && let Some(transaction) = state
-                    .draft
-                    .make_transaction(&state.base, crate::clock::now_ms())
-            {
-                state.submitting = true;
-                state.error = None;
-                *outcome = Some(TransactionEditorOutcome::Save {
-                    transaction: Box::new(transaction),
-                    mode: state.mode,
-                });
+            if market_clicked && let Some(market) = state.market_price {
+                let text = state.draft.text_for_market_price(market);
+                state.draft.set_price(&text);
             }
-        });
+            footnote(
+                ui,
+                issues.get(&EditorField::Price),
+                Some(price_hint(state.draft.requires_price())),
+            );
+        } else {
+            label(ui, tr!("Total"));
+            let mut total = state.draft.displayed_total();
+            let changed = field(
+                ui,
+                "total",
+                &mut total,
+                "0.00",
+                currency.code(),
+                issues.contains_key(&EditorField::Total),
+                (width, false),
+            )
+            .0
+            .changed();
+            if changed {
+                state.draft.set_total(&total);
+            }
+            footnote(ui, issues.get(&EditorField::Total), None);
+        }
     });
-    ui.add_space(4.0);
 }
 
 #[cfg(test)]

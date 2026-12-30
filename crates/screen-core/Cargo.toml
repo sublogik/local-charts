@@ -1,0 +1,12 @@
+[package]
+name = "local-charts-screen-core"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Columnar listing snapshots, screening and ranking"
+license.workspace = true
+publish = false
+
+[[bench]]
+name = "screen"
+harness = false

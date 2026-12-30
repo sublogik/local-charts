@@ -205,6 +205,7 @@ pub fn table_policy(table: &str) -> TablePolicy {
         "editor_theme" => TablePolicy::Synced(EntityKind::EditorTheme),
         "app_theme" => TablePolicy::Synced(EntityKind::AppTheme),
         "price_alert" => TablePolicy::Synced(EntityKind::Alert),
+        "alert_quote_checkpoint" => TablePolicy::Local("device-local alert evaluation order"),
         "tab" => {
             TablePolicy::Local("per-device session; tab and chart ids are sequential counters")
         }
@@ -276,6 +277,7 @@ pub fn setting_is_portable(key: &str) -> bool {
 /// Classifies a `setting` key. Unknown keys are local.
 pub fn setting_policy(key: &str) -> SettingPolicy {
     match key {
+        "localCharts.deviceSync" => SettingPolicy::Local,
         "appTheme"
         | "app.themeSlots"
         | "drawing.defaults"
@@ -287,12 +289,15 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "timeframePicker.pinned"
         | "timeframePicker.favorites"
         | "timeframePicker.hidden"
+        | "workspace.bottomBar.v1"
         | "chart.defaultTemplate" => SettingPolicy::Portable(Merge::LastWriterWins),
         "watchlist.flags" | "watchlist.symbolDisplay" | "chart.alertLook" => {
             SettingPolicy::Portable(Merge::ThreeWay)
         }
         "symbolPicker.feeds"
         | "workspace.quickAccess"
+        | "workspace.bottomBar.windows.v1"
+        | "workspace.bottomBar.trays.v1"
         | "drawing.matchUsStocks"
         | "chart.nameMark"
         | "pine.indicatorPresets.v1"
@@ -362,7 +367,13 @@ mod tests {
 
     #[test]
     fn secrets_and_machine_state_never_sync() {
-        for table in ["mcp_client", "mcp_audit", "webhook_endpoint", "tab"] {
+        for table in [
+            "mcp_client",
+            "mcp_audit",
+            "webhook_endpoint",
+            "tab",
+            "alert_quote_checkpoint",
+        ] {
             assert!(
                 matches!(table_policy(table), TablePolicy::Local(_)),
                 "{table}"

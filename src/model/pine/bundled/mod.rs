@@ -459,12 +459,16 @@ mod tests {
             &std::collections::HashMap::new(),
         );
         assert!(failure.is_none(), "{failure:?}");
-        let plotted: Vec<_> = output.plots.iter().map(|plot| &plot.values).collect();
+        let plotted: Vec<_> = output
+            .plots
+            .iter()
+            .map(|plot| plot.values.to_vec())
+            .collect();
         let first_value = |values: &[Option<f64>]| values.iter().position(Option::is_some);
         assert_eq!(plotted.len(), 2, "the line and its signal");
         assert_eq!(plotted[0][0], None);
-        assert_eq!(first_value(plotted[0]), Some(1));
-        assert_eq!(first_value(plotted[1]), Some(21));
+        assert_eq!(first_value(&plotted[0]), Some(1));
+        assert_eq!(first_value(&plotted[1]), Some(21));
         assert!(plotted[0][1..].iter().all(Option::is_some));
         assert!(plotted[1][21..].iter().all(Option::is_some));
     }
@@ -500,7 +504,7 @@ mod tests {
                 .iter()
                 .find(|plot| plot.title.as_deref() == Some(title))
                 .unwrap_or_else(|| panic!("{id} has no plot {title}"));
-            let values: Vec<f64> = plot.values.iter().flatten().copied().collect();
+            let values: Vec<f64> = plot.values.iter().flatten().collect();
             assert!(
                 values.len() > 300,
                 "{id} {title}: only {} values",

@@ -29,7 +29,7 @@ pub(super) struct Subscription {
     wanted: HashSet<String>,
     /// The markets (by id key) whose connection broke since the last call of `take_gaps`.
     pub(super) gaps: Mutex<HashSet<String>>,
-    notify: Notify,
+    notify: Mutex<Notify>,
 }
 
 impl Subscription {
@@ -42,8 +42,17 @@ impl Subscription {
                 .map(|symbol| source.id_key(symbol.as_str()))
                 .collect(),
             gaps: Mutex::default(),
-            notify,
+            notify: Mutex::new(notify),
         })
+    }
+
+    pub(super) fn set_notify(&self, notify: Notify) {
+        *lock(&self.notify) = notify;
+    }
+
+    pub(super) fn wake(&self) {
+        let notify = lock(&self.notify).clone();
+        notify.notify();
     }
 
     /// The markets of this reader whose connection broke since the last call: candles of theirs
@@ -216,7 +225,7 @@ impl Sink {
         }
         for (subscriber, woken) in subscribers.iter().zip(woken) {
             if woken {
-                subscriber.notify.notify();
+                subscriber.wake();
             }
         }
     }
@@ -234,7 +243,7 @@ impl Sink {
                 .collect();
             if !broken.is_empty() {
                 lock(&subscriber.gaps).extend(broken);
-                subscriber.notify.notify();
+                subscriber.wake();
             }
         }
     }
@@ -300,7 +309,7 @@ impl Group {
         }
         for subscriber in lock(&self.subscribers).iter() {
             lock(&subscriber.gaps).extend(subscriber.wanted.iter().cloned());
-            subscriber.notify.notify();
+            subscriber.wake();
         }
         // A venue that can carry nothing now is asked again at the next change.
         self.reconcile(source);
