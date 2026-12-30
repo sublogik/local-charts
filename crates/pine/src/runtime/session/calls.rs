@@ -782,6 +782,11 @@ impl Session {
             Some(function.locals.clone())
         };
         if self.hooks.is_some() {
+            let debug_history_locals = if self.debug_is_attached() {
+                Some(function.locals.clone())
+            } else {
+                context.history_locals.clone()
+            };
             self.hook_enter_function(
                 call_name,
                 range,
@@ -789,7 +794,7 @@ impl Session {
                 function.declared_at,
                 &saved,
                 context.site_prefix,
-                context.history_locals.clone(),
+                debug_history_locals,
             );
         }
         let result = self.run(&function.body, context);
@@ -804,10 +809,17 @@ impl Session {
 
         // What the call leaves in a local that is read as `local[n]` becomes that call site's next
         // value of the series, one per bar. A local the call did not reach (its block did not run)
-        // keeps its last committed value, so `local[n]` is the value as of the bar `n` back.
+        // keeps its last committed value, so `local[n]` is the value as of the bar `n` back. When
+        // a debugger is attached, every local keeps a series so watches on `local[n]` work even
+        // when the script itself never indexed that local.
         if result.is_ok() {
             let bar = self.working.bar_index;
-            for local in function.history_locals.iter() {
+            let tracked = if self.debug_is_attached() {
+                &function.locals
+            } else {
+                &function.history_locals
+            };
+            for local in tracked.iter() {
                 let key = format!("fn:{prefix}:{local}");
                 let series = self.working.histories.entry(key.clone()).or_default();
                 let value = self

@@ -174,13 +174,14 @@ One expression service. Text is parsed by the Pine parser (call sites numbered f
 script's) and accepted only if every part is a read:
 
 * allowed: literals, names in scope, operators, `?:`, `x[n]` **on a plain name**, fields, tuples,
-  `math.*` (except `random`), `str.*`, `color.*`, `na`/`nz`/`int`/`float`/`bool`, the read-only
-  `array.*`/`map.*`/`matrix.*` functions and methods (`get`, `size`, `first`, `last`, `includes`,
-  `indexof`, `avg`, `min`, `max`, `sum`, …).
-* refused, with the reason: `ta.*` and `fixnan` (they keep a window per call site), indexing an
-  expression (`(a+b)[1]` keeps its history in a slot named after its source offset, which would
-  collide with the script's own), user functions, mutators and allocators (`push`, `put`, `slice`,
-  `copy`, `keys`), `plot*`, drawings, `strategy.*`, `alert*`, `log.*`, `request.*`, blocks.
+  `math.*` (except `random` and `sum`), `str.*`, `color.*`, `na`/`nz`/`int`/`float`/`bool`, the
+  read-only `array.*`/`map.*`/`matrix.*` functions and methods (`get`, `size`, `first`, `last`,
+  `includes`, `indexof`, `avg`, `min`, `max`, `sum`, …).
+* refused, with the reason: `ta.*`, `math.sum`, and `fixnan` (they keep a window per call site),
+  indexing an expression (`(a+b)[1]` keeps its history in a slot named after its source offset,
+  which would collide with the script's own), user functions, mutators and allocators (`push`,
+  `put`, `slice`, `copy`, `keys`), `plot*`, drawings, `strategy.*`, `alert*`, `log.*`, `request.*`,
+  blocks.
 
 A watch is added with Enter or the **Add** button beside the field. Its edit and remove buttons appear
 on hover in a strip kept at the row's right edge, beside the type rather than over it.

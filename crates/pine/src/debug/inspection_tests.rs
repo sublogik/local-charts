@@ -1125,6 +1125,15 @@ plot(array.size(arr))
 }
 
 #[test]
+fn lane_f_probe_watch_only_local_history_is_not_silently_na() {
+    let body = "f(v) =>\n    x = v\n    y = v\n    x[1] + y\nplot(f(bar_index))\n";
+    // At bar 2 both locals held 1 on the preceding bar. Only x[1] appears in the script.
+    let results = watches(body, 3, 6, 0, &["x[1]", "y[1]"]);
+    assert_eq!(results[0], "x[1] => 1 (int)");
+    assert_eq!(results[1], "y[1] => 1 (int)");
+}
+
+#[test]
 fn watch_reads_function_local_history_on_top_and_caller_frames() {
     let body = "g() =>\n    1.0\nf(v) =>\n    x = v\n    y = x[1]\n    z = g()\n    y + z\na = f(bar_index * 10.0 + 10.0)\nb = f(bar_index * 100.0)\nplot(a + b)\n";
     let seen: Arc<Mutex<Vec<String>>> = Arc::default();
