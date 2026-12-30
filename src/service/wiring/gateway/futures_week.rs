@@ -182,7 +182,9 @@ impl Desk {
                 // What is told to be current is, but for the time between two refreshes, and sooner
                 // after the open.
                 let grid = DataSource::Ibkr.market_grid(&chart.ticker);
-                let just_open = !Grid::Globex.trades_at(now - 40 * SECOND);
+                // Eurex's hours are not known to the app.
+                let just_open =
+                    !Grid::Globex.trades_at(now - 40 * SECOND) && !chart.ticker.contains("EUREX");
                 let then = now - if just_open { 20 } else { 40 } * SECOND;
                 let newest = bars.last().and_then(|bar| bar.stamp.open_ms(grid)).unwrap();
                 assert!(

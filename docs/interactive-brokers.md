@@ -56,26 +56,39 @@ delivery while listed. A missing month never selects another delivery.
   stale, and the next read takes the whole window, as it does when a session opens, after a lost link
   or when more than six hours behind. A shut market is read every 15 minutes, unless its newest bar
   shows that it trades; only the hours of CME's exchanges and Cboe's are known. An answer may take 45
-  seconds, and bars that are still good are served during a longer read. A chart of 15 minutes to a
-  day first draws 150 candles (`ibkr::first_history`).
+  seconds, and bars that are still good are served during a longer read. All a reader can ask for is
+  held (`MOST`, 50,000 bars; 500 candles of 12 hours are 12,024 of 30 minutes), up to 64 MB for all
+  windows. A chart of two hours to a day first draws 150 candles (`ibkr::first_history`), and gets the
+  rest after every other chart has its first.
 - **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
   futures and formulas made with one. The app's candle cache never holds them. Whoever keeps candles
   (charts, alerts, compared markets, Pine Studio, `request.security` and a formula's legs) puts new ones
   or an older page to them through `history::agrees` (`refreshed_of`, `prepend_page`), which compares
   the prices where both overlap; where they differ, or every volume does, the series starts again with
   the new answer. A correction further back than the newest 500 candles is seen only when the chart loads that history again, as for every source.
-- **Failed refreshes** (continuous futures only; the streams of stocks and dated futures keep the
-  bars they have and are asked again as `bars::newest` says). One read sends one request. After a
-  failure the same window waits 15, 30, 60 and then 300 seconds, 15 minutes while the market is shut.
-  Windows that failed also share one turn on the same scale (`continuous::Again`), so with every
-  answer failing thirty charts send one request each and then one between them, until one is answered.
-  A request lost with the connection goes out again at once, a single time. Without an answer, without
-  data in it or refused for the pace, the bars held answer in its place, and `service::served` tells
-  with them that they are left over and how old they are: the chart, and a formula made with it, has a
-  gap from then on (the Stale mark, and no alert runs on them) until newer bars come. Bars read after
-  the close are complete and not stale until the market opens. Any other refusal is an error at once.
-  `request.security` takes no left over bars, and a script alert that reads such a market waits
-  (`Running::old_series`) until it is current. `futures_bench.rs` measures all this next to stocks.
+- **When a request goes out** (continuous futures only; the streams of stocks and dated futures keep
+  the bars they have and are asked again as `bars::newest` says). `continuous::Asked` holds, for each
+  market and length, when the last short and the last whole request went out and how often in a row
+  they failed. Everything else is looked at when a reader asks:
+  - The same request never goes out twice within 15 seconds, whatever happened.
+  - After failures a window waits 15, 30, 60 and then 300 seconds. The wait is 15 seconds if the
+    market has opened, the link was away or the chart was reloaded since; 15 minutes while the market
+    is shut and the bars held are complete; and 5 minutes after a refusal for a missing permission or
+    an unknown symbol, which a reload does not shorten.
+  - All windows together send at most 30 requests in any 10 minutes that follow a failure
+    (`BUDGET`), those who wait longest first. First loads and the refreshes of windows that are well
+    do not count. Nothing else that happens to one market changes when another is asked. So when
+    the program refuses all history for minutes while its link is up, charts can stay old for up to
+    ten minutes after it answers again; after a lost link or at an open they are back in 20 seconds
+    as long as that budget is not spent.
+- **Bars that are left over.** Without an answer, without data in it or refused for the pace, the bars
+  held answer in its place, and `service::served` tells with them that they are left over and how old
+  they are: the chart, and a formula made with it, has a gap from then on (the Stale mark, and no
+  alert runs on them) until newer bars come. Bars read after the close are complete and not stale
+  until the market opens. Any other refusal is an error at once. `request.security` takes no left
+  over bars. A script alert that reads such a market runs on with the candles it had, and what it says
+  meanwhile is dropped (`SeriesHold::reads_old`). `futures_bench.rs` measures the requests next to
+  stocks, and `futures_week.rs` runs a week with two outages.
 - **Current prices.** The forming candle of a continuous chart follows the live price of its front
   contract (see *The forming candle follows a live price* below). Its bars and volume come from IBKR
   history, whose cache can reuse an answer for up to 30 seconds within a bar. The countdown runs

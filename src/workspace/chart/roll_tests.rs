@@ -81,14 +81,17 @@ fn whatever_happens_a_chart_has_the_candles_of_one_whole_read() {
                 NOW.fetch_add(16_000, Ordering::SeqCst);
                 story.push("failed");
             }
-            // A request that failed goes out again after 15 seconds, one that finds a roll leaves the rest to the next, and a socket that has just
-            // dropped can take one request with it.
+            // A request that failed goes out again after 15 seconds, or 15 minutes in a shut market,
+            // one that finds a roll leaves the rest to the next, and a socket that has just dropped
+            // can take one request with it.
             let mut reads = 0;
             while chart_reads(&mut chart, timeframe) {
                 reads += 1;
                 assert!(reads < 5, "{story:?}: {:?}", chart.error);
                 std::thread::sleep(Duration::from_secs(1));
-                NOW.fetch_add(16_000, Ordering::SeqCst);
+                let now = NOW.load(Ordering::SeqCst);
+                let trades = local_charts_market_core::market::bucket::Grid::Globex.trades_at(now);
+                NOW.fetch_add(if trades { 16_000 } else { 960_000 }, Ordering::SeqCst);
             }
             let whole = desk.whole(timeframe, chart.candles.len());
             let at = whole.iter().zip(&chart.candles).position(|(a, b)| a != b);
