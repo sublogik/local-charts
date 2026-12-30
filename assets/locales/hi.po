@@ -10389,6 +10389,14 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "पंक्ति {line}: पुरानी {currency} → USD दर दें या इस लेन-देन को छोड़ दें।"
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "पंक्ति {line}: शुल्क {currency} में होना चाहिए, जो कीमत की मुद्रा है।"
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "पंक्ति {line}: quote_currency ऐसी मुद्रा नहीं है जिसे पोर्टफ़ोलियो पहचानता हो।"
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "पंक्ति {line}: शुल्क शून्य या उससे बड़ी संख्या नहीं है।"
 
@@ -11366,6 +11374,14 @@ msgstr "कीमतों को इससे गुणा करें"
 #: src/model/paper/ticket.rs
 msgid "Must be a multiple of {step}."
 msgstr "{step} का गुणज होना चाहिए।"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "टेक प्रॉफ़िट {price} से ऊपर और स्टॉप लॉस उससे नीचे होना चाहिए।"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "टेक प्रॉफ़िट {price} से नीचे और स्टॉप लॉस उससे ऊपर होना चाहिए।"
 
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."

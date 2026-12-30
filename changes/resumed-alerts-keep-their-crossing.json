@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 7,
+    "text": {
+      "en": "A price alert that you paused and resumed, or whose webhook you deleted, no longer misses the next crossing of its level.",
+      "de": "Ein Preisalarm, den Sie pausiert und fortgesetzt oder dessen Webhook Sie gelöscht haben, verpasst das nächste Kreuzen seines Niveaus nicht mehr.",
+      "es": "Una alerta de precio que pausaste y reanudaste, o cuyo webhook eliminaste, ya no se pierde el siguiente cruce de su nivel.",
+      "hi": "जिस कीमत अलर्ट को आपने रोककर फिर चालू किया, या जिसका Webhook हटाया, वह अब अपने स्तर का अगला क्रॉसिंग नहीं चूकता।",
+      "pl": "Alert cenowy, który wstrzymano i wznowiono albo którego webhook usunięto, nie przegapia już następnego przecięcia swojego poziomu.",
+      "ru": "Ценовое оповещение, которое вы приостановили и возобновили или вебхук которого удалили, больше не пропускает следующее пересечение своего уровня.",
+      "zh": "暂停后又恢复、或其 Webhook 已被删除的价格提醒，不再错过下一次穿越其价位。",
+      "zh-Hant": "暫停後又恢復、或其 Webhook 已被刪除的價格提醒，不再錯過下一次穿越其價位。"
+    }
+  }
+]

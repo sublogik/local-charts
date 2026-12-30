@@ -18,6 +18,35 @@ fn account(host: &mut PaperHost) -> u64 {
 }
 
 #[test]
+fn a_reset_is_for_the_account_the_sheet_was_opened_for() {
+    let mut host = PaperHost::load(store());
+    let first = account(&mut host);
+    let second = account(&mut host);
+    let sheet = {
+        let snapshot = host.snapshot();
+        let opened = snapshot.accounts.iter().find(|account| account.id == first);
+        PaperAccountSheetState::reset(opened.expect("the first account"))
+    };
+    assert_eq!(host.snapshot().selected_account_id, Some(second));
+    let result = || AccountSheetResult {
+        name: String::new(),
+        currency: PaperCurrency::Usd,
+        balance: 5_000.0,
+        settings: PaperAccountSettings::default(),
+    };
+    submit_account_sheet(&mut host, sheet.resets, result()).expect("reset");
+    let balance = |host: &PaperHost, id| {
+        let accounts = &host.snapshot().accounts;
+        accounts.iter().find(|a| a.id == id).map(|a| a.cash_balance)
+    };
+    assert_eq!(balance(&host, first), Some(5_000.0));
+    assert_eq!(balance(&host, second), Some(100_000.0));
+    host.delete_account(first).expect("deleted");
+    assert!(submit_account_sheet(&mut host, sheet.resets, result()).is_err());
+    assert_eq!(balance(&host, second), Some(100_000.0));
+}
+
+#[test]
 fn a_bulk_action_reports_what_it_could_not_do() {
     let ok: Result<u64, PaperHostError> = Ok(1);
     let failed: Result<u64, PaperHostError> =

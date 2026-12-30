@@ -372,6 +372,8 @@ impl TradingBackend for PaperBackend {
             price_increment: dec(instrument.tick_size),
             price_precision: dec(crate::model::paper::format::price_precision(&instrument)),
             size_increment: dec(instrument.quantity_increment),
+            // Paper sizes every order in the asset itself.
+            quote_increment: Decimal::ZERO,
             min_size: dec(instrument.minimum_quantity),
             min_notional: Decimal::ZERO,
             caps: TicketCaps {

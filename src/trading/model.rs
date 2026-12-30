@@ -162,6 +162,8 @@ pub struct MarketRules {
     /// by 0.1 and is written `2,650.10`, and a Treasury steps by 1/64 and is written to five.
     pub price_precision: Decimal,
     pub size_increment: Decimal,
+    /// The step an amount to spend is counted in, in [`Self::quote_asset`].
+    pub quote_increment: Decimal,
     pub min_size: Decimal,
     /// The smallest order value in the quote asset, where the venue has one.
     pub min_notional: Decimal,

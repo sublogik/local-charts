@@ -582,3 +582,22 @@ fn what_waits_for_the_servers_reply_is_sent_after_it_and_not_before() {
     assert_eq!(*server.heard.lock().unwrap(), ["subscribe", "feed"]);
     supervisor.apply(&[], &[]);
 }
+
+/// One message may be longer than a line of a file: its row is refused, and the rows around it and
+/// after it are stored on the same connection.
+#[test]
+fn a_row_too_long_to_read_does_not_end_the_stream() {
+    let long = format!(r#"{{"t":200,"p":2,"note":"{}"}}"#, "x".repeat(2 << 20));
+    let rows = [r#"{"t":100,"p":1}"#, &long, r#"{"t":300,"p":3}"#];
+    let server = serve(vec![script(&rows, false)]);
+    let (source, series) = source("SOCK_LONG", &server.url);
+    let supervisor = Supervisor::default();
+    supervisor.apply(std::slice::from_ref(&source), std::slice::from_ref(&series));
+    wait_for(|| times(&series) == [100_000, 300_000]);
+    wait_for(|| {
+        let imported = supervisor.standing(&source.id).last_import;
+        imported.is_some_and(|imported| imported.report.rejected == 1)
+    });
+    assert_eq!(*server.heard.lock().unwrap(), ["subscribe"]);
+    supervisor.apply(&[], &[]);
+}

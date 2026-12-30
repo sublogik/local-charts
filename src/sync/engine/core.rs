@@ -30,6 +30,8 @@ use std::collections::{HashMap, HashSet};
 const STALE_AFTER_MS: i64 = 60 * 24 * 60 * 60 * 1_000;
 /// A fetch that has not reported back after this long is asked for again.
 const FETCH_STUCK_MS: i64 = 60_000;
+/// The system nudges the clock back by this much without anyone having set it.
+const CLOCK_SLEW_MS: i64 = 2_000;
 /// Deletions found by catching up are applied unless they would remove this many items and over a
 /// quarter of what is synced: that looks like a problem, not a clean-up, so nothing is removed.
 const STALE_DELETE_LIMIT: usize = 20;
@@ -200,6 +202,8 @@ pub struct SyncCore<T: SyncTransport> {
     /// Sends in a row the engine could not carry out at all, and when the next may start.
     send_failures: i64,
     send_hold_until_ms: i64,
+    /// The latest time the clock has shown, to notice when it is set back.
+    clock_seen_ms: i64,
     /// Uploads in a row that failed for no reason the engine recognises. A few are noise; a run of
     /// them is something the user should be told about.
     failure_streak: u32,
@@ -267,6 +271,7 @@ impl<T: SyncTransport> SyncCore<T> {
             store_error_what: None,
             send_failures: 0,
             send_hold_until_ms: 0,
+            clock_seen_ms: 0,
             failure_streak: 0,
             fetch_error: None,
             fetch_failures: 0,
@@ -426,8 +431,34 @@ impl<T: SyncTransport> SyncCore<T> {
         // The worker also calls this on its five-minute poll, so rows an older build wrote without
         // queuing them are found within one interval.
         self.reconcile_needed = true;
+        self.follow_clock(true);
         self.request_fetch();
         self.pump();
+    }
+
+    /// Waits are kept as times of day. Once the clock is set back they lie far ahead, so they are
+    /// dropped. What an earlier run left in the queue is looked at the first time and when `stored`
+    /// asks.
+    fn follow_clock(&mut self, stored: bool) {
+        let now = self.now();
+        let stored = stored || self.clock_seen_ms == 0;
+        let went_back = now + CLOCK_SLEW_MS < self.clock_seen_ms;
+        self.clock_seen_ms = if went_back {
+            now
+        } else {
+            self.clock_seen_ms.max(now)
+        };
+        if went_back {
+            self.send_hold_until_ms = 0;
+            self.dataset_retry_ms = 0;
+            self.fetch_started_ms = self.fetch_started_ms.min(now);
+        }
+        if went_back || stored {
+            let freed = lock(&self.store).follow_clock_back(now, went_back);
+            if let Err(error) = freed {
+                self.note_store_error(READ_QUEUE, &error);
+            }
+        }
     }
 
     /// Looks for other Macs' changes without scanning local rows. CloudKit pushes reach a
@@ -438,6 +469,7 @@ impl<T: SyncTransport> SyncCore<T> {
 
     /// Periodic housekeeping: retry due entries and pick up local changes.
     pub fn tick(&mut self) {
+        self.follow_clock(false);
         if self.reconcile_needed && self.can_sync() {
             self.reconcile_needed = false;
             let result = lock(&self.store).reconcile_stored();

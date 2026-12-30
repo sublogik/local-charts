@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Price alerts that fired and that you had not looked at yet still count on the bell after the app is closed and opened again.",
+      "de": "Ausgelöste Preisalarme, die Sie noch nicht angesehen haben, zählen nach dem Schließen und erneuten Öffnen der App weiterhin an der Glocke.",
+      "es": "Las alertas de precio que se activaron y aún no has visto siguen contando en la campana después de cerrar y volver a abrir la aplicación.",
+      "hi": "जो कीमत अलर्ट बज चुके हैं और जिन्हें आपने अभी नहीं देखा, वे ऐप बंद करके फिर खोलने के बाद भी घंटी पर गिने जाते हैं।",
+      "pl": "Alerty cenowe, które zadziałały, a których jeszcze nie obejrzano, nadal liczą się na dzwonku po zamknięciu i ponownym otwarciu aplikacji.",
+      "ru": "Сработавшие ценовые оповещения, которые вы ещё не посмотрели, по-прежнему учитываются на колокольчике после закрытия и повторного открытия приложения.",
+      "zh": "已触发但尚未查看的价格提醒，在关闭并重新打开应用后仍会计入铃铛上的数字。",
+      "zh-Hant": "已觸發但尚未查看的價格提醒，在關閉並重新開啟應用程式後仍會計入鈴鐺上的數字。"
+    }
+  }
+]

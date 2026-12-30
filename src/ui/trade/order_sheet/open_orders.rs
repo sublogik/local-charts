@@ -11,8 +11,14 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::trade::tables;
 use crate::ui::{kit, theme};
 
-/// The working orders, compact: the full lists are in the orders panel.
-pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, backend: &dyn TradingBackend) {
+/// The working orders of every market, compact: the full lists are in the orders panel. Answers
+/// the broker's order the user asked to cancel, for the caller to cancel as everywhere else (it
+/// may have to ask first); a simulated one is cancelled here.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    state: &mut SheetState,
+    backend: &dyn TradingBackend,
+) -> Option<String> {
     let rows: Vec<OrderRow> = backend
         .orders()
         .into_iter()
@@ -81,7 +87,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, backend: &dyn Trad
         theme::text_secondary(),
     );
     if !open {
-        return;
+        return None;
     }
     ui.add_space(6.0);
     if rows.is_empty() {
@@ -91,8 +97,9 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, backend: &dyn Trad
             kit::REGULAR,
             theme::text_tertiary(),
         ));
-        return;
+        return None;
     }
+    let mut cancel = None;
     const SHOWN: usize = 6;
     for row in rows.iter().take(SHOWN) {
         ui.horizontal(|ui| {
@@ -123,7 +130,11 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, backend: &dyn Trad
                     )
                     .clicked()
                     {
-                        state.cancels.push(backend.cancel(&row.id));
+                        if backend.broker_commands().is_some() {
+                            cancel = Some(row.id.clone());
+                        } else {
+                            state.cancels.push(backend.cancel(&row.id));
+                        }
                     }
                 });
                 kit::status_badge(ui, row.status.label, tone(row.status.tone));
@@ -135,7 +146,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, backend: &dyn Trad
                     let size = tables::size_text(row, crate::model::broker::ticket::display);
                     ui.add(
                         egui::Label::new(kit::text(
-                            format!("{size} @ {price}"),
+                            format!("{} {size} @ {price}", row.market),
                             kit::size::CAPTION + 1.0,
                             kit::REGULAR,
                             theme::text_primary(),
@@ -159,6 +170,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, backend: &dyn Trad
             theme::text_tertiary(),
         ));
     }
+    cancel
 }
 
 fn tone(tone: crate::trading::model::Tone) -> kit::Tone {

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "A paper position that you reverse now starts with no realized profit, instead of showing the profit of the position before it.",
+      "de": "Eine umgekehrte Paper-Position beginnt jetzt ohne realisierten Gewinn und zeigt nicht mehr den Gewinn der vorherigen Position.",
+      "es": "Una posición en papel invertida ahora empieza sin ganancia realizada, en vez de mostrar la de la posición anterior.",
+      "hi": "पलटी गई पेपर पोज़ीशन अब बिना किसी वसूल लाभ के शुरू होती है, पिछली पोज़ीशन का लाभ नहीं दिखाती।",
+      "pl": "Odwrócona pozycja na papierze zaczyna teraz bez zrealizowanego zysku, zamiast pokazywać zysk poprzedniej pozycji.",
+      "ru": "Перевёрнутая бумажная позиция теперь начинается без зафиксированной прибыли и не показывает прибыль предыдущей.",
+      "zh": "反手后的模拟持仓现在从零已实现盈亏开始，不再显示之前持仓的盈利。",
+      "zh-Hant": "反手後的模擬部位現在從零已實現損益開始，不再顯示之前部位的獲利。"
+    }
+  }
+]

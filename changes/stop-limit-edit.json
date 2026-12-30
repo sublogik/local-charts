@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "Changing the size of a stop-limit order at your broker no longer moves its stop price to the limit price.",
+      "de": "Wenn du die Größe einer Stop-Limit-Order bei deinem Broker änderst, wird ihr Stop-Preis nicht mehr auf den Limitpreis verschoben.",
+      "es": "Cambiar el tamaño de una orden stop-limit en tu bróker ya no mueve su precio de stop al precio límite.",
+      "hi": "आपके ब्रोकर पर स्टॉप-लिमिट ऑर्डर का आकार बदलने से अब उसका स्टॉप भाव लिमिट भाव पर नहीं जाता।",
+      "pl": "Zmiana wielkości zlecenia stop-limit u brokera nie przesuwa już jego ceny stop na cenę limitu.",
+      "ru": "Изменение размера стоп-лимитной заявки у брокера больше не переносит её стоп-цену на лимитную цену.",
+      "zh": "修改券商处止损限价单的数量时，其止损价不会再被改成限价。",
+      "zh-Hant": "修改券商端停損限價單的數量時，其停損價不會再被改成限價。"
+    }
+  }
+]

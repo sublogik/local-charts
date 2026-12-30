@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "The percent buttons for paper orders now leave room for the commission, and when you hold a position, 100% on the other side closes exactly that position.",
+      "de": "Die Prozent-Schaltflächen für Paper-Orders lassen jetzt Platz für die Kommission. Wenn du eine Position hältst, schließen 100 % auf der Gegenseite genau diese Position.",
+      "es": "Los botones de porcentaje de las órdenes en papel ahora reservan la comisión y, si tienes una posición, el 100 % en el lado contrario cierra exactamente esa posición.",
+      "hi": "पेपर ऑर्डर के प्रतिशत बटन अब कमीशन के लिए जगह छोड़ते हैं, और अगर आपके पास पोज़ीशन है, तो दूसरी तरफ़ 100% ठीक वही पोज़ीशन बंद करता है।",
+      "pl": "Przyciski procentowe zleceń na papierze zostawiają teraz miejsce na prowizję, a gdy masz pozycję, 100% po przeciwnej stronie zamyka dokładnie tę pozycję.",
+      "ru": "Кнопки процентов для бумажных заявок теперь учитывают комиссию, а если у вас есть позиция, 100 % в обратную сторону закрывают именно её.",
+      "zh": "模拟订单的百分比按钮现在会预留手续费；如果你持有仓位，反方向的 100% 会正好平掉该仓位。",
+      "zh-Hant": "模擬委託單的百分比按鈕現在會預留手續費；如果你持有部位，反方向的 100% 會正好平掉該部位。"
+    }
+  }
+]

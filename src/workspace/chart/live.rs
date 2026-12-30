@@ -804,6 +804,7 @@ mod tests {
                 ErrorKind::OvernightUnavailable,
             ));
             assert!(!chart.refresh_due());
+            chart.older.started();
             workspace.charts.push(chart);
         }
         let ctx = egui::Context::default();
@@ -851,6 +852,10 @@ mod tests {
         key(&mut workspace, true);
         for c in &workspace.charts {
             assert!(c.refresh_due() && c.reload == expected);
+            assert!(
+                c.older.untouched(),
+                "its page was dropped, so it asks again"
+            );
             assert_eq!(c.candles[0].close, 42.0);
             assert!(!c.chart.prices_fit_screen());
         }

@@ -13834,7 +13834,15 @@ msgid "Line {line}: the fee is not a number of zero or more."
 msgstr ""
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr ""
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the price is not a number of zero or more."
+msgstr ""
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
 msgstr ""
 
 #: src/model/portfolio/csv.rs
@@ -15460,6 +15468,14 @@ msgstr ""
 
 #: src/model/paper/ticket.rs
 msgid "Must be a multiple of {step}."
+msgstr ""
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr ""
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
 msgstr ""
 
 #: src/model/paper/ticket.rs

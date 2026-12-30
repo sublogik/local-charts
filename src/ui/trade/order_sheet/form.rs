@@ -11,7 +11,7 @@ use crate::i18n::{tr, tr_c};
 use crate::model::broker::ticket::{self};
 use crate::trading::backend::TradingBackend;
 use crate::trading::confirm;
-use crate::trading::draft::{DraftCheck, DraftField, floor_to_increment};
+use crate::trading::draft::{DraftCheck, DraftField, floor_to_increment, share_of};
 use crate::trading::model::{BackendState, MarketRules, OrderClass, VenueInfo, VenueKind};
 use crate::ui::icons::{self, Icon};
 use crate::ui::trade::fields::{self, Edit, NumberInput};
@@ -42,7 +42,12 @@ pub(super) struct FormContext<'a> {
 
 /// Draws the form for the order in `state`, and moves the sheet on: the venue is asked about the
 /// order, the button sends or opens the review, and answers to sends and cancels are taken.
-pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
+/// Answers the order the user asked to cancel from the list at its foot.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    state: &mut SheetState,
+    context: &FormContext,
+) -> Option<String> {
     let FormContext {
         info,
         backend,
@@ -86,7 +91,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     let before_side = state.draft.side;
     fields::side_tabs(ui, &mut state.draft.side);
     if state.draft.side != before_side {
-        state.stage = Stage::Editing;
+        state.drop_review();
     }
     ui.add_space(12.0);
     let side_tint = match state.draft.side {
@@ -218,7 +223,9 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     if rules.caps.quote_sized_market && side == Side::Buy && draft_class == OrderClass::Market {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            kit::switch(ui, &mut state.draft.spend_in_quote, tr!("Spend an amount"));
+            let mut spend = state.draft.spend_in_quote;
+            kit::switch(ui, &mut spend, tr!("Spend an amount"));
+            state.draft.set_spend_in_quote(spend);
             ui.label(kit::text(
                 tr!("Spend an amount of {unit}", unit = quote_unit),
                 kit::size::BODY,
@@ -323,13 +330,11 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
 
     state.expire_review(backend, &gate);
     review::show(ui, state, context, &check);
-    state.take_send_result();
-    state.poll_cancels();
 
     ui.add_space(16.0);
     kit::panel_divider(ui);
     ui.add_space(8.0);
-    open_orders::show(ui, state, backend);
+    open_orders::show(ui, state, backend)
 }
 
 /// A number field with the check's complaint about `field` under it.
@@ -357,13 +362,14 @@ fn presets(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let chosen = fields::percent_row(ui);
     let Some(percent) = chosen else { return };
     let side = state.draft.side;
-    let fraction = Decimal::from(percent) / Decimal::from(100);
     if state.draft.spend_in_quote {
-        match backend.available(market, side) {
-            Some(funds) if funds.value > Decimal::ZERO => {
-                state.draft.size_text = plain((funds.value * fraction).round_dp(2));
-            }
-            _ => state.say(tr!("There is nothing to spend."), true),
+        let spend = backend
+            .available(market, side)
+            .map(|funds| share_of(funds.value, percent, rules.quote_increment))
+            .filter(|spend| *spend > Decimal::ZERO);
+        match spend {
+            Some(spend) => state.draft.size_text = plain(spend),
+            None => state.say(tr!("There is nothing to spend."), true),
         }
         return;
     }
@@ -374,7 +380,7 @@ fn presets(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     };
     match backend.max_size(market, side, price) {
         Some(most) => {
-            let size = floor_to_increment(most * fraction, rules.size_increment);
+            let size = share_of(most, percent, rules.size_increment);
             if size >= rules.min_size && size > Decimal::ZERO {
                 state.draft.size_text = plain(size);
             } else {

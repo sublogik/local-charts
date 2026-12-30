@@ -59,7 +59,7 @@ pub struct SheetInput<'a> {
     pub replay: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SheetAction {
     PickVenue(TradingVenue),
     /// "Add broker…": show the list of venues in Settings.
@@ -68,11 +68,22 @@ pub enum SheetAction {
     Connect(TradingVenue),
     /// A venue needs the user in Settings (a rejected key).
     OpenSettings,
+    /// The ✕ of one of the broker's working orders.
+    CancelOrder(String),
     /// The sheet's ✕.
     Close,
 }
 
 pub fn show(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<SheetAction> {
+    let actions = draw(ui, state, input);
+    // Whatever was drawn (another market, a venue that went away), an answer to an order sent
+    // earlier is taken.
+    state.take_send_result();
+    state.poll_cancels();
+    actions
+}
+
+fn draw(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<SheetAction> {
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     #[cfg(test)]
@@ -262,7 +273,9 @@ fn body(
         replay: input.replay,
         confirm_resting: input.confirm_resting,
     };
-    form::show(ui, state, &context);
+    if let Some(order) = form::show(ui, state, &context) {
+        actions.push(SheetAction::CancelOrder(order));
+    }
 }
 
 /// The market in focus: logo, symbol and pair, last price and its move.

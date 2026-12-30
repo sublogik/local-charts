@@ -17,7 +17,7 @@ use local_charts_market_core::DataSource;
 use local_charts_market_core::calendar::{civil_from_days, parse_iso8601};
 use std::collections::{HashMap, HashSet};
 
-pub const HEADER: &str = "portfolio,asset_id,symbol,name,source,type,quantity,price,currency,fee,fee_currency,date,notes,external_id";
+pub const HEADER: &str = "portfolio,asset_id,symbol,name,source,type,quantity,price,currency,fee,fee_currency,date,notes,external_id,quote_currency";
 pub const HOLDINGS_HEADER: &str = "portfolio,asset_id,symbol,quantity,average_cost,current_price,current_value,realized_pnl,unrealized_pnl,as_of";
 pub const HISTORY_HEADER: &str =
     "portfolio_id,timestamp,value,net_contributions,realized_pnl,unrealized_pnl,is_complete";
@@ -194,6 +194,7 @@ pub fn export_transactions(
                 .external_transaction_id
                 .clone()
                 .unwrap_or_default(),
+            transaction.asset.quote_currency.code().to_owned(),
         ]));
     }
     lines.join("\n")
@@ -331,6 +332,21 @@ pub fn preview(csv: &str, portfolios: &[Portfolio], mint: &mut Mint) -> CsvPrevi
                 .push(tr!("Line {line}: missing asset_id.", line = line));
             continue;
         }
+        // What the market itself is priced in, which need not be what was paid with. Files from
+        // before the column, and most people's own, do not say.
+        let quote_currency = match value("quote_currency").trim() {
+            "" => currency,
+            code => match parse_currency(code) {
+                Some(quote_currency) => quote_currency,
+                None => {
+                    result.errors.push(tr!(
+                        "Line {line}: the quote_currency is not a currency a portfolio knows.",
+                        line = line
+                    ));
+                    continue;
+                }
+            },
+        };
         let asset = PortfolioAsset {
             key: value("asset_id").to_owned(),
             symbol: value("symbol").to_owned(),
@@ -340,7 +356,7 @@ pub fn preview(csv: &str, portfolios: &[Portfolio], mint: &mut Mint) -> CsvPrevi
             }
             .to_owned(),
             source,
-            quote_currency: currency,
+            quote_currency,
             metadata: HashMap::new(),
         };
         if !holdable(source, asset.market_symbol()) {
@@ -366,7 +382,20 @@ pub fn preview(csv: &str, portfolios: &[Portfolio], mint: &mut Mint) -> CsvPrevi
             ));
             continue;
         }
-        let fee_currency = parse_currency(value("fee_currency")).unwrap_or(currency);
+        let fee = fee.unwrap_or(0.0);
+        // The ledger takes a fee only in the currency of the price. One of nothing is in any.
+        let fee_currency = match value("fee_currency").trim() {
+            "" => Some(currency),
+            code => parse_currency(code),
+        };
+        if fee > 0.0 && fee_currency != Some(currency) {
+            result.errors.push(tr!(
+                "Line {line}: the fee must be in {currency}, the currency of the price.",
+                line = line,
+                currency = currency.code()
+            ));
+            continue;
+        }
         let external_id = Some(value("external_id").to_owned()).filter(|id| !id.is_empty());
         let transaction = PortfolioTransaction {
             id: (mint.next_id)(),
@@ -376,8 +405,8 @@ pub fn preview(csv: &str, portfolios: &[Portfolio], mint: &mut Mint) -> CsvPrevi
             quantity,
             price,
             price_currency: currency,
-            fee: fee.unwrap_or(0.0),
-            fee_currency,
+            fee,
+            fee_currency: fee_currency.unwrap_or(currency),
             timestamp,
             notes: value("notes").to_owned(),
             source: PortfolioSource::Csv,
@@ -745,7 +774,8 @@ mod tests {
                 symbol: "BTCUSDT".into(),
                 name: "Bitcoin, \"BTC\"".into(),
                 source: DataSource::Binance,
-                quote_currency: PortfolioCurrency::Usd,
+                // Paid for in dollars, priced by its market in euros.
+                quote_currency: PortfolioCurrency::Eur,
                 metadata: HashMap::new(),
             },
             kind: PortfolioTransactionType::StakingReward,
@@ -753,7 +783,7 @@ mod tests {
             price: Some(60_000.25),
             price_currency: PortfolioCurrency::Usd,
             fee: 1.5,
-            fee_currency: PortfolioCurrency::Eur,
+            fee_currency: PortfolioCurrency::Usd,
             timestamp: 1_709_649_000_250,
             notes: "first\nsecond".into(),
             source: PortfolioSource::Manual,
@@ -862,6 +892,35 @@ mod tests {
         // A free asset with no fee is fine.
         assert_eq!(result.transactions.len(), 1);
         assert_eq!(result.transactions[0].price, Some(0.0));
+    }
+
+    #[test]
+    fn a_currency_the_ledger_cannot_book_is_an_error_in_the_preview() {
+        let row = |fee: &str, fee_currency: &str, quote: &str| {
+            format!(
+                "Main,k,SYM,Name,Binance,Buy,1,1,USD,{fee},{fee_currency},2024-03-05T14:30:00Z,,id,{quote}"
+            )
+        };
+        let csv = format!(
+            "{HEADER}\n{}\n{}\n{}\n{}\n{}",
+            row("2", "USDT", "USD"),
+            row("2", "EUR", "USD"),
+            row("0", "USD", "XXX"),
+            row("0", "USDT", "EUR"),
+            row("2", "", ""),
+        );
+        let result = run(|mint| preview(&csv, &portfolios(), mint));
+        assert_eq!(result.errors.len(), 3, "{:?}", result.errors);
+        assert!(result.errors[0].starts_with("Line 2: the fee must be in USD"));
+        assert!(result.errors[1].starts_with("Line 3: the fee must be in USD"));
+        assert!(result.errors[2].starts_with("Line 4: the quote_currency"));
+        let read: Vec<_> = result
+            .transactions
+            .iter()
+            .map(|row| (row.asset.quote_currency, row.fee_currency))
+            .collect();
+        use PortfolioCurrency::{Eur, Usd};
+        assert_eq!(read, [(Eur, Usd), (Usd, Usd)]);
     }
 
     #[test]

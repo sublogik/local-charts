@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Paper orders now get live prices in the order sheet even when the trading panel at the bottom is closed.",
+      "de": "Paper-Orders erhalten im Orderfenster jetzt auch dann Live-Kurse, wenn der Handelsbereich unten geschlossen ist.",
+      "es": "Las órdenes en papel ahora reciben precios en vivo en el panel de órdenes aunque el panel de trading de abajo esté cerrado.",
+      "hi": "नीचे का ट्रेडिंग पैनल बंद होने पर भी अब ऑर्डर शीट में पेपर ऑर्डर को लाइव भाव मिलते हैं।",
+      "pl": "Zlecenia na papierze otrzymują teraz bieżące ceny w panelu zlecenia także wtedy, gdy dolny panel handlu jest zamknięty.",
+      "ru": "Бумажные заявки теперь получают текущие цены в окне заявки, даже если нижняя панель торговли закрыта.",
+      "zh": "即使底部的交易面板已关闭，下单面板中的模拟订单现在也能获得实时价格。",
+      "zh-Hant": "即使底部的交易面板已關閉，下單面板中的模擬委託單現在也能取得即時價格。"
+    }
+  }
+]

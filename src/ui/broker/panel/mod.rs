@@ -287,6 +287,18 @@ impl BrokerPanelState {
         }
     }
 
+    /// Empties the panel for another broker: its lists, pages and questions were this one's. The
+    /// tab and the filter chosen stay, and so do requests already sent: their answers are still
+    /// said.
+    pub fn leave_broker(&mut self) {
+        *self = Self {
+            tab: self.tab,
+            history_choice: self.history_choice,
+            flights: std::mem::take(&mut self.flights),
+            ..Self::default()
+        };
+    }
+
     /// Closes the edit sheet: a replay started, and no order may be changed from one.
     pub fn close_order_entry(&mut self) -> bool {
         let open = self.edit.is_some();
@@ -309,6 +321,27 @@ impl BrokerPanelState {
     #[cfg(test)]
     pub(crate) fn history_loaded(&self) -> bool {
         self.history.loaded
+    }
+
+    /// A panel with something of its broker in every list, for the tests that leave it.
+    #[cfg(test)]
+    pub(crate) fn fill_for_test(&mut self, commands: &dyn BrokerCommands) {
+        self.selected.insert("theirs".to_owned());
+        self.history.loaded = true;
+        self.history.cursor = Some("their-page".to_owned());
+        self.fills_more.cursor = Some("their-page".to_owned());
+        self.request_cancel_for_test(Some(commands), vec!["theirs".to_owned()], true);
+        self.say("Theirs.", true);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_empty_for_test(&self) -> bool {
+        self.selected.is_empty()
+            && !self.history.loaded
+            && self.history.cursor.is_none()
+            && self.fills_more.cursor.is_none()
+            && !self.has_dialog()
+            && self.notice.is_none()
     }
 
     /// How many finished orders the History tab holds.

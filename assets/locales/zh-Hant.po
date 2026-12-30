@@ -10885,6 +10885,14 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "第 {line} 行：提供 {currency} → USD 的歷史匯率，或略過此交易。"
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "第 {line} 行：手續費必須以價格的貨幣 {currency} 計。"
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "第 {line} 行：quote_currency 不是投資組合支援的貨幣。"
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "第 {line} 行：手續費不是大於或等於零的數字。"
 
@@ -11898,6 +11906,14 @@ msgstr "價格乘以"
 #: src/model/paper/ticket.rs
 msgid "Must be a multiple of {step}."
 msgstr "必須是 {step} 的整數倍。"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "停利價必須高於 {price}，停損價必須低於該價格。"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "停利價必須低於 {price}，停損價必須高於該價格。"
 
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."

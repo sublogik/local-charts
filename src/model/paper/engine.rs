@@ -2,6 +2,7 @@
 //! `PaperTradingSnapshot`. Ported from `PaperTradingEngine.swift`. Quotes arrive
 //! via `process`; the engine itself never touches the network.
 
+use crate::i18n::tr;
 use std::collections::HashSet;
 
 use crate::clock::now_ms;
@@ -370,7 +371,11 @@ impl PaperTradingEngine {
         order_id: u64,
         changes: PaperOrderChanges,
     ) -> Result<(), PaperTradingError> {
+        let moved = changes.limit_price.or(changes.stop_price).is_some();
         let order = self.prepare_change(order_id, changes)?;
+        if moved {
+            self.check_order_protection(&order)?;
+        }
         self.commit_changes([order])
     }
 
@@ -467,7 +472,18 @@ impl PaperTradingEngine {
             staged.take_profit = order.take_profit.map(translate).transpose()?;
             staged.stop_loss = order.stop_loss.map(translate).transpose()?;
         }
+        self.check_order_protection(&staged)?;
         Ok(staged)
+    }
+
+    /// Whether a moved entry still has its take profit and stop loss on their own sides.
+    fn check_order_protection(&self, order: &PaperOrder) -> Result<(), PaperTradingError> {
+        check_protection(
+            order.side,
+            self.reference_price(order).ok(),
+            (order.take_profit, order.stop_loss),
+            &order.instrument,
+        )
     }
 
     fn prepare_change(
@@ -677,7 +693,7 @@ impl PaperTradingEngine {
     /// Whether the account holds a working order or a position booked on terms that do not hold:
     /// a market its currency cannot book, or a point of its price valued as it is not. Only
     /// earlier builds, which priced every market in dollars and every future at one a point,
-    /// left such rows.
+    /// left such rows. They also left positions of nothing but float noise.
     pub fn has_unbookable(&self, account_id: u64) -> bool {
         let Ok(account) = self.account(account_id) else {
             return false;
@@ -687,8 +703,26 @@ impl PaperTradingEngine {
                 && order.status.is_working()
                 && !bookable(&account, &order.instrument)
         }) || self.snapshot.positions.iter().any(|position| {
-            position.account_id == account_id && !bookable(&account, &position.instrument)
+            position.account_id == account_id
+                && (!bookable(&account, &position.instrument)
+                    || on_step(position.signed_quantity, &position.instrument) == 0.0)
         })
+    }
+
+    /// Removes positions that hold less than any order could, with the exits that guard them.
+    /// Nothing is said: the position was closed when its last fill was booked.
+    fn drop_dust(&mut self, account_id: u64) {
+        let (dust, kept): (Vec<PaperPosition>, Vec<PaperPosition>) =
+            std::mem::take(&mut self.snapshot.positions)
+                .into_iter()
+                .partition(|position| {
+                    position.account_id == account_id
+                        && on_step(position.signed_quantity, &position.instrument) == 0.0
+                });
+        self.snapshot.positions = kept;
+        for position in dust {
+            self.rebalance_protection(account_id, &position.instrument.key);
+        }
     }
 
     /// Cancels those orders and removes those positions at their entry price, so neither profit
@@ -698,6 +732,7 @@ impl PaperTradingEngine {
         let Ok(account) = self.account(account_id) else {
             return;
         };
+        self.drop_dust(account_id);
         let currency = account.base_currency;
         let orders: Vec<PaperOrder> = self
             .snapshot
@@ -1071,7 +1106,7 @@ impl PaperTradingEngine {
             position.average_entry_price = (position.average_entry_price * old_signed.abs()
                 + fill.price * delta.abs())
                 / total;
-            position.signed_quantity += delta;
+            position.signed_quantity = on_step(position.signed_quantity + delta, &fill.instrument);
             position.commissions += fill.commission;
             position.updated_at = fill.timestamp;
             self.snapshot.positions[index] = position;
@@ -1119,14 +1154,16 @@ impl PaperTradingEngine {
 
         position.realized_gross_pnl += gross;
         position.commissions -= allocated_entry_commission;
-        position.signed_quantity += delta;
+        position.signed_quantity = on_step(position.signed_quantity + delta, &fill.instrument);
         position.updated_at = fill.timestamp;
         if position.signed_quantity == 0.0 {
             self.snapshot.positions.remove(index);
         } else if (old_signed > 0.0) != (position.signed_quantity > 0.0) {
+            // A new position on the other side: what the old one made is its closed trade's.
             position.average_entry_price = fill.price;
             position.opened_at = fill.timestamp;
             position.commissions = opening_commission;
+            position.realized_gross_pnl = 0.0;
             self.snapshot.positions[index] = position;
         } else {
             self.snapshot.positions[index] = position;
@@ -1384,7 +1421,22 @@ impl PaperTradingEngine {
         if let Some(price) = request.stop_loss {
             validate_price(price, &request.instrument)?;
         }
-        Ok(())
+        let entry = match request.kind {
+            PaperOrderType::Market => self
+                .snapshot
+                .quotes
+                .get(&request.instrument.key)
+                .and_then(|quote| quote.executable_price(request.side))
+                .map(|(price, _)| price),
+            PaperOrderType::Limit | PaperOrderType::StopLimit => request.limit_price,
+            PaperOrderType::Stop => request.stop_price,
+        };
+        check_protection(
+            request.side,
+            entry,
+            (request.take_profit, request.stop_loss),
+            &request.instrument,
+        )
     }
 
     /// The price an entry order is sized at: its limit or stop, else what the quote offers.
@@ -1443,7 +1495,7 @@ impl PaperTradingEngine {
             })
             .map(PaperOrder::remaining_quantity)
             .sum();
-        (signed.abs() - claimed).max(0.0)
+        on_step(signed.abs() - claimed, &order.instrument).max(0.0)
     }
 
     fn leverage(account: &PaperAccount, instrument: &PaperInstrument) -> f64 {
@@ -1618,6 +1670,54 @@ impl PaperTradingEngine {
 }
 
 // MARK: Pure helpers
+
+/// A held quantity without the float noise of the fills that made it: 0.1 + 0.2 - 0.3 is nothing
+/// held, not 5.55e-17. Every fill is a whole number of steps, so within a thousandth of one (or of
+/// what a float of that size can tell apart) is on it. Anything else is kept as it is: an older
+/// position may have been opened on another step.
+fn on_step(quantity: f64, instrument: &PaperInstrument) -> f64 {
+    let step = instrument.quantity_increment;
+    let snapped = crate::model::paper::ticket::rounded_to_increment(quantity, step);
+    let noise = (step * 1e-3).max(quantity.abs() * 8.0 * f64::EPSILON);
+    if (quantity - snapped).abs() <= noise {
+        snapped
+    } else {
+        quantity
+    }
+}
+
+/// A take profit sits beyond the entry in the trade's favour and a stop loss behind it. The other
+/// way round, either would close the position at once, at a loss.
+fn check_protection(
+    side: PaperOrderSide,
+    entry: Option<f64>,
+    (take_profit, stop_loss): (Option<f64>, Option<f64>),
+    instrument: &PaperInstrument,
+) -> Result<(), PaperTradingError> {
+    let Some(entry) = entry else {
+        return Ok(());
+    };
+    let (above, below) = if side.is_buy() {
+        (take_profit, stop_loss)
+    } else {
+        (stop_loss, take_profit)
+    };
+    if above.is_none_or(|price| price > entry) && below.is_none_or(|price| price < entry) {
+        return Ok(());
+    }
+    let price = super::format::price(entry, instrument);
+    Err(PaperTradingError::InvalidPrice(if side.is_buy() {
+        tr!(
+            "The take profit must be above {price} and the stop loss below it.",
+            price = price
+        )
+    } else {
+        tr!(
+            "The take profit must be below {price} and the stop loss above it.",
+            price = price
+        )
+    }))
+}
 
 fn side_label(side: PaperOrderSide) -> &'static str {
     match side {
@@ -2016,6 +2116,99 @@ mod tests {
             stop_loss: Some(50.0),
             ..request(account_id, PaperOrderType::Market, quantity)
         }
+    }
+
+    fn market(engine: &mut PaperTradingEngine, account: u64, side: PaperOrderSide, quantity: f64) {
+        engine
+            .submit(PaperOrderRequest {
+                side,
+                ..request(account, PaperOrderType::Market, quantity)
+            })
+            .unwrap();
+    }
+
+    /// 0.1 + 0.2 - 0.3 is 5.55e-17 in floats, and the other way round less than nothing.
+    #[test]
+    fn closing_what_several_fills_opened_leaves_no_position() {
+        use PaperOrderSide::{Buy, Sell};
+        for fills in [
+            [(Buy, 0.1), (Buy, 0.2), (Sell, 0.3)],
+            [(Buy, 0.3), (Sell, 0.1), (Sell, 0.2)],
+        ] {
+            let (mut engine, account) = engine_with_account();
+            engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+            for (side, quantity) in fills {
+                market(&mut engine, account, side, quantity);
+            }
+            assert_eq!(engine.snapshot().positions, [], "{fills:?}");
+        }
+    }
+
+    #[test]
+    fn a_position_of_float_noise_an_earlier_build_saved_is_dropped_with_its_exits() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+        engine.submit(bracketed_buy(account, 0.3)).unwrap();
+        assert!(!engine.has_unbookable(account));
+        let mut snapshot = engine.into_snapshot();
+        snapshot.positions[0].signed_quantity = 5.55e-17;
+        let mut engine = PaperTradingEngine::new(snapshot);
+        assert!(engine.has_unbookable(account));
+        engine.retire_unbookable(account);
+        assert_eq!(engine.snapshot().positions, []);
+        assert!(working_protection(&engine).is_empty());
+    }
+
+    #[test]
+    fn a_reversed_position_starts_with_nothing_realized() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+        market(&mut engine, account, PaperOrderSide::Buy, 1.0);
+        engine.process(quote("Binance:BTCUSDT", 120.0)).unwrap();
+        market(&mut engine, account, PaperOrderSide::Sell, 2.0);
+        let position = &engine.snapshot().positions[0];
+        assert_eq!(position.signed_quantity, -1.0);
+        assert_eq!(position.realized_gross_pnl, 0.0);
+        assert!(engine.snapshot().closed_trades[0].gross_pnl > 0.0);
+    }
+
+    #[test]
+    fn an_entry_keeps_its_take_profit_and_stop_loss_on_their_own_sides() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 105.0)).unwrap();
+        let limit = |take_profit, stop_loss| PaperOrderRequest {
+            take_profit: Some(take_profit),
+            stop_loss: Some(stop_loss),
+            ..request(account, PaperOrderType::Limit, 1.0)
+        };
+        for inverted in [
+            limit(99.0, 95.0),
+            limit(110.0, 101.0),
+            PaperOrderRequest {
+                kind: PaperOrderType::Market,
+                limit_price: None,
+                ..limit(104.0, 95.0)
+            },
+        ] {
+            assert!(matches!(
+                engine.submit(inverted),
+                Err(PaperTradingError::InvalidPrice(_))
+            ));
+        }
+        assert!(engine.snapshot().orders.is_empty());
+        let id = engine.submit(limit(103.0, 95.0)).unwrap();
+        // Dragged alone past either exit it is refused; with them it moves.
+        assert!(engine.move_order(id, 104.0, false).is_err());
+        assert!(engine.move_order(id, 94.0, false).is_err());
+        assert_eq!(find(&engine, id).limit_price, Some(100.0));
+        let change = PaperOrderChanges {
+            limit_price: Some(94.0),
+            ..PaperOrderChanges::default()
+        };
+        assert!(engine.modify(id, change).is_err());
+        engine.move_order(id, 94.0, true).unwrap();
+        assert_eq!(find(&engine, id).stop_loss, Some(89.0));
+        assert!(engine.move_order(id, 96.0, false).is_ok());
     }
 
     fn working_protection(engine: &PaperTradingEngine) -> Vec<&PaperOrder> {

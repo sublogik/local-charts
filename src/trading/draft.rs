@@ -130,7 +130,16 @@ impl TradeDraft {
             self.bracket = false;
         }
         if !caps.quote_sized_market || self.side == Side::Sell || self.class != OrderClass::Market {
-            self.spend_in_quote = false;
+            self.set_spend_in_quote(false);
+        }
+    }
+
+    /// Counts the amount in the other asset. A number typed for one means nothing in the other
+    /// (100 dollars is not 100 coins), so a change empties the field.
+    pub fn set_spend_in_quote(&mut self, spend: bool) {
+        if self.spend_in_quote != spend {
+            self.spend_in_quote = spend;
+            self.size_text.clear();
         }
     }
 
@@ -162,6 +171,14 @@ pub fn floor_to_increment(value: Decimal, increment: Decimal) -> Decimal {
         return value;
     }
     (value / increment).floor() * increment
+}
+
+/// `percent` of `most`, rounded down to what can be sent: never more than there is.
+pub fn share_of(most: Decimal, percent: u32, increment: Decimal) -> Decimal {
+    floor_to_increment(
+        most * Decimal::from(percent) / Decimal::from(100),
+        increment,
+    )
 }
 
 /// What an order would cost, as far as it can be known before the venue's own preview.
@@ -295,17 +312,27 @@ mod tests {
         allowed.quote_sized_market = true;
         let mut buy = TradeDraft::new(Side::Buy);
         buy.class = OrderClass::Market;
-        buy.spend_in_quote = true;
+        buy.set_spend_in_quote(true);
+        buy.size_text = "100".to_owned();
         buy.fit_to(&allowed);
         assert!(buy.spend_in_quote);
+        assert_eq!(buy.size_text, "100");
         buy.side = Side::Sell;
         buy.fit_to(&allowed);
         assert!(!buy.spend_in_quote, "a sell has no amount to spend");
+        assert_eq!(buy.size_text, "", "100 dollars are not 100 coins");
         buy.side = Side::Buy;
-        buy.spend_in_quote = true;
+        buy.set_spend_in_quote(true);
+        buy.size_text = "100".to_owned();
         buy.class = OrderClass::Limit;
         buy.fit_to(&allowed);
         assert!(!buy.spend_in_quote, "a limit order is sized");
+        assert_eq!(buy.size_text, "");
+        // A size stays a size.
+        buy.size_text = "2".to_owned();
+        buy.side = Side::Sell;
+        buy.fit_to(&allowed);
+        assert_eq!(buy.size_text, "2");
     }
 
     #[test]
@@ -340,6 +367,19 @@ mod tests {
             floor_to_increment(Decimal::new(7, 0), Decimal::ZERO),
             Decimal::new(7, 0)
         );
+    }
+
+    /// Rounding to the nearest cent asked for a cent more than the account had, and left a balance in
+    /// coins at two decimals.
+    #[test]
+    fn a_share_of_the_funds_is_never_more_than_there_is() {
+        let share = |most: &str, percent, increment: &str| {
+            share_of(most.parse().unwrap(), percent, increment.parse().unwrap()).normalize()
+        };
+        let said = |text: &str| text.parse::<Decimal>().unwrap();
+        assert_eq!(share("100.129", 100, "0.01"), said("100.12"));
+        assert_eq!(share("0.12345678", 50, "0.00000001"), said("0.06172839"));
+        assert_eq!(share("0.004", 100, "0.01"), Decimal::ZERO);
     }
 
     #[test]
