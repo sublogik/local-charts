@@ -83,7 +83,7 @@ impl AlertHost {
         if let Some(ms) = to_save {
             let _ = store.set_last_seen_at(ms);
         }
-        Self {
+        let mut host = Self {
             stored,
             stored_health: engine.snapshot().health.clone(),
             drifting_since_ms: None,
@@ -94,7 +94,11 @@ impl AlertHost {
             load_error,
             transport: Arc::new(UreqTransport::default()),
             secrets: Arc::new(KeychainWebhookSecretStore::default()),
-        }
+        };
+        // What the login item fired while the app was closed counts on the bell.
+        let history = host.snapshot().history.clone();
+        host.receive_events(&history, store, now_ms);
+        host
     }
 
     pub fn snapshot(&self) -> &AlertPersistenceSnapshot {
@@ -535,6 +539,43 @@ mod tests {
         assert_eq!(store.last_seen_at(), Some(now_ms));
         host.save_if_dirty(&store);
         assert!(store.load_alert_snapshot().expect("load").is_none());
+    }
+
+    #[test]
+    fn a_trigger_from_while_the_app_was_closed_counts_on_the_bell() {
+        use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert, PriceUnit};
+        use crate::model::watchlist::quote::WatchlistQuote;
+        let store = Store::open_in_memory().expect("open");
+        store.set_last_seen_at(1_000).expect("seen");
+        let bitcoin = local_charts_market_core::InstrumentId::new(
+            local_charts_market_core::DataSource::Binance,
+            "BTCUSDT",
+        );
+        let mut agent = AlertHost::load(&store, 1_000);
+        let mut alert = PriceAlert::new(
+            AlertAsset::new(bitcoin.clone(), "BTC", "Bitcoin"),
+            AlertCondition::CrossesAbove { target: 100.0 },
+            1_000,
+        );
+        alert.unit = PriceUnit::Quote;
+        agent.engine.save_alert(alert, Some(90.0), 1_000);
+        let book = WatchlistQuoteBook::default();
+        book.apply(std::collections::HashMap::from([(
+            bitcoin.key(),
+            WatchlistQuote {
+                last: Some(101.0),
+                timestamp_ms: Some(2_000),
+                ..Default::default()
+            },
+        )]));
+        let fired = agent.evaluate_from_book_with_rates(&book, &Default::default(), 2_000);
+        assert_eq!(fired.len(), 1);
+        agent.save_if_dirty(&store);
+
+        let mut app = AlertHost::load(&store, 9_000);
+        assert_eq!(app.unseen().count(), 1);
+        app.set_alerts_window_active(true, &store, 9_000);
+        assert_eq!(AlertHost::load(&store, 9_500).unseen().count(), 0);
     }
 
     #[test]
