@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 7,
+    "text": {
+      "en": "Autosave writes your drawings again after a save that failed, as soon as you draw, move or delete anything, and waits until you pause.",
+      "de": "Das automatische Speichern versucht es nach einem Fehler wieder, sobald Sie etwas zeichnen, verschieben oder löschen, und wartet auf eine Pause.",
+      "es": "El guardado automático vuelve a escribir tus dibujos tras un fallo en cuanto dibujas, mueves o eliminas algo, y espera a que hagas una pausa.",
+      "hi": "सेव विफल होने के बाद, कुछ भी ड्रॉ करने, हटाने या खिसकाने पर ऑटोसेव आपके ड्रॉइंग फिर से सेव करता है, और आपके रुकने तक इंतज़ार करता है।",
+      "pl": "Autozapis po nieudanym zapisie zapisuje rysunki ponownie, gdy tylko coś narysujesz, przesuniesz lub usuniesz, i czeka na przerwę.",
+      "ru": "После неудачного сохранения автосохранение снова записывает рисунки, как только вы что-то нарисуете, переместите или удалите, и ждёт паузы.",
+      "zh": "保存失败后，只要您绘制、移动或删除任何内容，自动保存就会重新写入绘图，并等到您停下来再写入。",
+      "zh-Hant": "儲存失敗後，只要您繪製、移動或刪除任何內容，自動儲存就會重新寫入繪圖，並等到您停下來再寫入。"
+    }
+  }
+]
