@@ -11470,6 +11470,14 @@ msgstr ""
 "transakcję."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Wiersz {line}: opłata musi być w {currency}, walucie ceny."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Wiersz {line}: quote_currency nie jest walutą obsługiwaną w portfelu."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Wiersz {line}: opłata nie jest liczbą większą lub równą 0."
 

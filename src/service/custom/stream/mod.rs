@@ -426,9 +426,11 @@ impl<'a> Reception<'a> {
         let writer = &mut self.writer;
         let mut sink = |code: &SymbolCode, batch: &[Observation]| writer.write(code, batch);
         let now = crate::clock::now_ms();
-        self.ingest.push(&self.pending, now, &mut sink)??;
+        // Taken out first: what cannot be read or stored now must not be read again, on this
+        // connection or the next. Rows already read wait in `ingest` when the store refuses them.
+        let pending = std::mem::take(&mut self.pending);
+        self.ingest.push(&pending, now, &mut sink)??;
         let times: Span = self.ingest.end_document(now, &mut sink)??;
-        self.pending.clear();
         self.newest = self.newest.max(times.map(|(_, last)| last));
         // With every gap filled, nothing is missing up to the newest row.
         if self.settings.backfill.is_some()

@@ -9,6 +9,13 @@ use crate::sync::record::project::{
 };
 use rusqlite::{OptionalExtension, params};
 
+/// The longest an entry waits before it is tried again, whatever the server asked for.
+pub const LONGEST_WAIT_MS: i64 = 24 * 60 * 60 * 1_000;
+
+/// An entry queued no later than this after now was not queued by a clock that was wrong: when it
+/// was queued also says which of two edits is the later.
+const CLOCKS_AGREE_MS: i64 = 60_000;
+
 /// One pending change waiting to upload. Only identity and operation are stored: the payload is
 /// projected again from the live row when it is sent, so a queue entry can never go stale.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -482,6 +489,23 @@ impl Store {
             "UPDATE sync_outbox SET state = 'pending', next_attempt_ms = NULL
              WHERE state = 'blocked'",
             [],
+        )?;
+        Ok(())
+    }
+
+    /// Undoes what a clock that ran ahead wrote: an entry queued later than now, or waiting longer
+    /// than any wait it is ever given, is due, not held until the clock gets there again.
+    /// `went_back` says the clock was seen to: then every wait still open was counted from ahead.
+    pub fn follow_clock_back(&self, now_ms: i64, went_back: bool) -> rusqlite::Result<()> {
+        let longest = if went_back { 0 } else { LONGEST_WAIT_MS };
+        self.connection.execute(
+            "UPDATE sync_outbox SET queued_ms = MIN(queued_ms, ?1), next_attempt_ms = NULL
+             WHERE state = 'pending' AND (queued_ms > ?2 OR next_attempt_ms > ?3)",
+            [
+                now_ms,
+                now_ms.saturating_add(CLOCKS_AGREE_MS),
+                now_ms.saturating_add(longest),
+            ],
         )?;
         Ok(())
     }

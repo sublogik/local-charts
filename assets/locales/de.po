@@ -9862,6 +9862,14 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "Zeile {line}: Gib den historischen Kurs {currency} → USD an oder überspringe diese Transaktion."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Zeile {line}: Die Gebühr muss in {currency} angegeben sein, der Währung des Preises."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Zeile {line}: Die quote_currency ist keine Währung, die ein Portfolio kennt."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Zeile {line}: Die Gebühr ist keine Zahl ab null."
 

@@ -9862,6 +9862,14 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "Línea {line}: indica el tipo de cambio histórico {currency} → USD u omite esta transacción."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Línea {line}: la comisión debe estar en {currency}, la moneda del precio."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Línea {line}: quote_currency no es una moneda que admita una cartera."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Línea {line}: la comisión no es un número igual o mayor que cero."
 

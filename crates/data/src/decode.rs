@@ -10,7 +10,7 @@ use thiserror::Error;
 
 /// The largest JSON document and the longest line of newline-delimited JSON that are taken.
 pub const MAX_DOCUMENT_BYTES: usize = 256 << 20;
-const MAX_LINE_BYTES: usize = 1 << 20;
+pub(crate) const MAX_LINE_BYTES: usize = 1 << 20;
 const BOM: &[u8] = b"\xEF\xBB\xBF";
 
 /// What the bytes are.

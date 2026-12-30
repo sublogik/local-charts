@@ -16,7 +16,9 @@ use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordin
 use crate::ui::icons::Icon;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::ui::window::tab_bar::TabView;
-use crate::workspace::{ChartWorkspace, PersistedWorkspace, UnsavedLayout, WorkspaceAction};
+use crate::workspace::{
+    ChartWorkspace, PersistedWorkspace, PineChartTarget, UnsavedLayout, WorkspaceAction,
+};
 use eframe::egui;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::Timeframe;
@@ -475,6 +477,24 @@ impl TabState {
     /// Every open tab, in the order they were opened.
     pub(super) fn slots(&self) -> &[TabSlot] {
         &self.slots
+    }
+
+    /// The chart scripts go to, and its tab: the focused one of the chart tab used last, passing
+    /// over tabs whose focused chart takes no scripts, as a blank tab or a portfolio card.
+    pub(super) fn pine_target(&self) -> Option<(u64, PineChartTarget)> {
+        let opened = self.slots.iter().map(TabSlot::id);
+        self.shared
+            .recent_charts()
+            .into_iter()
+            .chain(opened)
+            .find_map(|tab| {
+                let content = self.content(tab)?;
+                let content = content.lock().ok()?;
+                let TabContent::Chart(workspace) = &*content else {
+                    return None;
+                };
+                Some((tab, workspace.script_target()?))
+            })
     }
 
     /// Every open tab in window order, then strip order: the order a restore lays them out in.
