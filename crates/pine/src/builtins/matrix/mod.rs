@@ -1090,6 +1090,38 @@ mod tests {
     }
 
     #[test]
+    fn lane_f_probe_rank_charges_for_the_norm_of_a_long_column() {
+        let budget = Interrupt {
+            instructions_per_bar: 100,
+            deadline_at: None,
+            clock: Instant::now,
+            cancellation: None,
+        };
+        for (rows, cols) in [(1, 100_000), (100_000, 1)] {
+            let mut state = RuntimeState::default();
+            let m = ok(
+                &mut state,
+                "matrix.new",
+                &[Int(rows), Int(cols), Float(1.0)],
+            );
+            let bound: Bound = [("id", m)].into_iter().collect();
+            let result = call(
+                "matrix.rank",
+                &bound,
+                &mut state,
+                0.01,
+                SourceRange::ZERO,
+                Some(&budget),
+            );
+            assert!(
+                matches!(&result, Err(error) if error.code == "PINE8004"),
+                "{rows} by {cols} rank used {} instructions and returned {result:?}",
+                state.instructions
+            );
+        }
+    }
+
+    #[test]
     fn linear_algebra_honors_budget_cancellation_and_deadline() {
         let mut state = RuntimeState::default();
         let m = ok(&mut state, "matrix.new", &[Int(20), Int(20), Float(1.0)]);

@@ -228,6 +228,9 @@ impl Dense {
             None => 0.0,
             Some((lu, _, sign)) => {
                 let n = self.rows;
+                if n > 0 {
+                    charge(n)?;
+                }
                 (0..n).fold(sign, |product, index| product * lu[index * n + index])
             }
         })
@@ -250,6 +253,9 @@ impl Dense {
         let Some((lu, permutation, _)) = self.lu_checked(charge)? else {
             return Ok(None);
         };
+        if n > 0 {
+            charge(n.saturating_mul(n))?;
+        }
         let tolerance = n as f64 * f64::EPSILON * self.largest_magnitude();
         if (0..n).any(|index| lu[index * n + index].abs() <= tolerance) {
             return Ok(None);
@@ -334,19 +340,23 @@ impl Dense {
                 break;
             }
         }
-        let mut values: Vec<f64> = (0..n)
-            .map(|j| {
-                (0..m)
-                    .map(|i| u[i * n + j] * u[i * n + j])
-                    .sum::<f64>()
-                    .sqrt()
-            })
-            .collect();
+        let mut values = Vec::with_capacity(n);
+        let norm_work = m.max(1);
+        for j in 0..n {
+            charge(norm_work)?;
+            let norm = (0..m)
+                .map(|i| u[i * n + j] * u[i * n + j])
+                .sum::<f64>()
+                .sqrt();
+            values.push(norm);
+        }
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|a, b| values[*b].total_cmp(&values[*a]));
         let mut sorted_u = vec![0.0; m * n];
         let mut sorted_v = vec![0.0; n * n];
+        let copy_work = m.saturating_add(n).max(1);
         for (target, source) in order.iter().enumerate() {
+            charge(copy_work)?;
             let sigma = values[*source];
             for i in 0..m {
                 sorted_u[i * n + target] = if sigma > 0.0 {
@@ -674,7 +684,9 @@ fn quadratic_l_checked<E>(
         d[l] += f;
         e[l] = 0.0;
     }
+    let sort_work = n.max(1);
     for i in 0..n - 1 {
+        charge(sort_work)?;
         let (mut k, mut p) = (i, d[i]);
         for (j, value) in d.iter().enumerate().skip(i + 1) {
             if *value < p {
