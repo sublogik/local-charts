@@ -60,8 +60,9 @@ delivery while listed. A missing month never selects another delivery.
   shows that it trades; only the hours of CME's exchanges and Cboe's are known. An answer may take 45
   seconds, and bars that are still good are served during a longer read. All a reader can ask for is
   held (`MOST`, 50,000 bars; 500 candles of 12 hours are 12,024 of 30 minutes), up to 64 MB for all
-  windows. A chart of two hours to a day first draws 150 candles (`ibkr::first_history`), and gets the
-  rest after every other chart has its first.
+  windows. A chart of one hour to a day first draws 150 candles (`ibkr::first_history`), and gets the
+  rest after every other chart has its first. That is one request more for a market and length whose
+  window is not held yet.
 - **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
   futures and formulas made with one. The app's candle cache never holds a continuous future. It
   holds a formula made with one, so that the older candles the legs lack in common are asked for once
