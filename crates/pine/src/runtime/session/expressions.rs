@@ -544,6 +544,21 @@ impl Session {
         Ok(RuntimeValue::Bool(rhs))
     }
 
+    fn record_history_expression(
+        &mut self,
+        base: &Expression,
+        site: usize,
+        context: &mut RuntimeContext,
+    ) -> Result<(String, RuntimeValue), Diagnostic> {
+        let key = format!("{INTERNAL_PREFIX}expr:{}", self.site_key(site, context));
+        let value = self.eval(base, context)?;
+        self.reclaim.name_expression(&key, site);
+        self.working
+            .expression_values
+            .insert(key.clone(), value.clone());
+        Ok((key, value))
+    }
+
     fn eval_history(
         &mut self,
         base: &Expression,
@@ -552,21 +567,25 @@ impl Session {
         site: usize,
         context: &mut RuntimeContext,
     ) -> Result<RuntimeValue, Diagnostic> {
-        // An offset that is `na` (or not a finite number) reaches no bar: the result is `na`.
+        // An offset that is `na` (or not a finite number) reaches no bar: the result is `na`,
+        // though a compound base (or library constant) still evaluates so later bars see its value.
         let Some(n) = self
             .eval(offset, context)?
             .number()
             .filter(|n| n.is_finite())
         else {
-            if let Expression::Identifier(name, _) = base
-                && let Some((path, member, check_export)) =
+            if let Expression::Identifier(name, _) = base {
+                if let Some((path, member, check_export)) =
                     self.library_constant_target(name, context)
-            {
-                if check_export {
-                    let written = rename::display_text(name);
-                    self.require_export(&member, &path, written.as_ref(), range)?;
+                {
+                    if check_export {
+                        let written = rename::display_text(name);
+                        self.require_export(&member, &path, written.as_ref(), range)?;
+                    }
+                    let _ = self.library_constant(&member, &path, range, context)?;
                 }
-                let _ = self.library_constant(&member, &path, range, context)?;
+            } else {
+                let _ = self.record_history_expression(base, site, context)?;
             }
             return Ok(RuntimeValue::Na);
         };
@@ -580,13 +599,11 @@ impl Session {
             ));
         }
         if i == 0 {
-            let value = self.eval(base, context)?;
-            if !matches!(base, Expression::Identifier(..)) {
-                let key = format!("{INTERNAL_PREFIX}expr:{}", self.site_key(site, context));
-                self.reclaim.name_expression(&key, site);
-                self.working.expression_values.insert(key, value.clone());
-            }
-            return Ok(value);
+            return if matches!(base, Expression::Identifier(..)) {
+                self.eval(base, context)
+            } else {
+                Ok(self.record_history_expression(base, site, context)?.1)
+            };
         }
         let mut library_current = None;
         let mut isolated_builtin = false;
@@ -632,13 +649,7 @@ impl Session {
                     name.clone()
                 }
             }
-            _ => {
-                let key = format!("{INTERNAL_PREFIX}expr:{}", self.site_key(site, context));
-                let value = self.eval(base, context)?;
-                self.reclaim.name_expression(&key, site);
-                self.working.expression_values.insert(key.clone(), value);
-                key
-            }
+            _ => self.record_history_expression(base, site, context)?.0,
         };
         let i = i as usize;
         let past = match self.working.histories.get(&key) {

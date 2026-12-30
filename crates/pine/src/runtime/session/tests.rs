@@ -1026,6 +1026,49 @@ fn matrix_linalg_honors_instruction_budget_and_deadline() {
     assert_eq!(error.code, "PINE8007");
 }
 
+fn lane_f_history_plots(body: &str, count: i64) -> Vec<Vec<Option<f64>>> {
+    let program = crate::compiler::compile(
+        &format!("//@version=6\nindicator(\"T\")\n{body}"),
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let bars: Vec<_> = (0..count)
+        .map(|i| Kline {
+            close: 101.0 + i as f64,
+            ..hourly(i * 3_600_000)
+        })
+        .collect();
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session
+        .load_history(&bars, None, None)
+        .expect("script runs");
+    session
+        .output()
+        .plots
+        .iter()
+        .map(|plot| plot.values.clone())
+        .collect()
+}
+
+#[test]
+fn lane_f_probe_na_offset_still_records_the_expression_for_later_bars() {
+    let plots = lane_f_history_plots(
+        "offset = bar_index > 1 ? 2 : na\nplot(close[offset])\nplot((close + 0)[offset])",
+        4,
+    );
+    assert_eq!(plots[0], [None, None, Some(101.0), Some(102.0)]);
+    assert_eq!(plots[1], plots[0]);
+}
+
 #[test]
 fn compound_nested_and_zero_offset_expression_history() {
     let bars: Vec<Kline> = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
