@@ -1,14 +1,13 @@
 //! What a US dollar is worth in the other currencies a price alert can be set in.
 
+use crate::host::alert::rates::AlertRates;
 use crate::model::alert::AlertCurrency;
 use crate::model::chart::currency::DisplayRates;
-use crate::model::portfolio::PortfolioCurrency;
 use crate::service::fx::FxRateService;
 use crate::service::work_queue::{self, Pending};
 use eframe::egui;
 use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
-use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -77,33 +76,27 @@ impl SharedFxRates {
     }
 }
 
-/// USD rates of the alert currencies, fetched off the frame at most once an hour while an alert
-/// or an open sheet needs them. The app thread reads its own copy; the windows read the shared one.
+/// USD rates of the alert currencies, while an alert or an open sheet needs them. The app thread
+/// reads its own copy; the windows read the shared one.
 pub(super) struct AlertFxFeed {
-    service: Arc<FxRateService>,
-    rates: HashMap<AlertCurrency, f64>,
+    feed: AlertRates,
     shared: SharedFxRates,
-    receiver: Option<Receiver<HashMap<AlertCurrency, f64>>>,
-    refreshed_at: Option<Instant>,
 }
 
 impl AlertFxFeed {
     pub(super) fn new(service: Arc<FxRateService>) -> Self {
         Self {
-            service: service.clone(),
-            rates: HashMap::new(),
+            feed: AlertRates::new(service.clone()),
             shared: SharedFxRates {
                 alerts: Default::default(),
                 service,
                 display: Default::default(),
             },
-            receiver: None,
-            refreshed_at: None,
         }
     }
 
     pub(super) fn rates(&self) -> &HashMap<AlertCurrency, f64> {
-        &self.rates
+        self.feed.rates()
     }
 
     pub(super) fn shared(&self) -> &SharedFxRates {
@@ -112,60 +105,15 @@ impl AlertFxFeed {
 
     /// Takes a finished fetch's rates. True when new rates came in.
     pub(super) fn poll(&mut self) -> bool {
-        let Some(receiver) = &self.receiver else {
-            return false;
-        };
-        match receiver.try_recv() {
-            Ok(rates) => {
-                self.shared.set(&rates);
-                self.rates = rates;
-                self.receiver = None;
-                true
-            }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                self.receiver = None;
-                false
-            }
-            Err(mpsc::TryRecvError::Empty) => false,
+        let news = self.feed.poll();
+        if news {
+            self.shared.set(self.feed.rates());
         }
+        news
     }
 
-    /// Starts a fetch, unless one is running or the last started less than an hour ago.
+    /// Starts a fetch, unless one is running or the last one still holds.
     pub(super) fn refresh_if_stale(&mut self) {
-        if self.receiver.is_some()
-            || self
-                .refreshed_at
-                .is_some_and(|at| at.elapsed() < Duration::from_secs(3600))
-        {
-            return;
-        }
-        let fx = Arc::clone(&self.service);
-        let (sender, receiver) = mpsc::channel();
-        crate::service::work_queue::submit(move || {
-            let rates = [
-                AlertCurrency::Eur,
-                AlertCurrency::Gbp,
-                AlertCurrency::Jpy,
-                AlertCurrency::Chf,
-            ]
-            .into_iter()
-            .filter_map(|currency| {
-                fx.rate(
-                    PortfolioCurrency::Usd,
-                    match currency {
-                        AlertCurrency::Eur => PortfolioCurrency::Eur,
-                        AlertCurrency::Gbp => PortfolioCurrency::Gbp,
-                        AlertCurrency::Jpy => PortfolioCurrency::Jpy,
-                        AlertCurrency::Chf => PortfolioCurrency::Chf,
-                        AlertCurrency::Usd => PortfolioCurrency::Usd,
-                    },
-                )
-                .map(|rate| (currency, rate))
-            })
-            .collect();
-            let _ = sender.send(rates);
-        });
-        self.receiver = Some(receiver);
-        self.refreshed_at = Some(Instant::now());
+        self.feed.refresh_if_stale();
     }
 }

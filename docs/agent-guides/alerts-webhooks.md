@@ -32,8 +32,11 @@
     same side of its level. A crash loses that much, and no trigger with it. One difference is left:
     a running app skips a quote with the very timestamp it judged last, and one restarted before
     that row was saved judges it once more. That changes nothing unless the price under that
-    timestamp changed, or the alert was resumed since; then a real crossing can fire where the
-    running app would have waited for the next quote.
+    timestamp changed.
+  - An alert that knows no side yet (resumed or switched on here with no baseline) is shown the
+    standing quotes on the next tick (`AlertHost::takes_another_look`), so a quiet market still gives
+    it its start. A save with no baseline that leaves market, condition, unit and state alone keeps
+    what the engine judged last.
   - The heartbeat: the login item saves it every second, alone (`alert.health`), without moving
     `alert.revision`; the app's own stays in memory, where Settings reads it.
   - `alert.revision` rises with every other save. `reload_from_store` reads the alerts only when it

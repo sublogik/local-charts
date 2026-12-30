@@ -70,8 +70,14 @@ pub struct EditSession {
 impl EditSession {
     /// Starts editing `order`; `price` is where a dragged order line was dropped, if it was.
     pub fn new(order: LiveOrder, price: Option<Decimal>, now: Instant) -> Self {
+        // The box holds the price an edit changes, so an untouched one is no change.
+        let own_price = if order.order_type == OrderType::StopLimit {
+            order.stop_price
+        } else {
+            order.limit_price
+        };
         let price_text = price
-            .or(order.limit_price)
+            .or(own_price)
             .map(|p| p.to_string())
             .unwrap_or_default();
         let size_text = match order.size {
@@ -327,13 +333,13 @@ fn review_lines(
         ReviewLine::new(tr!("Action"), side_text(order.side).to_owned()),
     ];
     if let Some(new) = change.price.or(change.stop_price) {
-        let old = if change.price.is_some() {
-            order.limit_price
+        let (label, old) = if change.price.is_some() {
+            (tr!("Price"), order.limit_price)
         } else {
-            order.stop_price
+            (tr!("Stop price"), order.stop_price)
         };
         lines.push(ReviewLine::new(
-            tr!("Price"),
+            label,
             format!(
                 "{} → {}",
                 old.map_or("—".to_owned(), rules::display),

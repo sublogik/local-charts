@@ -6,6 +6,7 @@
 //! the instrument's increments. The engine stays the authority; this only warns before submitting.
 
 use crate::i18n::tr;
+use crate::model::paper::engine::summed;
 use crate::model::paper::format::{self as fmt, decimal_places};
 use crate::model::paper::{
     PaperCommissionConfiguration, PaperInstrument, PaperOrderRequest, PaperOrderSide,
@@ -217,6 +218,9 @@ pub struct TicketDraft {
     pub commission: PaperCommissionConfiguration,
     /// The open position in this instrument: positive long, negative short, zero none.
     pub existing_signed_quantity: f64,
+    /// What working entry orders on this ticket's side already take of that position: they came
+    /// first, so only the rest is this order's to close. The engine's `reducible_quantity`.
+    pub claimed_quantity: f64,
     /// Whether the viewer writes decimals with a comma.
     pub comma_locale: bool,
 
@@ -242,6 +246,7 @@ impl TicketDraft {
             leverage: 1.0,
             commission: PaperCommissionConfiguration::None,
             existing_signed_quantity: 0.0,
+            claimed_quantity: 0.0,
             comma_locale: false,
             side: PaperOrderSide::Buy,
             kind: PaperOrderType::Market,
@@ -345,7 +350,11 @@ impl TicketDraft {
         let existing = self.existing_signed_quantity;
         let reduces =
             (existing > 0.0 && !self.side.is_buy()) || (existing < 0.0 && self.side.is_buy());
-        if reduces { existing.abs() } else { 0.0 }
+        if reduces {
+            summed(existing.abs(), -self.claimed_quantity, &self.instrument).max(0.0)
+        } else {
+            0.0
+        }
     }
 
     pub fn required_margin(&self) -> Option<f64> {
@@ -368,19 +377,31 @@ impl TicketDraft {
         }
     }
 
+    /// The funds the order takes in all: its margin and its fee when it adds exposure, nothing when
+    /// it only closes. The engine's `funds_needed`.
+    fn funds_needed(&self) -> Option<f64> {
+        let margin = self.required_margin()?;
+        let adds = self.quantity()? > self.reducible_quantity();
+        Some(if adds {
+            margin + self.estimated_fee().unwrap_or(0.0)
+        } else {
+            margin
+        })
+    }
+
     pub fn exceeds_funds(&self) -> bool {
-        match (self.required_margin(), self.available_funds) {
+        match (self.funds_needed(), self.available_funds) {
             (Some(required), Some(funds)) => required > funds,
             _ => false,
         }
     }
 
-    /// How much margin is missing, when the order needs more than the account has free.
+    /// How much money is missing, when the order needs more than the account has free.
     pub fn shortfall(&self) -> Option<f64> {
         if !self.exceeds_funds() {
             return None;
         }
-        Some(self.required_margin()? - self.available_funds?)
+        Some(self.funds_needed()? - self.available_funds?)
     }
 
     // MARK: Validation
@@ -435,27 +456,56 @@ impl TicketDraft {
     // MARK: Actions
 
     /// The quantity that would use `fraction` (0...1) of the available funds at the valuation
-    /// price, rounded down to the instrument's increment. None when funds, price or minimum size
-    /// rule it out.
+    /// price, its fee included, rounded down to the instrument's increment. Against an open
+    /// position it is that share of the position: all of it closes it, whatever funds are free,
+    /// and never opens the other side. None when funds, price or minimum size rule it out.
     pub fn quantity_for_funds_fraction(&self, fraction: f64) -> Option<f64> {
-        let funds = self.available_funds.filter(|funds| *funds > 0.0)?;
         if fraction <= 0.0 {
             return None;
         }
+        let step = self.instrument.quantity_increment;
+        let held = self.reducible_quantity();
+        if held > 0.0 {
+            let quantity = rounded_down(held * fraction.min(1.0), step);
+            return (quantity >= self.instrument.minimum_quantity && quantity > 0.0)
+                .then_some(quantity);
+        }
+        if self.instrument.is_legacy_future() {
+            return None;
+        }
+        let funds = self.available_funds.filter(|funds| *funds > 0.0)? * fraction.min(1.0);
         let price = self.valuation_price().or_else(|| self.market_price())?;
         if price <= 0.0 {
             return None;
         }
-        if self.instrument.is_legacy_future() {
-            let quantity = rounded_down(
-                self.reducible_quantity() * fraction.min(1.0),
-                self.instrument.quantity_increment,
-            );
-            return (quantity > 0.0).then_some(quantity);
+        let multiplier = self.multiplier()?;
+        let value = price * multiplier;
+        let (fixed, per_unit) = match self.commission {
+            PaperCommissionConfiguration::None => (0.0, 0.0),
+            PaperCommissionConfiguration::FixedPerOrder { value } => (value, 0.0),
+            PaperCommissionConfiguration::Percentage { value: percent } => {
+                (0.0, value * percent / 100.0)
+            }
+            PaperCommissionConfiguration::PerContract { value } => (0.0, value),
+        };
+        let cost = value / self.leverage.max(1.0) + per_unit;
+        let mut rounded = rounded_down((funds - fixed) / cost, step);
+        // Float noise can put the cost of the last step a hair over the funds, added up as
+        // `funds_needed` does. In a huge quantity a step is less than floats can tell apart.
+        let margin = |quantity: f64| quantity * price * multiplier / self.leverage.max(1.0);
+        let fee = |quantity: f64| match self.commission {
+            PaperCommissionConfiguration::Percentage { value: percent } => {
+                quantity * price * multiplier * percent / 100.0
+            }
+            _ => quantity * per_unit + fixed,
+        };
+        for _ in 0..4 {
+            if margin(rounded) + fee(rounded) <= funds {
+                break;
+            }
+            let least = step.max(rounded * 4.0 * f64::EPSILON);
+            rounded = rounded_down(rounded - least, step);
         }
-        let raw =
-            funds * fraction.min(1.0) * self.leverage.max(1.0) / (price * self.multiplier()?);
-        let rounded = rounded_down(raw, self.instrument.quantity_increment);
         (rounded.is_finite() && rounded >= self.instrument.minimum_quantity && rounded > 0.0)
             .then_some(rounded)
     }
@@ -797,6 +847,45 @@ mod tests {
         assert_eq!(ticket.shortfall(), Some(41.0));
         ticket.available_funds = None;
         assert!(!ticket.exceeds_funds(), "unknown funds never block");
+        // The fee is paid from the same funds, but not by an order that only closes.
+        ticket.available_funds = Some(101.0);
+        assert!(!ticket.exceeds_funds());
+        ticket.commission = PaperCommissionConfiguration::FixedPerOrder { value: 2.0 };
+        assert_eq!(ticket.shortfall(), Some(2.0));
+        ticket.side = PaperOrderSide::Sell;
+        ticket.existing_signed_quantity = 1.0;
+        ticket.available_funds = Some(0.0);
+        assert!(!ticket.exceeds_funds());
+    }
+
+    #[test]
+    fn the_most_an_account_can_order_leaves_room_for_the_fee() {
+        for commission in [
+            PaperCommissionConfiguration::None,
+            PaperCommissionConfiguration::FixedPerOrder { value: 5.0 },
+            PaperCommissionConfiguration::Percentage { value: 0.1 },
+            PaperCommissionConfiguration::PerContract { value: 0.5 },
+        ] {
+            let mut ticket = draft();
+            ticket.commission = commission;
+            let most = ticket.quantity_for_funds_fraction(1.0).unwrap();
+            ticket.quantity_text = decimal_text(most, false);
+            assert!(!ticket.exceeds_funds(), "{commission:?} {most}");
+            ticket.quantity_text = decimal_text(rounded_to_increment(most + 0.002, 0.001), false);
+            assert!(ticket.exceeds_funds(), "{commission:?} could take more");
+        }
+    }
+
+    #[test]
+    fn an_order_against_a_position_is_sized_by_the_position() {
+        let mut ticket = draft();
+        ticket.side = PaperOrderSide::Sell;
+        ticket.existing_signed_quantity = 2.0;
+        for funds in [Some(0.0), Some(10_000.0)] {
+            ticket.available_funds = funds;
+            assert_eq!(ticket.quantity_for_funds_fraction(1.0), Some(2.0));
+            assert_eq!(ticket.quantity_for_funds_fraction(0.25), Some(0.5));
+        }
     }
 
     #[test]
@@ -877,6 +966,36 @@ mod tests {
         let issues = ticket.issues();
         assert_eq!(issues[&TicketField::TakeProfit], "Must be below 99.");
         assert_eq!(issues[&TicketField::StopLoss], "Must be above 99.");
+    }
+
+    #[test]
+    fn all_the_funds_buy_a_coin_of_tiny_price_the_account_can_pay_for() {
+        let mut ticket = draft();
+        ticket.instrument.minimum_quantity = 1e-8;
+        ticket.instrument.quantity_increment = 1e-8;
+        ticket.instrument.tick_size = 1e-9;
+        ticket.commission = PaperCommissionConfiguration::Percentage { value: 0.1 };
+        for units in 1..400 {
+            let price = f64::from(units) * 1e-8;
+            (ticket.bid, ticket.ask, ticket.last) = (Some(price), Some(price), Some(price));
+            let quantity = ticket.quantity_for_funds_fraction(1.0).expect("a size");
+            let cost = quantity * price * 1.001;
+            assert!(cost <= 10_000.0 + 1e-8, "{price}: {cost}");
+            ticket.quantity_text = format!("{quantity}");
+            assert!(!ticket.exceeds_funds(), "{price}: {:?}", ticket.shortfall());
+        }
+    }
+
+    #[test]
+    fn a_working_exit_takes_its_share_of_the_position_first() {
+        let mut ticket = draft();
+        ticket.side = PaperOrderSide::Sell;
+        ticket.existing_signed_quantity = 1.0;
+        ticket.claimed_quantity = 0.4;
+        assert_eq!(ticket.quantity_for_funds_fraction(1.0), Some(0.6));
+        ticket.claimed_quantity = 1.0;
+        ticket.quantity_text = "1".to_owned();
+        assert_eq!(ticket.required_margin(), Some(99.0), "it opens a short");
     }
 
     #[test]

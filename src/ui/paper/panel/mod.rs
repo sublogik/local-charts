@@ -13,7 +13,7 @@ use crate::store::sync::Elsewhere;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::paper::account_sheet::{
-    AccountSheetOutcome, PaperAccountSheetState, show as show_account_sheet,
+    AccountSheetOutcome, AccountSheetResult, PaperAccountSheetState, show as show_account_sheet,
 };
 use crate::ui::paper::header::{
     self, AccountChoice, PaperFooterAction, PaperFooterState, PaperHeaderAction, PaperHeaderInput,
@@ -309,6 +309,7 @@ impl PaperPanel {
                 &mut self.footer,
                 self.header.tab,
                 &FooterFacts {
+                    account_id,
                     positions,
                     unrealized_total,
                     working_orders: working_orders.len(),
@@ -323,11 +324,11 @@ impl PaperPanel {
 
         self.apply_header_actions(header_actions, host, account);
         self.apply_table_actions(table_actions, host);
-        self.apply_footer_actions(footer_actions, host, account_id);
+        self.apply_footer_actions(footer_actions, host);
         if std::mem::take(&mut self.export_requested) {
             self.begin_export(ui.ctx(), host, account_id);
         }
-        self.show_account_sheet(ui.ctx(), host, account_id);
+        self.show_account_sheet(ui.ctx(), host);
         self.show_delete_confirm(ui.ctx(), host);
         panel_actions
     }
@@ -561,25 +562,24 @@ impl PaperPanel {
         &mut self,
         actions: Vec<PaperFooterAction>,
         host: &mut PaperHost,
-        account_id: Option<u64>,
     ) {
         for action in actions {
-            match (action, account_id) {
-                (PaperFooterAction::CloseAllPositions, Some(id)) => {
+            match action {
+                PaperFooterAction::CloseAllPositions(id) => {
                     let results = host.close_all_positions(id);
                     if let Some(text) = bulk_failure_text(BulkAction::ClosePositions, &results) {
                         self.notice = Some(PanelNotice::error(text));
                         host.clear_error();
                     }
                 }
-                (PaperFooterAction::CancelAllOrders, Some(id)) => {
+                PaperFooterAction::CancelAllOrders(id) => {
                     let results = host.cancel_all_orders(id);
                     if let Some(text) = bulk_failure_text(BulkAction::CancelOrders, &results) {
                         self.notice = Some(PanelNotice::error(text));
                         host.clear_error();
                     }
                 }
-                (PaperFooterAction::CancelSelectedOrders, _) => {
+                PaperFooterAction::CancelSelectedOrders => {
                     let ids = std::mem::take(&mut self.selected_orders);
                     let failures: Vec<PaperHostError> = ids
                         .iter()
@@ -588,40 +588,19 @@ impl PaperPanel {
                         .collect();
                     self.report_failures(host, &failures);
                 }
-                (PaperFooterAction::Export, _) => self.export_requested = true,
-                _ => {}
+                PaperFooterAction::Export => self.export_requested = true,
             }
         }
     }
 
-    fn show_account_sheet(
-        &mut self,
-        context: &egui::Context,
-        host: &mut PaperHost,
-        selected_account_id: Option<u64>,
-    ) {
+    fn show_account_sheet(&mut self, context: &egui::Context, host: &mut PaperHost) {
         let Some(sheet) = self.account_sheet.as_mut() else {
             return;
         };
-        let is_reset = sheet.is_reset;
+        let resets = sheet.resets;
         match show_account_sheet(context, sheet) {
             Some(AccountSheetOutcome::Submit(result)) => {
-                let outcome = if is_reset {
-                    match selected_account_id {
-                        Some(id) => {
-                            host.reset_account(id, result.currency, result.balance, result.settings)
-                        }
-                        None => Ok(()),
-                    }
-                } else {
-                    host.create_account(
-                        &result.name,
-                        result.currency,
-                        result.balance,
-                        result.settings,
-                    )
-                    .map(drop)
-                };
+                let outcome = submit_account_sheet(host, resets, *result);
                 match outcome {
                     Ok(()) => self.account_sheet = None,
                     // Nothing was saved: the sheet stays, with what went wrong, so the user can
@@ -663,6 +642,26 @@ impl PaperPanel {
             Some(crate::ui::kit::ConfirmOutcome::Cancelled) => self.pending_delete = None,
             None => {}
         }
+    }
+}
+
+/// Resets the account the sheet was opened for, or makes a new one.
+fn submit_account_sheet(
+    host: &mut PaperHost,
+    resets: Option<u64>,
+    result: AccountSheetResult,
+) -> Result<(), PaperHostError> {
+    let AccountSheetResult {
+        name,
+        currency,
+        balance,
+        settings,
+    } = result;
+    match resets {
+        Some(id) => host.reset_account(id, currency, balance, settings),
+        None => host
+            .create_account(&name, currency, balance, settings)
+            .map(drop),
     }
 }
 

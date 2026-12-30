@@ -447,6 +447,15 @@ impl ChartWorkspace {
         })
     }
 
+    /// [`Self::focused_pine_target`] where that chart takes scripts.
+    pub fn script_target(&self) -> Option<PineChartTarget> {
+        let target = self.focused_pine_target()?;
+        self.charts
+            .iter()
+            .any(|chart| chart.id == target.on.chart_id && Chart::takes_indicators(chart))
+            .then_some(target)
+    }
+
     fn chart_key(&self, chart_id: u64) -> ChartKey {
         ChartKey {
             workspace_id: self.id(),

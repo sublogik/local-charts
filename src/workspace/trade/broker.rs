@@ -217,6 +217,7 @@ impl ChartWorkspace {
         let Some((backend, prefs)) = self.active_broker() else {
             return;
         };
+        self.trade.broker_panel.follow(backend.binding());
         for action in actions {
             match action {
                 BrokerOverlayAction::Cancel(order) => {
@@ -565,6 +566,87 @@ mod tests {
         assert!(
             !line.can_cancel && !line.can_edit,
             "nothing more can be asked of it"
+        );
+    }
+
+    #[test]
+    fn a_cancel_in_the_order_sheet_asks_first_when_the_user_wants_that() {
+        use crate::ui::trade::order_sheet::SheetAction;
+        let ((_, exchange, hub), _turn) = shared();
+        let mut workspace = workspace(hub);
+        let venue = TradingVenue::Broker(ID);
+        let before = hub.prefs(venue).unwrap();
+        hub.set_prefs(
+            venue,
+            BrokerPrefs {
+                confirm_single_cancel: true,
+                ..before.clone()
+            },
+        );
+        let cancels = || {
+            exchange.rest.with_state(|s| {
+                s.requests_seen
+                    .iter()
+                    .filter(|r| r.contains("batch_cancel"))
+                    .count()
+            })
+        };
+        let sent = cancels();
+        workspace.apply_sheet_action(
+            hub,
+            &[],
+            SheetAction::CancelOrder("resting".to_owned()),
+            &mut Vec::new(),
+        );
+        assert!(workspace.trade.broker_panel.cancel_ask_open());
+        assert_eq!(cancels(), sent, "nothing is asked of the broker yet");
+        hub.set_prefs(venue, before);
+    }
+
+    #[test]
+    fn another_venue_starts_with_an_empty_panel() {
+        use crate::ui::trade::order_sheet::SheetAction;
+        let ((_, _, hub), _turn) = shared();
+        let mut workspace = workspace(hub);
+        let backend = hub.backend(TradingVenue::Broker(ID)).unwrap();
+        let commands = backend.broker_commands().unwrap();
+        workspace.trade.broker_panel.fill_for_test(commands);
+        let pick = |workspace: &mut ChartWorkspace, venue| {
+            workspace.apply_sheet_action(hub, &[], SheetAction::PickVenue(venue), &mut Vec::new());
+        };
+        pick(&mut workspace, TradingVenue::Broker(ID));
+        assert!(
+            !workspace.trade.broker_panel.is_empty_for_test(),
+            "the same broker keeps it"
+        );
+        pick(&mut workspace, TradingVenue::Paper);
+        assert!(workspace.trade.broker_panel.is_empty_for_test());
+        pick(&mut workspace, TradingVenue::Broker(ID));
+    }
+
+    /// Another key at the same broker, or the same account connected again.
+    #[test]
+    fn another_account_starts_with_an_empty_panel_and_gets_no_cancel_of_the_last_one() {
+        use crate::trading::model::Binding;
+        let ((_, _, hub), _turn) = shared();
+        let mut workspace = workspace(hub);
+        let backend = hub.backend(TradingVenue::Broker(ID)).unwrap();
+        let commands = backend.broker_commands().unwrap();
+        let now = backend.binding();
+        let before = Binding {
+            generation: now.generation + 1,
+            ..now.clone()
+        };
+        let panel = &mut workspace.trade.broker_panel;
+        panel.follow(before.clone());
+        panel.fill_for_test(commands);
+        panel.follow(before.clone());
+        assert!(!panel.is_empty_for_test(), "the same account keeps it");
+        workspace.apply_broker_overlay_actions(Vec::new());
+        assert!(workspace.trade.broker_panel.is_empty_for_test());
+        assert_eq!(
+            commands.cancel(vec!["resting".to_owned()], &before).wait().unwrap_err(),
+            "The connection changed since you asked. Nothing was cancelled."
         );
     }
 

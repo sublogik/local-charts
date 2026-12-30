@@ -5,7 +5,7 @@
 //! The same rules as for a web API hold: no secret in the settings, only the server it was typed
 //! for gets it, and TLS beyond this computer unless allowed.
 
-use crate::decode::Record;
+use crate::decode::{MAX_LINE_BYTES, Record};
 use crate::rest::{Auth, RestError, RestSettings, authenticate, check_address, check_headers};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -393,9 +393,20 @@ pub fn common_shape(lines: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+/// Stands in for a row longer than a line may be. It is no JSON, so it is counted as refused and
+/// the rows beside it are read.
+const TOO_LONG: &[u8] = b"too long";
+
 fn push(taken: &mut Taken, row: &Value) {
     // A `Value` writes on one line.
-    taken.rows.extend_from_slice(row.to_string().as_bytes());
+    let line = row.to_string();
+    taken
+        .rows
+        .extend_from_slice(if line.len() < MAX_LINE_BYTES {
+            line.as_bytes()
+        } else {
+            TOO_LONG
+        });
     taken.rows.push(b'\n');
     taken.count += 1;
 }

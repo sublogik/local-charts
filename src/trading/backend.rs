@@ -48,7 +48,8 @@ pub trait TradingBackend: Send + Sync {
     fn check(&self, market: &MarketRef, draft: &TradeDraft) -> DraftCheck;
 
     /// The largest size of `side` in `market` the account can afford at `price` (the reference price
-    /// when `None`), a whole number of the market's size increments.
+    /// when `None`), a whole number of the market's size increments. Where a sale can open a short,
+    /// one against an open position is as large as the position.
     fn max_size(&self, market: &MarketRef, side: Side, price: Option<Decimal>) -> Option<Decimal>;
 
     /// The account and connection an order made now would go to. Read once, when a preview is

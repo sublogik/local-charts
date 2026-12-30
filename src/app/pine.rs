@@ -92,16 +92,9 @@ impl LocalChartsApp {
         }
     }
 
-    /// The first chart tab's focused chart identity, for the Pine integration.
+    /// The chart Pine Studio and a new script alert are about ([`TabState::pine_target`]).
     pub(super) fn focused_pine_target(&self) -> Option<crate::workspace::PineChartTarget> {
-        for tab in self.tabs.slots() {
-            if let Ok(content) = tab.content.lock()
-                && let TabContent::Chart(workspace) = &*content
-            {
-                return workspace.focused_pine_target();
-            }
-        }
-        None
+        self.tabs.pine_target().map(|(_, target)| target)
     }
 
     /// One-time compatibility check against the restored layout. An unrelated chart opened

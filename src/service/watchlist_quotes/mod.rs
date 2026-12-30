@@ -125,6 +125,12 @@ impl WatchlistQuoteCoordinator {
         lock(&self.inner.engine).set_focus(owner, focus, now_ms());
     }
 
+    /// The markets whose price in the book is from before anybody asked for them again, by
+    /// instrument key: see [`Engine::unconfirmed`].
+    pub fn unconfirmed(&self) -> std::collections::HashSet<String> {
+        lock(&self.inner.engine).unconfirmed()
+    }
+
     /// Drops a window's demand when it closes.
     pub fn release(&self, owner: u64) {
         lock(&self.inner.engine).release(owner, now_ms());

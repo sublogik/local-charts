@@ -42,6 +42,19 @@ impl TradeSide {
         }
     }
 
+    /// Moves the tab to `venue`. What the broker's panel read or was asked belongs to the broker
+    /// it was for, so another one starts with an empty panel. An order on its way keeps the tab
+    /// where it was sent; answers whether the tab is on `venue` now.
+    fn trade_on(&mut self, venue: TradingVenue) -> bool {
+        if self.venue != venue && !self.sheet.is_sending() {
+            let left = self.hub.as_ref().and_then(|hub| hub.backend(self.venue));
+            let name = left.map(|backend| backend.info().name).unwrap_or_default();
+            self.venue = venue;
+            self.broker_panel.leave_broker(&name);
+        }
+        self.venue == venue
+    }
+
     pub(in crate::workspace) fn is_panel_open(&self) -> bool {
         self.panel_visible
     }
@@ -106,6 +119,8 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_trade_sheet(ui))
                 .inner;
             actions.extend(sheet_actions);
+        } else if let Some((text, error)) = self.trade.sheet.poll_closed(ui.ctx()) {
+            self.say(text, error);
         }
 
         if self.trade.panel_visible {

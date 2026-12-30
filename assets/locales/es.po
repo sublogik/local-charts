@@ -9862,6 +9862,14 @@ msgid "Line {line}: supply the historical {currency} → USD rate or skip this t
 msgstr "Línea {line}: indica el tipo de cambio histórico {currency} → USD u omite esta transacción."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Línea {line}: la comisión debe estar en {currency}, la moneda del precio."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Línea {line}: quote_currency no es una moneda que admita una cartera."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Línea {line}: la comisión no es un número igual o mayor que cero."
 
@@ -10789,6 +10797,14 @@ msgstr "Multiplicar los precios por"
 #: src/model/paper/ticket.rs
 msgid "Must be a multiple of {step}."
 msgstr "Debe ser múltiplo de {step}."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "El take profit debe estar por encima de {price} y el stop loss por debajo."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "El take profit debe estar por debajo de {price} y el stop loss por encima."
 
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
@@ -31420,3 +31436,23 @@ msgstr "IBKR Desktop está en marcha, pero aún no se ha elegido su archivo de c
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "El diseño guardado no tiene tus últimos cambios. La pestaña abierta los conserva para cuando vuelvas a abrir Local Charts. Cancela para seguir trabajando.\n\n{error}"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr "Orden enviada: {market} en {venue}."
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr "Orden de {market} en {venue}: {error}"
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr "Hay una orden en camino. Cambia dónde operas cuando llegue la respuesta."
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "La conexión cambió desde que lo pediste. No se canceló nada."
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}: {text}"

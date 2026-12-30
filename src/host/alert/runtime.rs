@@ -4,6 +4,7 @@
 use crate::clock::now_ms;
 use crate::host::alert::AlertHost;
 use crate::host::alert::activity::AlertActivity;
+use crate::host::alert::rates::AlertRates;
 use crate::model::alert::{
     AlertCurrency, AlertRuntimeCommandPayload, AlertRuntimeHealth, AlertRuntimeOwner,
     AlertServiceState, AlertTriggerEvent,
@@ -17,7 +18,7 @@ use crate::store::{self, SharedStore};
 use local_charts_market::ports::series::SeriesLibrary;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::lock::lock;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::Path;
@@ -109,6 +110,8 @@ pub struct AlertRuntimeRunner {
     owner: AlertRuntimeOwner,
     last_quote_revision: u64,
     last_tick_ms: i64,
+    /// Markets left out at the last look, until their price is confirmed.
+    unconfirmed: HashSet<String>,
 }
 
 impl AlertRuntimeRunner {
@@ -117,6 +120,7 @@ impl AlertRuntimeRunner {
             owner,
             last_quote_revision: u64::MAX,
             last_tick_ms: i64::MIN / 2,
+            unconfirmed: HashSet::new(),
         }
     }
 
@@ -163,9 +167,14 @@ impl AlertRuntimeRunner {
         quote_coordinator.set_demand(ALERT_QUOTE_CONSUMER, host.active_instruments(), true);
 
         let revision = quote_book.revision();
-        let events = if revision != self.last_quote_revision {
+        // A price confirmed unchanged does not move the revision.
+        let unconfirmed = quote_coordinator.unconfirmed();
+        let confirmed = !self.unconfirmed.is_subset(&unconfirmed);
+        self.unconfirmed = unconfirmed;
+        let look_again = host.takes_another_look() || confirmed;
+        let events = if look_again || revision != self.last_quote_revision {
             self.last_quote_revision = revision;
-            host.evaluate_from_book_with_rates(quote_book, rates, now_ms)
+            host.evaluate_confirmed(quote_book, &self.unconfirmed, rates, now_ms)
         } else {
             Vec::new()
         };
@@ -275,11 +284,9 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
     // quit: the app is not there to play it.
     let sounder = crate::service::sound::SystemSounder;
     let _pine = super::pine_worker::PineWorker::start(store.clone(), notifier.clone(), None);
-    let fx = FxRateService::live(
+    let mut rates = AlertRates::new(Arc::new(FxRateService::live(
         crate::service::cache::disk::global().directory(crate::service::cache::disk::Kind::Fx),
-    );
-    let mut rates = HashMap::new();
-    let mut rates_refreshed_at = i64::MIN / 2;
+    )));
     let mut host = {
         let store = lock(&store);
         AlertHost::load(&store, now_ms())
@@ -294,9 +301,11 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
         language.follow(&lock(&store));
         let now = now_ms();
         data.follow(&directory, &store, &host.active_instruments(), now);
-        if now.saturating_sub(rates_refreshed_at) >= 3_600_000 {
-            rates = refresh_rates(&fx);
-            rates_refreshed_at = now;
+        if rates.poll() {
+            runner.invalidate_quotes();
+        }
+        if host.needs_rates() {
+            rates.refresh_if_stale();
         }
         runner.tick(
             &mut host,
@@ -305,7 +314,7 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
             &quote_coordinator,
             notifier.as_ref(),
             &sounder,
-            &rates,
+            rates.rates(),
             AlertServiceState::Enabled,
             now,
         );
@@ -323,30 +332,6 @@ fn wait_for_callbacks() {
 #[cfg(not(target_os = "macos"))]
 fn wait_for_callbacks() {
     std::thread::sleep(Duration::from_millis(200));
-}
-
-fn refresh_rates(fx: &FxRateService) -> HashMap<AlertCurrency, f64> {
-    [
-        AlertCurrency::Eur,
-        AlertCurrency::Gbp,
-        AlertCurrency::Jpy,
-        AlertCurrency::Chf,
-    ]
-    .into_iter()
-    .filter_map(|currency| {
-        fx.rate(
-            crate::model::portfolio::PortfolioCurrency::Usd,
-            match currency {
-                AlertCurrency::Eur => crate::model::portfolio::PortfolioCurrency::Eur,
-                AlertCurrency::Gbp => crate::model::portfolio::PortfolioCurrency::Gbp,
-                AlertCurrency::Jpy => crate::model::portfolio::PortfolioCurrency::Jpy,
-                AlertCurrency::Chf => crate::model::portfolio::PortfolioCurrency::Chf,
-                AlertCurrency::Usd => crate::model::portfolio::PortfolioCurrency::Usd,
-            },
-        )
-        .map(|rate| (currency, rate))
-    })
-    .collect()
 }
 
 #[cfg(test)]

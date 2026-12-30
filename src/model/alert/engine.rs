@@ -236,6 +236,14 @@ impl AlertEngine {
             .collect()
     }
 
+    /// An alert judged here does not know yet which side of its level the price is on.
+    pub fn awaits_a_side(&self) -> bool {
+        self.snapshot
+            .alerts
+            .iter()
+            .any(|alert| self.evaluates(alert) && alert.previous_value.is_none())
+    }
+
     /// Assets with an active alert, once each, for the quote layer to poll.
     pub fn active_assets(&self) -> Vec<AlertAsset> {
         let mut seen = HashSet::new();
@@ -250,15 +258,35 @@ impl AlertEngine {
 
     pub fn save_alert(&mut self, mut alert: PriceAlert, baseline: Option<f64>, now_ms: i64) {
         alert.updated_at_ms = now_ms;
-        alert.previous_value = baseline;
-        alert.previous_at_ms = None;
-        alert.previous_own.clear();
-        alert.last_fingerprint = None;
+        let judged = self.snapshot.alerts.iter().find(|existing| {
+            (baseline.is_none() || existing.previous_value.is_some())
+                && existing.id == alert.id
+                && existing.asset.key() == alert.asset.key()
+                && existing.condition == alert.condition
+                && existing.unit == alert.unit
+                && existing.state == alert.state
+        });
+        let judged = if let Some(judged) = judged {
+            // Only what happens when it fires was edited (a webhook, a note, its sound): the price
+            // it is waiting to cross from is still the one judged last, whatever the price is now.
+            alert.armed = judged.armed;
+            alert.previous_value = judged.previous_value;
+            alert.previous_at_ms = judged.previous_at_ms;
+            alert.previous_own.clone_from(&judged.previous_own);
+            alert.last_fingerprint.clone_from(&judged.last_fingerprint);
+            true
+        } else {
+            alert.previous_value = baseline;
+            alert.previous_at_ms = None;
+            alert.previous_own.clear();
+            alert.last_fingerprint = None;
+            false
+        };
         if matches!(alert.condition, AlertCondition::Unsupported { .. }) {
             alert.state = AlertState::Unsupported;
             alert.armed = false;
-        } else if let Some(armed) =
-            baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
+        } else if !judged
+            && let Some(armed) = baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
         {
             alert.armed = armed;
         }
@@ -292,9 +320,14 @@ impl AlertEngine {
             alert.previous_value = baseline;
             alert.previous_at_ms = None;
             alert.previous_own.clear();
-            if let Some(armed) = baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
-            {
-                alert.armed = armed;
+            match baseline {
+                Some(baseline) => {
+                    if let Some(armed) = alert.condition.is_armed_at(baseline) {
+                        alert.armed = armed;
+                    }
+                }
+                // Where it is now is what the standing quote says, judged before or not.
+                None => alert.last_fingerprint = None,
             }
         }
         self.unsaved.alert_changed(id);
@@ -847,7 +880,8 @@ mod tests {
         assert_eq!(saved.last_fingerprint, None);
         assert_eq!(saved.updated_at_ms, T0 + 5);
 
-        // Re-saving the same id replaces rather than duplicates.
+        // Re-saving the same id replaces rather than duplicates, and another level starts afresh.
+        alert.condition = AlertCondition::CrossesAbove { target: 90.0 };
         engine.save_alert(alert, Some(80.0), T0 + 9);
         assert_eq!(engine.snapshot().alerts.len(), 1);
         assert_eq!(engine.snapshot().alerts[0].id, id);

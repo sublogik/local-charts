@@ -1,11 +1,13 @@
 //! Paper trading on charts: quotes handed to the paper host, portfolio cards and chart orders.
 
 use crate::host::paper::PaperHost;
-use crate::model::paper::{PaperCurrency, PaperInstrument, PaperQuote};
+use crate::model::paper::{PaperCurrency, PaperInstrument, PaperOrderSide, PaperQuote};
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote, evaluate_freshness, is_shut};
+use crate::trading::model::OrderClass;
 use crate::ui::paper::chart_trading::PaperOverlayAction;
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::{Chart, REFRESH_INTERVAL};
+use degenview_brokers::Side;
 use local_charts_market_core::{DataSource, InstrumentId};
 use std::time::{Duration, Instant};
 
@@ -14,8 +16,8 @@ const PAPER_QUOTE_FLUSH_INTERVAL: Duration = Duration::from_millis(500);
 impl ChartWorkspace {
     /// Hands each market chart's latest price to the paper host. Runs whether or not the Paper
     /// Trading panel is open, so a working order keeps filling while any chart for its instrument
-    /// is on screen. With the panel closed only instruments the host holds an order or a position
-    /// on are sent. Nothing runs while the app is quit, asleep or showing no such chart.
+    /// is on screen. With the panel and the order sheet closed only instruments the host holds an
+    /// order or a position on are sent. Nothing runs while the app is quit, asleep or showing no such chart.
     pub(in crate::workspace) fn sync_paper_quotes(&mut self, host: &mut PaperHost) {
         let now = Instant::now();
         let wall_clock = crate::clock::now_ms();
@@ -27,7 +29,10 @@ impl ChartWorkspace {
             }
             let timeframe = chart.timeframe_in(shared_timeframe);
             let instrument = Self::paper_instrument(chart);
-            if !self.trade.panel_visible && !host.tracks(&instrument.key) {
+            if !self.trade.panel_visible
+                && !self.trade.sheet_visible
+                && !host.tracks(&instrument.key)
+            {
                 continue;
             }
             // Bars that may be minutes old cannot price an order, and nor can a price made outside
@@ -83,6 +88,27 @@ impl ChartWorkspace {
             paper_quote_owner(self.id),
             snapshot_demand,
             true,
+        );
+    }
+
+    /// A Buy or Sell pill in a chart's header: an order for that chart's market, which need not be
+    /// the one in focus. The sheet trades the focused chart, so the pill's is focused first.
+    pub(in crate::workspace) fn start_paper_market_order(
+        &mut self,
+        chart_id: u64,
+        side: PaperOrderSide,
+    ) {
+        if self.trade.sheet().is_sending() {
+            return;
+        }
+        self.focus_chart(chart_id);
+        self.start_order(
+            match side {
+                PaperOrderSide::Buy => Side::Buy,
+                PaperOrderSide::Sell => Side::Sell,
+            },
+            Some(OrderClass::Market),
+            None,
         );
     }
 
@@ -402,8 +428,12 @@ mod tests {
 
     /// What the paper host holds for the instrument after the workspace synced its charts.
     fn synced_last(workspace: &mut ChartWorkspace, symbol: &str) -> Option<f64> {
-        let mut host = PaperHost::load(workspace.store.clone());
         workspace.trade.panel_visible = true;
+        last_after_sync(workspace, symbol)
+    }
+
+    fn last_after_sync(workspace: &mut ChartWorkspace, symbol: &str) -> Option<f64> {
+        let mut host = PaperHost::load(workspace.store.clone());
         workspace.sync_paper_quotes(&mut host);
         let key = PaperInstrument::chart(symbol, symbol, DataSource::Alpaca).key;
         host.snapshot()
@@ -454,6 +484,29 @@ mod tests {
         book_quote(&workspace, snapshot(Some(151.5), Freshness::Live));
         // Weekends and nights read as closed but current: the close still prices the order.
         assert_eq!(synced_last(&mut workspace, "AAPL"), Some(150.0));
+    }
+
+    #[test]
+    fn the_order_sheet_alone_prices_its_chart() {
+        let mut workspace = workspace_with_alpaca_chart(Timeframe::HOUR_1, 150.0);
+        assert_eq!(last_after_sync(&mut workspace, "AAPL"), None, "all closed");
+        workspace.trade.sheet_visible = true;
+        assert_eq!(last_after_sync(&mut workspace, "AAPL"), Some(150.0));
+    }
+
+    #[test]
+    fn a_header_pill_orders_its_own_charts_market() {
+        let mut workspace = empty_workspace(7);
+        let ctx = egui::Context::default();
+        for symbol in ["BTCUSDT", "ETHUSDT"] {
+            workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, symbol), &ctx);
+        }
+        let (btc, eth) = (workspace.charts[0].id, workspace.charts[1].id);
+        workspace.focus_chart(btc);
+        workspace.start_paper_market_order(eth, PaperOrderSide::Sell);
+        let focused = workspace.focused_market_chart().expect("a chart");
+        assert_eq!(focused.symbol, "ETHUSDT");
+        assert_eq!(workspace.trade.sheet().draft.side, Side::Sell);
     }
 
     #[test]

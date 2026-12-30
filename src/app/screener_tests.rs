@@ -336,3 +336,30 @@ fn a_second_saved_screener_tab_is_dropped_and_its_row_reads_back() {
     );
     assert!(!keep_one_screener(&mut tabs[..1].to_vec()));
 }
+
+/// Pine Studio's Add to Chart and a new script alert follow the chart used last, not the tab
+/// opened first.
+#[test]
+fn scripts_go_to_the_chart_tab_used_last_that_takes_them() {
+    let mut rig = Rig::new();
+    let symbol = |rig: &Rig| {
+        let (tab, target) = rig.tabs.pine_target().expect("a chart");
+        assert_eq!(target.on.workspace_id, tab);
+        (tab, target.instrument.symbol)
+    };
+    for tab in [3, 2] {
+        rig.focus(tab);
+        assert_eq!(symbol(&rig), (tab, rig.symbol(tab)));
+    }
+    // A blank tab in front has no chart to put a script on.
+    let store = rig.store.clone();
+    let slot = blank(&mut rig.tabs, &store);
+    let empty = slot.id();
+    rig.tabs.register(slot, None);
+    rig.focus(empty);
+    assert_eq!(symbol(&rig).0, 2);
+    for tab in 1..=4 {
+        rig.close(tab);
+    }
+    assert!(rig.tabs.pine_target().is_none());
+}

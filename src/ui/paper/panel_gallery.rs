@@ -243,6 +243,7 @@ fn gallery_of_the_panel() {
                                 &mut footer_state,
                                 tab,
                                 &FooterFacts {
+                                    account_id: Some(1),
                                     positions: shown_positions,
                                     unrealized_total: 120.0,
                                     working_orders: shown_orders.len(),
@@ -416,6 +417,7 @@ fn the_panel_draws_in_the_pseudo_locale() {
                                     &mut footer_state,
                                     tab,
                                     &FooterFacts {
+                                        account_id: Some(1),
                                         positions: &positions,
                                         unrealized_total: 120.0,
                                         working_orders: orders.len(),

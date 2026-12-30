@@ -281,7 +281,7 @@ mod tests {
             .submit(request(PaperOrderType::Market, None))
             .unwrap();
         engine
-            .submit(request(PaperOrderType::Limit, Some(10.0)))
+            .submit(request(PaperOrderType::Limit, Some(60.0)))
             .unwrap();
         engine.into_snapshot()
     }

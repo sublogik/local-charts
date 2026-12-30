@@ -1,9 +1,12 @@
 //! Autosave: the debounce that writes a named layout once it has sat unchanged.
 
 use crate::i18n::tr;
+use crate::model::drawings::market::MarketDrawings;
 use crate::model::{LayoutSnapshot, SavedView};
 use crate::workspace::ChartWorkspace;
+use crate::workspace::chart::Chart;
 use eframe::egui;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// How long the layout must sit unchanged before an autosave-enabled layout is written.
@@ -28,11 +31,13 @@ enum AutosaveStep {
     Save,
 }
 
-/// The debounce behind autosave. `armed` is the last layout seen dirty; `due` is when it gets
+/// The debounce behind autosave. `armed`, with its drawings, is the last layout seen dirty; `due` is when it gets
 /// written, or `None` once it has been tried, so an unchanged layout is never retried in a loop.
 #[derive(Default)]
 pub(in crate::workspace) struct AutosaveState {
     armed: Option<LayoutSnapshot>,
+    /// The drawings of each chart as last seen dirty: the snapshot holds none.
+    armed_drawings: HashMap<u64, MarketDrawings>,
     due: Option<Instant>,
     /// When the layout was last looked at, by the tab's own frame or by the app for a tab that
     /// draws none.
@@ -49,15 +54,18 @@ impl AutosaveState {
         dirty: bool,
         enabled: bool,
         snapshot: impl FnOnce() -> LayoutSnapshot,
+        charts: &[Chart],
         now: Instant,
     ) -> AutosaveStep {
         if !dirty || !enabled {
             self.armed = None;
+            self.armed_drawings.clear();
             self.due = None;
             return AutosaveStep::Nothing;
         }
         let snapshot = snapshot();
-        if self.armed.as_ref() != Some(&snapshot) {
+        let redrawn = self.arm_drawings(charts);
+        if redrawn || self.armed.as_ref() != Some(&snapshot) {
             self.armed = Some(snapshot);
             self.due = Some(now + AUTOSAVE_DELAY);
         }
@@ -69,6 +77,20 @@ impl AutosaveState {
                 AutosaveStep::Save
             }
         }
+    }
+
+    /// Notes the drawings the charts hold now. True when any differ from those noted before.
+    fn arm_drawings(&mut self, charts: &[Chart]) -> bool {
+        let mut redrawn = false;
+        for chart in charts {
+            let armed = self.armed_drawings.get(&chart.id);
+            if armed.is_none_or(|armed| !chart.stored_drawings_are(armed)) {
+                self.armed_drawings
+                    .insert(chart.id, chart.stored_drawings());
+                redrawn = true;
+            }
+        }
+        redrawn
     }
 }
 
@@ -98,7 +120,7 @@ impl ChartWorkspace {
         let now = Instant::now();
         let mut state = std::mem::take(&mut self.layout.autosave);
         state.looked = Some(now);
-        let step = state.step(dirty, enabled, || self.layout_snapshot(), now);
+        let step = state.step(dirty, enabled, || self.layout_snapshot(), &self.charts, now);
         self.layout.autosave = state;
         match step {
             AutosaveStep::Nothing => {}
@@ -223,13 +245,13 @@ mod tests {
         let mut state = AutosaveState::default();
         let start = Instant::now();
         assert_eq!(
-            state.step(true, true, || snapshot(false), start),
+            state.step(true, true, || snapshot(false), &[], start),
             AutosaveStep::Wait(AUTOSAVE_DELAY)
         );
         // An edit one second in restarts the countdown.
         let edited = start + Duration::from_secs(1);
         assert_eq!(
-            state.step(true, true, || snapshot(true), edited),
+            state.step(true, true, || snapshot(true), &[], edited),
             AutosaveStep::Wait(AUTOSAVE_DELAY)
         );
         // Unchanged since, the layout is due once the delay has passed.
@@ -239,21 +261,34 @@ mod tests {
                 true,
                 true,
                 || snapshot(true),
+                &[],
                 due - Duration::from_millis(1)
             ),
             AutosaveStep::Wait(Duration::from_millis(1))
         );
         assert_eq!(
-            state.step(true, true, || snapshot(true), due),
+            state.step(true, true, || snapshot(true), &[], due),
             AutosaveStep::Save
         );
         // Tried once: a failed write is not retried every frame, only after the next edit.
         assert_eq!(
-            state.step(true, true, || snapshot(true), due + Duration::from_secs(5)),
+            state.step(
+                true,
+                true,
+                || snapshot(true),
+                &[],
+                due + Duration::from_secs(5)
+            ),
             AutosaveStep::Nothing
         );
         assert_eq!(
-            state.step(true, true, || snapshot(false), due + Duration::from_secs(6)),
+            state.step(
+                true,
+                true,
+                || snapshot(false),
+                &[],
+                due + Duration::from_secs(6)
+            ),
             AutosaveStep::Wait(AUTOSAVE_DELAY)
         );
     }
@@ -294,23 +329,51 @@ mod tests {
         assert!(stored.charts[0].indicators.show_ema);
     }
 
+    /// A write that failed is tried again after the next drawing, and drawing on restarts the wait.
+    #[test]
+    fn a_drawing_is_an_edit_that_waits_and_is_tried_again() {
+        use crate::model::DrawingCommand;
+        use crate::workspace::test_support::{chart_with_drawings, empty_workspace, rectangle};
+        let mut workspace = empty_workspace(8);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        assert!(workspace.save_named("Desk".to_owned(), Some(true)));
+        let mut state = AutosaveState::default();
+        let mut now = Instant::now();
+        let mut look = |workspace: &ChartWorkspace, now| {
+            let snapshot = || workspace.layout_snapshot();
+            state.step(workspace.is_dirty(), true, snapshot, &workspace.charts, now)
+        };
+        for id in 1..=3 {
+            let drawing = DrawingCommand::Add(rectangle(id, 100));
+            workspace.apply_drawing_commands(chart, vec![drawing]);
+            assert_eq!(look(&workspace, now), AutosaveStep::Wait(AUTOSAVE_DELAY));
+            now += AUTOSAVE_DELAY / 2;
+        }
+        now += AUTOSAVE_DELAY;
+        assert_eq!(look(&workspace, now), AutosaveStep::Save);
+        // It never reached the disk: nothing until the next drawing.
+        assert_eq!(look(&workspace, now), AutosaveStep::Nothing);
+        workspace.apply_drawing_commands(chart, vec![DrawingCommand::Remove(1)]);
+        assert_eq!(look(&workspace, now), AutosaveStep::Wait(AUTOSAVE_DELAY));
+    }
+
     #[test]
     fn autosave_stays_idle_for_clean_layouts_and_layouts_with_it_off() {
         let mut state = AutosaveState::default();
         let now = Instant::now();
         assert_eq!(
-            state.step(false, true, || snapshot(true), now),
+            state.step(false, true, || snapshot(true), &[], now),
             AutosaveStep::Nothing
         );
         assert_eq!(
-            state.step(true, false, || snapshot(true), now),
+            state.step(true, false, || snapshot(true), &[], now),
             AutosaveStep::Nothing
         );
         assert!(state.armed.is_none() && state.due.is_none());
         // Going clean (saved by hand) drops a pending countdown.
-        state.step(true, true, || snapshot(true), now);
+        state.step(true, true, || snapshot(true), &[], now);
         assert!(state.due.is_some());
-        state.step(false, true, || snapshot(true), now);
+        state.step(false, true, || snapshot(true), &[], now);
         assert!(state.due.is_none());
     }
 }

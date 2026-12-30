@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "Resetting a paper account now always resets the account named in the window, even if you chose another account in a second window meanwhile. Close All and Cancel All do the same.",
+      "de": "Beim Zurücksetzen eines Paper-Kontos wird jetzt immer das im Fenster genannte Konto zurückgesetzt, auch wenn du inzwischen in einem zweiten Fenster ein anderes Konto gewählt hast. Dasselbe gilt für „Alle schließen“ und „Alle stornieren“.",
+      "es": "Al restablecer una cuenta en papel, ahora siempre se restablece la cuenta indicada en la ventana, aunque mientras tanto hayas elegido otra en una segunda ventana. Lo mismo ocurre con Cerrar todo y Cancelar todo.",
+      "hi": "पेपर खाता रीसेट करने पर अब हमेशा वही खाता रीसेट होता है जिसका नाम विंडो में है, भले ही इस बीच आपने दूसरी विंडो में कोई और खाता चुना हो। सभी बंद करें और सभी रद्द करें भी अब ऐसे ही काम करते हैं।",
+      "pl": "Zresetowanie konta na papierze resetuje teraz zawsze konto nazwane w oknie, nawet jeśli w drugim oknie wybrano tymczasem inne konto. Tak samo działają teraz Zamknij wszystko i Anuluj wszystko.",
+      "ru": "При сбросе бумажного счёта теперь всегда сбрасывается счёт, указанный в окне, даже если тем временем во втором окне выбран другой. Так же теперь работают «Закрыть все» и «Отменить все».",
+      "zh": "重置模拟账户时，现在始终重置窗口中显示名称的账户，即使你同时在第二个窗口中选择了其他账户。全部平仓和全部取消也是如此。",
+      "zh-Hant": "重設模擬帳戶時，現在一律重設視窗中顯示名稱的帳戶，即使你同時在第二個視窗中選擇了其他帳戶。全部平倉和全部取消也是如此。"
+    }
+  }
+]

@@ -5,14 +5,15 @@ use std::time::{Duration, Instant};
 use degenview_brokers::{Decimal, MarketRef, Side};
 use eframe::egui::{self, vec2};
 
-use super::state::{SheetState, Stage};
+use super::state::{Sent, SheetState, Stage};
 use super::{open_orders, review, status};
 use crate::i18n::{tr, tr_c};
 use crate::model::broker::ticket::{self};
 use crate::trading::backend::TradingBackend;
 use crate::trading::confirm;
-use crate::trading::draft::{DraftCheck, DraftField, floor_to_increment};
+use crate::trading::draft::{DraftCheck, DraftField, SubmitResult, floor_to_increment, share_of};
 use crate::trading::model::{BackendState, MarketRules, OrderClass, VenueInfo, VenueKind};
+use crate::trading::task::Task;
 use crate::ui::icons::{self, Icon};
 use crate::ui::trade::fields::{self, Edit, NumberInput};
 use crate::ui::trade::figures;
@@ -40,9 +41,37 @@ pub(super) struct FormContext<'a> {
     pub confirm_resting: bool,
 }
 
+impl FormContext<'_> {
+    /// The stage of an order just handed to the venue.
+    pub(super) fn sent(&self, task: Task<SubmitResult>) -> Stage {
+        Stage::Sending(Sent {
+            task,
+            market: self.market.clone(),
+            venue: self.info.venue,
+            venue_name: self.info.name.clone(),
+        })
+    }
+}
+
 /// Draws the form for the order in `state`, and moves the sheet on: the venue is asked about the
 /// order, the button sends or opens the review, and answers to sends and cancels are taken.
-pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
+/// Answers the order the user asked to cancel from the list at its foot.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    state: &mut SheetState,
+    context: &FormContext,
+) -> Option<String> {
+    // What was sent stands as it was sent until the venue has answered.
+    let idle = !state.is_sending();
+    ui.add_enabled_ui(idle, |ui| order(ui, state, context));
+    ui.add_space(16.0);
+    kit::panel_divider(ui);
+    ui.add_space(8.0);
+    open_orders::show(ui, state, context.backend)
+}
+
+/// Everything about the one order: what is typed, what it comes to and the button.
+fn order(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let FormContext {
         info,
         backend,
@@ -86,7 +115,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     let before_side = state.draft.side;
     fields::side_tabs(ui, &mut state.draft.side);
     if state.draft.side != before_side {
-        state.stage = Stage::Editing;
+        state.drop_review();
     }
     ui.add_space(12.0);
     let side_tint = match state.draft.side {
@@ -176,12 +205,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     let most = if spends {
         None
     } else {
-        let at = if state.draft.uses_limit_price() {
-            parse_decimal(&state.draft.price_text).ok().flatten()
-        } else {
-            None
-        };
-        backend.max_size(market, side, at).map(|most| {
+        backend.max_size(market, side, state.draft.typed_price()).map(|most| {
             format!(
                 "≈ {} {}",
                 ticket::display(floor_to_increment(most, rules.size_increment)),
@@ -218,7 +242,9 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     if rules.caps.quote_sized_market && side == Side::Buy && draft_class == OrderClass::Market {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            kit::switch(ui, &mut state.draft.spend_in_quote, tr!("Spend an amount"));
+            let mut spend = state.draft.spend_in_quote;
+            kit::switch(ui, &mut spend, tr!("Spend an amount"));
+            state.draft.set_spend_in_quote(spend);
             ui.label(kit::text(
                 tr!("Spend an amount of {unit}", unit = quote_unit),
                 kit::size::BODY,
@@ -314,7 +340,8 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
         if confirm::needs_review(info.kind, state.draft.class, confirm_resting) {
             state.stage = Stage::Confirming(binding.clone());
         } else {
-            state.stage = Stage::Sending(backend.submit(market, &state.draft, &binding));
+            let task = backend.submit(market, &state.draft, &binding);
+            state.stage = context.sent(task);
         }
     }
 
@@ -323,13 +350,6 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
 
     state.expire_review(backend, &gate);
     review::show(ui, state, context, &check);
-    state.take_send_result();
-    state.poll_cancels();
-
-    ui.add_space(16.0);
-    kit::panel_divider(ui);
-    ui.add_space(8.0);
-    open_orders::show(ui, state, backend);
 }
 
 /// A number field with the check's complaint about `field` under it.
@@ -357,24 +377,24 @@ fn presets(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let chosen = fields::percent_row(ui);
     let Some(percent) = chosen else { return };
     let side = state.draft.side;
-    let fraction = Decimal::from(percent) / Decimal::from(100);
     if state.draft.spend_in_quote {
-        match backend.available(market, side) {
-            Some(funds) if funds.value > Decimal::ZERO => {
-                state.draft.size_text = plain((funds.value * fraction).round_dp(2));
-            }
-            _ => state.say(tr!("There is nothing to spend."), true),
+        let spend = backend
+            .available(market, side)
+            .map(|funds| share_of(funds.value, percent, rules.quote_increment))
+            .filter(|spend| *spend > Decimal::ZERO);
+        match spend {
+            Some(spend) if spend < rules.min_notional => state.say(
+                tr!("That is below the smallest order this market takes."),
+                true,
+            ),
+            Some(spend) => state.draft.size_text = plain(spend),
+            None => state.say(tr!("There is nothing to spend."), true),
         }
         return;
     }
-    let price = if state.draft.uses_limit_price() {
-        parse_decimal(&state.draft.price_text).ok().flatten()
-    } else {
-        None
-    };
-    match backend.max_size(market, side, price) {
+    match backend.max_size(market, side, state.draft.typed_price()) {
         Some(most) => {
-            let size = floor_to_increment(most * fraction, rules.size_increment);
+            let size = share_of(most, percent, rules.size_increment);
             if size >= rules.min_size && size > Decimal::ZERO {
                 state.draft.size_text = plain(size);
             } else {

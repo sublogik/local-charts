@@ -180,7 +180,8 @@ pub fn orders(
     };
     let mut actions = Vec::new();
     let mut toggled = None;
-    grid::show(ui, scope, cols, rows.len(), |ui, index, column| {
+    let key = |index: usize| &rows[index].id;
+    grid::show_keyed(ui, scope, cols, rows.len(), key, |ui, index, column| {
         let row = &rows[index];
         let weak = theme::text_secondary();
         let primary = theme::text_primary();
@@ -385,7 +386,7 @@ pub(crate) fn sample_row() -> OrderRow {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn row() -> OrderRow {
@@ -424,6 +425,71 @@ mod tests {
         spend.spend = Some(d("25"));
         spend.filled = d("0");
         assert_eq!(filled_text(&spend), "0 / 25 (spend)");
+    }
+
+    /// Presses the button at `at` of what `draw` shows for `before`, and releases it over `after`.
+    pub(crate) fn press_then_move<T>(
+        before: &[OrderRow],
+        after: &[OrderRow],
+        at: egui::Pos2,
+        mut draw: impl FnMut(&mut egui::Ui, &[OrderRow]) -> T,
+    ) -> T {
+        let ctx = egui::Context::default();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let frames = [
+            (before, vec![egui::Event::PointerMoved(at)]),
+            (before, vec![button(true)]),
+            (after, vec![button(false)]),
+        ];
+        let mut answer = None;
+        for (rows, events) in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 400.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| answer = Some(draw(ui, rows)));
+            output.textures_delta.clear();
+        }
+        answer.unwrap()
+    }
+
+    #[test]
+    fn a_click_acts_on_the_order_that_was_pressed_even_when_the_list_moves() {
+        let named = |id: &str| OrderRow {
+            id: id.to_owned(),
+            ..row()
+        };
+        let (both, second) = ([named("a"), named("b")], [named("b")]);
+        let (mut pressed, mut moved) = (BTreeSet::new(), 0);
+        for x in (0..1200).step_by(4) {
+            let at = egui::pos2(x as f32, 8.0 + 30.0 + 18.0);
+            let click = |after: &[OrderRow]| {
+                press_then_move(&both, after, at, |ui, rows| {
+                    let mut selected = BTreeSet::new();
+                    let actions = orders(ui, "t", rows, &mut selected, true);
+                    (actions, selected)
+                })
+            };
+            let (actions, selected) = click(&both);
+            for action in actions {
+                pressed.insert(format!("{action:?}"));
+            }
+            pressed.extend(selected);
+            let (actions, selected) = click(&second);
+            moved += actions.len() + selected.len();
+        }
+        let all = ["Cancel(\"a\")", "Edit(\"a\")", "a"].map(str::to_owned);
+        assert_eq!(pressed, BTreeSet::from(all));
+        assert_eq!(moved, 0);
     }
 
     /// What `width` measures in `locale`.

@@ -221,6 +221,18 @@ fn paper_ticket(
         Side::Buy => PaperOrderSide::Buy,
         Side::Sell => PaperOrderSide::Sell,
     };
+    ticket.claimed_quantity = snapshot
+        .orders
+        .iter()
+        .filter(|order| {
+            order.account_id == account.id
+                && order.instrument.key == ticket.instrument.key
+                && order.side == ticket.side
+                && order.role == PaperOrderRole::Entry
+                && order.status.is_working()
+        })
+        .map(PaperOrder::remaining_quantity)
+        .sum();
     ticket.kind = match draft.class {
         OrderClass::Market => PaperOrderType::Market,
         OrderClass::Limit => PaperOrderType::Limit,
@@ -372,6 +384,8 @@ impl TradingBackend for PaperBackend {
             price_increment: dec(instrument.tick_size),
             price_precision: dec(crate::model::paper::format::price_precision(&instrument)),
             size_increment: dec(instrument.quantity_increment),
+            // Paper sizes every order in the asset itself.
+            quote_increment: Decimal::ZERO,
             min_size: dec(instrument.minimum_quantity),
             min_notional: Decimal::ZERO,
             caps: TicketCaps {

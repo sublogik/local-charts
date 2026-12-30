@@ -97,7 +97,9 @@ pub enum AccountSheetOutcome {
 }
 
 pub struct PaperAccountSheetState {
-    pub is_reset: bool,
+    /// The account a reset is for, the one the sheet names; none for a new account. Another window
+    /// can choose another account while the sheet is open.
+    pub resets: Option<u64>,
     /// The settings a reset keeps (slippage, chart toggles); a new account starts from defaults.
     base_settings: PaperAccountSettings,
     pub name: String,
@@ -115,7 +117,7 @@ pub struct PaperAccountSheetState {
 impl PaperAccountSheetState {
     pub fn create() -> Self {
         Self {
-            is_reset: false,
+            resets: None,
             base_settings: PaperAccountSettings::default(),
             name: DEFAULT_NAME.to_owned(),
             balance_text: decimal_text(default_balance(PaperCurrency::Usd), false),
@@ -128,10 +130,14 @@ impl PaperAccountSheetState {
         }
     }
 
+    pub fn is_reset(&self) -> bool {
+        self.resets.is_some()
+    }
+
     /// Picks the account's currency. A new account whose balance is still the old currency's
     /// default takes the new one's; a typed balance, and a reset's, stay as they are.
     pub fn select_currency(&mut self, currency: PaperCurrency) {
-        if !self.is_reset
+        if !self.is_reset()
             && self.balance_text == decimal_text(default_balance(self.currency), false)
         {
             self.balance_text = decimal_text(default_balance(currency), false);
@@ -143,7 +149,7 @@ impl PaperAccountSheetState {
     pub fn reset(account: &PaperAccount) -> Self {
         let (commission_kind, commission) = CommissionKind::of(account.settings.commission);
         Self {
-            is_reset: true,
+            resets: Some(account.id),
             base_settings: account.settings.clone(),
             name: account.name.clone(),
             balance_text: decimal_text(account.initial_balance, false),
@@ -216,7 +222,7 @@ impl PaperAccountSheetState {
     }
 
     pub fn title(&self) -> &'static str {
-        if self.is_reset {
+        if self.is_reset() {
             tr!("Reset Paper Account")
         } else {
             tr!("New Paper Account")
@@ -224,7 +230,7 @@ impl PaperAccountSheetState {
     }
 
     pub fn subtitle(&self) -> &'static str {
-        if self.is_reset {
+        if self.is_reset() {
             tr!("Start over with a fresh balance.")
         } else {
             tr!("Practice with simulated money.")
@@ -232,7 +238,7 @@ impl PaperAccountSheetState {
     }
 
     pub fn submit_title(&self) -> &'static str {
-        if self.is_reset {
+        if self.is_reset() {
             tr!("Reset Account")
         } else {
             tr!("Create Account")
@@ -241,7 +247,7 @@ impl PaperAccountSheetState {
 
     /// "Balance resets to $100,000.00." for a reset with a valid balance.
     pub fn reset_note(&self) -> Option<String> {
-        if !self.is_reset {
+        if !self.is_reset() {
             return None;
         }
         self.balance().map(|balance| {
@@ -314,14 +320,14 @@ pub fn show(
 
 fn form(ui: &mut egui::Ui, state: &mut PaperAccountSheetState) {
     ui.spacing_mut().item_spacing.y = 0.0;
-    let tint = if state.is_reset {
+    let tint = if state.is_reset() {
         kit::RED
     } else {
         theme::text_primary()
     };
     sheet::header(
         ui,
-        if state.is_reset {
+        if state.is_reset() {
             Icon::Undo
         } else {
             Icon::Plus
@@ -332,7 +338,7 @@ fn form(ui: &mut egui::Ui, state: &mut PaperAccountSheetState) {
     );
     ui.add_space(GAP);
 
-    if state.is_reset {
+    if state.is_reset() {
         kit::notice_card(
             ui,
             Icon::TriangleFill,
@@ -352,7 +358,7 @@ fn form(ui: &mut egui::Ui, state: &mut PaperAccountSheetState) {
             memory.request_focus(Id::unique(("paper-text-field", "account-name")))
         });
     }
-    ui.add_enabled_ui(!state.is_reset, |ui| {
+    ui.add_enabled_ui(!state.is_reset(), |ui| {
         text_field(
             ui,
             "account-name",
@@ -450,7 +456,7 @@ fn footer(
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let enabled = state.can_submit();
-                let clicked = if state.is_reset {
+                let clicked = if state.is_reset() {
                     kit::tinted_button(ui, state.submit_title(), kit::RED, enabled, false, 130.0)
                 } else {
                     kit::large_prominent_button(ui, state.submit_title(), enabled, 130.0)
@@ -580,7 +586,7 @@ mod tests {
     #[test]
     fn a_new_account_starts_from_the_defaults() {
         let state = PaperAccountSheetState::create();
-        assert!(!state.is_reset && state.can_submit());
+        assert!(!state.is_reset() && state.can_submit());
         assert_eq!(state.title(), "New Paper Account");
         assert_eq!(state.submit_title(), "Create Account");
         let result = state.result().unwrap();
@@ -615,7 +621,7 @@ mod tests {
     #[test]
     fn a_reset_starts_from_the_accounts_own_settings() {
         let state = PaperAccountSheetState::reset(&account());
-        assert!(state.is_reset);
+        assert!(state.is_reset());
         assert_eq!(state.name, "Swing");
         assert_eq!(state.balance_text, "25000.5");
         assert_eq!(state.leverage_text, "5");

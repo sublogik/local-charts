@@ -684,6 +684,30 @@ fn history_is_paged_back_toward_the_charts_own_oldest_candle_and_stops() {
 }
 
 #[test]
+fn a_reload_while_a_page_is_on_its_way_does_not_end_the_paging() {
+    let (mut hub, fake) = hub();
+    let now = Instant::now();
+    let list = overlays(&["ETHUSDT"]);
+    let frame = |hub: &mut OverlayHub| {
+        hub.sync_chart(1, &list, Timeframe::HOUR_1, Some(2 * HOUR));
+        hub.poll(&egui::Context::default(), now);
+    };
+    frame(&mut hub);
+    fake.run_jobs();
+    frame(&mut hub);
+    frame(&mut hub);
+    assert_eq!(fake.pending(), 1, "a page is asked for");
+    hub.reload(Reload::Manual(now));
+    for _ in 0..3 {
+        frame(&mut hub);
+        fake.run_jobs();
+    }
+    let page = format!("page ETHUSDT {}", 10 * HOUR);
+    let asked = fake.calls().iter().filter(|call| **call == page).count();
+    assert_eq!(asked, 2, "{:?}", fake.calls());
+}
+
+#[test]
 fn a_market_with_no_older_history_stops_asking() {
     let (mut hub, fake) = hub();
     let now = Instant::now();

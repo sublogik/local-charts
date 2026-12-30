@@ -8,7 +8,7 @@ use crate::i18n::{tr, tr_n};
 use degenview_brokers::model::orders::{CancelOutcome, CancelResult};
 
 use crate::trading::edit::EditVenue;
-use crate::trading::model::{FillRow, OrderRow, Page};
+use crate::trading::model::{Binding, FillRow, OrderRow, Page};
 use crate::trading::task::Task;
 
 /// A request that answers once, in words when it fails.
@@ -39,8 +39,9 @@ pub trait BrokerCommands: EditVenue {
     fn retry(&self, id: &str) -> Answer<()>;
 
     /// Asks the broker to cancel the orders with these ids. An order stays listed until the broker
-    /// confirms.
-    fn cancel(&self, orders: Vec<String>) -> Answer<CancelReport>;
+    /// confirms. They are orders of the account and connection `binding` names: nothing is sent to
+    /// another one.
+    fn cancel(&self, orders: Vec<String>, binding: &Binding) -> Answer<CancelReport>;
 
     /// One page of finished orders, newest first; `cursor` continues a list.
     fn history(&self, choice: HistoryChoice, cursor: Option<String>) -> Answer<Page<OrderRow>>;

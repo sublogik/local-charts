@@ -247,6 +247,28 @@ fn with_nothing_enabled_the_sheet_offers_every_venue_to_choose_from() {
     assert!(rig.paper.lock().unwrap().snapshot().accounts.is_empty());
 }
 
+/// An answer that comes while the sheet shows a card, not the form, is shown there.
+#[test]
+fn an_answer_is_shown_where_there_is_no_form() {
+    let _restore = theme::RestoreDefaultTheme;
+    let rig = rig();
+    rig.enable_paper();
+    // Nothing enabled any more, a broker that is not connected.
+    for venue in [None, Some(TradingVenue::Broker(COINBASE))] {
+        let mut screen = Screen::new(Vec2::new(340.0, 640.0));
+        let mut state = SheetState::default();
+        state.send_refused_for_test("Refused.");
+        rig.frames(&mut screen, &mut state, venue, 1);
+        let output = rig.frames(&mut screen, &mut state, venue, 2);
+        assert!(!state.is_sending());
+        assert!(
+            output.shapes.iter().any(|clipped| matches!(&clipped.shape,
+                egui::Shape::Text(text) if text.galley.text().contains("Refused."))),
+            "{venue:?}"
+        );
+    }
+}
+
 #[test]
 fn a_paper_order_is_typed_checked_and_placed_by_the_button() {
     let _restore = theme::RestoreDefaultTheme;
@@ -495,7 +517,9 @@ fn a_working_order_sized_by_an_amount_is_listed_with_that_amount() {
     let texts = super::pseudo_text::painted(&output);
     screen.save("sheet-live-spend-order", output);
     assert!(
-        texts.iter().any(|text| text == "100 (spend) @ market"),
+        texts
+            .iter()
+            .any(|text| text == "BTC-USD 100 (spend) @ market"),
         "{texts:?}"
     );
 }

@@ -11470,6 +11470,14 @@ msgstr ""
 "transakcję."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr "Wiersz {line}: opłata musi być w {currency}, walucie ceny."
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
+msgstr "Wiersz {line}: quote_currency nie jest walutą obsługiwaną w portfelu."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the fee is not a number of zero or more."
 msgstr "Wiersz {line}: opłata nie jest liczbą większą lub równą 0."
 
@@ -12516,6 +12524,14 @@ msgstr "Pomnóż ceny przez"
 #: src/model/paper/ticket.rs
 msgid "Must be a multiple of {step}."
 msgstr "Musi być wielokrotnością {step}."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "Take profit musi być powyżej {price}, a stop loss poniżej."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "Take profit musi być poniżej {price}, a stop loss powyżej."
 
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
@@ -33982,3 +33998,23 @@ msgstr "IBKR Desktop działa, ale nie wybrano jeszcze jego pliku certyfikatu. Wy
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "W zapisanym układzie brakuje najnowszych zmian. Otwarta zakładka zachowa je, więc będą w niej po ponownym otwarciu Local Charts. Anuluj, aby pracować dalej.\n\n{error}"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr "Zlecenie złożone: {market} w {venue}."
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr "Zlecenie {market} w {venue}: {error}"
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr "Zlecenie jest w drodze. Zmień miejsce handlu, gdy nadejdzie odpowiedź."
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "Połączenie zmieniło się od czasu polecenia. Nic nie anulowano."
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}: {text}"

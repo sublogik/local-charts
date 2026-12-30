@@ -139,12 +139,7 @@ impl AlertCoordinator {
 
     /// An active alert is converted from its market's quote.
     fn alerts_need_fx_rates(&self) -> bool {
-        self.host.lock().is_ok_and(|host| {
-            host.snapshot()
-                .alerts
-                .iter()
-                .any(|alert| alert.state == AlertState::Active && alert.unit.needs_rates())
-        })
+        self.host.lock().is_ok_and(|host| host.needs_rates())
     }
 
     /// One turn of the alerts: new FX rates, a fetch when an alert or a sheet (`charts_need_fx`

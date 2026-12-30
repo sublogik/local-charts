@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 9,
+    "text": {
+      "en": "An order on its way to your broker can no longer be sent twice by switching side, chart or broker, and the broker's answer appears even after you close the order sheet.",
+      "de": "Eine Order, die gerade an deinen Broker geht, kann nicht mehr doppelt gesendet werden, wenn du Seite, Chart oder Broker wechselst. Die Antwort des Brokers erscheint auch, nachdem du das Orderfenster geschlossen hast.",
+      "es": "Una orden en camino a tu bróker ya no se puede enviar dos veces al cambiar de lado, gráfico o bróker, y la respuesta del bróker aparece aunque cierres el panel de órdenes.",
+      "hi": "ब्रोकर को भेजा जा रहा ऑर्डर अब साइड, चार्ट या ब्रोकर बदलने पर दो बार नहीं भेजा जा सकता, और ऑर्डर शीट बंद करने के बाद भी ब्रोकर का जवाब दिखता है।",
+      "pl": "Zlecenia w drodze do brokera nie można już wysłać dwa razy po zmianie strony, wykresu lub brokera, a odpowiedź brokera pojawia się także po zamknięciu panelu zlecenia.",
+      "ru": "Заявку, которая уже отправляется брокеру, больше нельзя отправить дважды, сменив сторону, график или брокера, а ответ брокера появляется, даже если закрыть окно заявки.",
+      "zh": "正在发送给券商的订单不会再因切换买卖方向、图表或券商而被重复发送；即使关闭下单面板，也会显示券商的答复。",
+      "zh-Hant": "正在傳送給券商的委託單不會再因切換買賣方向、圖表或券商而重複送出；即使關閉下單面板，也會顯示券商的回覆。"
+    }
+  }
+]

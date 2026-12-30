@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "Switching to another broker or another account no longer leaves the previous one's history, fills or cancel question in the trading panel.",
+      "de": "Beim Wechsel zu einem anderen Broker oder Konto bleiben Verlauf, Ausführungen und Stornofrage des vorherigen nicht mehr im Handelsbereich stehen.",
+      "es": "Al cambiar de bróker o de cuenta, el panel de trading ya no conserva el historial, las ejecuciones ni la pregunta de cancelación anteriores.",
+      "hi": "दूसरे ब्रोकर या दूसरे खाते पर जाने पर अब ट्रेडिंग पैनल में पिछले वाले का इतिहास, फ़िल या रद्द करने का सवाल नहीं बचता।",
+      "pl": "Po przejściu do innego brokera lub konta w panelu handlu nie zostają już historia, realizacje ani pytanie o anulowanie z poprzedniego.",
+      "ru": "При переходе к другому брокеру или счёту в панели торговли больше не остаются история, исполнения и запрос на отмену от предыдущего.",
+      "zh": "切换到其他券商或其他账户后，交易面板中不再残留之前的历史、成交记录或取消确认。",
+      "zh-Hant": "切換到其他券商或其他帳戶後，交易面板中不再殘留之前的歷史、成交紀錄或取消確認。"
+    }
+  }
+]
