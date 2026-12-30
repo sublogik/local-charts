@@ -1591,3 +1591,28 @@ impl Mac {
             .len()
     }
 }
+
+/// A clock that ran ahead leaves waits that lie far off once it is set right: they are dropped,
+/// in the running app and after a restart.
+#[test]
+fn waits_from_a_clock_that_ran_ahead_do_not_stop_the_uploads() {
+    const DAYS: i64 = 30 * 86_400_000;
+    for restarted in [false, true] {
+        let cloud = MockCloud::new();
+        cloud.inject(Fault::Send(ErrorKind::Unknown, None));
+        let mut a = mac(&cloud, "A", "acct", Some("acct"));
+        a.advance(DAYS);
+        a.lists(&[(1, "Tech")]);
+        a.start();
+        assert!(a.outbox()[0].next_attempt_ms.is_some(), "it waits to retry");
+        a.advance(-DAYS);
+        if restarted {
+            a.relaunch(&cloud, "A");
+            a.start();
+        }
+        a.core.tick();
+        a.run();
+        assert_eq!(cloud.names(), ["watchlist.1"], "restarted: {restarted}");
+        assert_eq!(a.phase(), Phase::UpToDate);
+    }
+}

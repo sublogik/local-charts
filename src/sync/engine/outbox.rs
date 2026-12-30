@@ -1,6 +1,7 @@
 //! Pure retry policy for the upload side: when to try again, and what each failure means. No
 //! tight retry loops, and the server's own retry timing is always respected.
 
+use crate::store::sync::LONGEST_WAIT_MS;
 use crate::sync::transport::ErrorKind;
 
 pub const BACKOFF_BASE_MS: i64 = 1_000;
@@ -17,8 +18,12 @@ pub fn backoff_ms(attempts: i64, seq: i64, retry_after_s: Option<u64>) -> i64 {
         .min(BACKOFF_MAX_MS);
     let jitter_permille = (seq.unsigned_abs().wrapping_mul(2_654_435_761) % 250) as i64;
     let delay = base + base * jitter_permille / 1_000;
-    let server = retry_after_s.map_or(0, |seconds| (seconds as i64).saturating_mul(1_000));
-    delay.max(server)
+    delay.max(server_wait_ms(retry_after_s))
+}
+
+fn server_wait_ms(retry_after_s: Option<u64>) -> i64 {
+    let seconds = retry_after_s.unwrap_or(0).min(LONGEST_WAIT_MS as u64);
+    (seconds as i64 * 1_000).min(LONGEST_WAIT_MS)
 }
 
 /// What to do with an outbox entry after a failed upload.
@@ -61,9 +66,9 @@ pub fn classify(
         ErrorKind::ChangeTokenExpired => Disposition::StaleToken,
         ErrorKind::TooLarge => Disposition::Block,
         ErrorKind::AccountUnavailable => Disposition::WaitForAccount,
-        ErrorKind::Quota | ErrorKind::Permission | ErrorKind::Storage => Disposition::Persistent(
-            PERSISTENT_RETRY_MS.max(retry_after_s.map_or(0, |s| s as i64 * 1_000)),
-        ),
+        ErrorKind::Quota | ErrorKind::Permission | ErrorKind::Storage => {
+            Disposition::Persistent(PERSISTENT_RETRY_MS.max(server_wait_ms(retry_after_s)))
+        }
     }
 }
 
