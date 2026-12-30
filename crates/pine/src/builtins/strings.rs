@@ -165,6 +165,7 @@ fn unbounded_call(
             .trim()
             .parse::<f64>()
             .ok()
+            .filter(|value| value.is_finite())
             .map_or(RuntimeValue::Na, RuntimeValue::Float),
         "str.format" => RuntimeValue::String(
             format_template(subject, &values[1..])
@@ -489,6 +490,11 @@ mod tests {
         assert_eq!(run("str.tonumber", &[s(" 12.5 ")]), Float(12.5));
         assert_eq!(run("str.tonumber", &[s("abc")]), Na);
         assert_eq!(run("str.tonumber", &[s("")]), Na);
+        assert_eq!(run("str.tonumber", &[s("NaN")]), Na);
+        assert_eq!(run("str.tonumber", &[s("nan")]), Na);
+        assert_eq!(run("str.tonumber", &[s("inf")]), Na);
+        assert_eq!(run("str.tonumber", &[s("-inf")]), Na);
+        assert_eq!(run("str.tonumber", &[s("infinity")]), Na);
     }
 
     #[test]

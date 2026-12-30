@@ -8186,3 +8186,49 @@ fn editable_false_leaves_every_output_out_of_the_style_settings() {
     );
     assert!(style_rows(&session.output()).is_empty());
 }
+
+#[test]
+fn non_finite_results_become_na_for_maps_and_array_includes() {
+    let source = "//@version=6\nindicator(\"T\")\n\
+        m = map.new()\n\
+        map.put(m, str.tonumber(\"NaN\"), 1)";
+    let program = compiler::compile(source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    let error = match session.evaluate(&bars(1)) {
+        Err(error) => error,
+        Ok(_) => panic!("str.tonumber(\"NaN\") must be na, rejected by map.put"),
+    };
+    assert!(
+        matches!(error, crate::runtime::session::RunError::Script(ref d) if d.code == "PINE4027"),
+        "expected PINE4027, got {error:?}"
+    );
+
+    let session = run(
+        "x1 = str.tonumber(\"NaN\")\n\
+         x2 = math.round(1.5, 309)\n\
+         float x3 = na\n\
+         if bar_index == 0\n    x3 := ta.cci(0.0, 4)\n\
+         else if bar_index == 1\n    x3 := ta.cci(20.0, 4)\n\
+         else if bar_index == 2\n    x3 := ta.cci(10.0, 4)\n\
+         else if bar_index == 5\n    x3 := ta.cci(10.0, 4)\n\
+         ok1 = array.includes(array.from(x1), x1)\n\
+         ok2 = array.includes(array.from(x2), x2)\n\
+         ok3 = array.includes(array.from(x3), x3)\n\
+         plot(ok1 and ok2 and ok3 ? 1.0 : 0.0)",
+        6,
+    );
+    assert_eq!(
+        session.output().plots[0].values[5],
+        Some(1.0),
+        "all three values must compare equal as na inside array.includes"
+    );
+}

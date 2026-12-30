@@ -319,7 +319,11 @@ pub fn is_supported(name: &str) -> bool {
 }
 
 fn float(value: f64) -> RuntimeValue {
-    RuntimeValue::Float(value)
+    if value.is_finite() {
+        RuntimeValue::Float(value)
+    } else {
+        RuntimeValue::Na
+    }
 }
 
 fn optional(value: Option<f64>) -> RuntimeValue {
@@ -1888,6 +1892,21 @@ mod tests {
         assert!(held[3].is_some());
         assert_eq!(held[4], held[3], "a flat window repeats the previous value");
         assert_eq!(held[5], held[3]);
+
+        // Conditional call where `present` is non-flat but `chart_window` is all equal (MAD == 0):
+        // must return `RuntimeValue::Na`, never raw `RuntimeValue::Float(f64::NAN)`.
+        let mut state = State::default();
+        for (bar, value) in [(0, 0.0), (1, 20.0), (2, 10.0), (5, 10.0)] {
+            state.bar = bar;
+            let out = evaluate("ta.cci", &float(value), &RuntimeValue::Na, 4, &mut state);
+            assert!(
+                !matches!(out, RuntimeValue::Float(x) if !x.is_finite()),
+                "bar {bar} leaked non-finite {out:?}"
+            );
+            if bar == 5 {
+                assert_eq!(out, RuntimeValue::Na);
+            }
+        }
     }
 
     #[test]
