@@ -330,11 +330,12 @@ pub fn positions_table(
             true,
         ),
     ];
-    grid::show(
+    grid::show_keyed(
         ui,
         "paper-positions",
         &cols,
         input.positions.len(),
+        |row| &input.positions[row].instrument.key,
         |ui, row, column| {
             let position = &input.positions[row];
             let weak = theme::text_secondary();
@@ -513,11 +514,12 @@ pub fn history_table(ui: &mut egui::Ui, events: &[PaperOrderEvent], ctx: Context
         col(tr!("Event"), event_width, 0.0, false),
         col(tr!("Details"), 200.0, 1.0, false),
     ];
-    grid::show(
+    grid::show_keyed(
         ui,
         "paper-history",
         &cols,
         sorted.len(),
+        |row| sorted[row].id,
         |ui, row, column| {
             let event = sorted[row];
             match column {
@@ -595,11 +597,12 @@ pub fn trades_table(ui: &mut egui::Ui, trades: &[PaperClosedTrade], ctx: Context
         col(tr!("Net"), 105.0, 1.0, true),
         col(tr!("Closed"), 140.0, 0.0, true),
     ];
-    grid::show(
+    grid::show_keyed(
         ui,
         "paper-trades",
         &cols,
         sorted.len(),
+        |row| sorted[row].id,
         |ui, row, column| {
             let trade = sorted[row];
             let weak = theme::text_secondary();

@@ -808,11 +808,12 @@ fn history_table(ui: &mut egui::Ui, history: &Paged<OrderRow>) {
     }
     let cols = history_columns(ui, &history.items);
     let items = &history.items;
-    grid::show(
+    grid::show_keyed(
         ui,
         "broker-history",
         &cols,
         items.len(),
+        |row| &items[row].id,
         |ui, row, column| {
             let order = &items[row];
             let primary = theme::text_primary();
@@ -917,20 +918,27 @@ fn fills_table(ui: &mut egui::Ui, all: &[&FillRow]) {
         return;
     }
     let cols = fills_columns(ui);
-    grid::show(ui, "broker-fills", &cols, all.len(), |ui, row, column| {
-        let fill = all[row];
-        let primary = theme::text_primary();
-        let weak = theme::text_secondary();
-        match column {
-            0 => grid::figure(ui, &clock_time_seconds(Some(fill.time_ms)), weak),
-            1 => grid::text_cell(ui, &fill.market, primary),
-            2 => grid::tag(ui, side_tag(fill.side), side_color(fill.side)),
-            3 => grid::figure(ui, &fill.price, primary),
-            4 => grid::figure(ui, &rules::display(fill.size), primary),
-            5 => grid::figure(ui, &rules::display(fill.fee), weak),
-            _ => grid::figure(ui, &short_id(&fill.order), weak),
-        }
-    });
+    grid::show_keyed(
+        ui,
+        "broker-fills",
+        &cols,
+        all.len(),
+        |row| &all[row].id,
+        |ui, row, column| {
+            let fill = all[row];
+            let primary = theme::text_primary();
+            let weak = theme::text_secondary();
+            match column {
+                0 => grid::figure(ui, &clock_time_seconds(Some(fill.time_ms)), weak),
+                1 => grid::text_cell(ui, &fill.market, primary),
+                2 => grid::tag(ui, side_tag(fill.side), side_color(fill.side)),
+                3 => grid::figure(ui, &fill.price, primary),
+                4 => grid::figure(ui, &rules::display(fill.size), primary),
+                5 => grid::figure(ui, &rules::display(fill.fee), weak),
+                _ => grid::figure(ui, &short_id(&fill.order), weak),
+            }
+        },
+    );
 }
 
 fn short_id(id: &str) -> String {
