@@ -58,6 +58,10 @@ fn is_passing(reason: &Error) -> bool {
     }
 }
 
+fn is_no_data(reason: &Error) -> bool {
+    local_charts_market::ibkr_error(reason.clone()).kind == ErrorKind::NoData
+}
+
 /// Whether the account may not read the market, or the program does not know it.
 fn is_denied(reason: &Error) -> bool {
     let kind = local_charts_market::ibkr_error(reason.clone()).kind;
@@ -71,7 +75,7 @@ pub(super) enum Read {
     Whole(usize),
 }
 
-/// Why there is no answer when the bars are gone and the same request has just been sent.
+/// Why there is no answer for now, though one may come.
 fn too_soon() -> Error {
     Error::Refused {
         code: 162,
@@ -557,8 +561,11 @@ impl Windows {
             Ok((cut(&page.rows), served))
         };
         // The bars there are, where a request failed for `reason` or may not go out yet.
+        // Bars there are deny that there is no data: a reader of older ones would take it for the
+        // start of the history.
         let instead = |page: Option<&Page>, reason: &Error| match page {
-            Some(page) if is_passing(reason) => as_it_is(page),
+            Some(page) if holds(&page) && is_passing(reason) => as_it_is(page),
+            Some(page) if !page.rows.is_empty() && is_no_data(reason) => Err(too_soon()),
             _ => Err(reason.clone()),
         };
         let ready = || {
@@ -578,7 +585,7 @@ impl Windows {
                 let settled = shut && page.is_some_and(|page| page.complete && !page.outdated);
                 let wait = failed.wait(now, settled, source);
                 if failed.came >= came || (failed.at_ms..failed.at_ms + wait).contains(&now) {
-                    return Some(instead(page, &failed.reason));
+                    return Some(instead(kept.as_ref(), &failed.reason));
                 }
             }
             let read = page.and_then(|page| page.behind(grid, length, now));
@@ -594,7 +601,7 @@ impl Windows {
             if let Some(answer) = ready() {
                 return answer;
             }
-            let held = || lock(&slot.page).clone().filter(|page| holds(&page));
+            let held = || lock(&slot.page).clone();
             let taken = {
                 let mut ledger = lock(&self.ledger);
                 let failed = ledger.of.get(&key).and_then(|asked| asked.failure(count));
@@ -660,11 +667,9 @@ impl Windows {
                         }
                         return Err(reason);
                     }
-                    let no_data =
-                        local_charts_market::ibkr_error(reason.clone()).kind == ErrorKind::NoData;
                     // So short a window can lie where nothing traded.
                     if tail.is_some()
-                        && no_data
+                        && is_no_data(&reason)
                         && let Some(page) = &mut *lock(&slot.page)
                         && !page.complete
                     {

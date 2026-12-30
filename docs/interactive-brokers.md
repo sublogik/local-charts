@@ -87,7 +87,8 @@ delivery while listed. A missing month never selects another delivery.
 - **Bars that are left over.** Without an answer, without data in it or refused for the pace, the bars
   held answer in its place, and `service::served` tells with them that they are left over and how old
   they are: the chart, and a formula made with it, has a gap from then on (the Stale mark, and no
-  alert runs on them) until newer bars come. Bars read after the close are complete and not stale
+  alert runs on them) until newer bars come. A reader who wants more bars than are held gets a failure
+  that can pass, never "no data", which would be the start of the history. Bars read after the close are complete and not stale
   until the market opens. Any other refusal is an error at once. `request.security` takes no left
   over bars. A script alert that reads such a market runs on with the candles it had, and what it says
   meanwhile is dropped (`SeriesHold::reads_old`). `futures_bench.rs` measures the requests next to

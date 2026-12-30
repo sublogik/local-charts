@@ -609,3 +609,33 @@ fn what_the_longest_charts_ask_for_is_held_and_refreshed_with_short_reads() {
         assert!(!sent[1..].contains(&sent[0]), "{sent:?}");
     }
 }
+
+#[test]
+fn a_refresh_without_data_is_not_the_start_of_the_history() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    fake.set_now(MIDSESSION / 1_000);
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let ask = newest(Timeframe::MINUTE_5);
+    gateway.bars(&ask).unwrap();
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    NOW.fetch_add(40_000, Ordering::SeqCst);
+    gateway.bars(&ask).unwrap();
+    fake.options().refuse_history = None;
+    // It is answered again, but waits. A page of older bars comes from the same window.
+    NOW.fetch_add(5_000, Ordering::SeqCst);
+    let sent = windows(&fake).len();
+    let older = BarsRequest {
+        count: 2_500,
+        before_ms: Some(MIDSESSION - 24 * HOUR),
+        ..ask
+    };
+    let kind = |error| local_charts_market::ibkr_error(error).kind;
+    assert_eq!(
+        kind(gateway.bars(&older).unwrap_err()),
+        local_charts_market::error::ErrorKind::RateLimited
+    );
+    assert_eq!(windows(&fake).len(), sent);
+    NOW.fetch_add(15_000, Ordering::SeqCst);
+    assert_eq!(gateway.bars(&older).unwrap().len(), 2_500);
+}
