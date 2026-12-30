@@ -1168,14 +1168,6 @@ msgstr "अलर्ट"
 msgid "Alert me when the price"
 msgstr "मुझे अलर्ट करें जब कीमत"
 
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price}"
-msgstr "अलर्ट {direction} {price}"
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price} · paused"
-msgstr "अलर्ट {direction} {price} · रोका गया"
-
 #: src/app/alert/window.rs src/pine_studio/drawer/mod.rs src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 msgid "Alerts"
@@ -1192,6 +1184,10 @@ msgstr "इस चार्ट के लिए अलर्ट उपलब्�
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "अलर्ट केवल Local Charts खुला रहने पर जाँचे जाते हैं।"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "अलर्ट का रंग"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -3009,6 +3005,10 @@ msgstr "चार्ट की स्क्रिप्ट बदलें"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "वॉचलिस्ट बदलें"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "अलर्ट का रंग बदलें…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -5807,10 +5807,6 @@ msgstr "चार्ट पर खींचें"
 msgid "Drag symbols here"
 msgstr "सिंबल यहाँ खींचें"
 
-#: src/ui/alert/lines.rs
-msgid "Drag to change the price · right-click for options"
-msgstr "कीमत बदलने के लिए ड्रैग करें · विकल्पों के लिए राइट-क्लिक करें"
-
 #: src/ui/paper/chart_trading.rs
 msgid "Drag to modify; release to commit"
 msgstr "बदलने के लिए खींचें; लागू करने के लिए छोड़ें"
@@ -6142,6 +6138,10 @@ msgstr "Webhook संपादित करें"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "कीमत या शुल्क सुधारने के लिए पंक्ति संपादित करें।"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "अलर्ट संपादित करें, {caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -7912,6 +7912,12 @@ msgstr "उच्च से अंतर"
 msgid "A dash means there is not enough history for that average."
 msgstr "डैश का मतलब है कि इस औसत के लिए पर्याप्त पुराना डेटा नहीं है।"
 
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "हर अलर्ट की कीमत पर चार्ट के आर-पार एक डैश वाली लाइन। बंद होने पर कीमत अक्ष पर केवल उसका त्रिकोण दिखता है।"
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
 msgstr "औसत वॉल्यूम"
@@ -8849,14 +8855,6 @@ msgstr "सभी ड्रॉइंग छिपाएँ"
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Hide choices"
 msgstr "विकल्प छिपाएँ"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details"
-msgstr "विवरण छिपाएँ"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details · drag to change the price"
-msgstr "विवरण छिपाएँ · कीमत बदलने के लिए ड्रैग करें"
 
 #: src/ui/alert/lines.rs
 msgid "Hide details, {caption}"
@@ -13461,10 +13459,6 @@ msgstr "पॉज़ करें (Shift–Down Arrow)"
 msgid "Pause a price alert"
 msgstr "कीमत अलर्ट रोकें"
 
-#: src/model/chart/context/mod.rs
-msgid "Pause alert"
-msgstr "अलर्ट रोकें"
-
 #: src/ui/workspace/empty_state/mod.rs
 msgid "Pause animation"
 msgstr "एनिमेशन रोकें"
@@ -15522,10 +15516,6 @@ msgstr "फिर शुरू करें"
 msgid "Resume a price alert"
 msgstr "कीमत अलर्ट फिर शुरू करें"
 
-#: src/model/chart/context/mod.rs
-msgid "Resume alert"
-msgstr "अलर्ट फिर शुरू करें"
-
 #: src/ui/fundamentals/labels.rs
 msgid "Retained earnings"
 msgstr "प्रतिधारित आय"
@@ -15700,10 +15690,6 @@ msgstr "दाईं नेकलाइन"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Right shoulder"
 msgstr "दायाँ शोल्डर"
-
-#: src/ui/alert/lines.rs
-msgid "Right-click for options"
-msgstr "विकल्पों के लिए राइट-क्लिक करें"
 
 #: src/model/alert/draft/mod.rs
 msgid "Rises"
@@ -16784,14 +16770,6 @@ msgstr "कैंडल की बॉडी दिखाएँ।"
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Show choices"
 msgstr "विकल्प दिखाएँ"
-
-#: src/ui/alert/lines.rs
-msgid "Show details"
-msgstr "विवरण दिखाएँ"
-
-#: src/ui/alert/lines.rs
-msgid "Show details · drag to change the price"
-msgstr "विवरण दिखाएँ · कीमत बदलने के लिए ड्रैग करें"
 
 #: src/ui/alert/lines.rs
 msgid "Show details, {caption}"
@@ -18610,6 +18588,10 @@ msgstr "पंक्तियाँ यहाँ हैं"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "सबसे ऊपरी स्तर"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "हर चार्ट पर सभी अलर्ट के त्रिकोण और लाइनें।"
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -22443,6 +22425,10 @@ msgstr "{ago} से {next} मिनट पहले: शुद्ध {net} (�
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "{ago} से {next} मिनट पहले: दर्ज नहीं हुआ, सॉकेट कनेक्ट नहीं थे"
 
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · रुका हुआ"
+
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
 msgstr "{total} में से {allowed}"
@@ -23771,6 +23757,14 @@ msgid "{name} background"
 msgstr "{name} बैकग्राउंड"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "स्क्रिप्ट फ़ोल्डर में {name} नहीं है"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "अपने बदलावों के साथ फ़ाइल फिर से बनाने के लिए सहेजें या बदलाव खारिज करें।"
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} ऐप के बाहर बदली गई"
 
@@ -24227,6 +24221,26 @@ msgstr "{style} टैब शीर्षक"
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · रीप्ले"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} {price} को नीचे की ओर पार करे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} {price} को ऊपर की ओर पार करे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} {price} को पार करे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} {price} तक गिरे"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} {price} तक बढ़े"
 
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
@@ -26035,6 +26049,10 @@ msgstr "प्रायोगिक"
 msgid "Alert action failed"
 msgstr "अलर्ट की कार्रवाई विफल रही"
 
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "अलर्ट लाइनें"
+
 #: src/ui/alert/pine_editor.rs
 msgid "Alert name"
 msgstr "अलर्ट का नाम"
@@ -26174,6 +26192,10 @@ msgstr "स्क्रिप्ट इनपुट"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "मानक बार"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "मानक रंग"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -29651,6 +29673,22 @@ msgstr "पैन सेटिंग लागू करें"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "“लागू करें” से प्रीसेट के बदलाव सहेजे जाएँगे। “रद्द करें” से वे हट जाएँगे।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "अलर्ट लाइनें लागू करें"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "चार्ट पर अलर्ट लाइनें लागू करें…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "चुने हुए चार्टों पर अलर्ट लाइनें दिखाएँ।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "चुने हुए चार्टों पर अलर्ट लाइनें छिपाएँ।"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

@@ -374,15 +374,25 @@ fn a_yahoo_share_class_is_asked_of_the_providers_as_the_exchanges_spell_it() {
     let service = company(true, true, false);
     harness.shared.attach_fundamentals(service.host.clone());
     let url = harness.url();
-    let result = call(
-        &url,
-        "tok",
-        TOOL,
-        json!({"source": "yahoo", "symbol": "BRK-B", "sections": ["dividends"], "wait_seconds": 5}),
-    );
-    assert_eq!(result["isError"], json!(false), "{result}");
-    let sent = service.transport.sent();
-    assert!(!sent.is_empty());
+    // A busy machine may answer `loading` before a worker has asked: ask again, as a client does.
+    let asked = std::time::Instant::now();
+    let sent = loop {
+        let result = call(
+            &url,
+            "tok",
+            TOOL,
+            json!({"source": "yahoo", "symbol": "BRK-B", "sections": ["dividends"], "wait_seconds": 5}),
+        );
+        assert_eq!(result["isError"], json!(false), "{result}");
+        let sent = service.transport.sent();
+        if !sent.is_empty() {
+            break sent;
+        }
+        assert!(
+            asked.elapsed() < Duration::from_secs(60),
+            "nothing was asked: {result}"
+        );
+    };
     assert!(
         sent.iter().all(|request| !request.url.contains("BRK-B")),
         "{:?}",

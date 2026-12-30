@@ -128,6 +128,7 @@ impl ProfileSession {
         let thread_progress = Arc::clone(&progress);
         std::thread::Builder::new()
             .name("pine-profile".to_owned())
+            .stack_size(crate::runtime::SCRIPT_STACK_BYTES)
             .spawn(move || {
                 #[cfg(any(test, feature = "test-support"))]
                 let _alive = alive;

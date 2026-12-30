@@ -356,6 +356,7 @@ fn run(
 ) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
+        .thread_stack_size(crate::service::work_queue::SCRIPT_STACK_BYTES)
         .build()
     {
         Ok(runtime) => runtime,

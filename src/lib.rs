@@ -89,6 +89,8 @@ pub fn run_gui_with(
     );
     // Before the first chart draws: whether it carries the app's name.
     model::chart::name_mark::set_shown(local_charts_market_core::lock::lock(&store).name_mark());
+    // Before the first chart draws: its alerts' lines and their colour.
+    model::chart::alert_look::set_active(local_charts_market_core::lock::lock(&store).alert_look());
     // Before the first watchlist price is shown: what a crypto or forex market's change is measured from.
     model::watchlist::daily_change::set_active(
         local_charts_market_core::lock::lock(&store).daily_change(),

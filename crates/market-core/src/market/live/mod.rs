@@ -5,6 +5,7 @@
 
 use super::bucket::Grid;
 use crate::{Kline, Timeframe};
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -145,16 +146,21 @@ impl Forming {
 
     /// Takes in the state of a base bar, from the socket or from REST. A bar's volume is a running
     /// total that only grows, so the state with more of it is the later one and replaces what is
-    /// stored. On a tie (always for Deriv) an in-flight snapshot must not undo a tick.
+    /// stored. A tie (always for Deriv) or an unknown volume dates neither state, and then an
+    /// in-flight snapshot must not undo a tick. With an unknown volume only the newest bar has one
+    /// to undo: of a bar the socket has gone on from, REST may know what the socket missed.
     /// A request begun after the socket went quiet resets this bucket before merging.
     fn take(&mut self, bar: Kline, origin: Origin) {
-        if let Some((stored, from)) = self.bars.get(&bar.open_time)
-            && (bar.volume < stored.volume
-                || bar.volume == stored.volume
-                    && *from == Origin::Socket
-                    && origin == Origin::Snapshot)
-        {
-            return;
+        if let Some((stored, from)) = self.bars.get(&bar.open_time) {
+            let snapshot_after_tick = *from == Origin::Socket && origin == Origin::Snapshot;
+            let is_newest = (self.bars.last_key_value()).is_none_or(|(at, _)| *at == bar.open_time);
+            match bar.volume.partial_cmp(&stored.volume) {
+                Some(Ordering::Greater) => {}
+                Some(Ordering::Less) => return,
+                Some(Ordering::Equal) if snapshot_after_tick => return,
+                None if snapshot_after_tick && is_newest => return,
+                Some(Ordering::Equal) | None => {}
+            }
         }
         self.bars.insert(bar.open_time, (bar, origin));
     }

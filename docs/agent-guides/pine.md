@@ -45,6 +45,10 @@ workers that fetch candles.
 - Unsupported behavior is never silent: stand-ins emit `ignored_features` warnings
   (`PINE7001`–`PINE7006`) and live in `misc_builtins`; object results or feeds without one stay
   `PINE9003` errors.
+- Everything that follows a script's nesting goes as deep on the stack. The parser refuses one line or
+  block nested past its limit (`PINE8003`); functions that call each other add up only when they run,
+  so the session measures the stack the running chain has left (`runtime::stack`) and stops with
+  `PINE8005`. A thread that runs the user's scripts gets `work_queue::SCRIPT_STACK_BYTES`.
 - Arrays, maps, matrices and objects live in `RuntimeState` by handle and are freed by
   `runtime::reclaim` (mark and sweep) once nothing reaches them. A chart state is looked at after
   each confirmed bar, a request's state after each candle it commits, never during a bar (handles
@@ -1368,9 +1372,24 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
 
 ## Manager lifecycle
 
+- **A script's id** is what charts refer to. Off macOS only `ScriptMetadata/index.json` knows it. A
+  file that is away, in use or damaged must never cost an id, a star, versions or typed text, nor hide
+  the other scripts. A lost index comes from `index.backup.json`, what the store read before or, last,
+  the text each script was saved with (`ScriptStore::recover_index`); a lost record is made again, and
+  the bad file stays as `.damaged`. Listing keeps what was last read while a file is in use; changing
+  that script fails instead.
+- **Creating, adopting, renaming, saving and deleting** each have one step that decides, the move of
+  the `.pine` file. Before it nothing has changed; after it nothing can fail the operation, since the
+  next scan completes it. What changes whose file is which is noted in `pending.json` first
+  (`store::scripts::pending`). All disk changes go through `store::scripts::disk`, and
+  `interrupted.rs` fails each of them in turn: add a new operation to its list. 1.10.4 ignores the
+  note and reads and writes the other files as before.
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach
   the open editor via `pine_studio::library::external` (pure state machine; `mod.rs` does I/O,
-  `disk_banner` asks). The library rescans every 1.5 s (`PineStudio::begin_frame`); the open script's metadata is read every
+  `disk_banner` asks). The library rescans every 1.5 s (`PineStudio::begin_frame`). A
+  scan lists the folder and reads only the open script and files that may have changed
+  (`store::scripts::looks`): an edit the listing cannot show (size and time put back, a hard link) is
+  read within a minute. The open script's metadata is read every
   ~400 ms (`ScriptStore::file_stamp`); a moved or settling file triggers a rescan and
   `reconcile_open`. Act only on the same text seen twice, 300 ms apart (never load half-written
   files).
@@ -1379,11 +1398,18 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   - **Unsaved typing is never overwritten**: banner offers *Reload from disk* (undoable) or *Keep my
     version* (`rebase_saved`: typing stays, file text becomes the saved baseline, so a later Save
     overwrites on purpose); Save held while open.
-  - **Saving checked at the store**: `save_open` uses `ScriptStore::save_if_unchanged(id, source,
-    saved_source)`; a file rewritten since the last look is never silently overwritten (next look
+  - **Missing file**. Close a clean editor. Keep unsaved text open and write its draft immediately.
+    Pine Studio can reopen these drafts after a restart. Only Save recreates the file, preserving
+    its script id. Discard forgets the draft and leaves any moved file alone. A failed draft write
+    blocks switching scripts.
+  - **Saving checked at the store**: `save_editor` and `save_if_unchanged` compare the file with
+    the editor's saved text. A file rewritten since the last look is never silently overwritten (next look
     asks at once, `Watch::force`). Equality ignores a missing final newline (`external::same_text`).
-  - Not covered: chart instances keep their added source (as after any Save); outside edits make no
-    revision; drafts of non-open scripts are unprotected from outside edits.
+  - Drafts carry their original file text in `savedSource`. Reopening and Save All check that same
+    baseline. A conflicting closed draft opens in the editor and stops the close. An older draft
+    without a baseline needs an explicit choice. Keep updates the draft's baseline immediately.
+    Reload and undo back to the saved text remove the stale draft. Outside edits make no
+    revision by themselves, but a save first keeps the text it replaces as one if none holds it.
 - **A chart script's settings** (`ui::pine::settings_popover`, opened by `ChartWorkspace::toggle_script_popover`)
   are one `PineSettingsPopover` in three places, with TradingView's dialog as the model. A popover on its
   chip: Apply sends the edits and closes; Cancel drops them. *Auto apply* (a `setting`,

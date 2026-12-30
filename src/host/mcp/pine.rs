@@ -197,16 +197,16 @@ fn edit_script(
         .ok_or_else(|| McpError::AppUnavailable("The script library is unavailable".into()))?;
     // What the person sees, if an editor has the script open.
     let live = tabs.find_in_pine_studios(|studio| studio.open_text(id));
+    let open = tabs.find_in_pine_studios(|studio| studio.open_disk_state(id));
     let mut result = match source {
         Some(source) => crate::mcp::pine::update_draft(
             &mut store,
             id,
             expected_revision,
             source,
-            live.as_deref(),
+            live.as_deref().zip(open.as_ref()),
         )?,
         None => {
-            let open = tabs.find_in_pine_studios(|studio| studio.open_disk_state(id));
             let saved = crate::mcp::pine::save_script(
                 &mut store,
                 id,

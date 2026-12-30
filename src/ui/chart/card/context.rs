@@ -211,6 +211,12 @@ impl ChartCard {
         self.alert_moves.push(lines::AlertMove { id, price });
     }
 
+    /// A click on the pill of alert `id`, as the pointer would report it, for tests.
+    #[cfg(test)]
+    pub fn queue_alert_edit(&mut self, id: u64) {
+        self.alert_edit = Some(id);
+    }
+
     /// Sets the market the alert tags are dragged on: the last price, which decides the side a
     /// moved alert then watches, the tick a drop lands on, and whether a level may be zero or
     /// less.
@@ -221,6 +227,28 @@ impl ChartCard {
             signed,
             ..lines::Market::default()
         };
+    }
+
+    /// The alerts of this chart as laid out this frame, for `ui::alert::lines`.
+    pub(super) fn alert_chart<'a>(
+        &'a self,
+        id: u64,
+        symbol: &'a str,
+        layout: &'a super::frame::FrameLayout,
+        scale: &'a PriceScale,
+    ) -> lines::Chart<'a> {
+        lines::Chart {
+            id,
+            plot: layout.plot,
+            rect: layout.rect,
+            scale,
+            style: &layout.style,
+            symbol,
+            format: self.price_format(),
+            market: self.alert_market,
+            lines: &self.alert_lines,
+            open: &self.alert_open,
+        }
     }
 
     /// Shows or hides the price-scale menu in the corner of the chart.
@@ -243,7 +271,12 @@ impl ChartCard {
         std::mem::take(&mut self.alert_deletes)
     }
 
-    /// Opens or shuts the pill of alert `id`, for tests.
+    /// The alert whose pill was clicked since the last call, to edit.
+    pub fn take_alert_edit(&mut self) -> Option<crate::model::alert::AlertId> {
+        self.alert_edit.take()
+    }
+
+    /// Pins the pill of alert `id` open or lets it go, for tests.
     #[cfg(test)]
     pub fn set_alert_open(&mut self, id: crate::model::alert::AlertId, open: bool) {
         if open {

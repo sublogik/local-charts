@@ -158,7 +158,7 @@ pub fn show(
 ) -> Vec<AssetDetailAction> {
     let mut actions = Vec::new();
     sheet::show(ctx, Id::unique("portfolio-asset-detail"), SIZE.x, |ui| {
-        ui.set_height(SIZE.y);
+        ui.set_height(sheet::fit_height(ctx, SIZE.y));
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
             header(ui, input);

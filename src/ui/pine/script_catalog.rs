@@ -7,10 +7,14 @@
 use crate::model::pine::script::{LocalScript, ScriptType};
 use crate::store::scripts::ScriptStore;
 use eframe::egui;
-use std::sync::Arc;
+use local_charts_market_core::lock::lock;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const REFRESH: Duration = Duration::from_secs(2);
+
+/// Kept between reads, so that each reads only the scripts that may have changed.
+static LIBRARY: Mutex<Option<ScriptStore>> = Mutex::new(None);
 
 /// Every saved indicator and strategy, by name. Libraries are not scripts a chart can run.
 pub type Scripts = Arc<Vec<Arc<LocalScript>>>;
@@ -36,7 +40,11 @@ pub fn scripts(ctx: &egui::Context) -> Scripts {
     let read = if cfg!(test) {
         None
     } else {
-        ScriptStore::default_location().and_then(|mut store| store.all_scripts().ok())
+        let mut library = lock(&LIBRARY);
+        if library.is_none() {
+            *library = ScriptStore::default_location();
+        }
+        library.as_mut().and_then(|store| store.all_scripts().ok())
     };
     match read {
         Some(all) => publish(ctx, all),

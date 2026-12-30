@@ -18,18 +18,6 @@ use super::{BarShape, Pending, SyntheticBar, price_path, tolerance};
 use crate::kind::ConstructionSource;
 use local_charts_market_core::Kline;
 
-#[derive(Clone, Copy)]
-struct Brick {
-    open: f64,
-    close: f64,
-}
-
-impl Brick {
-    fn rising(self) -> bool {
-        self.close > self.open
-    }
-}
-
 /// `None` when the series would need more than [`super::MAX_BARS`] bricks.
 pub(super) fn build(
     source: &[Kline],
@@ -38,9 +26,10 @@ pub(super) fn build(
     wicks: bool,
     forming: Option<usize>,
 ) -> Option<Vec<SyntheticBar>> {
-    let slack = tolerance(size);
     let mut bars: Vec<SyntheticBar> = Vec::new();
-    let mut last: Option<Brick> = None;
+    // The last brick, in boxes from the anchor. Adding the size to a rounded close thousands of
+    // times would move every later close and lose a brick at a threshold.
+    let (mut bottom, mut top) = (0_i32, 0_i32);
     let mut reference: Option<f64> = None;
     let mut pending: Option<Pending> = None;
 
@@ -51,63 +40,35 @@ pub(super) fn build(
         }
         let (path, count) = price_path(candle, price_source);
         for &price in &path[..count] {
+            let slack = tolerance(size, price);
             let anchor = *reference.get_or_insert(price);
+            let level = |step: i32| f64::from(step).mul_add(size, anchor);
+            if super::run_too_long(bars.len(), (price - level(top)).abs(), size) {
+                return None;
+            }
             loop {
-                let next = match last {
-                    None if price >= anchor + size - slack => Brick {
-                        open: anchor,
-                        close: anchor + size,
-                    },
-                    None if price <= anchor - size + slack => Brick {
-                        open: anchor,
-                        close: anchor - size,
-                    },
-                    None => break,
-                    Some(brick) if brick.rising() => {
-                        if price >= brick.close + size - slack {
-                            Brick {
-                                open: brick.close,
-                                close: brick.close + size,
-                            }
-                        } else if price <= brick.open - size + slack {
-                            Brick {
-                                open: brick.open,
-                                close: brick.open - size,
-                            }
-                        } else {
-                            break;
-                        }
-                    }
-                    Some(brick) => {
-                        if price <= brick.close - size + slack {
-                            Brick {
-                                open: brick.close,
-                                close: brick.close - size,
-                            }
-                        } else if price >= brick.open + size - slack {
-                            Brick {
-                                open: brick.open,
-                                close: brick.open + size,
-                            }
-                        } else {
-                            break;
-                        }
-                    }
+                // A continuation starts at the last brick's close, a reversal at its open.
+                let (open, close) = if price >= level(top + 1) - slack {
+                    bottom = top;
+                    top += 1;
+                    (level(bottom), level(top))
+                } else if price <= level(bottom - 1) + slack {
+                    top = bottom;
+                    bottom -= 1;
+                    (level(top), level(bottom))
+                } else {
+                    break;
                 };
                 if bars.len() == super::MAX_BARS {
                     return None;
                 }
                 let formed = pending.take().unwrap_or(Pending::start(index, candle));
-                let (top, bottom) = (next.open.max(next.close), next.open.min(next.close));
+                let (high, low) = (open.max(close), open.min(close));
                 bars.push(SyntheticBar {
-                    open: next.open,
-                    high: if wicks { top.max(formed.high) } else { top },
-                    low: if wicks {
-                        bottom.min(formed.low)
-                    } else {
-                        bottom
-                    },
-                    close: next.close,
+                    open,
+                    high: if wicks { high.max(formed.high) } else { high },
+                    low: if wicks { low.min(formed.low) } else { low },
+                    close,
                     volume: formed.volume,
                     first_source: formed.first_source,
                     last_source: index,
@@ -116,14 +77,13 @@ pub(super) fn build(
                     confirmed: forming != Some(index),
                     shape: BarShape::Ohlc,
                 });
-                last = Some(next);
                 // A further brick of the same candle starts empty: its volume and extremes went
                 // with the first.
                 pending = Some(Pending {
                     first_source: index,
                     volume: 0.0,
-                    high: next.close,
-                    low: next.close,
+                    high: close,
+                    low: close,
                 });
             }
         }
@@ -157,6 +117,21 @@ mod tests {
     fn touching_the_threshold_forms_a_brick() {
         // 0.1 + 0.2 sits a hair under 0.3 in binary; the slack still counts it.
         assert_eq!(run(&[0.1, 0.1 + 0.2], 0.2).len(), 1);
+        // On a high price one binary step is more than a billionth of a small box.
+        assert_eq!(run(&[60000.0001, 59999.9999], 0.0001).len(), 2);
+        assert_eq!(run(&[60000.0001, 59999.999901], 0.0001).len(), 1);
+        // Half a step is not a brick, even at the limit of a price's precision.
+        assert!(run(&[1.0, 1.0 + f64::EPSILON], 2.0 * f64::EPSILON).is_empty());
+        for sign in [1.0, -1.0] {
+            let (start, end) = (60_000.0, 60_000.0 + sign);
+            let bricks = run(&[start, end, start], 0.0001);
+            assert_eq!(bricks.len(), 19_999);
+            // Bricks that continue meet exactly, in the middle of a long run too.
+            for run in [&bricks[..10_000], &bricks[10_000..]] {
+                assert!(run.windows(2).all(|pair| pair[0].1 == pair[1].0));
+            }
+            assert_eq!((bricks[9_999].1, bricks[19_998].1), (end, start));
+        }
     }
 
     #[test]

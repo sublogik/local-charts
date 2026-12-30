@@ -18,6 +18,8 @@ pub(crate) enum Cmd {
     DiskReload,
     /// ... or keep the typing.
     DiskKeep,
+    /// Forget the draft for a file that disappeared outside the app.
+    DiscardMissing(ScriptId),
     Select(ScriptId),
     /// Show the indicator picker over the scripts.
     OpenScriptPicker,
@@ -160,6 +162,7 @@ impl PineStudio {
             }
             Cmd::CreateAlert(id) => self.open_alert_sheet(&id),
             Cmd::Save => self.save_open(),
+            Cmd::DiscardMissing(id) => self.discard_missing(&id),
             Cmd::Edit(action) => {
                 self.edit_command(action);
                 // The editor runs it at the start of its next frame, which nothing else asks for.
@@ -181,6 +184,7 @@ impl PineStudio {
                 {
                     open.editor.rebase_saved(&conflict.text);
                     open.watch.keep();
+                    self.flush_draft();
                 }
             }
             Cmd::Reveal(diagnostic) => {
@@ -297,16 +301,21 @@ impl PineStudio {
         // What the editor last read from the file. If the file is no longer that, someone else wrote
         // it and this save would overwrite their work.
         let expected = open.editor.saved_source().to_owned();
-        let outcome = self
-            .script_store
-            .as_mut()
-            .map(|store| store.save_if_unchanged(&id, &source, &expected));
+        let outcome = self.script_store.as_mut().map(|store| {
+            if open.editor.is_dirty() {
+                store.save_editor(&id, &open.name, &source, &expected)
+            } else {
+                store.save_if_unchanged(&id, &source, &expected)
+            }
+        });
         match outcome {
-            None => {}
+            None => self.error = Some(tr!("The scripts folder isn't available.").to_owned()),
             Some(Ok(script)) => {
                 if let Some(open) = self.open.as_mut() {
                     open.editor.source.clone_from(&source);
                     open.editor.mark_saved();
+                    open.has_draft = false;
+                    open.watch.reloaded();
                     open.script_type = script.script_type;
                 }
                 self.refresh();
@@ -323,13 +332,15 @@ impl PineStudio {
     }
 
     pub(crate) fn delete_script(&mut self, id: &str) {
-        if self.open.as_ref().map(|o| o.id.as_str()) == Some(id) {
-            self.close_script();
+        if self.open.as_ref().map(|o| o.id.as_str()) == Some(id) && !self.close_script() {
+            return;
+        }
+        if self.with_store(|store| store.delete(id)).is_none() {
+            return;
         }
         self.debug.script_deleted(id);
         self.profiler.script_deleted(id);
         self.ai_forget_history(id);
-        self.with_store(|store| store.delete(id));
         self.refresh();
     }
 

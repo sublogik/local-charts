@@ -33,6 +33,7 @@ impl PineWorker {
         let (sender, stop) = mpsc::channel();
         std::thread::Builder::new()
             .name("pine-alerts".into())
+            .stack_size(crate::service::work_queue::SCRIPT_STACK_BYTES)
             .spawn(move || {
                 let Some(directory) = crate::paths::data_dir() else {
                     eprintln!("Pine alerts: no data directory, so no script alert will run");

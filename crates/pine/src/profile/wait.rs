@@ -48,6 +48,15 @@ impl WaitMeter {
 // A method left to the trait's default would answer for the provider this one stands in front of.
 #[deny(clippy::missing_trait_methods)]
 impl SecurityDataProvider for WaitMeter {
+    /// A snapshot the host already holds, so not a wait.
+    fn financials(&self) -> Option<&crate::runtime::financial::Financials> {
+        self.inner.financials()
+    }
+
+    fn answer_age(&self, key: &SecurityKey) -> Option<std::time::Duration> {
+        self.inner.answer_age(key)
+    }
+
     fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>> {
         self.timed(|inner| inner.candles(key))
     }

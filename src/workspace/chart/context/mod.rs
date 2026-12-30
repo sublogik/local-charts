@@ -111,6 +111,10 @@ pub(in crate::workspace) struct ContextState {
     templates_chart: Option<u64>,
     /// The price alerts the app holds, for the chart's alert lines and their menu.
     pub(in crate::workspace) alerts: Vec<PriceAlert>,
+    /// The alerts' colour picker is up, beside this.
+    alerts_color: Option<Rect>,
+    /// How charts show alerts was changed and is not saved yet.
+    alert_look_unsaved: bool,
     /// The last time and price the pointer was over a chart's plot, where a pasted copy lands.
     hover: Option<(u64, crate::model::Anchor)>,
     table: TableViewState,
@@ -138,6 +142,7 @@ impl ContextState {
         self.apply_currency = None;
         self.apply_sessions = None;
         self.templates_chart = None;
+        self.alerts_color = None;
         self.hover = None;
         self.plus_key = None;
         self.price_action = None;
@@ -718,6 +723,7 @@ impl ChartWorkspace {
                 }
             }
         }
+        self.show_alerts_color(ctx);
         self.confirm_indicators_removal(ctx);
         self.show_legend_action(ctx);
         self.show_adding_to_charts(ctx);
@@ -1086,12 +1092,12 @@ impl ChartWorkspace {
                 canvas.status_line.symbol_title = true;
                 self.apply_preference(chart_id, MenuPreference::status(&canvas), &[chart_id]);
             }
-            Command::ApplyStatusLine | Command::ApplyPanning => {
+            Command::ApplyStatusLine | Command::ApplyAxis(_) => {
                 let canvas = self.charts[index].chart.appearance().canvas;
                 let mut targets = self.chart_selection(chart_id, |chart| chart.is_market());
-                let preference = if command == Command::ApplyPanning {
+                let preference = if let Command::ApplyAxis(option) = command {
                     targets.select_all();
-                    MenuPreference::Axis(AxisOption::FreePan, canvas.always_free_pan)
+                    MenuPreference::Axis(option, option.value(&canvas))
                 } else {
                     MenuPreference::status(&canvas)
                 };
@@ -1154,11 +1160,8 @@ impl ChartWorkspace {
             Command::OpenPineStudio => actions.push(WorkspaceAction::OpenPineScripts),
             Command::PineLogs(instance) => self.open_pine_logs(chart_id, Some(instance)),
             Command::AddPineAlert(instance) => self.open_pine_alert(chart_id, instance),
-            Command::EditAlert(id) => {
-                if let Some(alert) = self.context.alerts.iter().find(|alert| alert.id == id) {
-                    self.alerts.edit(alert);
-                }
-            }
+            Command::EditAlert(id) => self.edit_alert(id),
+            Command::AlertsColor => self.context.alerts_color = Some(pointer_anchor(ctx)),
             Command::ToggleAlert(id) => {
                 let next =
                     self.context.alerts.iter().find(|alert| alert.id == id).map(
@@ -1629,8 +1632,53 @@ impl ChartWorkspace {
         }
     }
 
+    /// Opens the editor on alert `id`, unless it is gone.
+    fn edit_alert(&mut self, id: crate::model::alert::AlertId) {
+        if let Some(alert) = self.context.alerts.iter().find(|alert| alert.id == id) {
+            self.alerts.edit(alert);
+        }
+    }
+
+    /// Shows every chart's alerts as `look` says, in all windows, and saves it once no button is
+    /// held: a colour dragged through the picker is one choice. Applied even when the save fails.
+    pub(in crate::workspace) fn change_alert_look(
+        &mut self,
+        ctx: &Context,
+        look: chart::alert_look::AlertLook,
+    ) {
+        if chart::alert_look::active() == look {
+            return;
+        }
+        chart::alert_look::set_active(look);
+        self.context.alert_look_unsaved = true;
+        self.save_alert_look(ctx);
+        // The root window asks the others to repaint.
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    fn save_alert_look(&mut self, ctx: &Context) {
+        if self.context.alert_look_unsaved && !ctx.input(|input| input.pointer.any_down()) {
+            self.context.alert_look_unsaved = false;
+            let look = chart::alert_look::active();
+            let _ = local_charts_market_core::lock::lock(&self.store).set_alert_look(look);
+        }
+    }
+
+    /// The picker behind "Change alerts color…".
+    fn show_alerts_color(&mut self, ctx: &Context) {
+        self.save_alert_look(ctx);
+        let Some(anchor) = self.context.alerts_color else {
+            return;
+        };
+        let mut look = chart::alert_look::active();
+        if ui::alerts_color_popover(ctx, anchor, &mut look) {
+            self.context.alerts_color = None;
+        }
+        self.change_alert_look(ctx, look);
+    }
+
     /// Turns the alert tags dropped on a new level since the last frame into saves, and the bins
-    /// clicked into deletes.
+    /// clicked into deletes. A pill clicked opens the editor.
     fn apply_alert_moves(&mut self) -> Vec<WorkspaceAction> {
         let mut actions = Vec::new();
         for index in 0..self.charts.len() {
@@ -1641,6 +1689,9 @@ impl ChartWorkspace {
                     .into_iter()
                     .map(WorkspaceAction::DeleteAlert),
             );
+            if let Some(id) = self.charts[index].chart.take_alert_edit() {
+                self.edit_alert(id);
+            }
             for moved in self.charts[index].chart.take_alert_moves() {
                 actions.extend(self.move_alert(index, moved));
             }
@@ -2040,6 +2091,14 @@ impl ChartWorkspace {
             return;
         };
         let (title, description) = match preference {
+            MenuPreference::Axis(AxisOption::AlertLines, on) => (
+                tr!("Apply alert lines"),
+                if on {
+                    tr!("Show the alert lines on the selected charts.")
+                } else {
+                    tr!("Hide the alert lines on the selected charts.")
+                },
+            ),
             MenuPreference::Axis(_, free) => (
                 tr!("Apply panning"),
                 if free {

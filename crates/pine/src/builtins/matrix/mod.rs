@@ -9,7 +9,7 @@
 
 pub mod linalg;
 
-use super::array::{self, Bound, new_array};
+use super::array::{self, Bound, new_array, too_many_elements};
 use crate::runtime::containers::Matrix;
 use crate::runtime::operators;
 use crate::runtime::rewind::Lent;
@@ -241,10 +241,9 @@ pub fn call(
             .get("initial_value")
             .cloned()
             .unwrap_or(RuntimeValue::Na);
-        return Ok(new_matrix(
-            state,
-            Matrix::new(dimension("rows"), dimension("columns"), initial),
-        ));
+        let (rows, columns) = (dimension("rows"), dimension("columns"));
+        may_be(rows, columns, name, range)?;
+        return Ok(new_matrix(state, Matrix::new(rows, columns, initial)));
     }
     let not_a_matrix = || {
         runtime_error(
@@ -344,6 +343,7 @@ fn apply(
             if matrix.is_empty() {
                 matrix.reshape_empty(0, values.len());
             }
+            may_be(matrix.rows() + 1, matrix.columns(), name, range)?;
             matrix.insert_row(at, &values);
             RuntimeValue::Void
         }
@@ -360,6 +360,7 @@ fn apply(
             if matrix.is_empty() {
                 matrix.reshape_empty(values.len(), 0);
             }
+            may_be(matrix.rows(), matrix.columns() + 1, name, range)?;
             matrix.insert_column(at, &values);
             RuntimeValue::Void
         }
@@ -505,7 +506,12 @@ fn apply(
                     range,
                 ));
             };
-            if rows < 0 || columns < 0 || (rows as usize) * (columns as usize) != matrix.count() {
+            let elements = usize::try_from(rows)
+                .ok()
+                .zip(usize::try_from(columns).ok())
+                .filter(|(rows, columns)| Matrix::may_be(*rows, *columns))
+                .map(|(rows, columns)| rows * columns);
+            if elements != Some(matrix.count()) {
                 return Err(dimensions(
                     name,
                     &format!(
@@ -539,6 +545,15 @@ fn apply(
 /// A shape or operand a function cannot work with.
 fn dimensions(name: &str, why: &str, range: SourceRange) -> Diagnostic {
     runtime_error("PINE4037", format!("{name}: {why}."), range)
+}
+
+/// Refuses a matrix of a shape that [`Matrix::may_be`] does not allow.
+fn may_be(rows: usize, columns: usize, name: &str, range: SourceRange) -> Result<(), Diagnostic> {
+    if Matrix::may_be(rows, columns) {
+        Ok(())
+    } else {
+        Err(too_many_elements(name, range))
+    }
 }
 
 /// The half-open run `[from, to)` along one axis of `count` cells; an absent or `na` end means the
@@ -848,6 +863,7 @@ fn binary(
                     range,
                 ));
             }
+            may_be(matrix.rows(), other.columns(), name, range)?;
             let mut elements = Vec::with_capacity(matrix.rows() * other.columns());
             for row in 0..matrix.rows() {
                 for column in 0..other.columns() {
@@ -871,6 +887,7 @@ fn binary(
                     range,
                 ));
             }
+            may_be(matrix.rows(), 1, name, range)?;
             let product = (0..matrix.rows())
                 .map(|row| {
                     dot(
@@ -881,11 +898,20 @@ fn binary(
                 .collect();
             return Ok(new_array(state, product));
         }
-        ("kron", Operand::Matrix(other)) => matrix_of(&dense(matrix).kronecker(&dense(other))),
+        ("kron", Operand::Matrix(other)) => {
+            may_be(
+                matrix.rows().saturating_mul(other.rows()),
+                matrix.columns().saturating_mul(other.columns()),
+                name,
+                range,
+            )?;
+            matrix_of(&dense(matrix).kronecker(&dense(other)))
+        }
         ("concat", Operand::Matrix(other)) => {
             if matrix.is_empty() {
                 **matrix = other.clone();
             } else if matrix.columns() == other.columns() {
+                may_be(matrix.rows() + other.rows(), matrix.columns(), name, range)?;
                 matrix.append_rows(other);
             } else {
                 return Err(dimensions(

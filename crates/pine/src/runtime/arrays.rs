@@ -9,6 +9,7 @@
 //!
 //! TradingView refuses to nest slices past [`MAX_SLICE_DEPTH`], so a chain of windows is short.
 
+use crate::runtime::containers::MAX_ELEMENTS;
 use crate::runtime::rewind::Table;
 use crate::runtime::value::RuntimeValue;
 
@@ -72,11 +73,13 @@ pub enum Removal {
     Index,
 }
 
-/// A position asked of an array that does not reach it, `size` being what it holds.
+/// Why nothing was put in an array.
 #[derive(Debug, PartialEq)]
-pub struct OutOfBounds {
-    pub index: usize,
-    pub size: usize,
+pub enum Refused {
+    /// The position is past what the array holds.
+    OutOfBounds { index: usize, size: usize },
+    /// It would hold more than [`MAX_ELEMENTS`].
+    TooLarge,
 }
 
 impl Array {
@@ -194,7 +197,7 @@ impl Table<Array> {
     /// Puts `values` in at `at`. Through a window they go into the array it looks at, and so on
     /// down the chain; each refuses a position it does not reach, the nearest one first, and
     /// nothing is written then.
-    pub fn insert_at<V>(&mut self, id: usize, at: usize, values: V) -> Result<(), OutOfBounds>
+    pub fn insert_at<V>(&mut self, id: usize, at: usize, values: V) -> Result<(), Refused>
     where
         V: IntoIterator<Item = RuntimeValue>,
         V::IntoIter: ExactSizeIterator,
@@ -211,7 +214,7 @@ impl Table<Array> {
         for link in &chain.windows {
             position += link.window.from;
             if position > link.parent_size {
-                return Err(OutOfBounds {
+                return Err(Refused::OutOfBounds {
                     index: position,
                     size: link.parent_size,
                 });
@@ -222,10 +225,13 @@ impl Table<Array> {
         };
         // An array of its own has no link to have checked the position.
         if position > items.len() {
-            return Err(OutOfBounds {
+            return Err(Refused::OutOfBounds {
                 index: position,
                 size: items.len(),
             });
+        }
+        if items.len() + count > MAX_ELEMENTS {
+            return Err(Refused::TooLarge);
         }
         items.splice(position..position, values);
         for link in chain.windows {

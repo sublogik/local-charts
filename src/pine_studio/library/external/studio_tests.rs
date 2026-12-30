@@ -212,6 +212,8 @@ fn reload_takes_the_file_and_undo_brings_the_typing_back() {
     let mut rig = clean_rig("ext-reload");
     let typed = format!("{}// typed\n", source(&rig));
     rig.set_source(&typed);
+    let id = rig.manager.open.as_ref().unwrap().id.clone();
+    assert!(rig.manager.flush_draft());
     let t0 = Instant::now() + Duration::from_secs(10);
     poll(&mut rig, t0);
     std::fs::write(file(&mut rig), NEW).unwrap();
@@ -223,6 +225,15 @@ fn reload_takes_the_file_and_undo_brings_the_typing_back() {
     assert_eq!(source(&rig), NEW);
     assert!(!is_dirty(&rig));
     assert!(!conflict(&rig));
+    assert!(
+        rig.manager
+            .script_store
+            .as_mut()
+            .unwrap()
+            .draft(&id)
+            .unwrap()
+            .is_none()
+    );
     undo(&mut rig);
     assert_eq!(source(&rig), typed, "the typing is back");
 }
@@ -232,6 +243,8 @@ fn keeping_my_version_closes_the_question_until_the_file_changes_again() {
     let mut rig = clean_rig("ext-keep");
     let typed = format!("{}// typed\n", source(&rig));
     rig.set_source(&typed);
+    let id = rig.manager.open.as_ref().unwrap().id.clone();
+    assert!(rig.manager.flush_draft());
     let t0 = Instant::now() + Duration::from_secs(10);
     poll(&mut rig, t0);
     std::fs::write(file(&mut rig), NEW).unwrap();
@@ -241,6 +254,15 @@ fn keeping_my_version_closes_the_question_until_the_file_changes_again() {
     rig.manager.cmds.push(Cmd::DiskKeep);
     rig.frame();
     assert!(!conflict(&rig));
+    let draft = rig
+        .manager
+        .script_store
+        .as_mut()
+        .unwrap()
+        .draft(&id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(draft.saved_source.as_deref(), Some(NEW));
     // The same file, looked at again and again: no new question. (The full rescan is due too.)
     for step in 2..8 {
         poll(&mut rig, at(t0, step * 500));
@@ -316,6 +338,75 @@ fn the_cheap_look_only_asks_for_a_scan_when_the_file_moved() {
 }
 
 #[test]
+fn missing_file_keeps_dirty_text_and_save_recovers_the_original_identity() {
+    let mut rig = clean_rig("ext-missing");
+    let original = rig.manager.open.as_ref().unwrap().id.clone();
+    let path = file(&mut rig);
+    let typed = format!("{}// typed\n", source(&rig));
+    rig.set_source(&typed);
+    std::fs::remove_file(&path).unwrap();
+    rig.manager.refresh();
+    assert_eq!(
+        rig.manager.open_text(&original).as_deref(),
+        Some(typed.as_str())
+    );
+    assert!(rig.manager.begin_exit(ExitReason::Quit));
+    rig.manager.cancel_exit();
+    rig.manager.save_open();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), typed);
+    assert!(!is_dirty(&rig));
+    assert_eq!(rig.manager.open.as_ref().unwrap().id, original);
+    assert!(!rig.manager.begin_exit(ExitReason::Quit));
+}
+
+#[test]
+fn a_file_that_returns_during_recovery_is_not_overwritten() {
+    let mut rig = clean_rig("ext-return");
+    let path = file(&mut rig);
+    let typed = format!("{}// typed\n", source(&rig));
+    rig.set_source(&typed);
+    std::fs::remove_file(&path).unwrap();
+    rig.manager.refresh();
+    std::fs::write(&path, NEW).unwrap();
+    rig.manager.save_open();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), NEW);
+    assert_eq!(source(&rig), typed);
+    assert!(is_dirty(&rig));
+    rig.manager.refresh();
+    rig.manager.reconcile_open(&rig.ctx, Instant::now());
+    assert!(conflict(&rig));
+}
+
+#[test]
+fn discarding_a_missing_file_is_explicit_and_never_removes_the_renamed_file() {
+    let mut rig = clean_rig("ext-renamed");
+    let id = rig.manager.open.as_ref().unwrap().id.clone();
+    let original = source(&rig);
+    let file = file(&mut rig);
+    let moved = file.with_extension("moved");
+    rig.set_source(&format!("{original}// local edit\n"));
+    std::fs::rename(&file, &moved).unwrap();
+    rig.manager.refresh();
+    assert!(rig.manager.begin_exit(ExitReason::CloseTab));
+    let prompt = rig.manager.exit_prompt.clone().unwrap();
+    rig.manager.resolve_exit(&prompt, UnsavedChoice::Discard);
+    assert!(rig.manager.take_exit_decision().unwrap().proceed);
+    rig.manager.refresh();
+    assert!(rig.manager.open.is_none());
+    assert!(
+        rig.manager
+            .script_store
+            .as_mut()
+            .unwrap()
+            .draft(&id)
+            .unwrap()
+            .is_none()
+    );
+    assert!(!file.exists());
+    assert_eq!(std::fs::read_to_string(moved).unwrap(), original);
+}
+
+#[test]
 fn a_script_deleted_outside_closes_in_the_editor() {
     let mut rig = clean_rig("ext-delete");
     std::fs::remove_file(file(&mut rig)).unwrap();
@@ -344,4 +435,30 @@ fn the_status_note_and_the_question_draw_in_a_small_window() {
     assert!(conflict(&rig));
     rig.frame();
     rig.frame();
+}
+
+/// The folder's listing can say nothing of an edit; the script in the editor is read all the same.
+#[test]
+fn an_edit_that_keeps_the_files_time_and_length_still_meets_unsaved_typing() {
+    let mut rig = clean_rig("ext-unseen");
+    let path = file(&mut rig);
+    std::fs::write(&path, NEW).unwrap();
+    let t0 = Instant::now() + Duration::from_secs(10);
+    poll(&mut rig, t0);
+    poll(&mut rig, at(t0, 500));
+    assert_eq!(source(&rig), NEW);
+    let typed = format!("{NEW}// typed\n");
+    rig.set_source(&typed);
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    std::fs::write(&path, NEW.replace("close", "open_")).unwrap();
+    let written = std::fs::File::options().write(true).open(&path).unwrap();
+    written.set_modified(modified).unwrap();
+    drop(written);
+    let ctx = rig.ctx.clone();
+    for ms in [2000, 4000] {
+        rig.manager.refresh();
+        rig.manager.reconcile_open(&ctx, at(t0, ms));
+    }
+    assert!(conflict(&rig));
+    assert_eq!(source(&rig), typed);
 }

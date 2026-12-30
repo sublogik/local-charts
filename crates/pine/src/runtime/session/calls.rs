@@ -208,10 +208,14 @@ impl Session {
         {
             return self.eval(&found.value, context);
         }
-        if index < arguments.len() {
-            return self.eval(&arguments[index].value, context);
+        // An argument named for another parameter does not stand in for one that was left out.
+        match arguments
+            .get(index)
+            .filter(|argument| key.is_none() || argument.name.is_none())
+        {
+            Some(argument) => self.eval(&argument.value, context),
+            None => Ok(RuntimeValue::Na),
         }
-        Ok(RuntimeValue::Na)
     }
 
     pub(crate) fn eval_all(
@@ -658,7 +662,7 @@ impl Session {
             AssignmentOperator::Reassign => rhs,
             AssignmentOperator::Compound(_) => {
                 let old = self.read_field(name, RuntimeValue::Ref(RefKind::Object, id), range)?;
-                operators::apply_assignment(op, &old, &rhs)
+                strings::bounded(operators::apply_assignment(op, &old, &rhs), range)?
             }
         };
         if let Some(object) = self.working.instances.get_mut(&id) {

@@ -273,6 +273,7 @@ impl DebugSession {
         };
         let spawned = std::thread::Builder::new()
             .name("pine-debug".to_owned())
+            .stack_size(crate::runtime::SCRIPT_STACK_BYTES)
             .spawn(move || {
                 #[cfg(any(test, feature = "test-support"))]
                 let _alive = alive;

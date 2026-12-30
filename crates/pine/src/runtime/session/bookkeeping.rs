@@ -495,6 +495,24 @@ impl Session {
         self.working.expression_values.clear();
     }
 
+    /// Stops the script at `range` where the running chain of calls and expressions has used up the
+    /// stack (`runtime::stack`).
+    #[inline]
+    pub(super) fn check_stack(
+        &self,
+        range: impl FnOnce() -> SourceRange,
+    ) -> Result<(), Diagnostic> {
+        if crate::runtime::stack::here() >= self.stack_floor {
+            return Ok(());
+        }
+        Err(Diagnostic::error(
+            "PINE8005",
+            DiagnosticCategory::Resource,
+            "The functions running here call each other and nest too deeply.",
+            range(),
+        ))
+    }
+
     pub(super) fn budget(&mut self) -> Result<(), Diagnostic> {
         self.working.instructions += 1;
         if self.working.instructions == 1 || self.working.instructions.is_multiple_of(1024) {

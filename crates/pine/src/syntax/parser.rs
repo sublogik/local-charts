@@ -16,6 +16,24 @@ use crate::{Diagnostic, DiagnosticCategory, Limits, SourceRange, Token, TokenKin
 const TERNARY_BINDING_POWER: u8 = 5;
 const UNARY_BINDING_POWER: u8 = 80;
 
+/// How deep a line or block may nest. Functions that call each other add up when they run, which
+/// `runtime::stack` watches. Everything that follows the tree (this parser, the checks, the
+/// interpreter, even dropping it) goes as deep on the stack, whose end takes the whole app with it.
+/// The app's threads that read scripts, the main one included, have the 4 MB this takes at most;
+/// it is over what the 1 MB of a Windows app's main thread used to hold.
+const NESTING_LIMIT: usize = 2_500;
+/// What one of the costs below takes of the stack, measured in a release build: the most of any
+/// kind of nesting (`tests::nesting`). A thread with less left than the limit needs has a lower one.
+const BYTES_PER_COST: usize = 860;
+/// An operator, member or `[n]` after a value; `a + b + c` nests to the left.
+const CHAIN_COST: usize = 2;
+const ELSE_IF_COST: usize = 3;
+/// The arguments of a call, and the branches of `? :`, on top of what each costs as an expression.
+const ARGUMENT_COST: usize = 3;
+const BRANCH_COST: usize = 2;
+const EXPRESSION_COST: usize = 4;
+const STATEMENT_COST: usize = 10;
+
 pub struct Parser {
     tokens: Vec<Token>,
     index: usize,
@@ -26,6 +44,12 @@ pub struct Parser {
     node_count: usize,
     /// Set once the node limit is reported: the parse stops and reports nothing more.
     limit_hit: bool,
+    /// The cost of what is being parsed now, from the script down to here.
+    nesting: usize,
+    /// What `nesting` and `height` may come to on this thread.
+    nesting_limit: usize,
+    /// The cost of the deepest path within what was parsed last at this level.
+    height: usize,
     export_ranges: Vec<SourceRange>,
     user_types: HashSet<String>,
     enum_types: HashSet<String>,
@@ -52,6 +76,11 @@ impl Parser {
             limits,
             node_count: 0,
             limit_hit: false,
+            nesting: 0,
+            nesting_limit: crate::runtime::stack::left()
+                .map_or(NESTING_LIMIT / 2, |left| left / BYTES_PER_COST)
+                .min(NESTING_LIMIT),
+            height: 0,
             export_ranges: Vec::new(),
             user_types,
             enum_types: HashSet::new(),
@@ -166,6 +195,29 @@ impl Parser {
         true
     }
 
+    /// Parses one level of nesting with `parse`, unless that goes past the limit.
+    fn nested<T>(&mut self, cost: usize, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+        if self.limit_hit {
+            return None;
+        }
+        self.nesting += cost;
+        let beside = std::mem::take(&mut self.height);
+        let parsed = if self.too_deep() { None } else { parse(self) };
+        self.nesting -= cost;
+        self.height = beside.max(self.height + cost);
+        parsed
+    }
+
+    /// Whether the path through here is past the limit, after reporting it the first time.
+    fn too_deep(&mut self) -> bool {
+        if self.nesting + self.height > self.nesting_limit && !self.limit_hit {
+            let range = self.current().range;
+            self.error("PINE8003", "This is nested too deeply.", range);
+            self.limit_hit = true;
+        }
+        self.limit_hit
+    }
+
     // MARK: Blocks
 
     fn block(&mut self, until_dedent: bool) -> Vec<Statement> {
@@ -256,7 +308,7 @@ impl Parser {
     // MARK: Statements
 
     fn statement(&mut self) -> Option<Statement> {
-        let statement = self.statement_unrecorded()?;
+        let statement = self.nested(STATEMENT_COST, Self::statement_unrecorded)?;
         self.record_end(&statement);
         Some(statement)
     }
@@ -397,7 +449,7 @@ impl Parser {
         if self.take(TokenKind::Else) {
             if self.take(TokenKind::If) {
                 else_if = true;
-                if let Some(chained) = self.if_statement() {
+                if let Some(chained) = self.nested(ELSE_IF_COST, Self::if_statement) {
                     self.record_end(&chained);
                     when_false = vec![chained];
                 }
@@ -722,6 +774,10 @@ impl Parser {
     // MARK: Expressions
 
     fn expression(&mut self, min_bp: u8) -> Option<Expression> {
+        self.nested(EXPRESSION_COST, |parser| parser.expression_within(min_bp))
+    }
+
+    fn expression_within(&mut self, min_bp: u8) -> Option<Expression> {
         if self.over_node_limit(1) {
             return None;
         }
@@ -744,7 +800,12 @@ impl Parser {
         loop {
             match self.extend(lhs, min_bp) {
                 Extension::Extended(grown) => {
-                    if self.over_node_limit(1) {
+                    self.height += match grown {
+                        // `a.b` is one name, and a ternary nests in its branches.
+                        Expression::Identifier(..) | Expression::Ternary { .. } => 0,
+                        _ => CHAIN_COST,
+                    };
+                    if self.over_node_limit(1) || self.too_deep() {
                         return None;
                     }
                     lhs = grown;
@@ -862,7 +923,10 @@ impl Parser {
             return self.history_suffix(lhs);
         }
         if min_bp <= TERNARY_BINDING_POWER && self.take(TokenKind::Question) {
-            return self.ternary_suffix(lhs);
+            return match self.nested(BRANCH_COST, |parser| Some(parser.ternary_suffix(lhs))) {
+                Some(extended) => extended,
+                None => Extension::Finished(Expression::Literal(Literal::Na, self.current().range)),
+            };
         }
         self.binary_suffix(lhs, min_bp)
     }
@@ -975,7 +1039,9 @@ impl Parser {
     }
 
     fn call_suffix(&mut self, lhs: Expression) -> Extension {
-        let arguments = self.call_arguments();
+        let arguments = self
+            .nested(ARGUMENT_COST, |parser| Some(parser.call_arguments()))
+            .unwrap_or_default();
         self.expect(TokenKind::RightParen, "Expected ')'.");
         match lhs {
             Expression::Member { base, name, range } => {
@@ -1348,6 +1414,10 @@ impl Parser {
     /// A type written inside `<…>`: a keyword, a collection with its own arguments, or a (dotted)
     /// user type.
     fn type_reference(&mut self) -> Option<TypeRef> {
+        self.nested(EXPRESSION_COST, Self::type_reference_within)
+    }
+
+    fn type_reference_within(&mut self) -> Option<TypeRef> {
         let (kind, mut word) = match &self.current().kind {
             TokenKind::TypeKeyword(kind) => (*kind, value_type_name(*kind).to_owned()),
             TokenKind::Identifier(name) => match object_type(name) {

@@ -1,7 +1,7 @@
 //! The user's scripts as charts are to run them. A chart keeps its own copy of a script's source,
 //! so the saved one has to be carried to it: a save to the open charts ([`take`]), and to charts
 //! loaded later from a layout or a session ([`current`]). Every way of saving (Pine Studio, MCP,
-//! iCloud Sync) ends in [`super::ScriptStore::save`].
+//! iCloud Sync) ends in [`note_if_runnable`].
 
 use super::hash_source;
 use super::registry::LibraryRegistry;
@@ -23,7 +23,7 @@ static SAVED: Mutex<Vec<SavedScript>> = Mutex::new(Vec::new());
 static CURRENT: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Default::default);
 
 /// Records what the store has read. Scripts it does not hold are left alone.
-pub(super) fn publish(scripts: &[LocalScript]) {
+pub(super) fn publish<'a>(scripts: impl IntoIterator<Item = &'a LocalScript>) {
     let mut current = lock(&CURRENT);
     for script in scripts {
         if script.script_type == ScriptType::Library {
@@ -78,8 +78,19 @@ pub fn current(id: &str) -> Option<SavedScript> {
     lock(&CURRENT).get(id)?.runnable.clone()
 }
 
-/// Notes a save. Only the latest of a script is kept.
-pub(super) fn note(script: SavedScript) {
+/// Notes a script just saved. A chart goes on running what it has while the saved source cannot run.
+pub(super) fn note_if_runnable(script: &LocalScript) {
+    if runs(script) {
+        note(SavedScript {
+            id: script.id.clone(),
+            name: script.name.clone(),
+            source: script.source.clone(),
+        });
+    }
+}
+
+/// Only the latest save of a script is kept.
+fn note(script: SavedScript) {
     let mut saved = lock(&SAVED);
     saved.retain(|earlier| earlier.id != script.id);
     saved.push(script);

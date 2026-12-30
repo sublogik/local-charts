@@ -40,6 +40,9 @@ impl PineStudio {
         let Some(open) = self.open.as_mut() else {
             return;
         };
+        if open.watch.missing {
+            return;
+        }
         let Some(script) = self.scripts.iter().find(|script| script.id == open.id) else {
             return;
         };
@@ -51,7 +54,10 @@ impl PineStudio {
         );
         match verdict {
             library::external::Verdict::Nothing | library::external::Verdict::Conflict => {}
-            library::external::Verdict::Baseline => open.editor.mark_saved(),
+            library::external::Verdict::Baseline => {
+                open.editor.mark_saved();
+                self.flush_draft();
+            }
             library::external::Verdict::Reload(text) => self.adopt_disk_text(ctx, &text),
         }
     }
@@ -67,6 +73,7 @@ impl PineStudio {
         open.watch.reloaded();
         open.editor
             .set_notice(tr!("Reloaded: the file changed outside the app."));
+        self.flush_draft();
         self.editor_changed();
     }
 
@@ -118,9 +125,10 @@ impl PineStudio {
         if self.open.as_ref().map(|open| open.id.as_str()) != Some(id.as_str()) {
             self.open_script(&id);
         }
-        if let Some(open) = self.open.as_mut().filter(|open| open.id == id) {
-            open.editor.reveal_offset(target.offset);
-        }
+        let Some(open) = self.open.as_mut().filter(|open| open.id == id) else {
+            return;
+        };
+        open.editor.reveal_offset(target.offset);
         if changed {
             self.error = Some(
                 tr!("This script was edited after that message was written, so the line may have moved.")
@@ -130,14 +138,13 @@ impl PineStudio {
     }
 
     pub(crate) fn open_script(&mut self, id: &str) {
-        if self.focus_other_editor(id) {
+        if self.focus_other_editor(id) || !self.flush_draft() {
             return;
         }
-        self.flush_draft();
-        let Some((script, draft)) = self.with_store(|store| {
-            let script = store.script(id)?;
+        let Some((script, draft, missing)) = self.with_store(|store| {
+            let script = store.editor_script(id)?;
             let draft = store.draft(id)?;
-            Ok((script, draft))
+            Ok((script, draft, store.missing(id)))
         }) else {
             return;
         };
@@ -148,14 +155,31 @@ impl PineStudio {
             self.actions.push(super::PineStudioAction::FocusEditor(tab));
             return;
         }
-        let source = draft
-            .filter(|d| d.source != script.source)
-            .map(|d| d.source)
-            .unwrap_or_else(|| script.source.clone());
-        let mut editor = EditorState::new(&script.id, &source, &script.source);
+        let has_draft = draft.is_some();
+        let draft = draft
+            .filter(|d| d.source != script.source && d.saved_source.as_ref() != Some(&d.source));
+        let source = draft.as_ref().map_or(&script.source, |d| &d.source);
+        let baseline = draft.as_ref().and_then(|d| d.saved_source.as_deref());
+        let mut editor = EditorState::new(&script.id, source, baseline.unwrap_or(&script.source));
+        let mut watch = library::external::Watch::default();
+        watch.missing = missing;
+        watch.unknown_base = draft.is_some() && baseline.is_none();
+        if !missing && draft.is_some() {
+            watch.force = true;
+            match watch.observe(
+                Instant::now(),
+                &script.source,
+                editor.saved_source(),
+                &editor.source,
+            ) {
+                library::external::Verdict::Baseline => editor.mark_saved(),
+                library::external::Verdict::Reload(text) => editor.replace_source(&text, true),
+                library::external::Verdict::Nothing | library::external::Verdict::Conflict => {}
+            }
+        }
         // A cached compile counts only when the compiler hasn't changed and the text matches.
         let cached = script.compile_record.as_ref().filter(|r| {
-            r.compiler_version == COMPILER_VERSION && r.source_hash == hash_source(&source)
+            r.compiler_version == COMPILER_VERSION && r.source_hash == hash_source(&editor.source)
         });
         match cached {
             Some(record) => {
@@ -172,33 +196,85 @@ impl PineStudio {
             name: script.name.clone(),
             script_type: script.script_type,
             editor,
+            has_draft,
             has_alerts: false,
-            watch: library::external::Watch::default(),
+            watch,
         });
         self.prefs.selected_script_id = Some(script.id);
         self.refresh_debug_map();
     }
 
-    pub(super) fn close_script(&mut self) {
-        self.flush_draft();
+    pub(super) fn close_script(&mut self) -> bool {
+        if !self.flush_draft() {
+            return false;
+        }
+        self.clear_editor();
+        true
+    }
+
+    fn clear_editor(&mut self) {
         self.open = None;
         let _ = self.membership.select(None);
         self.prefs.selected_script_id = None;
     }
 
-    /// Writes the pending draft now (switching scripts or closing).
-    pub(super) fn flush_draft(&mut self) {
+    pub(super) fn discard_missing(&mut self, id: &str) {
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.watch.missing && open.id == id)
+            && self.with_store(|store| store.discard_draft(id)).is_some()
+        {
+            self.clear_editor();
+            self.refresh();
+        }
+    }
+
+    /// A timer expiring does not guarantee its write succeeded. Before changing
+    /// editors, make sure all the typing actually made it into the draft.
+    pub(super) fn flush_draft(&mut self) -> bool {
+        let Some(open) = self.open.as_ref() else {
+            return true;
+        };
+        if !open.editor.is_dirty() && !open.has_draft {
+            return true;
+        }
+        let id = open.id.clone();
+        let draft = open.editor.is_dirty().then(|| ScriptDraft {
+            script_id: open.id.clone(),
+            source: open.editor.source.clone(),
+            modified_at_ms: now_ms(),
+            based_on_revision_id: None,
+            saved_source: (!open.watch.unknown_base).then(|| open.editor.saved_source().to_owned()),
+        });
+        let result = self.with_store(|store| match &draft {
+            Some(draft) => store.save_draft(draft),
+            None => store.discard_draft(&id),
+        });
+        if result.is_some()
+            && let Some(open) = self.open.as_mut()
+        {
+            open.has_draft = draft.is_some();
+        }
+        result.is_some()
+    }
+
+    pub(super) fn file_missing(&mut self) {
         let Some(open) = self.open.as_mut() else {
             return;
         };
-        if open.editor.has_pending_draft() && open.editor.is_dirty() {
-            let draft = ScriptDraft {
-                script_id: open.id.clone(),
-                source: open.editor.source.clone(),
-                modified_at_ms: now_ms(),
-                based_on_revision_id: None,
-            };
-            self.with_store(|store| store.save_draft(&draft));
+        if !open.editor.is_dirty() {
+            self.close_script();
+        } else if !open.watch.missing {
+            let unknown_base = open.watch.unknown_base;
+            open.watch = library::external::Watch::default();
+            open.watch.unknown_base = unknown_base;
+            open.watch.missing = true;
+            if self.flush_draft()
+                && let Some(scripts) = self.with_store(|store| store.editor_scripts())
+            {
+                self.scripts = scripts;
+            }
         }
     }
 
@@ -238,6 +314,7 @@ impl PineStudio {
             return false;
         };
         open.editor.replace_source(text, saved);
+        open.has_draft = !saved;
         self.editor_changed();
         if saved {
             self.refresh();

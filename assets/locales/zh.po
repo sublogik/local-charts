@@ -1412,14 +1412,6 @@ msgstr "提醒"
 msgid "Alert me when the price"
 msgstr "当价格"
 
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price}"
-msgstr "提醒 {direction} {price}"
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price} · paused"
-msgstr "提醒 {direction} {price} · 已暂停"
-
 #: src/app/alert/window.rs src/pine_studio/drawer/mod.rs src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 msgid "Alerts"
@@ -1436,6 +1428,10 @@ msgstr "此图表无法使用提醒。"
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "仅在 Local Charts 打开时检查提醒。"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "提醒颜色"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -3130,6 +3126,10 @@ msgstr "修改图表上的脚本"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "修改自选列表"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "更改提醒颜色…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -5700,10 +5700,6 @@ msgstr "在图表上拖动"
 msgid "Drag symbols here"
 msgstr "将标的拖到这里"
 
-#: src/ui/alert/lines.rs
-msgid "Drag to change the price · right-click for options"
-msgstr "拖动可修改价格 · 右键查看选项"
-
 #: src/ui/paper/chart_trading.rs
 msgid "Drag to modify; release to commit"
 msgstr "拖动以修改，松开即确认"
@@ -5968,6 +5964,10 @@ msgstr "编辑 Webhook"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "编辑某一行即可修正价格或手续费。"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "编辑提醒，{caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -7614,6 +7614,12 @@ msgstr "距高点"
 msgid "A dash means there is not enough history for that average."
 msgstr "破折号表示历史数据不足，无法计算该均线。"
 
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "在每个提醒的价格处显示一条横跨图表的虚线。关闭后，只在价格轴上显示三角形。"
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
 msgstr "平均成交量"
@@ -8440,14 +8446,6 @@ msgstr "隐藏所有绘图"
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Hide choices"
 msgstr "隐藏选项"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details"
-msgstr "隐藏详情"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details · drag to change the price"
-msgstr "隐藏详情 · 拖动可修改价格"
 
 #: src/ui/alert/lines.rs
 msgid "Hide details, {caption}"
@@ -12689,10 +12687,6 @@ msgstr "暂停动画"
 msgid "Play animation"
 msgstr "播放动画"
 
-#: src/model/chart/context/mod.rs
-msgid "Pause alert"
-msgstr "暂停提醒"
-
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr "在下一条语句处暂停"
@@ -14556,10 +14550,6 @@ msgstr "恢复"
 msgid "Resume a price alert"
 msgstr "恢复价格提醒"
 
-#: src/model/chart/context/mod.rs
-msgid "Resume alert"
-msgstr "恢复提醒"
-
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Retracement A"
 msgstr "回撤 A"
@@ -14705,10 +14695,6 @@ msgstr "右颈线"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Right shoulder"
 msgstr "右肩"
-
-#: src/ui/alert/lines.rs
-msgid "Right-click for options"
-msgstr "右键查看选项"
 
 #: src/model/alert/draft/mod.rs
 msgid "Rises"
@@ -15705,14 +15691,6 @@ msgstr "显示K线实体。"
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Show choices"
 msgstr "显示选项"
-
-#: src/ui/alert/lines.rs
-msgid "Show details"
-msgstr "显示详情"
-
-#: src/ui/alert/lines.rs
-msgid "Show details · drag to change the price"
-msgstr "显示详情 · 拖动可修改价格"
 
 #: src/ui/alert/lines.rs
 msgid "Show details, {caption}"
@@ -17335,6 +17313,10 @@ msgstr "数据行位于"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "顶层"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "所有图表上全部提醒的三角形和线条。"
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -20866,6 +20848,10 @@ msgstr "{ago} 至 {next} 分钟前：净 {net}（买入 {bought}，卖出 {sold}
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "{ago} 至 {next} 分钟前：未观测到，连接尚未建立"
 
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · 已暂停"
+
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
 msgstr "{allowed} / {total}"
@@ -21910,6 +21896,14 @@ msgid "{name} background"
 msgstr "{name} 背景"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "脚本文件夹中找不到 {name}"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "保存以使用你的更改重新创建文件，或放弃更改。"
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} 已在应用外被更改"
 
@@ -22327,6 +22321,26 @@ msgstr "{style} 标签页标题"
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · 回放"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} 向下穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} 向上穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} 穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} 下跌至 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} 上涨至 {price}"
 
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
@@ -25732,6 +25746,10 @@ msgstr "实验性"
 msgid "Alert action failed"
 msgstr "提醒操作失败"
 
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "提醒线"
+
 #: src/ui/alert/script_list.rs
 msgid "All script alerts (legacy)"
 msgstr "所有脚本提醒（旧版）"
@@ -25855,6 +25873,10 @@ msgstr "脚本输入参数"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "标准 K 线"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "标准颜色"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -29337,6 +29359,22 @@ msgstr "应用平移设置"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "选择“应用”保存对预设的更改，选择“取消”将其丢弃。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "应用提醒线"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "将提醒线应用到图表…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "在所选图表上显示提醒线。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "在所选图表上隐藏提醒线。"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

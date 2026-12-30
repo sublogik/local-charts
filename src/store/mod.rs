@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub mod alert;
+pub mod alert_look;
 pub mod app_theme;
 pub mod asset_store;
 mod calendar;

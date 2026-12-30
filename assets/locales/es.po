@@ -1420,14 +1420,6 @@ msgstr "Alerta"
 msgid "Alert me when the price"
 msgstr "Avisarme cuando el precio"
 
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price}"
-msgstr "Alerta {direction} {price}"
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price} · paused"
-msgstr "Alerta {direction} {price} · en pausa"
-
 #: src/app/alert/window.rs src/pine_studio/drawer/mod.rs src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 msgid "Alerts"
@@ -1444,6 +1436,10 @@ msgstr "Las alertas no están disponibles para este gráfico."
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "Las alertas solo se comprueban mientras Local Charts está abierto."
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "Color de las alertas"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -3154,6 +3150,10 @@ msgstr "Cambiar un script de un gráfico"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "Cambiar una lista de seguimiento"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "Cambiar el color de las alertas…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -5733,10 +5733,6 @@ msgstr "Arrastra sobre el gráfico"
 msgid "Drag symbols here"
 msgstr "Arrastra símbolos aquí"
 
-#: src/ui/alert/lines.rs
-msgid "Drag to change the price · right-click for options"
-msgstr "Arrastra para cambiar el precio · clic derecho para ver opciones"
-
 #: src/ui/paper/chart_trading.rs
 msgid "Drag to modify; release to commit"
 msgstr "Arrastra para modificar; suelta para confirmar"
@@ -6001,6 +5997,10 @@ msgstr "Editar webhook"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "Edita una fila para corregir un precio o una comisión."
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "Editar alerta, {caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -7648,6 +7648,12 @@ msgstr "Desde máximo"
 msgid "A dash means there is not enough history for that average."
 msgstr "Un guion indica que no hay suficiente historial para esa media."
 
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "Una línea discontinua en el gráfico al precio de cada alerta. Desactivada, solo se ve su triángulo en el eje de precios."
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
 msgstr "Volumen medio"
@@ -8474,14 +8480,6 @@ msgstr "Ocultar todos los dibujos"
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Hide choices"
 msgstr "Ocultar opciones"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details"
-msgstr "Ocultar detalles"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details · drag to change the price"
-msgstr "Ocultar detalles · arrastrar para cambiar el precio"
 
 #: src/ui/alert/lines.rs
 msgid "Hide details, {caption}"
@@ -12732,10 +12730,6 @@ msgstr "Pausar animación"
 msgid "Play animation"
 msgstr "Reproducir animación"
 
-#: src/model/chart/context/mod.rs
-msgid "Pause alert"
-msgstr "Pausar alerta"
-
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr "Pausar en la siguiente instrucción"
@@ -14603,10 +14597,6 @@ msgstr "Reanudar"
 msgid "Resume a price alert"
 msgstr "Reanudar una alerta de precio"
 
-#: src/model/chart/context/mod.rs
-msgid "Resume alert"
-msgstr "Reanudar alerta"
-
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Retracement A"
 msgstr "Retroceso A"
@@ -14753,10 +14743,6 @@ msgstr "Cuello derecho"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Right shoulder"
 msgstr "Hombro derecho"
-
-#: src/ui/alert/lines.rs
-msgid "Right-click for options"
-msgstr "Clic derecho para ver opciones"
 
 #: src/model/alert/draft/mod.rs
 msgid "Rises"
@@ -15754,14 +15740,6 @@ msgstr "Muestra los cuerpos de las velas."
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Show choices"
 msgstr "Mostrar opciones"
-
-#: src/ui/alert/lines.rs
-msgid "Show details"
-msgstr "Mostrar detalles"
-
-#: src/ui/alert/lines.rs
-msgid "Show details · drag to change the price"
-msgstr "Mostrar detalles · arrastrar para cambiar el precio"
 
 #: src/ui/alert/lines.rs
 msgid "Show details, {caption}"
@@ -17388,6 +17366,10 @@ msgstr "Las filas están en"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "El nivel superior"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "Los triángulos y las líneas de todas las alertas, en todos los gráficos."
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -20931,6 +20913,10 @@ msgstr "Hace {ago} a {next} minutos: neto {net} (comprado {bought}, vendido {sol
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "Hace {ago} a {next} minutos: sin observar, los sockets no estaban conectados"
 
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · en pausa"
+
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
 msgstr "{allowed} de {total}"
@@ -22082,6 +22068,14 @@ msgid "{name} background"
 msgstr "Fondo {name}"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "Falta {name} en la carpeta de scripts"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "Guarda para volver a crear el archivo con tus cambios o descártalos."
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} ha cambiado fuera de la app"
 
@@ -22506,6 +22500,26 @@ msgstr "Título de pestaña {style}"
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · Repetición"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} cruza {price} a la baja"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} cruza {price} al alza"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} cruza {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} baja hasta {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} sube hasta {price}"
 
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
@@ -25953,6 +25967,10 @@ msgstr "Experimental"
 msgid "Alert action failed"
 msgstr "No se ha podido completar la acción"
 
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "Líneas de alerta"
+
 #: src/ui/alert/pine_editor.rs
 msgid "Alert name"
 msgstr "Nombre de la alerta"
@@ -26092,6 +26110,10 @@ msgstr "Parámetros del script"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "Barras estándar"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "Color estándar"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -29569,6 +29591,22 @@ msgstr "Aplicar desplazamiento"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Aplicar guarda los cambios de tus preajustes. Cancelar los descarta."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "Aplicar las líneas de alerta"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "Aplicar las líneas de alerta a gráficos…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "Muestra las líneas de alerta en los gráficos seleccionados."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "Oculta las líneas de alerta en los gráficos seleccionados."
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

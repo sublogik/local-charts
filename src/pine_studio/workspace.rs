@@ -328,18 +328,18 @@ fn editor_and_debug(
     };
     let open = RefCell::new(open);
     let draw_editor = |ui: &mut Ui| {
-        let question = open.borrow().watch.conflict.is_some();
-        if question {
-            let name = open.borrow().name.clone();
-            match super::library::disk_banner::show(ui, &name) {
-                Some(super::library::disk_banner::BannerAction::Reload) => {
-                    cmds.borrow_mut().push(Cmd::DiskReload);
-                }
-                Some(super::library::disk_banner::BannerAction::Keep) => {
-                    cmds.borrow_mut().push(Cmd::DiskKeep);
-                }
-                None => {}
-            }
+        let missing = open.borrow().watch.missing;
+        if (missing || open.borrow().watch.conflict.is_some())
+            && let Some(action) =
+                super::library::disk_banner::show(ui, &open.borrow().name, missing)
+        {
+            use super::library::disk_banner::BannerAction;
+            cmds.borrow_mut().push(match action {
+                BannerAction::Reload => Cmd::DiskReload,
+                BannerAction::Keep => Cmd::DiskKeep,
+                BannerAction::Save => Cmd::Save,
+                BannerAction::Discard => Cmd::DiscardMissing(open.borrow().id.clone()),
+            });
         }
         let output = editor::show(ui, &mut open.borrow_mut().editor);
         if output.changed {

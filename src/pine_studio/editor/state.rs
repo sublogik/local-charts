@@ -147,12 +147,14 @@ impl EditorState {
         match self.last_edit {
             Some(at) if now.duration_since(at) >= DRAFT_DELAY => {
                 self.last_edit = None;
-                self.is_dirty()
+                // Undo can leave an old draft to remove even when the editor is clean.
+                true
             }
             _ => false,
         }
     }
 
+    #[cfg(test)]
     pub fn has_pending_draft(&self) -> bool {
         self.last_edit.is_some()
     }

@@ -4,7 +4,7 @@
 use crate::model::pine::script::LocalScript;
 use crate::model::pine::script_name;
 use crate::pine_studio::library::demo::BUNDLED;
-use crate::store::scripts::{ScriptStore, with_trailing_newline};
+use crate::store::scripts::{ScriptStore, ScriptStoreError, with_trailing_newline};
 use crate::sync::record::project::ScriptSnapshot;
 use crate::sync::record::scripts::{NamedScript, ScriptSink};
 use std::collections::HashSet;
@@ -35,6 +35,10 @@ fn is_pristine_demo(name: &str, source: &str) -> bool {
 impl ScriptSink for StoreScriptSink<'_> {
     fn all(&mut self) -> Result<Vec<ScriptSnapshot>, String> {
         let scripts = self.store.all_scripts().map_err(|e| e.to_string())?;
+        if !self.store.knows_all() {
+            // One in use by another program must not read as deleted, or as without its star.
+            return Err(ScriptStoreError::UnreadableFile.to_string());
+        }
         Ok(scripts
             .iter()
             .filter(|script| !is_pristine_demo(&script.name, &script.source))

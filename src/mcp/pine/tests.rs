@@ -212,6 +212,7 @@ fn lists_scripts_with_type_draft_and_compile_state_and_no_paths() {
             source: "//@version=6\nstrategy(\"S2\")\n".into(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(strat.source.clone()),
         })
         .unwrap();
     // A draft equal to the saved text is not a draft.
@@ -221,6 +222,7 @@ fn lists_scripts_with_type_draft_and_compile_state_and_no_paths() {
             source: plain.source.clone(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(plain.source.clone()),
         })
         .unwrap();
 
@@ -288,6 +290,7 @@ fn saved_and_draft_are_never_substituted_for_each_other() {
             source: draft_text.into(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(script.source.clone()),
         })
         .unwrap();
     let draft = get_script(&mut store, &script.id, Version::Draft).unwrap();
@@ -430,6 +433,7 @@ fn inputs_come_from_the_compilers_own_schema() {
             source: "//@version=6\nindicator(\"D\")\nn = input.int(5, \"N\")\nplot(close)\n".into(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(script.source.clone()),
         })
         .unwrap();
     let draft = script_inputs(&mut store, &script.id, Version::Draft).unwrap();
@@ -544,17 +548,21 @@ fn two_clients_editing_the_same_revision_cannot_both_win() {
 fn an_open_editors_text_outranks_what_is_on_disk() {
     let (mut store, script, root) = edit_store("live");
     // The user has typed V3 into the open editor; nothing has reached disk yet.
-    let live = Some(V3);
+    let disk = open_editor(V1, false);
+    let live = Some((V3, &disk));
     // A client that read the saved text is told it is behind, and nothing is written.
     assert!(matches!(
         update_draft(&mut store, &script.id, &hash_source(V1), V2, live),
         Err(McpError::Conflict(_))
     ));
     assert!(store.draft(&script.id).unwrap().is_none());
+    edit_outside(&mut store, &script.id, V3);
     // One that read the editor's text may proceed.
     let result = update_draft(&mut store, &script.id, &hash_source(V3), V2, live).unwrap();
     assert_eq!(result.previous_revision, hash_source(V3));
-    assert_eq!(store.draft(&script.id).unwrap().unwrap().source, V2);
+    let draft = store.draft(&script.id).unwrap().unwrap();
+    assert_eq!(draft.source, V2);
+    assert_eq!(draft.saved_source.as_deref(), Some(V1));
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -627,14 +635,15 @@ fn saving_promotes_the_reviewed_draft_and_records_a_revision() {
         store.draft(&script.id).unwrap().is_none(),
         "the draft is consumed"
     );
-    // A script has no history until its first save; this save is that first revision.
-    assert_eq!(store.revisions(&script.id).unwrap().len(), 1);
-    assert_eq!(store.revisions(&script.id).unwrap()[0].source, V2);
+    // The first save also keeps the text it replaced, which no version held.
+    let kept: Vec<_> = store.revisions(&script.id).unwrap();
+    let kept: Vec<_> = kept.iter().map(|version| version.source.as_str()).collect();
+    assert_eq!(kept, [V2, V1]);
 
     // Nothing left to save.
     let again = save_script(&mut store, &script.id, &hash_source(V2), None, None).unwrap();
     assert_eq!(again.status, EditStatus::Unchanged);
-    assert_eq!(store.revisions(&script.id).unwrap().len(), 1);
+    assert_eq!(store.revisions(&script.id).unwrap().len(), 2);
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -681,6 +690,32 @@ fn open_editor(saved: &str, conflict: bool) -> crate::pine_studio::OpenDiskState
 fn edit_outside(store: &mut ScriptStore, id: &str, text: &str) {
     let path = store.file_path(id).unwrap().expect("script has a file");
     std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn saving_a_closed_draft_checks_its_base_even_after_another_draft_edit() {
+    let (mut store, script, root) = edit_store("outside-closed");
+    update_draft(&mut store, &script.id, &hash_source(V1), V2, None).unwrap();
+    edit_outside(&mut store, &script.id, V3);
+    let edited = format!("{V2}// more\n");
+    update_draft(&mut store, &script.id, &hash_source(V2), &edited, None).unwrap();
+    let saved = save_script(&mut store, &script.id, &hash_source(&edited), None, None);
+    assert!(matches!(saved, Err(McpError::Conflict(_))), "{saved:?}");
+    assert_eq!(store.script(&script.id).unwrap().unwrap().source, V3);
+    assert_eq!(store.draft(&script.id).unwrap().unwrap().source, edited);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_unrelated_save_does_not_consume_the_local_draft() {
+    let (mut store, script, root) = edit_store("draft-concurrent");
+    update_draft(&mut store, &script.id, &hash_source(V1), V2, None).unwrap();
+    store.save(&script.id, V3).unwrap();
+    assert_eq!(store.draft(&script.id).unwrap().unwrap().source, V2);
+    let saved = save_script(&mut store, &script.id, &hash_source(V2), None, None);
+    assert!(matches!(saved, Err(McpError::Conflict(_))), "{saved:?}");
+    assert_eq!(store.script(&script.id).unwrap().unwrap().source, V3);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

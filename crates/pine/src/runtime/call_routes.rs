@@ -171,9 +171,14 @@ impl Session {
                 self.arg_value(arguments, 0, Some("length"), context)?,
             )
         } else {
+            let (first, second) = match name {
+                "ta.cross" | "ta.crossover" | "ta.crossunder" => ("source1", "source2"),
+                "ta.cmo" => ("series", "length"),
+                _ => ("source", "length"),
+            };
             (
-                self.arg_value(arguments, 0, Some("source"), context)?,
-                self.arg_value(arguments, 1, Some("length"), context)?,
+                self.arg_value(arguments, 0, Some(first), context)?,
+                self.arg_value(arguments, 1, Some(second), context)?,
             )
         };
         let length = second.int_value().unwrap_or(0);
@@ -500,8 +505,7 @@ impl Session {
             let high = name == "ta.pivothigh";
             // `(source, leftbars, rightbars)`, or `(leftbars, rightbars)` reading the bar's own
             // high or low.
-            let positional = arguments.iter().filter(|a| a.name.is_none()).count();
-            let (source, left, right) = if positional >= 3
+            let (source, left, right) = if arguments.len() >= 3
                 || arguments
                     .iter()
                     .any(|a| a.name.as_deref() == Some("source"))

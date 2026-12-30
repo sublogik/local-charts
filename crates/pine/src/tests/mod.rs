@@ -1,6 +1,8 @@
 //! End-to-end tests of the engine that belong to no single module.
 
 #[cfg(test)]
+mod argument_order;
+#[cfg(test)]
 mod array_slice;
 #[cfg(test)]
 mod bar_close_bench;
@@ -28,11 +30,15 @@ mod margin;
 #[cfg(test)]
 mod matrix_for_in;
 #[cfg(test)]
+mod memory_limits;
+#[cfg(test)]
+mod nesting;
+#[cfg(test)]
+mod no_volume;
+#[cfg(test)]
 mod random_scripts;
 #[cfg(test)]
 mod recent_bars;
-#[cfg(test)]
-mod no_volume;
 #[cfg(test)]
 pub(crate) mod request_builtin_history;
 #[cfg(test)]

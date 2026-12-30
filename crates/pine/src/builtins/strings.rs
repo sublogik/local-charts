@@ -33,7 +33,49 @@ pub const SUPPORTED: [&str; 17] = [
     "str.split",
 ];
 
+pub fn too_long(range: SourceRange) -> Diagnostic {
+    Diagnostic::error(
+        "PINE4043",
+        DiagnosticCategory::Runtime,
+        format!(
+            "String is too long, max allowed length is {}.",
+            number_format::MAX_STRING_LENGTH
+        ),
+        range,
+    )
+}
+
+/// `value`, unless it is a string longer than one may be. A string that doubles in a loop would
+/// otherwise take all the memory, which ends the app.
+pub fn bounded(value: RuntimeValue, range: SourceRange) -> Result<RuntimeValue, Diagnostic> {
+    match &value {
+        RuntimeValue::String(text)
+            if text.len() > number_format::MAX_STRING_LENGTH
+                && text.chars().count() > number_format::MAX_STRING_LENGTH =>
+        {
+            Err(too_long(range))
+        }
+        _ => Ok(value),
+    }
+}
+
+/// Whether text of this many bytes is past the limit whatever its characters are: each takes up to
+/// four. For what is known before it is built.
+fn surely_too_long(count: usize, bytes: usize) -> bool {
+    count
+        .checked_mul(bytes)
+        .is_none_or(|bytes| bytes / 4 > number_format::MAX_STRING_LENGTH)
+}
+
 pub fn call(
+    name: &str,
+    values: &[RuntimeValue],
+    range: SourceRange,
+) -> Result<RuntimeValue, Diagnostic> {
+    bounded(unbounded_call(name, values, range)?, range)
+}
+
+fn unbounded_call(
     name: &str,
     values: &[RuntimeValue],
     range: SourceRange,
@@ -88,6 +130,9 @@ pub fn call(
             }),
         "str.replace_all" => match (text(1), text(2)) {
             (Some(target), Some(replacement)) if !target.is_empty() => {
+                if surely_too_long(subject.matches(target).count(), replacement.len()) {
+                    return Err(too_long(range));
+                }
                 RuntimeValue::String(subject.replace(target, replacement))
             }
             _ => RuntimeValue::String(subject.to_owned()),
@@ -104,6 +149,16 @@ pub fn call(
                 return Ok(RuntimeValue::Na);
             };
             let separator = text(2).unwrap_or("");
+            if subject.is_empty() && separator.is_empty() {
+                return Ok(RuntimeValue::String(String::new()));
+            }
+            // The last one has no separator after it.
+            if surely_too_long(
+                (count as usize).saturating_sub(1),
+                subject.len() + separator.len(),
+            ) {
+                return Err(too_long(range));
+            }
             RuntimeValue::String(vec![subject; count as usize].join(separator))
         }
         "str.tonumber" => subject

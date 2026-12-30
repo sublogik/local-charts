@@ -80,6 +80,8 @@ pub struct Button<A, M> {
     pub tint: Option<Color32>,
     /// The label stays when the bar is too narrow for labels: it is what the button says.
     pub keep_label: bool,
+    /// Long, variable names can share what's left after all controls are accounted for.
+    pub shorten: bool,
     /// Quiet text until hovered or lit (a timeframe that is not the current one).
     pub quiet: bool,
     /// Smaller text and less room around it.
@@ -110,6 +112,7 @@ impl<A, M> Button<A, M> {
             busy: false,
             tint: None,
             keep_label: false,
+            shorten: false,
             quiet: false,
             compact: false,
             optional: false,
@@ -338,9 +341,8 @@ struct Runs<'a, A, M> {
     right: Vec<Slot<'a, A, M>>,
 }
 
-/// The two runs measured for a bar `width` wide: labels go first when the two ends meet, then
-/// the left run's optional buttons, the last first, and then the right run drops what does not
-/// fit (in [`arrange`]).
+/// Keep every action on the chart toolbar. Give up labels, favorite shortcuts and extra
+/// padding before cutting the symbol, feed or layout name.
 fn lay_out<'a, A, M>(
     ui: &Ui,
     left: &'a [Item<A, M>],
@@ -366,7 +368,84 @@ fn lay_out<'a, A, M>(
         };
         runs.left.remove(last);
     }
+    if !fits(&runs.left, &runs.right, width) {
+        runs.fit_names(ui, width);
+    }
     runs
+}
+
+impl<A, M> Runs<'_, A, M> {
+    fn fit_names(&mut self, ui: &Ui, width: f32) {
+        let mut names = Vec::new();
+        for slot in self.left.iter_mut().chain(&mut self.right) {
+            let Slot::Button(m) = slot else { continue };
+            if m.button.shorten
+                && let Some(label) = &m.label
+            {
+                names.push(label.size().x);
+                if let Some(suffix) = &m.suffix {
+                    names.push(suffix.size().x);
+                }
+            }
+        }
+        if names.is_empty() {
+            return;
+        }
+
+        // Tighten the padding of icons, never the current interval.
+        for slot in self.left.iter_mut().chain(&mut self.right) {
+            if let Slot::Button(m) = slot
+                && m.button.glyph.is_some()
+                && !m.button.compact
+            {
+                m.width = (m.width - 2.0 * (PAD - COMPACT_PAD)).max(m.button.min_width);
+            }
+        }
+        let spare =
+            width - 2.0 * EDGE - CLUSTER_GAP - run_width(&self.left) - run_width(&self.right);
+        if spare >= 0.0 {
+            return;
+        }
+        // A short name such as AAPL takes only what it needs. Divide what's left equally
+        // among the longer ones. Round down so the last glyph cannot displace a button.
+        let mut room = spare + names.iter().sum::<f32>();
+        names.sort_by(f32::total_cmp);
+        let mut cap = 0.0;
+        for (i, &name) in names.iter().enumerate() {
+            cap = (room / (names.len() - i) as f32).floor();
+            if name > cap {
+                break;
+            }
+            room -= name;
+        }
+        // Below the window minimum even the ellipses can outgrow their slots. In that case
+        // leave the market readable and let arrange omit the layout (still on its shortcut).
+        if cap < 2.0 * LABEL_SIZE {
+            return;
+        }
+        for slot in self.left.iter_mut().chain(&mut self.right) {
+            let Slot::Button(m) = slot else { continue };
+            if !m.button.shorten {
+                continue;
+            }
+            for (label, weight) in [(&mut m.label, m.button.weight), (&mut m.suffix, REGULAR)] {
+                if let Some(text) = label
+                    && text.size().x > cap
+                {
+                    let short = kit::galley(
+                        ui,
+                        text.text(),
+                        LABEL_SIZE,
+                        weight,
+                        Color32::PLACEHOLDER,
+                        cap,
+                    );
+                    m.width -= text.size().x - short.size().x;
+                    *text = short;
+                }
+            }
+        }
+    }
 }
 
 /// One button as laid out: where it starts and ends along the bar (down the column), what a click
@@ -536,7 +615,13 @@ fn paint_button<A, M>(ui: &mut Ui, measured: &Measured<A, M>, x: f32, y: f32) ->
         Sense::hover()
     };
     let response = ui.interact(rect, ui.scope_id().with(button.id), sense);
-    let tip = if button.tip.is_empty() {
+    let shortened = |galley: &Arc<Galley>| galley.elided;
+    let tip = if button.shorten
+        && (measured.label.as_ref().is_some_and(shortened)
+            || measured.suffix.as_ref().is_some_and(shortened))
+    {
+        button.access.clone().unwrap_or_else(|| button.tip.clone())
+    } else if button.tip.is_empty() {
         button.label.clone().unwrap_or_default()
     } else {
         button.tip.clone()

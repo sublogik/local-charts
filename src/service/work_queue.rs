@@ -18,6 +18,8 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, mpsc};
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
+pub use local_charts_pine::runtime::SCRIPT_STACK_BYTES;
+
 /// How soon what a job asks its provider for is wanted, most urgent first. A provider that lets
 /// few requests through at a time (Interactive Brokers) takes them in this order.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -181,7 +183,8 @@ impl WorkQueue {
                 let receiver = receiver.clone();
                 let permits = permits.clone();
                 let (set_aside, urgency) = (self.set_aside, self.urgency);
-                std::thread::spawn(move || {
+                let worker = std::thread::Builder::new().stack_size(SCRIPT_STACK_BYTES);
+                let started = worker.spawn(move || {
                     SET_ASIDE.set(set_aside);
                     URGENCY.set(urgency);
                     loop {
@@ -201,6 +204,8 @@ impl WorkQueue {
                         }
                     }
                 });
+                // As `std::thread::spawn` does: without its workers the queue would never answer.
+                started.expect("start a worker thread");
             }
             sender
         });

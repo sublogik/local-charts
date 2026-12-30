@@ -1410,3 +1410,36 @@ fn statements_and_calls_are_calibrated_and_charged_separately() {
         "and the deadline gets back the same"
     );
 }
+
+/// A profiled script reads the same company figures and answer ages as it does on the chart.
+#[test]
+fn a_profiled_script_sees_what_the_host_knows() {
+    use crate::runtime::financial::Financials;
+    use crate::runtime::support::{SecurityDataProvider, SecurityKey, SeriesDepth};
+    use std::time::Duration;
+
+    struct Host(Financials);
+    impl SecurityDataProvider for Host {
+        fn financials(&self) -> Option<&Financials> {
+            Some(&self.0)
+        }
+        fn candles(&self, _: &SecurityKey) -> Option<Vec<Kline>> {
+            None
+        }
+        fn answer_age(&self, _: &SecurityKey) -> Option<Duration> {
+            Some(Duration::from_secs(7))
+        }
+    }
+    let meter = WaitMeter::new(
+        Box::new(Host(Financials::default())),
+        Default::default(),
+        Box::new(ManualClock::default()),
+    );
+    let key = SecurityKey {
+        symbol: "X".into(),
+        interval: 60.0,
+        depth: SeriesDepth::Chart,
+    };
+    assert!(meter.financials().is_some());
+    assert_eq!(meter.answer_age(&key), Some(Duration::from_secs(7)));
+}

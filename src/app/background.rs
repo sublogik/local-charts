@@ -150,6 +150,11 @@ impl LocalChartsApp {
             {
                 self.app_themes.reload(&store);
             }
+            if report.settings.contains(crate::store::alert_look::KEY)
+                && let Ok(store) = self.store.lock()
+            {
+                crate::model::chart::alert_look::set_active(store.alert_look());
+            }
             ctx.request_repaint();
         }
     }
