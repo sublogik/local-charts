@@ -1312,6 +1312,131 @@ fn a_zone_that_is_omitted_or_meant_as_the_exchange_one_runs() {
 }
 
 #[test]
+fn lane_f_probe_time_close_uses_the_exchange_zone_for_a_stock_session() {
+    // The last half-hour bar in run_on_a_stock opens at 15:30 New York, 20:30 UTC.
+    let session = run_on_a_stock(
+        "explicitZone = time_close(\"\", \"0930-1600\", syminfo.timezone)\n\
+         emptyZone = time_close(\"\", \"0930-1600\", \"\")\n\
+         naZone = time_close(\"\", \"0930-1600\", string(na))\n\
+         omittedZone = time_close(\"\", \"0930-1600\")",
+    );
+    let expected = value(&session, "explicitZone");
+    assert_ne!(expected, RuntimeValue::Na);
+    for name in ["emptyZone", "naZone", "omittedZone"] {
+        assert_eq!(value(&session, name), expected, "{name}");
+    }
+}
+
+#[test]
+fn time_uses_the_exchange_zone_for_a_stock_session() {
+    let session = run_on_a_stock(
+        "explicitZone = time(\"\", \"0930-1600\", syminfo.timezone)\n\
+         emptyZone = time(\"\", \"0930-1600\", \"\")\n\
+         naZone = time(\"\", \"0930-1600\", string(na))\n\
+         omittedZone = time(\"\", \"0930-1600\")",
+    );
+    let expected = value(&session, "explicitZone");
+    assert_ne!(expected, RuntimeValue::Na);
+    for name in ["emptyZone", "naZone", "omittedZone"] {
+        assert_eq!(value(&session, name), expected, "{name}");
+    }
+}
+
+#[test]
+fn time_close_inside_request_security_uses_the_requested_markets_exchange_zone() {
+    use crate::runtime::support::{SecurityDataProvider, SecurityKey};
+    use local_charts_market_core::Kline;
+    use local_charts_market_core::market::bucket::Grid;
+
+    struct CrossZoneProvider {
+        bars: Vec<Kline>,
+        grid: Grid,
+    }
+    impl SecurityDataProvider for CrossZoneProvider {
+        fn candles(&self, _key: &SecurityKey) -> Option<Vec<Kline>> {
+            Some(self.bars.clone())
+        }
+        fn grid(&self, _symbol: &str) -> Grid {
+            self.grid
+        }
+    }
+
+    // 2026-11-11 20:30 UTC == 15:30 America/New_York (inside 0930-1600 NY, outside 0930-1600 UTC).
+    const HALF_HOUR: i64 = 1_800_000;
+    let open = 1_794_429_000_000; // 2026-11-11 20:30:00 UTC
+    let bar = Kline {
+        open_time: open,
+        close_time: open + HALF_HOUR - 1,
+        open: 100.0,
+        high: 101.0,
+        low: 99.0,
+        close: 100.5,
+        volume: 10.0,
+    };
+
+    // 1) Crypto (UTC) chart requesting a US stock (UsEquities): 15:30 NY is inside 0930-1600.
+    let program = compiler::compile(
+        "//@version=6\nindicator(\"T\")\n\
+         v = request.security(\"NASDAQ:AAPL\", \"30\", time_close(\"\", \"0930-1600\", \"\"), lookahead = barmerge.lookahead_on)\n\
+         plot(v)",
+        Limits::default(),
+        &NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        Some(Box::new(CrossZoneProvider {
+            bars: vec![bar.clone()],
+            grid: Grid::UsEquities,
+        })),
+        None,
+    );
+    session
+        .load_history(std::slice::from_ref(&bar), None, Some(1800.0))
+        .expect("runs");
+    assert_eq!(
+        session.output().plots[0].values,
+        vec![Some((open + HALF_HOUR) as f64)]
+    );
+
+    // 2) US stock chart requesting a UTC crypto symbol: 20:30 UTC is outside 0930-1600 UTC.
+    let program = compiler::compile(
+        "//@version=6\nindicator(\"T\")\n\
+         v = request.security(\"BINANCE:BTCUSDT\", \"30\", time_close(\"\", \"0930-1600\", \"\"), lookahead = barmerge.lookahead_on)\n\
+         plot(v)",
+        Limits::default(),
+        &NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let stock = SymbolInfo {
+        ticker_id: "NASDAQ:AAPL".to_owned(),
+        kind: "stock".to_owned(),
+        grid: Grid::UsEquities,
+        ..SymbolInfo::default()
+    };
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        stock,
+        Some(Box::new(CrossZoneProvider {
+            bars: vec![bar.clone()],
+            grid: Grid::Utc,
+        })),
+        None,
+    );
+    session
+        .load_history(std::slice::from_ref(&bar), None, Some(1800.0))
+        .expect("runs");
+    assert_eq!(session.output().plots[0].values, vec![None]);
+}
+
+#[test]
 fn time_close_checks_session_and_timezone() {
     use local_charts_market_core::Kline;
     // 2024-01-10 (Wednesday, EST = UTC-5): hourly bars at 08:00, 09:00, 15:00, 16:00 UTC.
