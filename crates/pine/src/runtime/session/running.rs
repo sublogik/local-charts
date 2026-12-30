@@ -196,7 +196,7 @@ impl Session {
         for index in range {
             let bar = &bars[index];
             *failed_bar = index;
-            self.check_interruption()?;
+            self.check_pre_bar_interruption()?;
             let is_last_history = index == bars.len() - 1;
             let flags = self.execute(
                 BarEvent {
@@ -279,9 +279,7 @@ impl Session {
             return;
         };
         if error.code == "PINE8007" {
-            self.working = self.fresh_state();
-            self.anchor = None;
-            self.uncommitted = false;
+            self.restart_state();
             self.halted = Some(error);
             return;
         }
@@ -389,7 +387,7 @@ impl Session {
         if hooked {
             // A bar that is cancelled or out of time before it starts is not a measured bar:
             // `execute_bar` would fail on its first line, after the recorder had opened it.
-            if let Err(error) = self.check_interruption() {
+            if let Err(error) = self.check_pre_bar_interruption() {
                 if owns_deadline {
                     self.deadline_at = None;
                 }
@@ -412,13 +410,25 @@ impl Session {
         result
     }
 
+    /// Checks for cancellation or deadline expiry before a bar begins. Non-cancellation errors
+    /// (`PINE8007`) halt the session so a replay settles cleanly and later calls see it halted.
+    fn check_pre_bar_interruption(&mut self) -> Result<(), RunError> {
+        if let Err(RunError::Script(error)) = self.check_interruption() {
+            if error.category != DiagnosticCategory::Cancellation {
+                self.halt(&error);
+            }
+            return Err(RunError::Script(error));
+        }
+        Ok(())
+    }
+
     fn execute_bar(
         &mut self,
         event: BarEvent,
         is_last: bool,
         is_last_history: Option<bool>,
     ) -> Result<BarFlags, RunError> {
-        self.check_interruption()?;
+        self.check_pre_bar_interruption()?;
         let open_time = event.candle.open_time;
         if let Some(committed_time) = self.last_committed_open_time
             && open_time <= committed_time

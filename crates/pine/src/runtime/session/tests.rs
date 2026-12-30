@@ -878,6 +878,59 @@ fn getting_a_failed_replay_back_is_not_held_to_the_deadline_again() {
     assert_eq!(session.output().plots[0].values.len(), 200);
 }
 
+fn lane_f_deadline_after_one_bar(milliseconds: u64) -> Session {
+    let program = crate::compiler::compile(
+        "//@version=6\nindicator(\"T\")\nplot(close)",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits {
+            deadline_seconds: milliseconds as f64 / 1000.0,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.clock = ticking_clock;
+    let bars = [hourly(0), hourly(3_600_000), hourly(7_200_000)];
+    let error = match session.load_history(&bars, None, None) {
+        Err(RunError::Script(error)) => error,
+        other => panic!("expected PINE8007, got {other:?}"),
+    };
+    assert_eq!(error.code, "PINE8007");
+    session
+}
+
+#[test]
+fn lane_f_probe_deadline_between_bars_settles_the_replay() {
+    // Three clock reads per short bar. The next one precedes the second bar.
+    let session = lane_f_deadline_after_one_bar(4);
+    assert_eq!(
+        (
+            session.is_halted(),
+            session.output().bar_count,
+            session.last_committed_open_time
+        ),
+        (true, 0, None),
+        "the deadline ended this replay before the next bar"
+    );
+}
+
+#[test]
+fn lane_f_probe_deadline_mid_bar_does_not_keep_discarded_commit_time() {
+    let session = lane_f_deadline_after_one_bar(6);
+    assert!(session.is_halted());
+    assert_eq!(session.output().bar_count, 0);
+    assert_eq!(session.last_committed_open_time, None);
+    assert_eq!(session.last_open_time, None);
+}
+
 #[test]
 fn deadline_exceeded_during_history_replay_does_not_replay_from_bar_zero() {
     let program = crate::compiler::compile(
