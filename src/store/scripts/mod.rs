@@ -785,9 +785,8 @@ impl ScriptStore {
     }
 
     fn read_revisions(&self, id: &str) -> Vec<ScriptVersion> {
-        let mut versions: Vec<ScriptVersion> = fs::read_dir(self.dir(id).join("Revisions"))
+        let mut versions: Vec<ScriptVersion> = disk::list(&self.dir(id).join("Revisions"))
             .into_iter()
-            .flatten()
             .flatten()
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
             .filter_map(|e| read_json(&e.path()))
@@ -886,7 +885,7 @@ impl ScriptStore {
     /// Which file is whose, by the text each script was last saved with. Of two scripts with one
     /// text, the one last worked on has the first file.
     fn names_by_text(&self) -> HashMap<ScriptId, String> {
-        let list = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten();
+        let list = |folder: &Path| disk::list(folder).into_iter().flatten();
         let mut records: Vec<Record> = list(&self.meta_root)
             .filter_map(|entry| read_json(&entry.path().join("script.json")))
             .collect();
@@ -959,10 +958,9 @@ impl ScriptStore {
     /// Rebuilds the catalog against the index read after taking the library lock.
     fn rescan(&mut self, index: HashMap<ScriptId, String>) -> Result<()> {
         type Found = (PathBuf, Option<ScriptId>, Option<Listed>);
-        let mut entries =
-            fs::read_dir(&self.scripts_dir)?.collect::<std::io::Result<Vec<fs::DirEntry>>>()?;
+        let mut entries = disk::list(&self.scripts_dir)?;
         if self.finish_renames(&entries, &index) {
-            entries = fs::read_dir(&self.scripts_dir)?.collect::<std::io::Result<Vec<_>>>()?;
+            entries = disk::list(&self.scripts_dir)?;
         }
         let mut files: Vec<Found> = entries
             .into_iter()
@@ -1479,11 +1477,7 @@ impl ScriptStore {
                 .map(|(_, name)| script_name::key(&stem(name))),
         );
         let own = excluding.and_then(|id| self.file_names.get(id));
-        for entry in fs::read_dir(&self.scripts_dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
+        for entry in disk::list(&self.scripts_dir).into_iter().flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();
             if Some(&file) != own {
                 taken.insert(script_name::key(&stem(&file)));
@@ -1554,7 +1548,7 @@ fn system_time_ms(time: std::time::SystemTime) -> i64 {
 
 /// UTF-8, falling back to ISO Latin-1.
 fn read_source(path: &Path) -> Option<String> {
-    let data = fs::read(path).ok()?;
+    let data = disk::read(path).ok()?;
     Some(match String::from_utf8(data) {
         Ok(text) => text,
         Err(error) => error.into_bytes().iter().map(|&b| b as char).collect(),
@@ -1578,7 +1572,7 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 /// An error means that the file cannot be read now, which says nothing of what it holds.
 fn read_stored<T: DeserializeOwned>(path: &Path) -> Result<Stored<T>> {
-    match fs::read(path) {
+    match disk::read(path) {
         Ok(data) => Ok(serde_json::from_slice(&data).map_or(Stored::Damaged, Stored::Read)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Stored::Missing),
         Err(error) => Err(error.into()),

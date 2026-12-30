@@ -50,9 +50,8 @@ impl Listed {
 
 /// The metadata folders under `root`, by script id.
 pub(super) fn listing(root: &Path) -> HashMap<ScriptId, Listed> {
-    fs::read_dir(root)
+    super::disk::list(root)
         .into_iter()
-        .flatten()
         .flatten()
         .filter_map(|entry| {
             let listed = Listed::of(&entry)?;

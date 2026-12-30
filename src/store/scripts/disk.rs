@@ -1,5 +1,5 @@
-//! Every change the library makes to the disk goes through here, one function for each step that
-//! can fail by itself, so a test can stop an operation at any of them.
+//! Every change the library makes to the disk goes through here, and every reading of it, one function
+//! for each step that can fail by itself, so a test can stop an operation at any of them.
 
 use serde::Serialize;
 use std::fs;
@@ -12,6 +12,23 @@ fn step() -> io::Result<()> {
     #[cfg(test)]
     faults::step()?;
     Ok(())
+}
+
+pub(super) fn read(path: &Path) -> io::Result<Vec<u8>> {
+    #[cfg(test)]
+    if path.exists() {
+        step()?;
+    }
+    fs::read(path)
+}
+
+/// What is in a folder: all of it, or an error.
+pub(super) fn list(path: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    #[cfg(test)]
+    if path.exists() {
+        step()?;
+    }
+    fs::read_dir(path)?.collect()
 }
 
 pub(super) fn create_dir_all(path: &Path) -> io::Result<()> {

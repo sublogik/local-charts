@@ -1,5 +1,6 @@
 //! Every operation, with each step it takes on the disk failing in turn: alone, as when another
 //! program holds a file for a moment, and with all steps after it, as when the app is ended there.
+//! Reading is such a step too. And every operation with each file really held open.
 
 use super::disk::faults::{Fault, during};
 use super::*;
@@ -81,9 +82,19 @@ impl World {
 
     /// The same library in a folder of its own, read once.
     fn copy(&self) -> (Self, ScriptStore) {
+        let world = self.copy_unread();
+        let mut store = world.open();
+        store.all_scripts().unwrap();
+        (world, store)
+    }
+
+    fn copy_unread(&self) -> Self {
         fn copy_folder(from: &Path, to: &Path) {
             fs::create_dir_all(to).unwrap();
             for entry in fs::read_dir(from).unwrap().flatten() {
+                if entry.file_name() == "library.lock" {
+                    continue;
+                }
                 let to = to.join(entry.file_name());
                 if entry.path().is_dir() {
                     copy_folder(&entry.path(), &to);
@@ -99,9 +110,7 @@ impl World {
             gamma: self.gamma.clone(),
         };
         copy_folder(&self.root, &world.root);
-        let mut store = world.open();
-        store.all_scripts().unwrap();
-        (world, store)
+        world
     }
 
     fn open(&self) -> ScriptStore {
@@ -247,70 +256,208 @@ const OPERATIONS: &[Operation] = &[
     },
 ];
 
+/// An operation, with the library before and after it.
+struct Trial<'a> {
+    original: &'a World,
+    operation: &'a Operation,
+    before: Library,
+    after: Library,
+    /// The texts of the versions there were.
+    kept: Vec<(ScriptId, Vec<String>)>,
+}
+
+impl<'a> Trial<'a> {
+    fn new(original: &'a World, operation: &'a Operation) -> Self {
+        let (world, mut store) = original.copy();
+        let before = world.library(&mut store);
+        let kept = [&world.alpha, &world.beta]
+            .map(|id| (id.clone(), world.versions(&mut store, id)))
+            .into();
+        (operation.run)(&world, &mut store).unwrap();
+        let after = world.library(&mut world.open());
+        assert_eq!(world.library(&mut store), after, "{}", operation.name);
+        assert_ne!(before, after);
+        Self {
+            original,
+            operation,
+            before,
+            after,
+            kept,
+        }
+    }
+
+    /// What must hold once nothing fails any more: the operation `store` tried is done or undone, and
+    /// trying again does it, once. `outcome` is `None` if the app was ended in it.
+    fn check(&self, case: &str, world: &World, store: ScriptStore, outcome: Option<&Result<()>>) {
+        let Self {
+            operation,
+            before,
+            after,
+            kept,
+            ..
+        } = self;
+        let mut store = store;
+        let found = world.library(&mut world.open());
+        if let Some(outcome) = outcome {
+            // The running app and one started now have the same library.
+            assert_eq!(world.library(&mut store), found, "{case}");
+            if !operation.several {
+                let expected = if outcome.is_ok() { after } else { before };
+                assert!(
+                    same(&found, expected),
+                    "{case}: {outcome:?} {found:#?} {expected:#?}"
+                );
+            }
+        } else {
+            store = world.open();
+        }
+        if !operation.several {
+            assert!(
+                same(&found, before) || same(&found, after),
+                "{case}: {found:#?}"
+            );
+        }
+        if found != *after {
+            let again = (operation.run)(world, &mut store);
+            assert!(again.is_ok(), "{case}: {again:?}");
+        }
+        let mut store = world.open();
+        assert_eq!(world.library(&mut store), *after, "{case}");
+        for entry in fs::read_dir(&store.meta_root).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let left = name == "pending.json" || name.ends_with(".deleted");
+            assert!(!left, "{case}: {name}");
+        }
+        for (id, texts) in kept {
+            let now = world.versions(&mut store, id);
+            let deleted = operation.name == "delete" && *id == world.alpha;
+            for text in texts {
+                assert!(deleted || now.contains(text), "{case}: a version is lost");
+            }
+            let once: HashSet<&String> = now.iter().collect();
+            assert_eq!(once.len(), now.len(), "{case}: a version is there twice");
+        }
+    }
+}
+
+fn files(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(folder).unwrap().flatten() {
+        if entry.path().is_dir() {
+            files(&entry.path(), found);
+        } else {
+            found.push(entry.path());
+        }
+    }
+}
+
+/// Every operation, a few at a time.
+fn each_operation(test: impl Fn(Trial) + Sync) {
+    let (original, _) = World::new();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(operation) = OPERATIONS.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    test(Trial::new(&original, operation));
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn an_operation_that_fails_or_is_cut_short_anywhere_is_done_or_undone() {
-    let (original, _) = World::new();
-    for operation in OPERATIONS {
-        let (before, after) = {
-            let (world, mut store) = original.copy();
-            let before = world.library(&mut store);
-            (operation.run)(&world, &mut store).unwrap();
-            let after = world.library(&mut world.open());
-            assert_eq!(world.library(&mut store), after, "{}", operation.name);
-            (before, after)
-        };
-        assert_ne!(before, after);
+    each_operation(|trial| {
         for fault in [Fault::Once, Fault::Stop] {
             for at in 0.. {
-                let case = format!("{}, step {at}, {fault:?}", operation.name);
-                assert!(at < 200, "{case}");
-                let (world, mut store) = original.copy();
-                let kept: Vec<_> = [&world.alpha, &world.beta]
-                    .map(|id| (id.clone(), world.versions(&mut store, id)))
-                    .into();
-                let (outcome, reached) = during(at, fault, || (operation.run)(&world, &mut store));
+                let case = format!("{}, step {at}, {fault:?}", trial.operation.name);
+                assert!(at < 500, "{case}");
+                let (world, mut store) = trial.original.copy();
+                let (outcome, reached) =
+                    during(at, fault, || (trial.operation.run)(&world, &mut store));
                 if !reached {
                     outcome.unwrap();
                     break;
                 }
-                let found = world.library(&mut world.open());
-                if fault == Fault::Once {
-                    // The running app and one started now have the same library.
-                    assert_eq!(world.library(&mut store), found, "{case}");
-                    if !operation.several {
-                        let expected = if outcome.is_ok() { &after } else { &before };
-                        assert!(same(&found, expected), "{case}: {outcome:?} {found:#?}");
-                    }
-                }
-                if !operation.several {
-                    assert!(
-                        same(&found, &before) || same(&found, &after),
-                        "{case}: {found:#?}"
-                    );
-                }
-                // Trying again does it, once.
-                let mut store = if fault == Fault::Once {
-                    store
-                } else {
-                    world.open()
-                };
-                if found != after {
-                    let again = (operation.run)(&world, &mut store);
-                    assert!(again.is_ok(), "{case}: {again:?}");
-                }
-                let mut store = world.open();
-                assert_eq!(world.library(&mut store), after, "{case}");
-                assert!(!store.meta_root.join("pending.json").exists(), "{case}");
-                for (id, texts) in kept {
-                    let now = world.versions(&mut store, &id);
-                    let deleted = operation.name == "delete" && id == world.alpha;
-                    for text in &texts {
-                        assert!(deleted || now.contains(text), "{case}: a version is lost");
-                    }
-                    let once: HashSet<&String> = now.iter().collect();
-                    assert_eq!(once.len(), now.len(), "{case}: a version is there twice");
-                }
+                let outcome = (fault == Fault::Once).then_some(&outcome);
+                trial.check(&case, &world, store, outcome);
             }
         }
-    }
+    });
+}
+
+/// The app was ended in an operation, and at the next start something cannot be read or written for a
+/// moment.
+#[test]
+fn an_operation_cut_short_is_done_or_undone_though_the_next_start_fails_anywhere() {
+    each_operation(|trial| {
+        let mut seen = HashSet::new();
+        for at in 0.. {
+            let (cut, mut store) = trial.original.copy();
+            let (_, reached) = during(at, Fault::Stop, || (trial.operation.run)(&cut, &mut store));
+            if !reached {
+                break;
+            }
+            if !cut.root.join("ScriptMetadata/pending.json").exists() {
+                continue;
+            }
+            // Ended a reading later, it is the same library, but for ids and times.
+            let mut state = Vec::new();
+            files(&cut.root, &mut state);
+            let mut state: Vec<_> = state
+                .iter()
+                .filter(|file| file.extension().is_none_or(|end| end != "tmp"))
+                .map(|file| (file.as_os_str().len(), fs::metadata(file).unwrap().len()))
+                .collect();
+            state.sort_unstable();
+            if !seen.insert(state) {
+                continue;
+            }
+            for start in 0.. {
+                let name = trial.operation.name;
+                let case = format!("{name}, ended at step {at}, start fails at {start}");
+                assert!(start < 500, "{case}");
+                let world = cut.copy_unread();
+                let mut store = world.open();
+                let (_, reached) = during(start, Fault::Once, || store.all_scripts().map(drop));
+                if !reached {
+                    break;
+                }
+                trial.check(&case, &world, store, None);
+            }
+        }
+    });
+}
+
+/// Another program has one of the files open: for itself alone, or letting others read it.
+#[cfg(windows)]
+#[test]
+fn an_operation_with_any_file_in_use_is_done_or_undone_and_blocks_nothing_after() {
+    use std::os::windows::fs::OpenOptionsExt;
+    each_operation(|trial| {
+        let mut held = Vec::new();
+        files(&trial.original.root, &mut held);
+        for path in held {
+            let path = path.strip_prefix(&trial.original.root).unwrap();
+            for share in [0, 1] {
+                let case = format!("{}, {path:?} shared {share}", trial.operation.name);
+                let (world, mut store) = trial.original.copy();
+                let mut file = fs::OpenOptions::new();
+                let file = file.read(true).share_mode(share);
+                let file = file.open(world.root.join(path)).unwrap();
+                let outcome = (trial.operation.run)(&world, &mut store);
+                // Looking does no harm, whoever does.
+                let _ = store.all_scripts();
+                let _ = world.open().all_scripts();
+                // What is in use of one script is in the way of no other.
+                if path.parent() != Some(Path::new("ScriptMetadata")) {
+                    let made = store.create("Unrelated", ScriptType::Indicator, None, false);
+                    let made = made.unwrap_or_else(|error| panic!("{case}: {error}"));
+                    store.delete(&made.id).unwrap();
+                }
+                drop(file);
+                trial.check(&case, &world, store, Some(&outcome));
+            }
+        }
+    });
 }

@@ -178,8 +178,8 @@ impl ScriptStore {
     fn apply(&self, pending: &Pending, names: &mut HashMap<ScriptId, String>) -> Result<Outcome> {
         // Names exactly as they are spelt: `exists` ignores case.
         let mut files: HashSet<String> = HashSet::new();
-        for entry in fs::read_dir(&self.scripts_dir)? {
-            files.extend(file_name_of(&entry?.path()));
+        for entry in disk::list(&self.scripts_dir)? {
+            files.extend(file_name_of(&entry.path()));
         }
         let id = &pending.id;
         let current = names.get(id) == pending.was.as_ref();
@@ -253,11 +253,7 @@ impl ScriptStore {
 
     /// Tries again to remove what [`Self::clear`] could not, unless its script came back since.
     pub(super) fn clear_leftovers(&self, names: &HashMap<ScriptId, String>) {
-        for entry in fs::read_dir(&self.meta_root)
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
+        for entry in disk::list(&self.meta_root).into_iter().flatten() {
             let mark = entry.file_name().to_string_lossy().into_owned();
             match mark.strip_suffix(DELETED) {
                 None | Some("") => {}
