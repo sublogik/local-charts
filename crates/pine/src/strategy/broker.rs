@@ -5,6 +5,7 @@ use super::{OpenTrade, StrategyReport, StrategySettings, Trade};
 use crate::runtime::rewind::{Log, Point};
 use local_charts_market_core::Kline;
 use local_charts_market_core::market::bucket::Grid;
+use std::collections::{HashMap, HashSet};
 
 pub const EPSILON: f64 = 1e-12;
 const MAX_FILLS_PER_SEGMENT: usize = 64;
@@ -117,6 +118,16 @@ struct CloseFill<'a> {
     exit_comment: &'a str,
 }
 
+/// Summary of the `earlier` and `later` market orders in the same fill batch needed by
+/// [`close_trade_with_summary`].
+struct CloseSummary {
+    bought_later: f64,
+    sold_before: bool,
+    took_entry: bool,
+    took_order: bool,
+    adding: f64,
+}
+
 /// What a waiting `close` or `close_all` of the `is_long` side trades where `held` of that side
 /// is open and `opposite` of the other. It closes what it can of the size it was placed with.
 /// Where the fills `earlier` have taken the rest, it opens the other side by as much as the
@@ -133,9 +144,6 @@ fn close_trade(
     let Some(is_long) = order.covered_side else {
         return (0.0, 0.0);
     };
-    let asked = order.quantity.unwrap_or(held);
-    // Where calls made before it have left only what calls made after it bought, it sells
-    // nothing, but under `ANY`.
     let bought_later: f64 = earlier
         .iter()
         .filter(|earlier| earlier.kind.is_entry_like() && earlier.is_long == is_long)
@@ -149,38 +157,11 @@ fn close_trade(
                 _ => earlier.kind.is_entry_like() && earlier.is_long != is_long,
             }
     });
-    let held = if !any && sold_before && bought_later > 0.0 && held <= bought_later + EPSILON {
-        0.0
-    } else {
-        held
-    };
-    // Under `ANY` a `close_all` takes all that is held as it fills, what was bought after the
-    // call too.
-    let closing = if any && order.kind == OrderKind::CloseAll {
-        held
-    } else {
-        asked.min(held)
-    };
-    let left = (asked - closing).max(0.0);
     let took = |kind: OrderKind| {
         earlier
             .iter()
             .any(|order| order.kind == kind && order.is_long != is_long)
     };
-    // With the side already gone, a reversing entry having taken it leaves nothing to open. A
-    // `close_all` opens nothing either once a reversal or an order has taken a position of
-    // several entries, though it does for a position of one.
-    let gone = held <= EPSILON
-        && match order.kind {
-            OrderKind::CloseAll => {
-                entries > 1 && (took(OrderKind::Entry) || took(OrderKind::Order))
-            }
-            _ => took(OrderKind::Entry),
-        };
-    // `ANY` matches a `close` to its own entry's trades and opens nothing.
-    if gone || any && order.kind == OrderKind::Close {
-        return (closing, 0.0);
-    }
     let adding: f64 = later
         .iter()
         .filter(|later| later.kind.is_entry_like() && later.is_long == is_long)
@@ -193,7 +174,280 @@ fn close_trade(
             _ => later.quantity,
         })
         .sum();
-    (closing, left.min(adding))
+    close_trade_with_summary(
+        order,
+        held,
+        entries,
+        CloseSummary {
+            bought_later,
+            sold_before,
+            took_entry: took(OrderKind::Entry),
+            took_order: took(OrderKind::Order),
+            adding,
+        },
+        any,
+    )
+}
+
+fn close_trade_with_summary(
+    order: &Order,
+    held: f64,
+    entries: usize,
+    summary: CloseSummary,
+    any: bool,
+) -> (f64, f64) {
+    if order.covered_side.is_none() {
+        return (0.0, 0.0);
+    }
+    let asked = order.quantity.unwrap_or(held);
+    // Where calls made before it have left only what calls made after it bought, it sells
+    // nothing, but under `ANY`.
+    let held = if !any
+        && summary.sold_before
+        && summary.bought_later > 0.0
+        && held <= summary.bought_later + EPSILON
+    {
+        0.0
+    } else {
+        held
+    };
+    // Under `ANY` a `close_all` takes all that is held as it fills, what was bought after the
+    // call too.
+    let closing = if any && order.kind == OrderKind::CloseAll {
+        held
+    } else {
+        asked.min(held)
+    };
+    let left = (asked - closing).max(0.0);
+    // With the side already gone, a reversing entry having taken it leaves nothing to open. A
+    // `close_all` opens nothing either once a reversal or an order has taken a position of
+    // several entries, though it does for a position of one.
+    let gone = held <= EPSILON
+        && match order.kind {
+            OrderKind::CloseAll => entries > 1 && (summary.took_entry || summary.took_order),
+            _ => summary.took_entry,
+        };
+    // `ANY` matches a `close` to its own entry's trades and opens nothing.
+    if gone || any && order.kind == OrderKind::Close {
+        return (closing, 0.0);
+    }
+    (closing, left.min(summary.adding))
+}
+
+/// Incremental tracker for `earlier` and `later` orders during a single [`Broker::fill_market_orders`]
+/// batch so each `Close`/`CloseAll` runs in O(log N) instead of rescanning the batch.
+struct MarketBatchSummary {
+    /// Executed entry-like orders per side (`usize::from(is_long)`): `(called, qty + reversal)`.
+    earlier_entries: [Vec<(usize, f64)>; 2],
+    /// Lazily sorted suffix sums of `earlier_entries` by `called` ascending.
+    earlier_suffix: [Option<Vec<(usize, f64)>>; 2],
+    /// Minimum sequence of an executed order that sells each side.
+    min_sell_seq: [Option<usize>; 2],
+    took_entry: [bool; 2],
+    took_order: [bool; 2],
+    /// Whether the cached `later` tables for each side need rebuilding from remaining orders.
+    later_dirty: [bool; 2],
+    /// Prefix sums of remaining `OrderKind::Entry` quantities per side, sorted by `sequence`.
+    later_entries: [Vec<(usize, f64)>; 2],
+    /// Remaining `OrderKind::Order` `(sequence, quantity, prefix_sum_at_zero_opposite)` per side.
+    later_orders: [Vec<(usize, f64, f64)>; 2],
+}
+
+impl MarketBatchSummary {
+    fn new() -> Self {
+        Self {
+            earlier_entries: [Vec::new(), Vec::new()],
+            earlier_suffix: [None, None],
+            min_sell_seq: [None, None],
+            took_entry: [false, false],
+            took_order: [false, false],
+            later_dirty: [true, true],
+            later_entries: [Vec::new(), Vec::new()],
+            later_orders: [Vec::new(), Vec::new()],
+        }
+    }
+
+    fn mark_later_dirty(&mut self, is_long: bool) {
+        self.later_dirty[usize::from(is_long)] = true;
+    }
+
+    fn record_executed(&mut self, order: &Order) {
+        match order.kind {
+            OrderKind::Entry | OrderKind::Order => {
+                let side = usize::from(order.is_long);
+                let opposite = usize::from(!order.is_long);
+                self.earlier_entries[side]
+                    .push((order.called, order.quantity.unwrap_or(0.0) + order.reversal));
+                self.earlier_suffix[side] = None;
+                self.min_sell_seq[opposite] = Some(
+                    self.min_sell_seq[opposite]
+                        .map_or(order.sequence, |seq| seq.min(order.sequence)),
+                );
+                if order.kind == OrderKind::Entry {
+                    self.took_entry[side] = true;
+                } else {
+                    self.took_order[side] = true;
+                }
+                self.later_dirty[side] = true;
+            }
+            OrderKind::Close | OrderKind::CloseAll => {
+                if let Some(covered) = order.covered_side {
+                    let side = usize::from(covered);
+                    self.min_sell_seq[side] = Some(
+                        self.min_sell_seq[side]
+                            .map_or(order.sequence, |seq| seq.min(order.sequence)),
+                    );
+                }
+            }
+            OrderKind::Exit => {}
+        }
+    }
+
+    fn bought_later(&mut self, is_long: bool, called: usize) -> f64 {
+        let side = usize::from(is_long);
+        if self.earlier_entries[side].is_empty() {
+            return 0.0;
+        }
+        let suffix = self.earlier_suffix[side].get_or_insert_with(|| {
+            let mut items = self.earlier_entries[side].clone();
+            items.sort_by_key(|&(c, _)| c);
+            let mut running = 0.0;
+            for item in items.iter_mut().rev() {
+                running += item.1;
+                item.1 = running;
+            }
+            items
+        });
+        let pos = suffix.partition_point(|&(c, _)| c <= called);
+        suffix.get(pos).map_or(0.0, |&(_, total)| total)
+    }
+
+    fn adding(
+        &mut self,
+        is_long: bool,
+        sequence: usize,
+        opposite: f64,
+        remaining: &[Option<Order>],
+    ) -> f64 {
+        let side = usize::from(is_long);
+        if self.later_dirty[side] {
+            self.later_entries[side].clear();
+            self.later_orders[side].clear();
+            let mut entry_sum = 0.0;
+            let mut order_sum = 0.0;
+            for later in remaining.iter().flatten() {
+                if !later.kind.is_entry_like() || later.is_long != is_long {
+                    continue;
+                }
+                let Some(quantity) = later.quantity else {
+                    continue;
+                };
+                if later.kind == OrderKind::Order {
+                    order_sum += quantity;
+                    self.later_orders[side].push((later.sequence, quantity, order_sum));
+                } else {
+                    entry_sum += quantity;
+                    self.later_entries[side].push((later.sequence, entry_sum));
+                }
+            }
+            self.later_dirty[side] = false;
+        }
+        let mut total = 0.0;
+        let entries = &self.later_entries[side];
+        let entry_pos = entries.partition_point(|&(seq, _)| seq < sequence);
+        if entry_pos > 0 {
+            total += entries[entry_pos - 1].1;
+        }
+        let orders = &self.later_orders[side];
+        let order_pos = orders.partition_point(|&(seq, _, _)| seq < sequence);
+        if order_pos > 0 {
+            if opposite <= EPSILON {
+                total += orders[order_pos - 1].2;
+            } else {
+                total += orders[..order_pos]
+                    .iter()
+                    .map(|&(_, quantity, _)| (quantity - opposite).max(0.0))
+                    .sum::<f64>();
+            }
+        }
+        total
+    }
+
+    fn summarize(
+        &mut self,
+        order: &Order,
+        opposite: f64,
+        remaining: &[Option<Order>],
+    ) -> CloseSummary {
+        let Some(is_long) = order.covered_side else {
+            return CloseSummary {
+                bought_later: 0.0,
+                sold_before: false,
+                took_entry: false,
+                took_order: false,
+                adding: 0.0,
+            };
+        };
+        let side = usize::from(is_long);
+        let opp = usize::from(!is_long);
+        CloseSummary {
+            bought_later: self.bought_later(is_long, order.called),
+            sold_before: self.min_sell_seq[side].is_some_and(|seq| seq < order.sequence),
+            took_entry: self.took_entry[opp],
+            took_order: self.took_order[opp],
+            adding: self.adding(is_long, order.sequence, opposite, remaining),
+        }
+    }
+}
+
+/// Applies `order`'s OCA Cancel/Reduce effect to subsequent pending market orders during
+/// projection.
+fn apply_projected_oca(
+    order: &Order,
+    traded: f64,
+    remaining: &[&Order],
+    cancelled: &mut HashSet<usize>,
+    reduced: &mut HashMap<usize, f64>,
+) {
+    let Some((name, kind)) = order.oca.as_ref() else {
+        return;
+    };
+    for &other in remaining {
+        if cancelled.contains(&other.sequence)
+            || !other.kind.is_entry_like()
+            || !other.oca.as_ref().is_some_and(|(n, _)| n == name)
+        {
+            continue;
+        }
+        match kind {
+            OcaKind::Cancel => {
+                cancelled.insert(other.sequence);
+                reduced.remove(&other.sequence);
+            }
+            OcaKind::Reduce => {
+                let current = reduced
+                    .get(&other.sequence)
+                    .copied()
+                    .or(other.quantity)
+                    .unwrap_or(0.0);
+                let left = current - traded;
+                if left <= EPSILON {
+                    cancelled.insert(other.sequence);
+                    reduced.remove(&other.sequence);
+                } else {
+                    reduced.insert(other.sequence, left);
+                }
+            }
+        }
+    }
+}
+
+fn with_projected_quantity(order: &Order, reduced: &HashMap<usize, f64>) -> Order {
+    let mut copy = order.clone();
+    if let Some(&quantity) = reduced.get(&order.sequence) {
+        copy.quantity = Some(quantity);
+    }
+    copy
 }
 
 /// Takes `quantity` out of `lots` as a close does: from the entries `closing` names, and what they
@@ -933,41 +1187,97 @@ impl Broker {
         let mut market = self.market_orders();
         market.retain(|order| !(order.kind.is_entry_like() && replaced == Some(order.id.as_str())));
         let entries = self.lots.len();
+        let mut cancelled = HashSet::new();
+        let mut reduced = HashMap::new();
+        let mut executed: Vec<&Order> = Vec::with_capacity(market.len());
         for (index, &order) in market.iter().enumerate() {
-            let quantity = order.quantity.unwrap_or(0.0);
+            if cancelled.contains(&order.sequence) {
+                continue;
+            }
+            let quantity = reduced
+                .get(&order.sequence)
+                .copied()
+                .or(order.quantity)
+                .unwrap_or(0.0);
             match order.kind {
                 OrderKind::Entry => {
                     let forbidden = self
                         .risk
                         .allowed_direction
                         .is_some_and(|long| long != order.is_long);
-                    if forbidden {
-                        if book.opposite(order.is_long) > EPSILON {
+                    let traded = if forbidden {
+                        let closing = book.opposite(order.is_long);
+                        if closing > EPSILON {
                             book.clear();
+                            closing
+                        } else {
+                            0.0
                         }
                     } else {
                         let traded = self.will_trade(order, book.position(), quantity);
                         book.trade(order.is_long, &order.id, traded);
+                        traded
+                    };
+                    if traded > EPSILON {
+                        apply_projected_oca(
+                            order,
+                            traded,
+                            &market[index + 1..],
+                            &mut cancelled,
+                            &mut reduced,
+                        );
                     }
                 }
                 OrderKind::Order => {
                     let traded = self.will_trade(order, book.position(), quantity);
                     book.trade(order.is_long, &order.id, traded);
+                    if traded > EPSILON {
+                        apply_projected_oca(
+                            order,
+                            traded,
+                            &market[index + 1..],
+                            &mut cancelled,
+                            &mut reduced,
+                        );
+                    }
                 }
                 OrderKind::Close | OrderKind::CloseAll => {
                     let Some(is_long) = order.covered_side else {
                         continue;
                     };
                     let any = self.settings.close_any_entry;
-                    let (closing, opening) = close_trade(
-                        order,
-                        book.held(is_long),
-                        book.held(!is_long),
-                        entries,
-                        &market[..index],
-                        &market[index + 1..],
-                        any,
-                    );
+                    let (closing, opening) = if cancelled.is_empty() && reduced.is_empty() {
+                        close_trade(
+                            order,
+                            book.held(is_long),
+                            book.held(!is_long),
+                            entries,
+                            &executed,
+                            &market[index + 1..],
+                            any,
+                        )
+                    } else {
+                        let earlier_owned: Vec<Order> = executed
+                            .iter()
+                            .map(|&o| with_projected_quantity(o, &reduced))
+                            .collect();
+                        let later_owned: Vec<Order> = market[index + 1..]
+                            .iter()
+                            .filter(|o| !cancelled.contains(&o.sequence))
+                            .map(|&o| with_projected_quantity(o, &reduced))
+                            .collect();
+                        let earlier_refs: Vec<&Order> = earlier_owned.iter().collect();
+                        let later_refs: Vec<&Order> = later_owned.iter().collect();
+                        close_trade(
+                            order,
+                            book.held(is_long),
+                            book.held(!is_long),
+                            entries,
+                            &earlier_refs,
+                            &later_refs,
+                            any,
+                        )
+                    };
                     if closing > EPSILON {
                         let closed = (order.kind == OrderKind::Close).then_some(order.id.as_str());
                         book.take(closing, closed.filter(|_| any), closed);
@@ -978,6 +1288,7 @@ impl Broker {
                 }
                 OrderKind::Exit => {}
             }
+            executed.push(order);
         }
         book
     }
@@ -1083,8 +1394,18 @@ impl Broker {
         let (mut bought, mut sold, mut ordered) = (0.0, 0.0, 0.0);
         // The turn of the latest reversal that nothing bought back after.
         let mut reversed = None::<usize>;
-        for order in self.market_orders() {
-            let own = order.quantity.unwrap_or(0.0);
+        let market = self.market_orders();
+        let mut cancelled = HashSet::new();
+        let mut reduced = HashMap::new();
+        for (index, &order) in market.iter().enumerate() {
+            if cancelled.contains(&order.sequence) {
+                continue;
+            }
+            let own = reduced
+                .get(&order.sequence)
+                .copied()
+                .or(order.quantity)
+                .unwrap_or(0.0);
             match order.kind {
                 OrderKind::Entry | OrderKind::Order => {
                     let traded = self.will_trade(order, position, own);
@@ -1098,6 +1419,15 @@ impl Broker {
                             reversed = reversed.max(Some(order.sequence));
                         }
                     }
+                    if traded > EPSILON {
+                        apply_projected_oca(
+                            order,
+                            traded,
+                            &market[index + 1..],
+                            &mut cancelled,
+                            &mut reduced,
+                        );
+                    }
                 }
                 OrderKind::Close if order.covered_side == Some(is_long) => sold += own,
                 _ => {}
@@ -1107,8 +1437,9 @@ impl Broker {
         if whole - sold <= EPSILON
             && (self.lots.len() > 1
                 || reversed.is_some_and(|reversal| {
-                    !self.market_orders().iter().any(|order| {
-                        order.kind.is_entry_like()
+                    !market.iter().any(|order| {
+                        !cancelled.contains(&order.sequence)
+                            && order.kind.is_entry_like()
                             && order.is_long == is_long
                             && order.sequence > reversal
                     })
@@ -1129,26 +1460,64 @@ impl Broker {
     /// leave whole, by number.
     fn uses_up_an_entry(&self, is_long: bool) -> Option<Vec<usize>> {
         let waiting = self.market_orders();
-        // An entry cut to no whole contract adds none.
-        let adds = |order: &&Order| {
-            order.kind.is_entry_like()
-                && order.is_long == is_long
-                && order.quantity.unwrap_or(0.0) > EPSILON
-        };
-        if waiting.iter().any(adds) {
-            return None;
-        }
         let mut lots = self.lots.clone();
-        for order in waiting {
-            let closing = match order.kind {
+        let mut cancelled = HashSet::new();
+        let mut reduced = HashMap::new();
+        for (index, &order) in waiting.iter().enumerate() {
+            if cancelled.contains(&order.sequence) {
+                continue;
+            }
+            let own = reduced
+                .get(&order.sequence)
+                .copied()
+                .or(order.quantity)
+                .unwrap_or(0.0);
+            // An entry cut to no whole contract adds none; a cancelled one does not either.
+            if order.kind.is_entry_like() && order.is_long == is_long && own > EPSILON {
+                return None;
+            }
+            let held: f64 = lots.iter().map(|lot| lot.quantity).sum();
+            let position = if is_long { held } else { -held };
+            match order.kind {
                 OrderKind::Close if order.covered_side == Some(is_long) => {
-                    Closing::Entry(&order.id)
+                    spend_lots(&mut lots, Closing::Entry(&order.id), own);
                 }
                 // None adds, so each takes from the position.
-                OrderKind::Order => Closing::Oldest,
-                _ => continue,
-            };
-            spend_lots(&mut lots, closing, order.quantity.unwrap_or(0.0));
+                OrderKind::Order => {
+                    let traded = self.will_trade(order, position, own);
+                    spend_lots(&mut lots, Closing::Oldest, own);
+                    if traded > EPSILON {
+                        apply_projected_oca(
+                            order,
+                            traded,
+                            &waiting[index + 1..],
+                            &mut cancelled,
+                            &mut reduced,
+                        );
+                    }
+                }
+                OrderKind::Entry => {
+                    let forbidden = self
+                        .risk
+                        .allowed_direction
+                        .is_some_and(|long| long != order.is_long);
+                    let traded = if forbidden {
+                        if order.is_long != is_long { held } else { 0.0 }
+                    } else {
+                        self.will_trade(order, position, own)
+                    };
+                    if traded > EPSILON {
+                        apply_projected_oca(
+                            order,
+                            traded,
+                            &waiting[index + 1..],
+                            &mut cancelled,
+                            &mut reduced,
+                        );
+                    }
+                }
+                _ => {}
+            }
         }
         if !lots.iter().any(|lot| lot.quantity <= EPSILON) {
             return None;
@@ -1406,49 +1775,117 @@ impl Broker {
     }
 
     fn fill_market_orders(&mut self, price: f64, passed: bool, context: &BarContext) {
-        let plan: Vec<(usize, bool)> = self
-            .market_orders()
-            .into_iter()
-            .map(|order| (order.sequence, order.buys()))
-            .collect();
-        if plan.is_empty() {
+        if !self.orders.iter().any(Order::is_market) {
             return;
         }
+        let (mut raw_market, non_market): (Vec<Order>, Vec<Order>) =
+            std::mem::take(&mut self.orders)
+                .into_iter()
+                .partition(Order::is_market);
+        self.orders = non_market;
+        raw_market.sort_by_key(|order| (!order.buys(), order.sequence));
+        let mut oca_groups: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, order) in raw_market.iter().enumerate() {
+            if order.kind.is_entry_like()
+                && let Some((name, _)) = order.oca.as_ref()
+            {
+                oca_groups.entry(name.clone()).or_default().push(index);
+            }
+        }
+        let mut market: Vec<Option<Order>> = raw_market.into_iter().map(Some).collect();
         // What the position was made of before any of them filled.
         let entries = self.lots.len();
         let mut ran_buy_stops = false;
-        let mut executed: Vec<Order> = Vec::with_capacity(plan.len());
-        for (index, &(sequence, buys)) in plan.iter().enumerate() {
-            if passed && !ran_buy_stops && !buys {
-                ran_buy_stops = true;
-                self.fill_between(price, price, true, context);
-            }
-            let Some(pos) = self
-                .orders
-                .iter()
-                .position(|order| order.sequence == sequence)
-            else {
+        let mut batch = MarketBatchSummary::new();
+        for index in 0..market.len() {
+            let Some(buys) = market[index].as_ref().map(Order::buys) else {
                 continue;
             };
-            let order = self.orders.remove(pos);
+            if passed && !ran_buy_stops && !buys {
+                ran_buy_stops = true;
+                // Park remaining OCA entry-like market orders in `self.orders` so a passed buy
+                // stop filling in `fill_between` can cancel or reduce them via `apply_oca`.
+                let mut parked: HashMap<usize, usize> = HashMap::new();
+                for (slot, item) in market.iter_mut().enumerate().skip(index) {
+                    if item
+                        .as_ref()
+                        .is_some_and(|o| o.kind.is_entry_like() && o.oca.is_some())
+                        && let Some(o) = item.take()
+                    {
+                        parked.insert(o.sequence, slot);
+                        self.orders.push(o);
+                    }
+                }
+                self.fill_between(price, price, true, context);
+                if !parked.is_empty() {
+                    let mut kept = Vec::with_capacity(self.orders.len());
+                    for o in std::mem::take(&mut self.orders) {
+                        if let Some(&slot) = parked.get(&o.sequence) {
+                            market[slot] = Some(o);
+                        } else {
+                            kept.push(o);
+                        }
+                    }
+                    self.orders = kept;
+                    batch.mark_later_dirty(false);
+                    batch.mark_later_dirty(true);
+                }
+            }
+            let Some(order) = market[index].take() else {
+                continue;
+            };
             match order.kind {
                 OrderKind::Entry | OrderKind::Order => {
-                    self.execute_entry(order.clone(), price, true, context);
+                    let oca = order.oca.clone();
+                    batch.record_executed(&order);
+                    if let Some((filled, fill_price)) =
+                        self.execute_entry(order, price, true, context)
+                        && let Some((name, kind)) = oca.as_ref()
+                        && let Some(members) = oca_groups.get(name)
+                    {
+                        for &other_idx in members {
+                            if other_idx <= index {
+                                continue;
+                            }
+                            let Some(other) = market[other_idx].as_mut() else {
+                                continue;
+                            };
+                            let other_side = other.is_long;
+                            match kind {
+                                OcaKind::Cancel => {
+                                    market[other_idx] = None;
+                                }
+                                OcaKind::Reduce => {
+                                    let qty = other
+                                        .quantity
+                                        .unwrap_or_else(|| self.default_quantity(fill_price));
+                                    let left = qty - filled;
+                                    if left <= EPSILON {
+                                        market[other_idx] = None;
+                                    } else {
+                                        other.quantity = Some(left);
+                                    }
+                                }
+                            }
+                            batch.mark_later_dirty(other_side);
+                        }
+                    }
                 }
                 OrderKind::Close | OrderKind::CloseAll => {
-                    let earlier: Vec<&Order> = executed.iter().collect();
-                    let remaining: Vec<Order> = plan[index + 1..]
-                        .iter()
-                        .filter_map(|(seq, _)| {
-                            self.orders.iter().find(|o| o.sequence == *seq).cloned()
-                        })
-                        .collect();
-                    let later: Vec<&Order> = remaining.iter().collect();
-                    self.execute_close(&order, price, entries, &earlier, &later, context);
+                    let opposite = order.covered_side.map_or(0.0, |is_long| {
+                        let position = self.position_size();
+                        if (position > 0.0) == is_long {
+                            0.0
+                        } else {
+                            position.abs()
+                        }
+                    });
+                    let summary = batch.summarize(&order, opposite, &market[index + 1..]);
+                    self.execute_close_with_summary(&order, price, entries, summary, context);
+                    batch.record_executed(&order);
                 }
                 OrderKind::Exit => {}
             }
-            executed.push(order);
             self.note_shortfall(price);
             // After each fill: an entry closed here and opened again by a later order of the batch
             // is a new one, which the old exit must not see.
@@ -1739,7 +2176,7 @@ impl Broker {
         raw_price: f64,
         use_slippage: bool,
         context: &BarContext,
-    ) {
+    ) -> Option<(f64, f64)> {
         let price = if use_slippage {
             self.slipped(raw_price, order.is_long, context.mintick)
         } else {
@@ -1785,6 +2222,7 @@ impl Broker {
                 {
                     self.note_fill();
                     self.apply_oca(&order, filled, price);
+                    return Some((filled, price));
                 }
             }
             OrderKind::Order => {
@@ -1797,10 +2235,12 @@ impl Broker {
                 {
                     self.note_fill();
                     self.apply_oca(&order, filled, price);
+                    return Some((filled, price));
                 }
             }
             OrderKind::Exit | OrderKind::Close | OrderKind::CloseAll => {}
         }
+        None
     }
 
     /// Fills an entry order: `closing` of the other side, then `opening` on its own side. `own`
@@ -1945,6 +2385,40 @@ impl Broker {
         };
         let any = self.settings.close_any_entry;
         let (closing, opening) = close_trade(order, held, opposite, entries, earlier, later, any);
+        self.apply_close_fill(order, is_long, price, closing, opening, context);
+    }
+
+    fn execute_close_with_summary(
+        &mut self,
+        order: &Order,
+        price: f64,
+        entries: usize,
+        summary: CloseSummary,
+        context: &BarContext,
+    ) {
+        let Some(is_long) = order.covered_side else {
+            return;
+        };
+        let position = self.position_size();
+        let held = if (position > 0.0) == is_long {
+            position.abs()
+        } else {
+            0.0
+        };
+        let any = self.settings.close_any_entry;
+        let (closing, opening) = close_trade_with_summary(order, held, entries, summary, any);
+        self.apply_close_fill(order, is_long, price, closing, opening, context);
+    }
+
+    fn apply_close_fill(
+        &mut self,
+        order: &Order,
+        is_long: bool,
+        price: f64,
+        closing: f64,
+        opening: f64,
+        context: &BarContext,
+    ) {
         let price = self.slipped(price, !is_long, context.mintick);
         let close_id;
         let (spent, exit_id) = if order.kind == OrderKind::Close {
@@ -2973,6 +3447,130 @@ mod tests {
         step(&mut broker, bar(96.0, 97.0, 89.0, 90.0), 1);
         let held: f64 = broker.open_trades.iter().map(|t| t.quantity).sum();
         assert_eq!(held, 8.0, "5 and then the 3 B had left");
+        assert!(broker.orders.is_empty());
+    }
+
+    #[test]
+    fn lane_f_probe_oca_cancel_does_not_inflate_an_unrelated_market_reversal() {
+        let mut broker = Broker::new(roomy());
+        broker.risk.max_position_size = Some(2.0);
+        for id in ["A", "B"] {
+            let mut buy = order(OrderKind::Entry, id, true, Some(1.0));
+            buy.oca = oca("g", OcaKind::Cancel);
+            broker.place(buy);
+        }
+        broker.place(order(OrderKind::Entry, "C", false, Some(2.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(
+            broker.position_size(),
+            -2.0,
+            "the short entry must not open the cancelled buy's reversal above the two-contract cap"
+        );
+    }
+
+    #[test]
+    fn oca_reduce_and_order_kind_project_exact_reversals_and_caps() {
+        // OCA Reduce: A (2) reduces B (5) to 3, C (2) is fully used up -> net long 5.
+        // Subsequent short D (2) reverses 5 and ends short 2 under max_position_size = 2.
+        let mut broker = Broker::new(StrategySettings {
+            pyramiding: 4,
+            ..roomy()
+        });
+        broker.risk.max_position_size = Some(2.0);
+        let mut a = order(OrderKind::Entry, "A", true, Some(2.0));
+        a.oca = oca("g", OcaKind::Reduce);
+        let mut b = order(OrderKind::Entry, "B", true, Some(2.0));
+        b.oca = oca("g", OcaKind::Reduce);
+        broker.place(a);
+        broker.place(b);
+        broker.place(order(OrderKind::Entry, "D", false, Some(2.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), -2.0);
+
+        // Partial OCA Reduce: A (2) + B (5) in one group with cap 5 -> A fills 2, B fills 3,
+        // short D (2) reverses 5 and ends at -2.
+        let mut broker = Broker::new(StrategySettings {
+            pyramiding: 4,
+            ..roomy()
+        });
+        broker.risk.max_position_size = Some(5.0);
+        let mut a = order(OrderKind::Entry, "A", true, Some(2.0));
+        a.oca = oca("g", OcaKind::Reduce);
+        let mut b = order(OrderKind::Entry, "B", true, Some(5.0));
+        b.oca = oca("g", OcaKind::Reduce);
+        broker.place(a);
+        broker.place(b);
+        broker.place(order(OrderKind::Entry, "D", false, Some(2.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), -2.0);
+
+        // OrderKind::Order in OCA Cancel cancels subsequent entry in projection too.
+        let mut broker = Broker::new(roomy());
+        broker.risk.max_position_size = Some(2.0);
+        let mut a = order(OrderKind::Order, "A", true, Some(1.0));
+        a.oca = oca("g", OcaKind::Cancel);
+        let mut b = order(OrderKind::Entry, "B", true, Some(1.0));
+        b.oca = oca("g", OcaKind::Cancel);
+        broker.place(a);
+        broker.place(b);
+        broker.place(order(OrderKind::Entry, "C", false, Some(2.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), -2.0);
+
+        // Replacing an OCA order omits the replaced order from `projected(Some(id))`.
+        let mut broker = Broker::new(StrategySettings {
+            pyramiding: 4,
+            ..roomy()
+        });
+        broker.risk.max_position_size = Some(2.0);
+        let mut a1 = order(OrderKind::Entry, "A", true, Some(2.0));
+        a1.oca = oca("g", OcaKind::Cancel);
+        let mut b = order(OrderKind::Entry, "B", true, Some(1.0));
+        b.oca = oca("g", OcaKind::Cancel);
+        let mut a2 = order(OrderKind::Entry, "A", true, Some(1.0));
+        a2.oca = oca("g", OcaKind::Cancel);
+        broker.place(a1);
+        broker.place(b);
+        broker.place(a2);
+        broker.place(order(OrderKind::Entry, "C", false, Some(2.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), -2.0);
+
+        // `uses_up_an_entry` must respect OCA Cancel: two short `OrderKind::Order` of qty 1 in
+        // one OCA Cancel group against long 2 leave 1 open, so `close_all` must not be dropped.
+        let mut broker = Broker::new(roomy());
+        broker.place(order(OrderKind::Entry, "L", true, Some(2.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), 2.0);
+        for id in ["S1", "S2"] {
+            let mut sell = order(OrderKind::Order, id, false, Some(1.0));
+            sell.oca = oca("g", OcaKind::Cancel);
+            broker.place(sell);
+        }
+        broker.place(order(OrderKind::CloseAll, CLOSE_POSITION, false, None));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 1);
+        assert_eq!(
+            broker.position_size(),
+            0.0,
+            "close_all must still close the contract left after the second OCA order is cancelled"
+        );
+    }
+
+    #[test]
+    fn fill_market_orders_handles_many_same_bar_closes_linearly() {
+        let mut broker = Broker::new(StrategySettings {
+            pyramiding: 500,
+            ..roomy()
+        });
+        broker.place(order(OrderKind::Entry, "L", true, Some(500.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), 500.0);
+
+        for _ in 0..500 {
+            broker.place(order(OrderKind::Close, "L", true, Some(1.0)));
+        }
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 1);
+        assert_eq!(broker.position_size(), 0.0);
         assert!(broker.orders.is_empty());
     }
 
