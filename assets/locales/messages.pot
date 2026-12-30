@@ -13834,7 +13834,15 @@ msgid "Line {line}: the fee is not a number of zero or more."
 msgstr ""
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: the fee must be in {currency}, the currency of the price."
+msgstr ""
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: the price is not a number of zero or more."
+msgstr ""
+
+#: src/model/portfolio/csv.rs
+msgid "Line {line}: the quote_currency is not a currency a portfolio knows."
 msgstr ""
 
 #: src/model/portfolio/csv.rs
