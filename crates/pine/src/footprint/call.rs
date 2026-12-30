@@ -45,12 +45,13 @@ const LIVE_REFRESH: Duration = Duration::from_secs(30);
 /// The arguments of the one `request.footprint()` a script may make, as the numbers' bits.
 type RequestKey = (i64, u64, u64);
 
-/// The footprints a run has built, by chart bar index, with the chart bar each was built for (the
-/// forming bar is built again when it changes).
+/// The footprints a run has built, by chart bar index, with the chart bar each was built for and
+/// whether that bar was already confirmed (a forming bar is rebuilt on change and once more on
+/// close).
 #[derive(Default)]
 pub struct FootprintCache {
     request: Option<RequestKey>,
-    bars: BTreeMap<i64, (Kline, Arc<Footprint>)>,
+    bars: BTreeMap<i64, (Kline, bool, Arc<Footprint>)>,
     /// Whether this load has already asked the provider again because a bar had no intrabars in the
     /// series it holds (history that grew since the series was fetched).
     refetched: bool,
@@ -74,8 +75,8 @@ impl FootprintCache {
         }
     }
 
-    fn insert(&mut self, bar_index: i64, bar: Kline, footprint: Arc<Footprint>) {
-        self.bars.insert(bar_index, (bar, footprint));
+    fn insert(&mut self, bar_index: i64, bar: Kline, confirmed: bool, footprint: Arc<Footprint>) {
+        self.bars.insert(bar_index, (bar, confirmed, footprint));
         while self.bars.len() > CACHED_BARS {
             self.bars.pop_first();
         }
@@ -187,12 +188,24 @@ impl Session {
 
         let bar_index = self.working.bar_index;
         let bar = context.bar.clone();
-        if let Some((built_for, _)) = self.footprints.bars.get(&bar_index)
+        let confirmed = context.flags.is_confirmed;
+        let was_unconfirmed = self
+            .footprints
+            .bars
+            .get(&bar_index)
+            .is_some_and(|(_, built_confirmed, _)| !built_confirmed);
+        if let Some((built_for, built_confirmed, _)) = self.footprints.bars.get(&bar_index)
             && built_for.is_same_bar(&bar)
+            && (*built_confirmed || !confirmed)
         {
             return Ok(RuntimeValue::Ref(RefKind::Footprint, bar_index as usize));
         }
-        let Some((candles, inside)) = self.intrabars_of(&bar, context.flags.is_realtime) else {
+        let Some((candles, inside)) =
+            self.intrabars_of(&bar, context.flags.is_realtime, confirmed, was_unconfirmed)
+        else {
+            if was_unconfirmed && confirmed {
+                self.footprints.bars.remove(&bar_index);
+            }
             return Ok(RuntimeValue::Na);
         };
         let previous = inside.start.checked_sub(1).map(|index| &candles[index]);
@@ -204,9 +217,13 @@ impl Session {
             value_area,
             imbalance,
         ) else {
+            if was_unconfirmed && confirmed {
+                self.footprints.bars.remove(&bar_index);
+            }
             return Ok(RuntimeValue::Na);
         };
-        self.footprints.insert(bar_index, bar, Arc::new(footprint));
+        self.footprints
+            .insert(bar_index, bar, confirmed, Arc::new(footprint));
         Ok(RuntimeValue::Ref(RefKind::Footprint, bar_index as usize))
     }
 
@@ -214,21 +231,35 @@ impl Session {
     ///
     /// The session keeps what the provider answered for the run, so a bar that opens after the answer
     /// (a live chart's next bar) or before it (older history loaded since) would find nothing. The
-    /// series is asked for again, once per load for a historical bar that is missing and every
-    /// [`LIVE_REFRESH`] for the forming bar, whose intrabars keep arriving.
+    /// series is asked for again, once per load for a historical bar that is missing, every
+    /// [`LIVE_REFRESH`] for the forming bar, and once unconditionally when a forming bar confirms
+    /// so the final closed footprint is never stuck on pre-close intrabars.
     fn intrabars_of(
         &mut self,
         bar: &Kline,
         realtime: bool,
+        confirmed: bool,
+        was_unconfirmed: bool,
     ) -> Option<(Arc<Vec<Kline>>, Range<usize>)> {
         // A price-based chart's bars do not span fixed times.
         if self.fixed_bar_seconds.is_some() || self.bar_seconds <= 0.0 {
             return None;
         }
-        // A month's candles are those up to where the next one opens, not of 30 days.
-        let ends = |open| crate::time::bucket::next_open(self.symbol.grid, open, self.bar_seconds);
-        let span_ms = ends(self.last_bar_time?) - self.first_bar_time?;
-        let bar_end = ends(bar.open_time);
+        // A month's candles are those up to where the next one opens, not of 30 days, and a US
+        // stock's daily/weekly/monthly bar spans its session (`bar_opens..bar_end`).
+        let last_end =
+            crate::time::bucket::bar_end(self.symbol.grid, self.last_bar_time?, self.bar_seconds)
+                .max(crate::time::bucket::next_open(
+                    self.symbol.grid,
+                    self.last_bar_time?,
+                    self.bar_seconds,
+                ));
+        let first_open = self
+            .bar_opens(self.first_bar_time?)
+            .min(self.first_bar_time?);
+        let span_ms = last_end - first_open;
+        let bar_open = self.bar_opens(bar.open_time);
+        let bar_end = self.bar_end(bar);
         let seconds = INTRABAR_SECONDS.iter().copied().find(|seconds| {
             *seconds < self.bar_seconds
                 && (self.bar_seconds / seconds).fract() == 0.0
@@ -240,17 +271,31 @@ impl Session {
             depth: SeriesDepth::Chart,
         };
         let inside = |candles: &[Kline]| {
-            let first = candles.partition_point(|candle| candle.open_time < bar.open_time);
+            let first = candles.partition_point(|candle| candle.open_time < bar_open);
             let end = candles.partition_point(|candle| candle.open_time < bar_end);
             first..end
         };
-        if let Some(held) = self.security_series.get(&key) {
+        let closing = confirmed
+            && (was_unconfirmed
+                || self
+                    .footprints
+                    .live
+                    .is_some_and(|(open, _)| open == bar.open_time));
+        if closing {
+            self.footprints.live = None;
+            self.security_series.remove(&key);
+        } else if let Some(held) = self.security_series.get(&key) {
             let covered = held
                 .candles
                 .as_ref()
                 .is_some_and(|candles| !inside(candles).is_empty());
-            if realtime {
+            if realtime && !confirmed {
                 if self.footprints.live_is_due(bar.open_time) {
+                    self.security_series.remove(&key);
+                }
+            } else if realtime && confirmed {
+                self.footprints.live = None;
+                if !covered {
                     self.security_series.remove(&key);
                 }
             } else if !covered && !self.footprints.refetched {
@@ -258,7 +303,7 @@ impl Session {
                 self.security_series.remove(&key);
             }
         }
-        if realtime && self.footprints.live_is_due(bar.open_time) {
+        if realtime && !confirmed && self.footprints.live_is_due(bar.open_time) {
             self.footprints.live = Some((bar.open_time, Instant::now()));
         }
         self.read_moment.set(true);
@@ -273,7 +318,7 @@ impl Session {
         self.footprints
             .bars
             .get(&(bar_index as i64))
-            .map(|(_, footprint)| footprint.clone())
+            .map(|(_, _, footprint)| footprint.clone())
     }
 
     /// `footprint.<member>(id, ...)` and `volume_row.<member>(id, ...)` in function syntax: the id is
@@ -428,7 +473,7 @@ mod tests {
             footprint::build(std::slice::from_ref(&bar), None, 1.0, 1, 70.0, 300.0).unwrap(),
         );
         for index in 0..CACHED_BARS as i64 + 10 {
-            cache.insert(index, bar.clone(), footprint.clone());
+            cache.insert(index, bar.clone(), true, footprint.clone());
         }
         assert_eq!(cache.bars.len(), CACHED_BARS);
         assert!(!cache.bars.contains_key(&9));
