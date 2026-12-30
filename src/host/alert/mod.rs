@@ -62,6 +62,8 @@ pub struct AlertHost {
     /// Since when a price that only drifted has been waiting for its row.
     drifting_since_ms: Option<i64>,
     pending_ack_ids: Vec<u64>,
+    /// An alert was added, resumed or loaded that the standing quotes have to be shown to.
+    look_again: bool,
     load_error: Option<String>,
     transport: Arc<UreqTransport>,
     secrets: Arc<KeychainWebhookSecretStore>,
@@ -87,6 +89,7 @@ impl AlertHost {
             engine,
             unseen,
             pending_ack_ids: Vec::new(),
+            look_again: true,
             load_error,
             transport: Arc::new(UreqTransport::default()),
             secrets: Arc::new(KeychainWebhookSecretStore::default()),
@@ -199,6 +202,7 @@ impl AlertHost {
         // What this process applied and could not save went with its engine: the commands are
         // still queued, for whoever owns the runtime.
         self.pending_ack_ids.clear();
+        self.look_again = true;
         self.load_error = None;
         self.receive_events(&events, store, now_ms);
         events
@@ -245,14 +249,23 @@ impl AlertHost {
             return;
         }
         // Synced alerts that this Mac has not switched on are defined here but never evaluated.
-        self.engine.set_muted(store.muted_alerts());
+        let mut changed = self.engine.set_muted(store.muted_alerts());
         for command in store.pending_alert_commands() {
             if self.pending_ack_ids.contains(&command.id) {
                 continue;
             }
             self.engine.apply(&command, now_ms);
             self.pending_ack_ids.push(command.id);
+            changed = true;
         }
+        self.look_again |= changed && self.engine.awaits_a_side();
+    }
+
+    /// Whether the quotes have to be judged although none has changed: without that, an alert
+    /// resumed on a quiet market takes the next price, however far it jumped, as its start.
+    /// True once per change.
+    pub fn takes_another_look(&mut self) -> bool {
+        std::mem::take(&mut self.look_again)
     }
 
     /// Delivers each trigger to the alert's webhook endpoints: claim → deliver → finish. One

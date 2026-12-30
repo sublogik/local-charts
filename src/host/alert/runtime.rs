@@ -163,7 +163,8 @@ impl AlertRuntimeRunner {
         quote_coordinator.set_demand(ALERT_QUOTE_CONSUMER, host.active_instruments(), true);
 
         let revision = quote_book.revision();
-        let events = if revision != self.last_quote_revision {
+        let look_again = host.takes_another_look();
+        let events = if look_again || revision != self.last_quote_revision {
             self.last_quote_revision = revision;
             host.evaluate_from_book_with_rates(quote_book, rates, now_ms)
         } else {
