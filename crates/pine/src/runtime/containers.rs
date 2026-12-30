@@ -34,6 +34,9 @@ impl MapKey {
         match value {
             RuntimeValue::Int(x) => Some(Self::Int(*x)),
             RuntimeValue::Float(x) => {
+                if !x.is_finite() {
+                    return None;
+                }
                 if *x == x.round() && x.abs() < 9_007_199_254_740_992.0 {
                     Some(Self::Int(*x as i64))
                 } else {
@@ -531,6 +534,9 @@ mod tests {
             MapKey::Float(_)
         ));
         assert!(MapKey::from_value(&RuntimeValue::Na).is_none());
+        assert!(MapKey::from_value(&RuntimeValue::Float(f64::NAN)).is_none());
+        assert!(MapKey::from_value(&RuntimeValue::Float(f64::INFINITY)).is_none());
+        assert!(MapKey::from_value(&RuntimeValue::Float(f64::NEG_INFINITY)).is_none());
     }
 
     #[test]

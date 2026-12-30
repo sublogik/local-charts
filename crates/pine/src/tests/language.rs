@@ -1312,6 +1312,223 @@ fn a_zone_that_is_omitted_or_meant_as_the_exchange_one_runs() {
 }
 
 #[test]
+fn lane_f_probe_time_close_uses_the_exchange_zone_for_a_stock_session() {
+    // The last half-hour bar in run_on_a_stock opens at 15:30 New York, 20:30 UTC.
+    let session = run_on_a_stock(
+        "explicitZone = time_close(\"\", \"0930-1600\", syminfo.timezone)\n\
+         emptyZone = time_close(\"\", \"0930-1600\", \"\")\n\
+         naZone = time_close(\"\", \"0930-1600\", string(na))\n\
+         omittedZone = time_close(\"\", \"0930-1600\")",
+    );
+    let expected = value(&session, "explicitZone");
+    assert_ne!(expected, RuntimeValue::Na);
+    for name in ["emptyZone", "naZone", "omittedZone"] {
+        assert_eq!(value(&session, name), expected, "{name}");
+    }
+}
+
+#[test]
+fn time_uses_the_exchange_zone_for_a_stock_session() {
+    let session = run_on_a_stock(
+        "explicitZone = time(\"\", \"0930-1600\", syminfo.timezone)\n\
+         emptyZone = time(\"\", \"0930-1600\", \"\")\n\
+         naZone = time(\"\", \"0930-1600\", string(na))\n\
+         omittedZone = time(\"\", \"0930-1600\")",
+    );
+    let expected = value(&session, "explicitZone");
+    assert_ne!(expected, RuntimeValue::Na);
+    for name in ["emptyZone", "naZone", "omittedZone"] {
+        assert_eq!(value(&session, name), expected, "{name}");
+    }
+}
+
+#[test]
+fn time_close_inside_request_security_uses_the_requested_markets_exchange_zone() {
+    use crate::runtime::support::{SecurityDataProvider, SecurityKey};
+    use local_charts_market_core::Kline;
+    use local_charts_market_core::market::bucket::Grid;
+
+    struct CrossZoneProvider {
+        bars: Vec<Kline>,
+        grid: Grid,
+    }
+    impl SecurityDataProvider for CrossZoneProvider {
+        fn candles(&self, _key: &SecurityKey) -> Option<Vec<Kline>> {
+            Some(self.bars.clone())
+        }
+        fn grid(&self, _symbol: &str) -> Grid {
+            self.grid
+        }
+    }
+
+    // 2026-11-11 20:30 UTC == 15:30 America/New_York (inside 0930-1600 NY, outside 0930-1600 UTC).
+    const HALF_HOUR: i64 = 1_800_000;
+    let open = 1_794_429_000_000; // 2026-11-11 20:30:00 UTC
+    let bar = Kline {
+        open_time: open,
+        close_time: open + HALF_HOUR - 1,
+        open: 100.0,
+        high: 101.0,
+        low: 99.0,
+        close: 100.5,
+        volume: 10.0,
+    };
+
+    // 1) Crypto (UTC) chart requesting a US stock (UsEquities): 15:30 NY is inside 0930-1600.
+    let program = compiler::compile(
+        "//@version=6\nindicator(\"T\")\n\
+         v = request.security(\"NASDAQ:AAPL\", \"30\", time_close(\"\", \"0930-1600\", \"\"), lookahead = barmerge.lookahead_on)\n\
+         plot(v)",
+        Limits::default(),
+        &NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        Some(Box::new(CrossZoneProvider {
+            bars: vec![bar.clone()],
+            grid: Grid::UsEquities,
+        })),
+        None,
+    );
+    session
+        .load_history(std::slice::from_ref(&bar), None, Some(1800.0))
+        .expect("runs");
+    assert_eq!(
+        session.output().plots[0].values,
+        vec![Some((open + HALF_HOUR) as f64)]
+    );
+
+    // 2) US stock chart requesting a UTC crypto symbol: 20:30 UTC is outside 0930-1600 UTC.
+    let program = compiler::compile(
+        "//@version=6\nindicator(\"T\")\n\
+         v = request.security(\"BINANCE:BTCUSDT\", \"30\", time_close(\"\", \"0930-1600\", \"\"), lookahead = barmerge.lookahead_on)\n\
+         plot(v)",
+        Limits::default(),
+        &NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let stock = SymbolInfo {
+        ticker_id: "NASDAQ:AAPL".to_owned(),
+        kind: "stock".to_owned(),
+        grid: Grid::UsEquities,
+        ..SymbolInfo::default()
+    };
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        stock,
+        Some(Box::new(CrossZoneProvider {
+            bars: vec![bar.clone()],
+            grid: Grid::Utc,
+        })),
+        None,
+    );
+    session
+        .load_history(std::slice::from_ref(&bar), None, Some(1800.0))
+        .expect("runs");
+    assert_eq!(session.output().plots[0].values, vec![None]);
+}
+
+#[test]
+fn time_close_checks_session_and_timezone() {
+    use local_charts_market_core::Kline;
+    // 2024-01-10 (Wednesday, EST = UTC-5): hourly bars at 08:00, 09:00, 15:00, 16:00 UTC.
+    const HOUR: i64 = 3_600_000;
+    const DAY_START: i64 = 1_704_844_800_000; // 2024-01-10 00:00:00 UTC
+    let hours = [8, 9, 10, 14, 15, 16, 20, 21];
+    let bars: Vec<Kline> = hours
+        .iter()
+        .map(|&h| {
+            let open_time = DAY_START + h * HOUR;
+            Kline {
+                open_time,
+                close_time: open_time + HOUR - 1,
+                open: 100.0,
+                high: 101.0,
+                low: 99.0,
+                close: 100.5,
+                volume: 10.0,
+            }
+        })
+        .collect();
+    let source = "//@version=6\nindicator(\"T\")\n\
+        a = time_close(\"60\", \"0900-1600\", \"UTC\")\n\
+        b = time_close(\"\", \"0900-1600\", \"UTC\")\n\
+        c = time_close(\"60\", \"0930-1600\", \"America/New_York\")\n\
+        d = time(\"60\", \"0930-1600\", \"America/New_York\")\n\
+        e = time_close(\"60\", \"junk\", \"UTC\")\n\
+        plot(na(a) ? -1 : a)\n\
+        plot(na(b) ? -1 : b)\n\
+        plot(na(c) ? 0 : 1)\n\
+        plot(na(d) ? 0 : 1)\n\
+        plot(na(e) ? 0 : 1)";
+    let program = compiler::compile(source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    let output = session.evaluate(&bars).unwrap();
+    let plot_vals = |idx: usize| -> Vec<f64> {
+        output.output.plots[idx]
+            .values
+            .iter()
+            .map(|v| v.expect("plot value"))
+            .collect()
+    };
+    let utc_close = |h: i64| (DAY_START + h * HOUR) as f64;
+    // Hours: [8, 9, 10, 14, 15, 16, 20, 21]
+    // 0900-1600 UTC includes open hours 9, 10, 14, 15 (half-open [09:00, 16:00)) and excludes 8, 16, 20, 21.
+    let expected_a = vec![
+        -1.0,
+        utc_close(10),
+        utc_close(11),
+        utc_close(15),
+        utc_close(16),
+        -1.0,
+        -1.0,
+        -1.0,
+    ];
+    assert_eq!(
+        plot_vals(0),
+        expected_a,
+        "time_close(\"60\", \"0900-1600\", \"UTC\")"
+    );
+    // Empty timeframe uses the bar's own close time when inside session, na outside.
+    let b_vals = plot_vals(1);
+    assert_eq!(b_vals[0], -1.0, "08:00 bar must be na");
+    assert_eq!(
+        b_vals[2],
+        utc_close(11),
+        "10:00 bar must return 11:00 close"
+    );
+    assert_eq!(b_vals[5], -1.0, "16:00 bar must be na");
+    // Timezone shift: time_close() and time() must agree on na vs non-na in America/New_York.
+    assert_eq!(
+        plot_vals(2),
+        plot_vals(3),
+        "time_close and time must agree on NY session membership"
+    );
+    // In EST (UTC-5), 15:00 UTC is 10:00 EST (inside 0930-1600), 21:00 UTC is 16:00 EST (outside).
+    assert_eq!(plot_vals(2)[4], 1.0);
+    assert_eq!(plot_vals(2)[7], 0.0);
+    // Invalid non-empty session string must return na on every bar.
+    assert_eq!(plot_vals(4), vec![0.0; hours.len()]);
+}
+
+#[test]
 fn ratios_with_nothing_to_divide_are_na_or_what_tradingview_gives() {
     // A flat market: no money flow in either direction, and a zero-width range.
     let session = run(
@@ -8185,4 +8402,66 @@ fn editable_false_leaves_every_output_out_of_the_style_settings() {
         3,
     );
     assert!(style_rows(&session.output()).is_empty());
+}
+
+#[test]
+fn non_finite_results_become_na_for_maps_and_array_includes() {
+    let source = "//@version=6\nindicator(\"T\")\n\
+        m = map.new()\n\
+        map.put(m, str.tonumber(\"NaN\"), 1)";
+    let program = compiler::compile(source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    let error = match session.evaluate(&bars(1)) {
+        Err(error) => error,
+        Ok(_) => panic!("str.tonumber(\"NaN\") must be na, rejected by map.put"),
+    };
+    assert!(
+        matches!(error, crate::runtime::session::RunError::Script(ref d) if d.code == "PINE4027"),
+        "expected PINE4027, got {error:?}"
+    );
+
+    let session = run(
+        "x1 = str.tonumber(\"NaN\")\n\
+         x2 = math.round(1.5, 309)\n\
+         float x3 = na\n\
+         if bar_index == 0\n    x3 := ta.cci(0.0, 4)\n\
+         else if bar_index == 1\n    x3 := ta.cci(20.0, 4)\n\
+         else if bar_index == 2\n    x3 := ta.cci(10.0, 4)\n\
+         else if bar_index == 5\n    x3 := ta.cci(10.0, 4)\n\
+         ok1 = array.includes(array.from(x1), x1)\n\
+         ok2 = array.includes(array.from(x2), x2)\n\
+         ok3 = array.includes(array.from(x3), x3)\n\
+         plot(ok1 and ok2 and ok3 ? 1.0 : 0.0)",
+        6,
+    );
+    assert_eq!(
+        session.output().plots[0].values[5],
+        Some(1.0),
+        "all three values must compare equal as na inside array.includes"
+    );
+
+    let kc = run(
+        "[_, u, l] = ta.kc(close, 3, float(na))\n\
+         st = array.standardize(array.from(1e308, 1e308))\n\
+         s0 = array.get(st, 0)\n\
+         ok_u = array.includes(array.from(u), u)\n\
+         ok_l = array.includes(array.from(l), l)\n\
+         ok_s = array.includes(array.from(s0), s0)\n\
+         plot(ok_u and ok_l and ok_s ? 1.0 : 0.0)",
+        4,
+    );
+    assert_eq!(
+        kc.output().plots[0].values[3],
+        Some(1.0),
+        "ta.kc(close, 3, float(na)) and array.standardize([1e308, 1e308]) must yield na"
+    );
 }

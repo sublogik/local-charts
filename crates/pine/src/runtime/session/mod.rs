@@ -188,6 +188,11 @@ pub struct Session {
     /// published later or sooner splits at its own ([`Session::history_end_for`]).
     pub history_end: Option<i64>,
     /// Where the history's last bar closes, and the clock at the load if a live bar followed it.
+    /// The chart's last bar when `load_history` / `resume_history` had a forming live tail.
+    /// A historical fetch made during that load can include candles from that forming bar, so it
+    /// must be refreshed when the bar confirms even if the script skipped unconfirmed ticks.
+    pub(crate) has_live_tail: bool,
+    /// When the history ended, as loaded: `(bar_end, now_ms_if_live)`.
     history_close: Option<(i64, Option<i64>)>,
     /// Whether the chart is cut in the past, when known
     /// ([`ExecutionController::set_replayed`](super::execution::ExecutionController::set_replayed)).
@@ -430,6 +435,7 @@ impl Session {
         self.bar_opens.clear();
         self.history_end = None;
         self.history_close = None;
+        self.has_live_tail = false;
         self.loaded = None;
         self.chart_now = None;
         self.mintick = self.supplied_mintick.unwrap_or(DEFAULT_MINTICK);
@@ -472,6 +478,8 @@ impl Session {
         self.series_bars = Default::default();
         self.missed_history.clear();
         self.openings.clear();
+        self.library_constants.clear();
+        self.constants_in_progress.clear();
         // A rebuild is a new run: what the provider could not give is asked for again, what it
         // gave is kept.
         self.security_series

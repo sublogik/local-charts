@@ -118,8 +118,11 @@ impl Session {
                     previous_close,
                     state,
                 );
-                let float =
-                    |value: Option<f64>| value.map_or(RuntimeValue::Na, RuntimeValue::Float);
+                let float = |value: Option<f64>| {
+                    value
+                        .filter(|v| v.is_finite())
+                        .map_or(RuntimeValue::Na, RuntimeValue::Float)
+                };
                 RuntimeValue::Tuple(vec![float(basis), float(upper), float(lower)])
             }
             "ta.kcw" => extra::keltner_width(
@@ -178,7 +181,11 @@ impl Session {
                 };
                 let values = levels
                     .iter()
-                    .map(|level| level.map_or(RuntimeValue::Na, RuntimeValue::Float))
+                    .map(|level| {
+                        level
+                            .filter(|v| v.is_finite())
+                            .map_or(RuntimeValue::Na, RuntimeValue::Float)
+                    })
                     .collect();
                 new_array(&mut self.working, values)
             }

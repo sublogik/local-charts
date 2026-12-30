@@ -179,7 +179,12 @@ fn round(values: &[RuntimeValue]) -> RuntimeValue {
     };
     if let Some(precision) = values.get(1).and_then(RuntimeValue::number) {
         let scale = 10_f64.powf(precision.round());
-        return RuntimeValue::Float((x * scale).round() / scale);
+        let rounded = (x * scale).round() / scale;
+        return if rounded.is_finite() {
+            RuntimeValue::Float(rounded)
+        } else {
+            RuntimeValue::Na
+        };
     }
     RuntimeValue::integral(x.round())
 }
@@ -345,6 +350,10 @@ mod tests {
         assert_eq!(call("math.round", &[Float(7.45678), Int(2)]), Float(7.46));
         assert_eq!(call("math.round", &[Float(1234.5), Int(-2)]), Float(1200.0));
         assert_eq!(call("math.round", &[Float(f64::NAN)]), Na);
+        assert_eq!(call("math.round", &[Float(1.5), Int(309)]), Na);
+        assert_eq!(call("math.round", &[Float(1.5), Int(-325)]), Na);
+        assert_eq!(call("math.round", &[Float(0.0), Int(309)]), Na);
+        assert_eq!(call("math.round", &[Float(1e308), Int(2)]), Na);
     }
 
     #[test]

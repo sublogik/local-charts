@@ -235,6 +235,7 @@ impl Session {
             first_bar_time: None,
             history_end: None,
             history_close: None,
+            has_live_tail: false,
             now_ms: None,
             visible_range,
             last_committed_open_time: None,
@@ -432,7 +433,7 @@ fn history_builtin_names(
         crate::syntax::traversal::for_each_history_identifier(&function.body, &mut note);
     }
     for constants in linkage.constants.values() {
-        for expression in constants.values() {
+        for (_, expression) in constants.values() {
             crate::syntax::traversal::for_each_history_identifier_in_expression(
                 expression, &mut note,
             );

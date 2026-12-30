@@ -485,7 +485,7 @@ impl Session {
                 state,
                 &context.bar,
                 previous_close,
-                length.int_value().unwrap_or(14),
+                length.int_value().unwrap_or(0),
             ));
         }
         if name == "ta.bb" {

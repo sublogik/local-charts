@@ -201,6 +201,9 @@ fn check_call(name: &str) -> Result<(), ExpressionError> {
         };
     };
     match namespace {
+        "math" if function == "sum" => Err(ExpressionError::new(format!(
+            "{name}() keeps state at each call site in the script, so it is unavailable while debugging."
+        ))),
         "math" if function != "random" => Ok(()),
         "str" | "color" => Ok(()),
         "array" | "map" | "matrix" if READ_ONLY_METHODS.contains(&function) => Ok(()),
@@ -358,6 +361,7 @@ mod tests {
         assert!(refused("math.random()").contains("change"));
         assert!(refused("myFunction(close)").contains("functions cannot be called"));
         assert!(refused("fixnan(close)").contains("keeps state"));
+        assert!(refused("math.sum(close, 3)").contains("keeps state"));
     }
 
     #[test]

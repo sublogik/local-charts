@@ -878,6 +878,264 @@ fn getting_a_failed_replay_back_is_not_held_to_the_deadline_again() {
     assert_eq!(session.output().plots[0].values.len(), 200);
 }
 
+fn lane_f_deadline_after_one_bar(milliseconds: u64) -> Session {
+    let program = crate::compiler::compile(
+        "//@version=6\nindicator(\"T\")\nplot(close)",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits {
+            deadline_seconds: milliseconds as f64 / 1000.0,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.clock = ticking_clock;
+    let bars = [hourly(0), hourly(3_600_000), hourly(7_200_000)];
+    let error = match session.load_history(&bars, None, None) {
+        Err(RunError::Script(error)) => error,
+        other => panic!("expected PINE8007, got {other:?}"),
+    };
+    assert_eq!(error.code, "PINE8007");
+    session
+}
+
+#[test]
+fn lane_f_probe_deadline_between_bars_settles_the_replay() {
+    // Three clock reads per short bar. The next one precedes the second bar.
+    let session = lane_f_deadline_after_one_bar(4);
+    assert_eq!(
+        (
+            session.is_halted(),
+            session.output().bar_count,
+            session.last_committed_open_time
+        ),
+        (true, 0, None),
+        "the deadline ended this replay before the next bar"
+    );
+}
+
+#[test]
+fn lane_f_probe_deadline_mid_bar_does_not_keep_discarded_commit_time() {
+    let session = lane_f_deadline_after_one_bar(6);
+    assert!(session.is_halted());
+    assert_eq!(session.output().bar_count, 0);
+    assert_eq!(session.last_committed_open_time, None);
+    assert_eq!(session.last_open_time, None);
+}
+
+#[test]
+fn deadline_exceeded_during_history_replay_does_not_replay_from_bar_zero() {
+    let program = crate::compiler::compile(
+        "//@version=6\nindicator(\"T\")\ntotal = 0\n\
+        for i = 0 to 3000\n    total += i\n\
+        plot(total)",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits {
+            deadline_seconds: 0.05,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.clock = ticking_clock;
+    let bars: Vec<Kline> = (0..201).map(|hour| hourly(hour * 3_600_000)).collect();
+    let started = ticking_clock();
+    let error = match session.load_history(&bars, None, None) {
+        Err(RunError::Script(error)) => error,
+        other => panic!("expected PINE8007, got {other:?}"),
+    };
+    let elapsed = ticking_clock() - started;
+
+    assert_eq!(error.code, "PINE8007");
+    assert!(session.is_halted());
+    assert_eq!(
+        session.output().bar_count,
+        0,
+        "a deadline-cut replay must not rerun bars 0..failed_bar"
+    );
+    assert!(
+        elapsed < Duration::from_millis(100),
+        "expected stop near 50ms deadline without replaying, took {elapsed:?}"
+    );
+}
+
+#[test]
+fn matrix_linalg_honors_instruction_budget_and_deadline() {
+    let pow_program = crate::compiler::compile(
+        "//@version=6\nindicator(\"M\")\n\
+         m = matrix.new<float>(20, 20, 1.0)\n\
+         p = matrix.pow(m, 9223372036854775807)\n\
+         plot(matrix.get(p, 0, 0))",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(pow_program.is_valid(), "{:?}", pow_program.diagnostics);
+    let mut session = Session::new(
+        pow_program.clone(),
+        HashMap::new(),
+        Limits {
+            instructions_per_bar: 10_000,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    let error = match session.evaluate(&[hourly(0)]) {
+        Err(RunError::Script(error)) => error,
+        Err(other) => panic!("expected PINE8004 from matrix.pow, got {other:?}"),
+        Ok(_) => panic!("expected PINE8004 from matrix.pow, got Ok"),
+    };
+    assert_eq!(error.code, "PINE8004");
+
+    let mut timed = Session::new(
+        pow_program,
+        HashMap::new(),
+        Limits {
+            instructions_per_bar: 1_000_000_000,
+            deadline_seconds: 0.005,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    timed.clock = ticking_clock;
+    let error = match timed.evaluate(&[hourly(0)]) {
+        Err(RunError::Script(error)) => error,
+        Err(other) => panic!("expected PINE8007 from matrix.pow, got {other:?}"),
+        Ok(_) => panic!("expected PINE8007 from matrix.pow, got Ok"),
+    };
+    assert_eq!(error.code, "PINE8007");
+}
+
+fn lane_f_history_plots(body: &str, count: i64) -> Vec<Vec<Option<f64>>> {
+    let program = crate::compiler::compile(
+        &format!("//@version=6\nindicator(\"T\")\n{body}"),
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let bars: Vec<_> = (0..count)
+        .map(|i| Kline {
+            close: 101.0 + i as f64,
+            ..hourly(i * 3_600_000)
+        })
+        .collect();
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session
+        .load_history(&bars, None, None)
+        .expect("script runs");
+    session
+        .output()
+        .plots
+        .iter()
+        .map(|plot| plot.values.clone())
+        .collect()
+}
+
+#[test]
+fn lane_f_probe_na_offset_still_records_the_expression_for_later_bars() {
+    let plots = lane_f_history_plots(
+        "offset = bar_index > 1 ? 2 : na\nplot(close[offset])\nplot((close + 0)[offset])",
+        4,
+    );
+    assert_eq!(plots[0], [None, None, Some(101.0), Some(102.0)]);
+    assert_eq!(plots[1], plots[0]);
+}
+
+#[test]
+fn lane_f_probe_atr_growing_window_waits_for_enough_ranges() {
+    let plots = lane_f_history_plots(
+        "length = bar_index == 0 ? 1 : 5\nplot(ta.atr(length))\nplot(ta.atr(5))",
+        6,
+    );
+    assert!(plots[0][0].is_some());
+    assert!(plots[1][4].is_some());
+    assert_eq!(&plots[0][1..], &plots[1][1..]);
+}
+
+#[test]
+fn compound_nested_and_zero_offset_expression_history() {
+    let bars: Vec<Kline> = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
+        .into_iter()
+        .enumerate()
+        .map(|(i, close)| Kline {
+            open: close,
+            high: close,
+            low: close,
+            close,
+            ..hourly(i as i64 * 3_600_000)
+        })
+        .collect();
+    let program = crate::compiler::compile(
+        "//@version=6\nindicator(\"H\")\n\
+         a = (close + 1)[1][1]\n\
+         b = ((close + 1)[1] > 0 ? (close + 1)[1] + 10 : 10.0)[1]\n\
+         off = bar_index < 5 ? 0 : 1\n\
+         c = (close * 2)[off]\n\
+         plot(a)\n\
+         plot(b)\n\
+         plot(c)",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session
+        .load_history(&bars, None, None)
+        .expect("script succeeds");
+    let plots = session.output().plots;
+    assert_eq!(
+        plots[0].values,
+        [None, None, Some(11.0), Some(21.0), Some(31.0), Some(41.0)],
+        "nested (close + 1)[1][1] must not collide"
+    );
+    assert_eq!(
+        plots[1].values,
+        [None, Some(10.0), None, Some(31.0), Some(41.0), Some(51.0)],
+        "ternary expression history must not collide with its inner (close + 1)[1]"
+    );
+    assert_eq!(
+        plots[2].values[5],
+        Some(100.0),
+        "offset 0 on bars 0..=4 must still record expression history for bar 5's [1]"
+    );
+}
+
 /// A copy a slice came apart onto can be as long as the array, so a tick keeps only one it wrote.
 #[test]
 fn a_tick_keeps_no_copy_of_a_detached_array_it_did_not_write() {

@@ -167,6 +167,7 @@ impl Session {
                 self.now_ms.filter(|_| live.is_some()),
             )
         });
+        self.has_live_tail = live.is_some();
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
         self.loaded = self.loaded_with(bars, live);
         self.chart_now = Some(ChartNow::loaded(bars, live));
@@ -195,7 +196,7 @@ impl Session {
         for index in range {
             let bar = &bars[index];
             *failed_bar = index;
-            self.check_interruption()?;
+            self.check_pre_bar_interruption()?;
             let is_last_history = index == bars.len() - 1;
             let flags = self.execute(
                 BarEvent {
@@ -277,6 +278,11 @@ impl Session {
         let Some(error) = self.halted.take() else {
             return;
         };
+        if error.code == "PINE8007" {
+            self.restart_state();
+            self.halted = Some(error);
+            return;
+        }
         let hooks = self.hooks.take();
         let logs = std::mem::take(&mut self.logs);
         self.deadline_at = None;
@@ -381,7 +387,7 @@ impl Session {
         if hooked {
             // A bar that is cancelled or out of time before it starts is not a measured bar:
             // `execute_bar` would fail on its first line, after the recorder had opened it.
-            if let Err(error) = self.check_interruption() {
+            if let Err(error) = self.check_pre_bar_interruption() {
                 if owns_deadline {
                     self.deadline_at = None;
                 }
@@ -404,13 +410,25 @@ impl Session {
         result
     }
 
+    /// Checks for cancellation or deadline expiry before a bar begins. Non-cancellation errors
+    /// (`PINE8007`) halt the session so a replay settles cleanly and later calls see it halted.
+    fn check_pre_bar_interruption(&mut self) -> Result<(), RunError> {
+        if let Err(RunError::Script(error)) = self.check_interruption() {
+            if error.category != DiagnosticCategory::Cancellation {
+                self.halt(&error);
+            }
+            return Err(RunError::Script(error));
+        }
+        Ok(())
+    }
+
     fn execute_bar(
         &mut self,
         event: BarEvent,
         is_last: bool,
         is_last_history: Option<bool>,
     ) -> Result<BarFlags, RunError> {
-        self.check_interruption()?;
+        self.check_pre_bar_interruption()?;
         let open_time = event.candle.open_time;
         if let Some(committed_time) = self.last_committed_open_time
             && open_time <= committed_time
@@ -440,6 +458,9 @@ impl Session {
         }
         let confirmed = event.phase.is_confirmed();
         let realtime = event.phase.is_realtime();
+        if realtime && confirmed {
+            self.has_live_tail = false;
+        }
         // Every bar starts from the confirmed ones: what an unconfirmed tick did is taken back.
         let replaying = matches!(event.phase, BarPhase::Historical);
         self.discard_uncommitted();

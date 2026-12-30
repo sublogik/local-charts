@@ -593,3 +593,29 @@ fn a_librarys_bool_and_var_loop_behave_as_the_scripts_do() {
     );
     assert_eq!(seen, vec![vec![1.0, 0.0]; 4]);
 }
+
+#[test]
+fn a_librarys_top_level_varip_array_persists_across_live_ticks_after_init_bar() {
+    struct Library;
+    impl LibraryResolver for Library {
+        fn source_for_library(&self, path: &str) -> Option<String> {
+            (path == "user/Mine/1").then(|| {
+                "//@version=6\nlibrary(\"Mine\")\n\
+                 varip array<float> arr = array.new_float()\n\
+                 export touch(float v) =>\n\
+                 \x20   if barstate.isrealtime\n\
+                 \x20       arr.push(v)\n\
+                 \x20   arr.size()\n"
+                    .to_owned()
+            })
+        }
+    }
+    let seen = live_bar_with(
+        "import user/Mine/1 as mine\n\
+         plot(mine.touch(close))",
+        &Library,
+    );
+    // Initialized on historical bar 0 (size 0), then live bar pushes on tick 1 (1),
+    // survives rollback into tick 2 (2), and persists into close (3).
+    assert_eq!(seen, vec![vec![0.0], vec![1.0], vec![2.0], vec![3.0]]);
+}

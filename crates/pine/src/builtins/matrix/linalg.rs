@@ -2,6 +2,8 @@
 //! `matrix.*`. Pure and independent of the interpreter's values: `builtins::matrix` converts a
 //! `matrix<>` to a `Dense` (an element that is not a number becomes NaN) and back (NaN becomes `na`).
 
+use std::convert::Infallible;
+
 /// A dense row-major matrix of `f64`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dense {
@@ -46,10 +48,23 @@ impl Dense {
     }
 
     /// `self × other`; the inner dimensions must agree.
+    #[cfg(test)]
     pub fn multiply(&self, other: &Dense) -> Dense {
+        self.multiply_checked(other, &mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// `self × other`, charging work to `charge` as rows are computed.
+    pub fn multiply_checked<E>(
+        &self,
+        other: &Dense,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Dense, E> {
         assert_eq!(self.columns, other.rows, "inner dimensions agree");
         let mut data = vec![0.0; self.rows * other.columns];
+        let row_work = self.columns.saturating_mul(other.columns).max(1);
         for row in 0..self.rows {
+            charge(row_work)?;
             for inner in 0..self.columns {
                 let factor = self.get(row, inner);
                 for column in 0..other.columns {
@@ -57,32 +72,57 @@ impl Dense {
                 }
             }
         }
-        Dense::new(self.rows, other.columns, data)
+        Ok(Dense::new(self.rows, other.columns, data))
     }
 
     /// A square matrix times itself `power` times (the identity for 0), by repeated squaring.
-    pub fn power(&self, mut power: u64) -> Dense {
+    #[cfg(test)]
+    pub fn power(&self, power: u64) -> Dense {
+        self.power_checked(power, &mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::power`], charging work to `charge` as multiplications run.
+    pub fn power_checked<E>(
+        &self,
+        mut power: u64,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Dense, E> {
         assert_eq!(self.rows, self.columns, "only a square matrix has powers");
         let mut result = Dense::identity(self.rows);
         let mut base = self.clone();
         while power > 0 {
+            charge(1)?;
             if power & 1 == 1 {
-                result = result.multiply(&base);
+                result = result.multiply_checked(&base, charge)?;
             }
             power >>= 1;
             if power > 0 {
-                base = base.multiply(&base);
+                base = base.multiply_checked(&base, charge)?;
             }
         }
-        result
+        Ok(result)
     }
 
     /// The Kronecker product: every element of `self` scales a copy of `other`.
+    #[cfg(test)]
     pub fn kronecker(&self, other: &Dense) -> Dense {
+        self.kronecker_checked(other, &mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::kronecker`], charging work to `charge`.
+    pub fn kronecker_checked<E>(
+        &self,
+        other: &Dense,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Dense, E> {
         let (rows, columns) = (self.rows * other.rows, self.columns * other.columns);
         let mut data = vec![0.0; rows * columns];
+        let tile_work = other.rows.saturating_mul(other.columns).max(1);
         for row in 0..self.rows {
             for column in 0..self.columns {
+                charge(tile_work)?;
                 let factor = self.get(row, column);
                 for inner_row in 0..other.rows {
                     for inner_column in 0..other.columns {
@@ -93,17 +133,27 @@ impl Dense {
                 }
             }
         }
-        Dense::new(rows, columns, data)
+        Ok(Dense::new(rows, columns, data))
     }
 
     pub fn transpose(&self) -> Dense {
+        self.transpose_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    pub fn transpose_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Dense, E> {
         let mut data = vec![0.0; self.data.len()];
+        let row_work = self.columns.max(1);
         for row in 0..self.rows {
+            charge(row_work)?;
             for column in 0..self.columns {
                 data[column * self.rows + row] = self.get(row, column);
             }
         }
-        Dense::new(self.columns, self.rows, data)
+        Ok(Dense::new(self.columns, self.rows, data))
     }
 
     fn largest_magnitude(&self) -> f64 {
@@ -122,20 +172,27 @@ impl Dense {
     /// LU decomposition with partial pivoting of a square matrix: the packed factors (unit lower
     /// below the diagonal, upper on and above it), the row permutation, and the sign of that
     /// permutation. `None` when a pivot is exactly zero.
-    fn lu(&self) -> Option<(Vec<f64>, Vec<usize>, f64)> {
+    fn lu_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Option<(Vec<f64>, Vec<usize>, f64)>, E> {
         assert_eq!(self.rows, self.columns, "only a square matrix has an LU");
         let n = self.rows;
         let mut lu = self.data.clone();
         let mut permutation: Vec<usize> = (0..n).collect();
         let mut sign = 1.0;
         for column in 0..n {
-            let pivot = (column..n).max_by(|a, b| {
+            let rem = n - column;
+            charge(rem.saturating_mul(rem).max(1))?;
+            let Some(pivot) = (column..n).max_by(|a, b| {
                 lu[a * n + column]
                     .abs()
                     .total_cmp(&lu[b * n + column].abs())
-            })?;
+            }) else {
+                return Ok(None);
+            };
             if lu[pivot * n + column] == 0.0 {
-                return None;
+                return Ok(None);
             }
             if pivot != column {
                 for k in 0..n {
@@ -152,32 +209,62 @@ impl Dense {
                 }
             }
         }
-        Some((lu, permutation, sign))
+        Ok(Some((lu, permutation, sign)))
     }
 
     /// The determinant of a square matrix, from its LU decomposition (1 for the empty matrix).
+    #[cfg(test)]
     pub fn determinant(&self) -> f64 {
-        match self.lu() {
+        self.determinant_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::determinant`], charging work to `charge`.
+    pub fn determinant_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<f64, E> {
+        Ok(match self.lu_checked(charge)? {
             None => 0.0,
             Some((lu, _, sign)) => {
                 let n = self.rows;
+                if n > 0 {
+                    charge(n)?;
+                }
                 (0..n).fold(sign, |product, index| product * lu[index * n + index])
             }
-        }
+        })
     }
 
     /// The inverse of a square matrix by LU decomposition; `None` when it is singular, meaning a
     /// pivot is zero or smaller than `n · ε` times the largest element.
+    #[cfg(test)]
     pub fn inverse(&self) -> Option<Dense> {
+        self.inverse_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::inverse`], charging work to `charge`.
+    pub fn inverse_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Option<Dense>, E> {
         let n = self.rows;
-        let (lu, permutation, _) = self.lu()?;
+        let Some((lu, permutation, _)) = self.lu_checked(charge)? else {
+            return Ok(None);
+        };
+        if n > 0 {
+            charge(n.saturating_mul(n))?;
+        }
         let tolerance = n as f64 * f64::EPSILON * self.largest_magnitude();
         if (0..n).any(|index| lu[index * n + index].abs() <= tolerance) {
-            return None;
+            return Ok(None);
         }
         let mut inverse = vec![0.0; n * n];
         let mut column = vec![0.0; n];
+        let target_work = n.saturating_mul(n).max(1);
         for target in 0..n {
+            charge(target_work)?;
             // Solve L·U·x = P·e_target.
             for row in 0..n {
                 let mut value = if permutation[row] == target { 1.0 } else { 0.0 };
@@ -197,20 +284,31 @@ impl Dense {
                 inverse[row * n + target] = column[row];
             }
         }
-        Some(Dense::new(n, n, inverse))
+        Ok(Some(Dense::new(n, n, inverse)))
     }
 
     /// The singular value decomposition `A = U·diag(σ)·Vᵀ` by one-sided Jacobi rotations, for a
     /// matrix with at least as many rows as columns: `U` is rows × columns with orthonormal
     /// columns wherever σ > 0, `V` is columns × columns, and σ is sorted descending.
+    #[cfg(test)]
     fn svd_tall(&self) -> (Dense, Vec<f64>, Dense) {
+        self.svd_tall_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    fn svd_tall_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(Dense, Vec<f64>, Dense), E> {
         assert!(self.rows >= self.columns, "svd_tall takes a tall matrix");
         let (m, n) = (self.rows, self.columns);
         let mut u = self.data.clone();
         let mut v = Dense::identity(n).data;
         for _ in 0..60 {
+            charge(1)?;
             let mut rotated = false;
             for p in 0..n {
+                charge((n - p - 1).saturating_mul(m + n).max(1))?;
                 for q in p + 1..n {
                     let (mut alpha, mut beta, mut gamma) = (0.0, 0.0, 0.0);
                     for i in 0..m {
@@ -242,19 +340,23 @@ impl Dense {
                 break;
             }
         }
-        let mut values: Vec<f64> = (0..n)
-            .map(|j| {
-                (0..m)
-                    .map(|i| u[i * n + j] * u[i * n + j])
-                    .sum::<f64>()
-                    .sqrt()
-            })
-            .collect();
+        let mut values = Vec::with_capacity(n);
+        let norm_work = m.max(1);
+        for j in 0..n {
+            charge(norm_work)?;
+            let norm = (0..m)
+                .map(|i| u[i * n + j] * u[i * n + j])
+                .sum::<f64>()
+                .sqrt();
+            values.push(norm);
+        }
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|a, b| values[*b].total_cmp(&values[*a]));
         let mut sorted_u = vec![0.0; m * n];
         let mut sorted_v = vec![0.0; n * n];
+        let copy_work = m.saturating_add(n).max(1);
         for (target, source) in order.iter().enumerate() {
+            charge(copy_work)?;
             let sigma = values[*source];
             for i in 0..m {
                 sorted_u[i * n + target] = if sigma > 0.0 {
@@ -268,81 +370,128 @@ impl Dense {
             }
         }
         values = order.iter().map(|source| values[*source]).collect();
-        (
+        Ok((
             Dense::new(m, n, sorted_u),
             values,
             Dense::new(n, n, sorted_v),
-        )
+        ))
     }
 
     /// The singular values, largest first.
+    #[cfg(test)]
     pub fn singular_values(&self) -> Vec<f64> {
+        self.singular_values_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::singular_values`], charging work to `charge`.
+    pub fn singular_values_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Vec<f64>, E> {
         if self.rows >= self.columns {
-            self.svd_tall().1
+            Ok(self.svd_tall_checked(charge)?.1)
         } else {
-            self.transpose().svd_tall().1
+            Ok(self.transpose_checked(charge)?.svd_tall_checked(charge)?.1)
         }
     }
 
     /// The number of singular values above `max(rows, columns) · σmax · ε`.
+    #[cfg(test)]
     pub fn rank(&self) -> usize {
-        let values = self.singular_values();
+        self.rank_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::rank`], charging work to `charge`.
+    pub fn rank_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<usize, E> {
+        let values = self.singular_values_checked(charge)?;
         let largest = values.first().copied().unwrap_or(0.0);
         let tolerance = self.rows.max(self.columns) as f64 * largest * f64::EPSILON;
-        values.iter().filter(|value| **value > tolerance).count()
+        Ok(values.iter().filter(|value| **value > tolerance).count())
     }
 
     /// The Moore–Penrose pseudoinverse, `V·Σ⁺·Uᵀ`; the inverse itself for a non-singular square
     /// matrix.
+    #[cfg(test)]
     pub fn pseudo_inverse(&self) -> Dense {
+        self.pseudo_inverse_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::pseudo_inverse`], charging work to `charge`.
+    pub fn pseudo_inverse_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Dense, E> {
         if self.rows == self.columns
-            && let Some(inverse) = self.inverse()
+            && let Some(inverse) = self.inverse_checked(charge)?
         {
-            return inverse;
+            return Ok(inverse);
         }
         if self.rows < self.columns {
-            return self.transpose().pseudo_inverse().transpose();
+            return self
+                .transpose_checked(charge)?
+                .pseudo_inverse_checked(charge)?
+                .transpose_checked(charge);
         }
-        let (u, values, v) = self.svd_tall();
+        let (u, values, v) = self.svd_tall_checked(charge)?;
         let largest = values.first().copied().unwrap_or(0.0);
         let tolerance = self.rows.max(self.columns) as f64 * largest * f64::EPSILON;
         let (m, n) = (self.rows, self.columns);
         let mut data = vec![0.0; n * m];
+        let row_work = m.max(1);
         for (k, sigma) in values.iter().enumerate() {
             if *sigma <= tolerance {
                 continue;
             }
             for row in 0..n {
+                charge(row_work)?;
                 for column in 0..m {
                     data[row * m + column] += v.get(row, k) * u.get(column, k) / sigma;
                 }
             }
         }
-        Dense::new(n, m, data)
+        Ok(Dense::new(n, m, data))
     }
 
     /// The eigenvalues (ascending) and eigenvectors (the columns, unit length) of a symmetric
     /// matrix, by Householder reduction to tridiagonal form followed by the implicit QL
     /// algorithm (the EISPACK `tred2`/`tql2` pair TradingView names). `None` if the QL iteration
     /// does not converge.
+    #[cfg(test)]
     pub fn symmetric_eigen(&self) -> Option<(Vec<f64>, Dense)> {
+        self.symmetric_eigen_checked(&mut |_| Ok::<(), Infallible>(()))
+            .unwrap()
+    }
+
+    /// [`Dense::symmetric_eigen`], charging work to `charge`.
+    pub fn symmetric_eigen_checked<E>(
+        &self,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<Option<(Vec<f64>, Dense)>, E> {
         assert!(
             self.is_symmetric(),
             "the QL algorithm needs a symmetric matrix"
         );
         let n = self.rows;
         if n == 0 {
-            return Some((Vec::new(), self.clone()));
+            return Ok(Some((Vec::new(), self.clone())));
         }
         let mut v: Vec<Vec<f64>> = (0..n)
             .map(|row| (0..n).map(|column| self.get(row, column)).collect())
             .collect();
         let mut d = vec![0.0; n];
         let mut e = vec![0.0; n];
-        tridiagonalize(&mut v, &mut d, &mut e);
-        quadratic_l(&mut v, &mut d, &mut e)?;
+        tridiagonalize_checked(&mut v, &mut d, &mut e, charge)?;
+        if quadratic_l_checked(&mut v, &mut d, &mut e, charge)?.is_none() {
+            return Ok(None);
+        }
         let data = (0..n).flat_map(|row| v[row].clone()).collect();
-        Some((d, Dense::new(n, n, data)))
+        Ok(Some((d, Dense::new(n, n, data))))
     }
 }
 
@@ -351,10 +500,16 @@ impl Dense {
 /// orthogonal transformation. The loops index several arrays by the same running indices, as the
 /// published algorithm does, which is how it stays checkable against it.
 #[allow(clippy::needless_range_loop)]
-fn tridiagonalize(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
+fn tridiagonalize_checked<E>(
+    v: &mut [Vec<f64>],
+    d: &mut [f64],
+    e: &mut [f64],
+    charge: &mut impl FnMut(usize) -> Result<(), E>,
+) -> Result<(), E> {
     let n = d.len();
     d.copy_from_slice(&v[n - 1]);
     for i in (1..n).rev() {
+        charge(i.saturating_mul(i).max(1))?;
         let scale: f64 = d[..i].iter().map(|value| value.abs()).sum();
         let mut h = 0.0;
         if scale == 0.0 {
@@ -412,6 +567,7 @@ fn tridiagonalize(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
         d[i] = h;
     }
     for i in 0..n - 1 {
+        charge((i + 1).saturating_mul(i + 1))?;
         v[n - 1][i] = v[i][i];
         v[i][i] = 1.0;
         let h = d[i + 1];
@@ -439,12 +595,18 @@ fn tridiagonalize(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
     }
     v[n - 1][n - 1] = 1.0;
     e[0] = 0.0;
+    Ok(())
 }
 
 /// The implicit QL iteration on the tridiagonal `d`/`e` (EISPACK `tql2`), accumulating into `v`
 /// and leaving the eigenvalues sorted ascending with their vectors. `None` after too many
 /// iterations on one eigenvalue.
-fn quadratic_l(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) -> Option<()> {
+fn quadratic_l_checked<E>(
+    v: &mut [Vec<f64>],
+    d: &mut [f64],
+    e: &mut [f64],
+    charge: &mut impl FnMut(usize) -> Result<(), E>,
+) -> Result<Option<()>, E> {
     const MAX_ITERATIONS: usize = 200;
     let n = d.len();
     for i in 1..n {
@@ -455,6 +617,7 @@ fn quadratic_l(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) -> Option<()> {
     let mut tst1: f64 = 0.0;
     let eps = f64::EPSILON;
     for l in 0..n {
+        charge(1)?;
         tst1 = tst1.max(d[l].abs() + e[l].abs());
         let mut m = l;
         while m < n {
@@ -468,8 +631,9 @@ fn quadratic_l(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) -> Option<()> {
             loop {
                 iterations += 1;
                 if iterations > MAX_ITERATIONS {
-                    return None;
+                    return Ok(None);
                 }
+                charge(n.saturating_mul(m - l).max(1))?;
                 let mut g = d[l];
                 let mut p = (d[l + 1] - g) / (2.0 * e[l]);
                 let mut r = p.hypot(1.0);
@@ -520,7 +684,9 @@ fn quadratic_l(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) -> Option<()> {
         d[l] += f;
         e[l] = 0.0;
     }
+    let sort_work = n.max(1);
     for i in 0..n - 1 {
+        charge(sort_work)?;
         let (mut k, mut p) = (i, d[i]);
         for (j, value) in d.iter().enumerate().skip(i + 1) {
             if *value < p {
@@ -536,7 +702,7 @@ fn quadratic_l(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) -> Option<()> {
             }
         }
     }
-    Some(())
+    Ok(Some(()))
 }
 
 #[cfg(test)]

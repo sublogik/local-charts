@@ -344,6 +344,17 @@ impl Session {
         context: &mut RuntimeContext,
     ) -> Result<Step, Diagnostic> {
         let rhs = self.eval(expression, context)?;
+        if self.isolated_from_script(name, context) {
+            return Err(Diagnostic::error(
+                "PINE4008",
+                DiagnosticCategory::Runtime,
+                format!(
+                    "Undefined variable '{}'.",
+                    crate::syntax::rename::display_name(name)
+                ),
+                expression.range(),
+            ));
+        }
         let old = self
             .working
             .variables

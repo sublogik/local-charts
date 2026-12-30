@@ -149,6 +149,11 @@ pub struct ChartSpan {
     pub spacing_ms: i64,
 }
 
+/// Prefix base for library top-level declaration evaluations so their per-site states (`ta.*`,
+/// compound expressions, `once`, nested calls) are deterministic per library and never collide
+/// with main-script sites (`site_prefix == 0`) or caller call sites.
+pub(crate) const LIBRARY_SITE_PREFIX_BASE: usize = 1 << 29;
+
 /// What the imported libraries contribute to a run, flattened out of the compiled import graph.
 #[derive(Clone, Debug, Default)]
 pub struct LibraryLinkage {
@@ -156,12 +161,16 @@ pub struct LibraryLinkage {
     pub request_blanks: FastMap<String, std::collections::HashMap<usize, Blank>>,
     /// Each library's `overload_calls`, likewise.
     pub overload_calls: FastMap<String, std::collections::HashMap<usize, std::sync::Arc<Overload>>>,
+    /// Deterministic non-zero `site_prefix` per library path for evaluating top-level declarations.
+    pub site_prefixes: FastMap<String, usize>,
     /// Scope (a library path, or `""` for the script) -> import alias -> library path.
     pub aliases: FastMap<String, FastMap<String, String>>,
     /// Library path -> the names it exports.
     pub exports: FastMap<String, HashSet<String>>,
-    /// Library path -> its top-level constants (evaluated on first use).
-    pub constants: FastMap<String, FastMap<String, Expression>>,
+    /// Library path -> its top-level declarations (evaluated on first use; `var`/`varip` live in
+    /// `RuntimeState::variables` under a scoped internal key).
+    pub constants:
+        FastMap<String, FastMap<String, (crate::syntax::ast::DeclarationMode, Expression)>>,
     pub functions: FastMap<String, RuntimeFunction>,
     pub methods: FastMap<String, Vec<RuntimeFunction>>,
     /// Functions declared more than once with different parameter types, by registry key.
@@ -213,6 +222,9 @@ impl LibraryLinkage {
     }
 
     fn register(&mut self, library: &CompiledProgram, key: &str) {
+        let ordinal = self.site_prefixes.len() + 1;
+        self.site_prefixes
+            .insert(key.to_owned(), LIBRARY_SITE_PREFIX_BASE + ordinal);
         self.request_blanks
             .insert(key.to_owned(), library.request_blanks.clone());
         self.overload_calls
@@ -237,15 +249,12 @@ impl LibraryLinkage {
                     self.enums.insert(format!("{key}::{name}"), members.clone());
                 }
                 Statement::Declaration {
-                    name,
-                    mode: crate::syntax::ast::DeclarationMode::Ordinary,
-                    value,
-                    ..
+                    name, mode, value, ..
                 } => {
                     self.constants
                         .entry(key.to_owned())
                         .or_default()
-                        .insert(name.clone(), value.clone());
+                        .insert(name.clone(), (*mode, value.clone()));
                 }
                 Statement::Function {
                     name,
