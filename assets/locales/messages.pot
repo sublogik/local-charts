@@ -15462,6 +15462,14 @@ msgstr ""
 msgid "Must be a multiple of {step}."
 msgstr ""
 
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr ""
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr ""
+
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr ""

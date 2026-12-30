@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "A paper entry order can no longer be dragged past its own take profit or stop loss, which would have closed the trade at a loss right away.",
+      "de": "Eine Paper-Einstiegsorder lässt sich nicht mehr über ihren eigenen Take-Profit oder Stop-Loss hinaus ziehen. Der Trade wäre sonst sofort mit Verlust geschlossen worden.",
+      "es": "Una orden de entrada en papel ya no se puede arrastrar más allá de su propio take profit o stop loss, lo que habría cerrado la operación con pérdida de inmediato.",
+      "hi": "पेपर एंट्री ऑर्डर को अब उसके अपने टेक प्रॉफ़िट या स्टॉप लॉस के पार नहीं खींचा जा सकता, जिससे ट्रेड तुरंत घाटे में बंद हो जाता।",
+      "pl": "Zlecenia wejścia na papierze nie można już przeciągnąć poza jego własny take profit lub stop loss, co od razu zamknęłoby transakcję ze stratą.",
+      "ru": "Бумажную заявку на вход больше нельзя перетащить за её собственный тейк-профит или стоп-лосс, из-за чего сделка сразу закрылась бы с убытком.",
+      "zh": "模拟开仓订单不能再被拖过自己的止盈或止损价，否则交易会立即亏损平仓。",
+      "zh-Hant": "模擬進場委託單不能再被拖過自己的停利或停損價，否則交易會立即虧損平倉。"
+    }
+  }
+]

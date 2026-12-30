@@ -10790,6 +10790,14 @@ msgstr "Preise multiplizieren mit"
 msgid "Must be a multiple of {step}."
 msgstr "Muss ein Vielfaches von {step} sein."
 
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "Der Take-Profit muss über {price} liegen und der Stop-Loss darunter."
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "Der Take-Profit muss unter {price} liegen und der Stop-Loss darüber."
+
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr "Muss über {price} liegen."

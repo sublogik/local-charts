@@ -10754,6 +10754,14 @@ msgstr "价格乘以"
 msgid "Must be a multiple of {step}."
 msgstr "必须是 {step} 的整数倍。"
 
+#: src/model/paper/engine.rs
+msgid "The take profit must be above {price} and the stop loss below it."
+msgstr "止盈价必须高于 {price}，止损价必须低于该价格。"
+
+#: src/model/paper/engine.rs
+msgid "The take profit must be below {price} and the stop loss above it."
+msgstr "止盈价必须低于 {price}，止损价必须高于该价格。"
+
 #: src/model/paper/ticket.rs
 msgid "Must be above {price}."
 msgstr "必须高于 {price}。"
