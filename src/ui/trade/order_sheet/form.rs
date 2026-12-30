@@ -42,7 +42,12 @@ pub(super) struct FormContext<'a> {
 
 /// Draws the form for the order in `state`, and moves the sheet on: the venue is asked about the
 /// order, the button sends or opens the review, and answers to sends and cancels are taken.
-pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
+/// Answers the order the user asked to cancel from the list at its foot.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    state: &mut SheetState,
+    context: &FormContext,
+) -> Option<String> {
     let FormContext {
         info,
         backend,
@@ -329,7 +334,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     ui.add_space(16.0);
     kit::panel_divider(ui);
     ui.add_space(8.0);
-    open_orders::show(ui, state, backend);
+    open_orders::show(ui, state, backend)
 }
 
 /// A number field with the check's complaint about `field` under it.

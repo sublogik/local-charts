@@ -42,6 +42,15 @@ impl TradeSide {
         }
     }
 
+    /// Moves the tab to `venue`. What the broker's panel read or was asked belongs to the broker
+    /// it was for, so another one starts with an empty panel.
+    fn trade_on(&mut self, venue: TradingVenue) {
+        if self.venue != venue {
+            self.venue = venue;
+            self.broker_panel.leave_broker();
+        }
+    }
+
     pub(in crate::workspace) fn is_panel_open(&self) -> bool {
         self.panel_visible
     }

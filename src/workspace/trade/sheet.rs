@@ -7,6 +7,7 @@ use eframe::egui;
 use crate::host::trading::TradingHub;
 use crate::model::broker::venue::TradingVenue;
 use crate::trading::model::{OrderClass, VenueInfo};
+use crate::ui::broker::chart_trading::BrokerOverlayAction;
 use crate::ui::trade::order_sheet::{self, MarketFace, SheetAction, SheetInput};
 use crate::ui::trade::panel_header::{PanelEvent, VenueBar};
 use crate::ui::trade::venue_pill::PillAction;
@@ -22,7 +23,7 @@ impl ChartWorkspace {
             hub.default_venue()
         };
         if let Some(venue) = venue {
-            self.trade.venue = venue;
+            self.trade.trade_on(venue);
         }
         venue
     }
@@ -159,7 +160,7 @@ impl ChartWorkspace {
     }
 
     /// What the sheet's and the panel's venue controls ask for.
-    fn apply_sheet_action(
+    pub(super) fn apply_sheet_action(
         &mut self,
         hub: &std::sync::Arc<TradingHub>,
         all: &[VenueInfo],
@@ -168,7 +169,7 @@ impl ChartWorkspace {
     ) {
         match action {
             SheetAction::PickVenue(venue) => {
-                self.trade.venue = venue;
+                self.trade.trade_on(venue);
                 hub.set_last_used(venue);
             }
             SheetAction::AddBroker | SheetAction::OpenSettings => {
@@ -181,11 +182,14 @@ impl ChartWorkspace {
                     .is_some_and(|info| info.needs_no_credentials);
                 if needs_no_key {
                     hub.enable(venue);
-                    self.trade.venue = venue;
+                    self.trade.trade_on(venue);
                     hub.set_last_used(venue);
                 } else {
                     actions.push(WorkspaceAction::OpenBrokerSettings);
                 }
+            }
+            SheetAction::CancelOrder(order) => {
+                self.apply_broker_overlay_actions(vec![BrokerOverlayAction::Cancel(order)]);
             }
             SheetAction::Close => self.trade.sheet_visible = false,
         }

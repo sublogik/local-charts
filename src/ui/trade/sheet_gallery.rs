@@ -495,7 +495,9 @@ fn a_working_order_sized_by_an_amount_is_listed_with_that_amount() {
     let texts = super::pseudo_text::painted(&output);
     screen.save("sheet-live-spend-order", output);
     assert!(
-        texts.iter().any(|text| text == "100 (spend) @ market"),
+        texts
+            .iter()
+            .any(|text| text == "BTC-USD 100 (spend) @ market"),
         "{texts:?}"
     );
 }

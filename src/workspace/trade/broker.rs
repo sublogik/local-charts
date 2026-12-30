@@ -569,6 +569,61 @@ mod tests {
     }
 
     #[test]
+    fn a_cancel_in_the_order_sheet_asks_first_when_the_user_wants_that() {
+        use crate::ui::trade::order_sheet::SheetAction;
+        let ((_, exchange, hub), _turn) = shared();
+        let mut workspace = workspace(hub);
+        let venue = TradingVenue::Broker(ID);
+        let before = hub.prefs(venue).unwrap();
+        hub.set_prefs(
+            venue,
+            BrokerPrefs {
+                confirm_single_cancel: true,
+                ..before.clone()
+            },
+        );
+        let cancels = || {
+            exchange.rest.with_state(|s| {
+                s.requests_seen
+                    .iter()
+                    .filter(|r| r.contains("batch_cancel"))
+                    .count()
+            })
+        };
+        let sent = cancels();
+        workspace.apply_sheet_action(
+            hub,
+            &[],
+            SheetAction::CancelOrder("resting".to_owned()),
+            &mut Vec::new(),
+        );
+        assert!(workspace.trade.broker_panel.cancel_ask_open());
+        assert_eq!(cancels(), sent, "nothing is asked of the broker yet");
+        hub.set_prefs(venue, before);
+    }
+
+    #[test]
+    fn another_venue_starts_with_an_empty_panel() {
+        use crate::ui::trade::order_sheet::SheetAction;
+        let ((_, _, hub), _turn) = shared();
+        let mut workspace = workspace(hub);
+        let backend = hub.backend(TradingVenue::Broker(ID)).unwrap();
+        let commands = backend.broker_commands().unwrap();
+        workspace.trade.broker_panel.fill_for_test(commands);
+        let pick = |workspace: &mut ChartWorkspace, venue| {
+            workspace.apply_sheet_action(hub, &[], SheetAction::PickVenue(venue), &mut Vec::new());
+        };
+        pick(&mut workspace, TradingVenue::Broker(ID));
+        assert!(
+            !workspace.trade.broker_panel.is_empty_for_test(),
+            "the same broker keeps it"
+        );
+        pick(&mut workspace, TradingVenue::Paper);
+        assert!(workspace.trade.broker_panel.is_empty_for_test());
+        pick(&mut workspace, TradingVenue::Broker(ID));
+    }
+
+    #[test]
     fn the_menu_sees_live_facts_only_on_a_live_tab() {
         let ((_, _, hub), _turn) = shared();
         let mut workspace = workspace(hub);
