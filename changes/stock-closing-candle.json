@@ -12,5 +12,19 @@
       "zh": "来自 Interactive Brokers 的股票和有到期日的期货图表，如果在收盘前不久停止接收实时K线，现在会加载完整的收盘K线。",
       "zh-Hant": "來自 Interactive Brokers 的股票和有到期日的期貨圖表，若在收盤前不久停止接收即時K線，現在會載入完整的收盤K線。"
     }
+  },
+  {
+    "kind": "fixed",
+    "rank": 3,
+    "text": {
+      "en": "Refreshing a formula chart by hand now also asks Interactive Brokers for the newest candles of the stocks and dated futures in it.",
+      "de": "Wird ein Formel-Chart von Hand aktualisiert, werden jetzt auch die neuesten Kerzen der darin enthaltenen Aktien und Futures mit festem Verfall bei Interactive Brokers angefragt.",
+      "es": "Al actualizar a mano un gráfico de fórmula, ahora también se piden a Interactive Brokers las velas más recientes de las acciones y los futuros con vencimiento que contiene.",
+      "hi": "फ़ॉर्मूला चार्ट को हाथ से रीफ़्रेश करने पर अब उसमें शामिल स्टॉक और निश्चित एक्सपायरी वाले फ़्यूचर्स की नवीनतम कैंडल भी Interactive Brokers से माँगी जाती हैं।",
+      "pl": "Ręczne odświeżenie wykresu formuły pobiera teraz z Interactive Brokers także najnowsze świece zawartych w niej akcji i kontraktów futures z terminem wygaśnięcia.",
+      "ru": "При ручном обновлении графика формулы у Interactive Brokers теперь запрашиваются и новейшие свечи входящих в неё акций и фьючерсов с датой экспирации.",
+      "zh": "手动刷新公式图表时，现在也会向 Interactive Brokers 请求其中股票和有到期日的期货的最新K线。",
+      "zh-Hant": "手動重新整理公式圖表時，現在也會向 Interactive Brokers 請求其中股票和有到期日的期貨的最新K線。"
+    }
   }
 ]

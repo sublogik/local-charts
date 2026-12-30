@@ -33,6 +33,8 @@ const CHARTS: [(&str, Timeframe, SessionMode); 8] = [
 enum Trouble {
     None,
     Drop(usize),
+    /// Every stream ends with the regular session, as those of regular hours do.
+    Ends,
     /// No request is answered but with a refusal.
     Outage(usize, usize),
 }
@@ -44,7 +46,7 @@ fn run(name: &str, from: i64, minutes: i64, silent: bool, trouble: Trouble) {
     let desk = Roll::with("QAAA", Some("QAAB"), || NOW.load(Ordering::SeqCst));
     {
         let mut options = desk.fake.options();
-        options.around_the_clock = true;
+        options.around_the_clock = !matches!(trouble, Trouble::Ends);
         options.silent_updates = silent;
         options.update_every = Duration::from_millis(10);
     }
@@ -107,6 +109,8 @@ fn run(name: &str, from: i64, minutes: i64, silent: bool, trouble: Trouble) {
 #[test]
 #[ignore = "a measurement of a minute or more"]
 fn eight_stock_charts() {
+    let closing = CLOSE - 600_000;
+    run("15:50-16:30, all end", closing, 40, false, Trouble::Ends);
     for silent in [false, true] {
         run("open 10 min", OPEN, 10, silent, Trouble::None);
         run(

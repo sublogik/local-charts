@@ -260,6 +260,15 @@ pub(crate) fn roll_read(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>
     Some(desk.venues.ibkr.fetch_candles(request))
 }
 
+/// A manual reload of a market that a [`Roll`] serves. `false` where none does.
+pub(crate) fn roll_expire(symbol: &str, length: Timeframe, since: std::time::Instant) -> bool {
+    let Some(desk) = Roll::of(symbol) else {
+        return false;
+    };
+    desk.gateway.expire_bars(symbol, length, since);
+    true
+}
+
 /// A small generator, so that a failure can be run again.
 pub(crate) struct Dice(pub(crate) u64);
 

@@ -1,12 +1,13 @@
 //! The kept streams of stocks and dated futures, read as a chart reads them: through the series
 //! cache, every few seconds, on the fake Trader Workstation, with a clock the test moves.
 use super::chart_fixture::Roll;
+use crate::service::chart_series::Reload;
 use crate::service::read_klines;
 use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Wednesday 2026-12-16 in New York: 10:29:50, and the close.
 const HALF_PAST_TEN: i64 = 1_797_434_990_000;
@@ -188,4 +189,22 @@ fn a_catch_up_after_the_close_that_fails_is_not_repeated_all_night() {
     desk.watch(&[Timeframe::MINUTE_5], Duration::from_secs(2 * 3_600));
     assert_eq!(desk.sent(), 2);
     assert_eq!(desk.read(Timeframe::MINUTE_5).unwrap(), bars);
+}
+
+#[test]
+fn a_manual_reload_of_a_formula_opens_the_stream_of_its_stock_again() {
+    let desk = desk!("QAAN", HALF_PAST_TEN);
+    let formula = VenueSymbol::new(DataSource::Formula, "IBKR:QAAN*2");
+    let read = |reload| read_klines(&formula, Timeframe::MINUTE_5, 500, reload).unwrap();
+    read(None);
+    desk.pass(Duration::from_secs(30));
+    let old = read(None).candles;
+    let before = desk.sent();
+    let since = Instant::now();
+    let new = read(Some(Reload::Manual(since))).candles;
+    assert_eq!(desk.sent(), before + 1);
+    assert!(new.last().unwrap().open_time > old.last().unwrap().open_time);
+    // Not at the next refresh.
+    read(None);
+    assert_eq!(desk.sent(), before + 1);
 }

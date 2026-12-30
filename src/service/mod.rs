@@ -57,6 +57,7 @@ use local_charts_market::venue::options::OptionChain;
 use local_charts_market::venue::search::{SearchResult, StockListing};
 use local_charts_market_core::exchange::Exchange;
 use local_charts_market_core::market::cmc::LatestReading;
+use local_charts_market_core::market::formula;
 use local_charts_market_core::market::oanda::OandaCredentials;
 use local_charts_market_core::{DataSource, Kline, Listing, PmSeries, Timeframe, VenueSymbol};
 use std::time::Duration;
@@ -465,16 +466,25 @@ pub(crate) fn read_klines(
     reload: Option<chart_series::Reload>,
 ) -> Result<LiveCandles, ProviderError> {
     if let Some(chart_series::Reload::Manual(since)) = reload {
-        let expire = |market: &VenueSymbol| {
-            let base = market.plan(timeframe).map_or(timeframe, |plan| plan.base());
+        let expire = |market: &VenueSymbol, length: Timeframe| {
+            let base = market.plan(length).map_or(length, |plan| plan.base());
+            #[cfg(test)]
+            if chart_fixture::roll_expire(market.as_str(), base, since) {
+                return;
+            }
             wiring::gateway().expire_bars(market.as_str(), base, since);
         };
         if symbol.source() == DataSource::Ibkr {
-            expire(symbol);
-        }
-        for leg in symbol.source().legs(symbol.as_str()) {
-            if leg.source.is_continuous_future(&leg.symbol) {
-                expire(&VenueSymbol::new(leg.source, &leg.symbol));
+            expire(symbol, timeframe);
+        } else if symbol.source() == DataSource::Formula
+            && let Ok(formula) = formula::parse(symbol.as_str(), DataSource::Yahoo)
+        {
+            // The id names every leg's provider. A leg can be asked for another length.
+            let plan = formula::Plan::new(&formula, timeframe);
+            for (index, leg) in formula.legs().iter().enumerate() {
+                if leg.source == DataSource::Ibkr {
+                    expire(&leg.venue_symbol(), plan.asked(index));
+                }
             }
         }
     }
