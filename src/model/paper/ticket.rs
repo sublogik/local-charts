@@ -6,6 +6,7 @@
 //! the instrument's increments. The engine stays the authority; this only warns before submitting.
 
 use crate::i18n::tr;
+use crate::model::paper::engine::summed;
 use crate::model::paper::format::{self as fmt, decimal_places};
 use crate::model::paper::{
     PaperCommissionConfiguration, PaperInstrument, PaperOrderRequest, PaperOrderSide,
@@ -217,6 +218,9 @@ pub struct TicketDraft {
     pub commission: PaperCommissionConfiguration,
     /// The open position in this instrument: positive long, negative short, zero none.
     pub existing_signed_quantity: f64,
+    /// What working entry orders on this ticket's side already take of that position: they came
+    /// first, so only the rest is this order's to close. The engine's `reducible_quantity`.
+    pub claimed_quantity: f64,
     /// Whether the viewer writes decimals with a comma.
     pub comma_locale: bool,
 
@@ -242,6 +246,7 @@ impl TicketDraft {
             leverage: 1.0,
             commission: PaperCommissionConfiguration::None,
             existing_signed_quantity: 0.0,
+            claimed_quantity: 0.0,
             comma_locale: false,
             side: PaperOrderSide::Buy,
             kind: PaperOrderType::Market,
@@ -345,7 +350,11 @@ impl TicketDraft {
         let existing = self.existing_signed_quantity;
         let reduces =
             (existing > 0.0 && !self.side.is_buy()) || (existing < 0.0 && self.side.is_buy());
-        if reduces { existing.abs() } else { 0.0 }
+        if reduces {
+            summed(existing.abs(), -self.claimed_quantity, &self.instrument).max(0.0)
+        } else {
+            0.0
+        }
     }
 
     pub fn required_margin(&self) -> Option<f64> {
@@ -469,7 +478,8 @@ impl TicketDraft {
         if price <= 0.0 {
             return None;
         }
-        let value = price * self.multiplier()?;
+        let multiplier = self.multiplier()?;
+        let value = price * multiplier;
         let (fixed, per_unit) = match self.commission {
             PaperCommissionConfiguration::None => (0.0, 0.0),
             PaperCommissionConfiguration::FixedPerOrder { value } => (value, 0.0),
@@ -480,9 +490,21 @@ impl TicketDraft {
         };
         let cost = value / self.leverage.max(1.0) + per_unit;
         let mut rounded = rounded_down((funds - fixed) / cost, step);
-        // Float noise can put the cost of the last step a hair over the funds.
-        if rounded * cost + fixed > funds {
-            rounded = rounded_down(rounded - step, step);
+        // Float noise can put the cost of the last step a hair over the funds, added up as
+        // `funds_needed` does. In a huge quantity a step is less than floats can tell apart.
+        let margin = |quantity: f64| quantity * price * multiplier / self.leverage.max(1.0);
+        let fee = |quantity: f64| match self.commission {
+            PaperCommissionConfiguration::Percentage { value: percent } => {
+                quantity * price * multiplier * percent / 100.0
+            }
+            _ => quantity * per_unit + fixed,
+        };
+        for _ in 0..4 {
+            if margin(rounded) + fee(rounded) <= funds {
+                break;
+            }
+            let least = step.max(rounded * 4.0 * f64::EPSILON);
+            rounded = rounded_down(rounded - least, step);
         }
         (rounded.is_finite() && rounded >= self.instrument.minimum_quantity && rounded > 0.0)
             .then_some(rounded)
@@ -944,6 +966,36 @@ mod tests {
         let issues = ticket.issues();
         assert_eq!(issues[&TicketField::TakeProfit], "Must be below 99.");
         assert_eq!(issues[&TicketField::StopLoss], "Must be above 99.");
+    }
+
+    #[test]
+    fn all_the_funds_buy_a_coin_of_tiny_price_the_account_can_pay_for() {
+        let mut ticket = draft();
+        ticket.instrument.minimum_quantity = 1e-8;
+        ticket.instrument.quantity_increment = 1e-8;
+        ticket.instrument.tick_size = 1e-9;
+        ticket.commission = PaperCommissionConfiguration::Percentage { value: 0.1 };
+        for units in 1..400 {
+            let price = f64::from(units) * 1e-8;
+            (ticket.bid, ticket.ask, ticket.last) = (Some(price), Some(price), Some(price));
+            let quantity = ticket.quantity_for_funds_fraction(1.0).expect("a size");
+            let cost = quantity * price * 1.001;
+            assert!(cost <= 10_000.0 + 1e-8, "{price}: {cost}");
+            ticket.quantity_text = format!("{quantity}");
+            assert!(!ticket.exceeds_funds(), "{price}: {:?}", ticket.shortfall());
+        }
+    }
+
+    #[test]
+    fn a_working_exit_takes_its_share_of_the_position_first() {
+        let mut ticket = draft();
+        ticket.side = PaperOrderSide::Sell;
+        ticket.existing_signed_quantity = 1.0;
+        ticket.claimed_quantity = 0.4;
+        assert_eq!(ticket.quantity_for_funds_fraction(1.0), Some(0.6));
+        ticket.claimed_quantity = 1.0;
+        ticket.quantity_text = "1".to_owned();
+        assert_eq!(ticket.required_margin(), Some(99.0), "it opens a short");
     }
 
     #[test]

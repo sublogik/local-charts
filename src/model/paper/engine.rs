@@ -1693,7 +1693,7 @@ fn is_dust(quantity: f64, instrument: &PaperInstrument) -> bool {
 /// Two quantities added without the float noise of adding them: 0.1 + 0.2 - 0.3 is nothing held,
 /// not 5.55e-17. The sum is put on the market's step only from within what floats of that size
 /// cannot tell apart; a real fraction of a step is kept as it is.
-fn summed(held: f64, change: f64, instrument: &PaperInstrument) -> f64 {
+pub(super) fn summed(held: f64, change: f64, instrument: &PaperInstrument) -> f64 {
     let sum = held + change;
     let noise = noise_floor(instrument).max((held.abs() + change.abs()) * 8.0 * f64::EPSILON);
     let step = instrument.quantity_increment;

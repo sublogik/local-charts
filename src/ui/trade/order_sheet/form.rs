@@ -205,12 +205,7 @@ fn order(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let most = if spends {
         None
     } else {
-        let at = if state.draft.uses_limit_price() {
-            parse_decimal(&state.draft.price_text).ok().flatten()
-        } else {
-            None
-        };
-        backend.max_size(market, side, at).map(|most| {
+        backend.max_size(market, side, state.draft.typed_price()).map(|most| {
             format!(
                 "≈ {} {}",
                 ticket::display(floor_to_increment(most, rules.size_increment)),
@@ -388,17 +383,16 @@ fn presets(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
             .map(|funds| share_of(funds.value, percent, rules.quote_increment))
             .filter(|spend| *spend > Decimal::ZERO);
         match spend {
+            Some(spend) if spend < rules.min_notional => state.say(
+                tr!("That is below the smallest order this market takes."),
+                true,
+            ),
             Some(spend) => state.draft.size_text = plain(spend),
             None => state.say(tr!("There is nothing to spend."), true),
         }
         return;
     }
-    let price = if state.draft.uses_limit_price() {
-        parse_decimal(&state.draft.price_text).ok().flatten()
-    } else {
-        None
-    };
-    match backend.max_size(market, side, price) {
+    match backend.max_size(market, side, state.draft.typed_price()) {
         Some(most) => {
             let size = share_of(most, percent, rules.size_increment);
             if size >= rules.min_size && size > Decimal::ZERO {

@@ -5,6 +5,7 @@
 //! [`DraftCheck`]: what is wrong, field by field, and what the order would cost.
 
 use crate::i18n::tr_c;
+use degenview_brokers::model::ticket::parse_decimal;
 use degenview_brokers::{Decimal, Side};
 
 use super::model::{OrderClass, TicketCaps, TimeInForce};
@@ -104,6 +105,19 @@ impl TradeDraft {
 
     pub fn uses_stop_price(&self) -> bool {
         matches!(self.class, OrderClass::Stop | OrderClass::StopLimit)
+    }
+
+    /// The typed price the order would fill at, as far as it names one: what its size is worked
+    /// out at. None for a market order and while nothing is typed.
+    pub fn typed_price(&self) -> Option<Decimal> {
+        let text = if self.uses_limit_price() {
+            &self.price_text
+        } else if self.uses_stop_price() {
+            &self.stop_text
+        } else {
+            return None;
+        };
+        parse_decimal(text).ok().flatten()
     }
 
     /// Puts back what a venue cannot do, so a choice made for one venue never travels to another
