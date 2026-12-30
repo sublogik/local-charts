@@ -274,9 +274,9 @@ pub const MAX_ELEMENTS: usize = 100_000;
 
 impl Matrix {
     /// Whether a matrix may have this shape. A matrix without columns holds nothing however many
-    /// rows it has, but their number has to stay one that can still be added to.
+    /// rows it has, but copying or transposing it visits every one: their number has the same limit.
     pub fn may_be(rows: usize, columns: usize) -> bool {
-        rows.max(columns) <= 1 << 40
+        rows.max(columns) <= MAX_ELEMENTS
             && rows
                 .checked_mul(columns)
                 .is_some_and(|elements| elements <= MAX_ELEMENTS)

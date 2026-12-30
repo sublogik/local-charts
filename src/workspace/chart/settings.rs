@@ -159,6 +159,7 @@ impl ChartWorkspace {
                 crate::model::chart::moment_format::set_active(format);
                 let _ = local_charts_market_core::lock::lock(&self.store).set_moment_format(format);
             }
+            Some(ChartSettingsAction::SetAlertLook(look)) => self.change_alert_look(ctx, look),
             Some(ChartSettingsAction::Overlay(command)) => {
                 self.apply_overlay_command(chart_id, command);
             }
@@ -372,7 +373,9 @@ mod tests {
         };
         let mut after = before;
         after.appearance.canvas.scale_left = !before.appearance.canvas.scale_left;
+        after.appearance.canvas.alert_lines = false;
         let mut selected_look = original;
+        selected_look.canvas.alert_lines = false;
         selected_look.canvas.scale_left = after.appearance.canvas.scale_left;
         choose(&mut workspace, &[]);
         workspace.apply_preference_edit(ids[0], &before, &after);

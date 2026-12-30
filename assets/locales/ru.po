@@ -1526,14 +1526,6 @@ msgstr "Оповещение"
 msgid "Alert me when the price"
 msgstr "Оповестить, когда цена"
 
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price}"
-msgstr "Оповещение {direction} {price}"
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price} · paused"
-msgstr "Оповещение {direction} {price} · на паузе"
-
 #: src/app/alert/window.rs src/pine_studio/drawer/mod.rs src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 msgid "Alerts"
@@ -1550,6 +1542,10 @@ msgstr "Оповещения недоступны для этого график
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "Оповещения проверяются, только пока Local Charts открыт."
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "Цвет оповещений"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -3359,6 +3355,10 @@ msgstr "Изменить скрипт на графике"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "Изменить список наблюдения"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "Изменить цвет оповещений…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -6083,10 +6083,6 @@ msgstr "Протяните по графику"
 msgid "Drag symbols here"
 msgstr "Перетащите символы сюда"
 
-#: src/ui/alert/lines.rs
-msgid "Drag to change the price · right-click for options"
-msgstr "Потяните для изменения цены · правый клик для параметров"
-
 #: src/ui/paper/chart_trading.rs
 msgid "Drag to modify; release to commit"
 msgstr "Потяните для изменения; отпустите для подтверждения"
@@ -6388,6 +6384,10 @@ msgstr "Изменить Webhook"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "Отредактируйте строку, чтобы исправить цену или комиссию."
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "Изменить оповещение, {caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -8083,6 +8083,12 @@ msgstr "От максимума"
 msgid "A dash means there is not enough history for that average."
 msgstr "Прочерк означает, что для этой средней недостаточно данных."
 
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "Пунктирная линия через график на цене каждого оповещения. Если выключить, останется только треугольник на шкале цен."
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
 msgstr "Средний объём"
@@ -8943,14 +8949,6 @@ msgstr "Скрыть все рисунки"
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Hide choices"
 msgstr "Скрыть варианты"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details"
-msgstr "Скрыть подробности"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details · drag to change the price"
-msgstr "Скрыть подробности · перетащите, чтобы изменить цену"
 
 #: src/ui/alert/lines.rs
 msgid "Hide details, {caption}"
@@ -13499,10 +13497,6 @@ msgstr "Приостановить анимацию"
 msgid "Play animation"
 msgstr "Воспроизвести анимацию"
 
-#: src/model/chart/context/mod.rs
-msgid "Pause alert"
-msgstr "Приостановить оповещение"
-
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr "Пауза на следующей инструкции"
@@ -15429,10 +15423,6 @@ msgstr "Возобновить"
 msgid "Resume a price alert"
 msgstr "Возобновить ценовое оповещение"
 
-#: src/model/chart/context/mod.rs
-msgid "Resume alert"
-msgstr "Возобновить оповещение"
-
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Retracement A"
 msgstr "Коррекция A"
@@ -15582,10 +15572,6 @@ msgstr "Правая линия шеи"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Right shoulder"
 msgstr "Правое плечо"
-
-#: src/ui/alert/lines.rs
-msgid "Right-click for options"
-msgstr "Нажмите правой кнопкой для параметров"
 
 #: src/model/alert/draft/mod.rs
 msgid "Rises"
@@ -16651,14 +16637,6 @@ msgstr "Отображать тела свечей."
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Show choices"
 msgstr "Показать варианты"
-
-#: src/ui/alert/lines.rs
-msgid "Show details"
-msgstr "Показать детали"
-
-#: src/ui/alert/lines.rs
-msgid "Show details · drag to change the price"
-msgstr "Показать детали · перетащите для изменения цены"
 
 #: src/ui/alert/lines.rs
 msgid "Show details, {caption}"
@@ -18400,6 +18378,10 @@ msgstr "Строки находятся в"
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "Верхний уровень"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "Треугольники и линии всех оповещений на каждом графике."
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -22271,6 +22253,10 @@ msgid ""
 msgstr ""
 "от {ago} до {next} мин. назад: не наблюдалось, сокеты не были подключены"
 
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · на паузе"
+
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
 msgstr "{allowed} из {total}"
@@ -24071,6 +24057,26 @@ msgstr "Заголовок вкладки: {style}"
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · Реплей"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} пересекает {price} вниз"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} пересекает {price} вверх"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} пересекает {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} падает до {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} растёт до {price}"
 
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
@@ -27646,6 +27652,10 @@ msgstr "Экспериментально"
 msgid "Alert action failed"
 msgstr "Не удалось выполнить действие с оповещением"
 
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "Линии оповещений"
+
 #: src/ui/alert/script_list.rs
 msgid "All script alerts (legacy)"
 msgstr "Все сигналы скрипта (прежний режим)"
@@ -27769,6 +27779,10 @@ msgstr "Входные параметры скрипта"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "Стандартные бары"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "Стандартный цвет"
 
 #: src/ui/alert/pine_editor.rs
 msgid "Strategy order fills are unavailable as alert conditions."
@@ -31269,6 +31283,22 @@ msgstr "Применить режим перемещения"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Кнопка «Применить» сохраняет изменения пресетов. Кнопка «Отмена» отклоняет их."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "Применить линии оповещений"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "Применить линии оповещений к графикам…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "Показать линии оповещений на выбранных графиках."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "Скрыть линии оповещений на выбранных графиках."
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

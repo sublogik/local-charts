@@ -250,6 +250,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
             Icon::Sliders
         }
         Command::EditAlert(_) => Icon::Pencil,
+        Command::AlertsColor => Icon::Palette,
         Command::PineLogs(_) => Icon::DocText,
         Command::SetTablesBelow(_, true) => Icon::RectBottom,
         Command::SetTablesBelow(_, false) => Icon::ChartLine,

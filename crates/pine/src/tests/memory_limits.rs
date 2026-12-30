@@ -57,6 +57,12 @@ fn a_collection_or_string_past_its_limit_is_an_error() {
             elements,
         ),
         ("m = matrix.new<float>(100000, 100000, 0.0)", elements),
+        ("m = matrix.new<float>(1000000000000, 0)", elements),
+        ("m = matrix.new<float>(0, 100001)", elements),
+        (
+            "m = matrix.new<float>(100000, 0)\nmatrix.add_row(m)",
+            elements,
+        ),
         (
             "m = matrix.new<float>(1000000000, 0)\na = matrix.mult(m, array.new<float>())",
             elements,
@@ -107,6 +113,7 @@ fn what_is_at_the_limit_is_allowed() {
     for body in [
         "a = array.new_float(100000)\narray.pop(a)\narray.push(a, 1.0)",
         "m = matrix.new<float>(400, 250, 1.0)\nn = matrix.mult(m, 2)",
+        "m = matrix.transpose(matrix.new<float>(100000, 0))",
         "s = str.repeat(\"é\", 40959) + \"é\"",
         "s = str.repeat(\"\", 1000000000)",
         "s = str.repeat(\"a\", 3, \"-\")",

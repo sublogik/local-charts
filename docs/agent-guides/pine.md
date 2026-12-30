@@ -45,6 +45,10 @@ workers that fetch candles.
 - Unsupported behavior is never silent: stand-ins emit `ignored_features` warnings
   (`PINE7001`–`PINE7006`) and live in `misc_builtins`; object results or feeds without one stay
   `PINE9003` errors.
+- Everything that follows a script's nesting goes as deep on the stack. The parser refuses one line or
+  block nested past its limit (`PINE8003`); functions that call each other add up only when they run,
+  so the session measures the stack the running chain has left (`runtime::stack`) and stops with
+  `PINE8005`. A thread that runs the user's scripts gets `work_queue::SCRIPT_STACK_BYTES`.
 - Arrays, maps, matrices and objects live in `RuntimeState` by handle and are freed by
   `runtime::reclaim` (mark and sweep) once nothing reaches them. A chart state is looked at after
   each confirmed bar, a request's state after each candle it commits, never during a bar (handles

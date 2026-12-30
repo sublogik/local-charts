@@ -288,7 +288,9 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "timeframePicker.favorites"
         | "timeframePicker.hidden"
         | "chart.defaultTemplate" => SettingPolicy::Portable(Merge::LastWriterWins),
-        "watchlist.flags" | "watchlist.symbolDisplay" => SettingPolicy::Portable(Merge::ThreeWay),
+        "watchlist.flags" | "watchlist.symbolDisplay" | "chart.alertLook" => {
+            SettingPolicy::Portable(Merge::ThreeWay)
+        }
         "symbolPicker.feeds"
         | "workspace.quickAccess"
         | "drawing.matchUsStocks"
@@ -485,6 +487,11 @@ mod tests {
         );
         assert_eq!(
             setting_policy("watchlist.flags"),
+            SettingPolicy::Portable(Merge::ThreeWay)
+        );
+        // Lines and colour are chosen apart, so two devices' choices are merged key by key.
+        assert_eq!(
+            setting_policy(crate::store::alert_look::KEY),
             SettingPolicy::Portable(Merge::ThreeWay)
         );
         assert_eq!(

@@ -94,13 +94,20 @@ pub(super) fn axes(
             } else {
                 tr!("Reset lines")
             };
-            kit::push_button(ui, Some(Icon::Undo), label, true)
+            let reset = kit::push_button(ui, Some(Icon::Undo), label, true)
                 .clicked()
                 .then_some(if labels {
                     ChartSettingsAction::ResetLabels
                 } else {
                     ChartSettingsAction::ResetLines
-                })
+                });
+            if labels {
+                return reset;
+            }
+            // Below what "Reset lines" puts back: this is every chart's.
+            ui.add_space(14.);
+            let look = super::canvas::alert_color_row(ui, c.card);
+            reset.or(look.map(ChartSettingsAction::SetAlertLook))
         }
     }
 }

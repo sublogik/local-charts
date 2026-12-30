@@ -101,7 +101,7 @@ On the axis column the **tags** read as the axis does: the last-price tag (its c
 time, never a price, and is not touched by the mode), the constructed-bar tag,
 [study and market price tags](chart-canvas.md#settings),
 the crosshair pill and a drawing's price tag. **Everything else keeps real prices**: the header and
-the OHLC legend, alert tags and paper order/position pills (trading semantics), Fibonacci and Gann labels, ruler,
+the OHLC legend, alert pills and paper order/position pills (trading semantics), Fibonacci and Gann labels, ruler,
 arrow and price-label text, high/low markers, "Copy price", the order and alert entries, indicator
 panes (they have a scale of their own that the mode never touches) and Pine labels.
 

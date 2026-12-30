@@ -49,6 +49,11 @@ fn main() {
             .compile()
             .expect("embed Windows icon");
     }
+    // The main thread reads the user's scripts, whose nesting it follows on its stack. Windows gives
+    // it 1 MB unless told; this is what macOS and Linux give theirs.
+    if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
     swift_bridge();
 }
 

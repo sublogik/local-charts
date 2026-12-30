@@ -710,6 +710,7 @@ fn an_active_script_alert_that_cannot_run_is_listed_with_why() {
         local_charts_market_core::Timeframe::HOUR_1,
         &bars,
         NOW,
+        0,
     );
 
     let listed = pine_alerts(&subscriptions, &alert_runs);

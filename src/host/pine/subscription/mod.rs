@@ -175,7 +175,10 @@ impl Running {
             Ok(Ok(controller)) => {
                 let controller = controller.with_alert_mode().with_timeframe(timeframe);
                 Ok(if key.construction.is_some() {
-                    controller.with_bar_seconds(seconds_of(timeframe))
+                    // Every tick of the forming candle can change several of its bars.
+                    controller
+                        .with_bar_seconds(seconds_of(timeframe))
+                        .with_recent_bars_kept()
                 } else {
                     controller.with_settle_delay(key.market.market.source().settle_delay_ms())
                 })
@@ -262,17 +265,12 @@ impl Running {
         let constructed;
         let bars = if let Some(construction) = self.key.construction {
             let as_of = market.freshness.as_of_ms.unwrap_or(now_ms).min(now_ms);
-            let mut series = synthetic::build_with(
+            constructed = synthetic::build_with(
                 construction,
                 &market.bars,
                 self.key.symbol().market_time_ms(as_of),
-            );
-            // The controller closes a bar when its successor arrives. A turn or several
-            // bricks from one forming candle can still disappear. Keep just the first
-            // unsettled bar live until the source confirms the rest together.
-            let confirmed = series.bars.partition_point(|bar| bar.confirmed);
-            series.bars.truncate(confirmed + 1);
-            constructed = series.klines();
+            )
+            .klines();
             &constructed
         } else {
             &market.bars
@@ -489,11 +487,12 @@ impl PineSubscriptionHost {
         timeframe: Timeframe,
         bars: &[local_charts_market_core::Kline],
         now_ms: i64,
+        restated: u64,
     ) -> Vec<(PineAlertSubscription, AlertEvent)> {
         let key = MarketKey::new(symbol_key, timeframe).expect("test market");
         let snapshot = MarketSnapshot {
             bars: std::sync::Arc::new(bars.to_vec()),
-            restated: 0,
+            restated,
             error: None,
             freshness: Default::default(),
         };

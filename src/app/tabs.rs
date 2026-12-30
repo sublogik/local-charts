@@ -400,6 +400,7 @@ pub(super) struct TabState {
     /// The title style's revision they were last repainted for.
     title_revision: u64,
     name_mark_revision: u64,
+    alert_look_revision: u64,
     /// The broker host's revision they were last repainted for.
     broker_revision: u64,
     /// The interface language's revision they were last repainted for.
@@ -447,6 +448,7 @@ impl TabState {
             quote_revision: 0,
             title_revision: 0,
             name_mark_revision: crate::model::chart::name_mark::revision(),
+            alert_look_revision: crate::model::chart::alert_look::revision(),
             broker_revision: 0,
             language_revision: 0,
             timezone_revision: 0,
@@ -698,6 +700,7 @@ impl TabState {
         let timezone_revision = crate::model::timezone::revision();
         let moment_revision = crate::model::chart::moment_format::revision();
         let name_mark_revision = crate::model::chart::name_mark::revision();
+        let alert_look_revision = crate::model::chart::alert_look::revision();
         if revision != self.quote_revision
             || style_revision != self.title_revision
             || broker_revision != self.broker_revision
@@ -705,6 +708,7 @@ impl TabState {
             || timezone_revision != self.timezone_revision
             || moment_revision != self.moment_revision
             || name_mark_revision != self.name_mark_revision
+            || alert_look_revision != self.alert_look_revision
         {
             self.quote_revision = revision;
             self.title_revision = style_revision;
@@ -713,6 +717,7 @@ impl TabState {
             self.timezone_revision = timezone_revision;
             self.moment_revision = moment_revision;
             self.name_mark_revision = name_mark_revision;
+            self.alert_look_revision = alert_look_revision;
             self.repaint_windows(ctx);
         }
     }

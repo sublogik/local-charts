@@ -356,7 +356,7 @@ alert("dynamic", alert.freq_all)"#;
         for revision in 1..=2 {
             let mut runner = PineSubscriptionHost::load(&lock(&db));
             let update = |runner: &mut PineSubscriptionHost, bars: &[Kline], time| {
-                runner.run_with_test_bars("binance:BTCUSDT", Timeframe::HOUR_1, bars, time)
+                runner.run_with_test_bars("binance:BTCUSDT", Timeframe::HOUR_1, bars, time, 0)
             };
             assert!(update(&mut runner, &candles, now).is_empty());
             candles[4].close += 1.;
@@ -406,6 +406,208 @@ alert("dynamic", alert.freq_all)"#;
                 selector,
                 ..Default::default()
             }),
+        }
+    }
+
+    /// Every kind of constructed bar, every frequency: what a price inside the forming candle makes
+    /// is told at once, also when that price does not last, and what waits for a close is told by
+    /// the candle's own close, of the bars it left. Nothing is told twice for a bar: not by the
+    /// price coming back to it, the close, a restart or a reconnect.
+    #[test]
+    fn bars_built_from_a_forming_candle_alert_at_once_and_close_with_it() {
+        use local_charts_bars::kind::{ConstructionSource, SizeMethod, SizeRule};
+        use local_charts_bars::synthetic::{Construction, build_with};
+        use std::collections::BTreeSet;
+        const HOUR: i64 = 3_600_000;
+        const MINUTE: i64 = 60_000;
+        const CLOSE: i64 = 5 * HOUR;
+        const SOURCE: &str = "//@version=6\nindicator(\"S\")\nalertcondition(close < 103, \"Low\", \"low\")\n\
+            if close < 103\n    alert(\"all\", alert.freq_all)\n    alert(\"bar\", alert.freq_once_per_bar)\n\
+            \x20   alert(\"close\", alert.freq_once_per_bar_close)";
+        let size = |amount| SizeRule {
+            method: SizeMethod::Traditional,
+            amount,
+            ..SizeRule::default()
+        };
+        let source = ConstructionSource::Close;
+        let constructions = [
+            Construction::Renko {
+                size: size(1.),
+                source,
+                wicks: true,
+            },
+            Construction::Kagi {
+                size: size(3.),
+                source,
+            },
+            Construction::PointFigure {
+                size: size(1.),
+                reversal: 3,
+                source,
+            },
+            Construction::Range { size: size(2.) },
+            Construction::LineBreak { lines: 3 },
+            Construction::HeikinAshi,
+        ];
+        let candles = |forming: f64, volume: f64| -> Vec<Kline> {
+            [100., 105., 105., 105., forming]
+                .into_iter()
+                .enumerate()
+                .map(|(index, close)| Kline {
+                    open_time: index as i64 * HOUR,
+                    close_time: (index as i64 + 1) * HOUR,
+                    open: close,
+                    high: close,
+                    low: close,
+                    close,
+                    volume: if index == 4 { volume } else { 1. },
+                })
+                .collect()
+        };
+        for (construction, last) in constructions
+            .into_iter()
+            .flat_map(|construction| [105., 102., 99.].map(|last| (construction, last)))
+        {
+            let case = format!("{construction:?}, closing at {last}");
+            let db = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+            let condition = PineAlertSelector::Condition(SOURCE.find("alertcondition").unwrap());
+            for (id, selector, frequency) in [
+                (1, condition.clone(), PineAlertFrequency::All),
+                (2, condition.clone(), PineAlertFrequency::OncePerBar),
+                (3, condition.clone(), PineAlertFrequency::OncePerBarClose),
+                (4, condition, PineAlertFrequency::OnlyOnce),
+                (5, PineAlertSelector::AnyAlertCall, PineAlertFrequency::All),
+            ] {
+                let mut row = independent(id, selector);
+                row.source = SOURCE.into();
+                row.source_hash = crate::store::scripts::hash_source(SOURCE);
+                let snapshot = row.snapshot.as_mut().unwrap();
+                snapshot.frequency = frequency;
+                snapshot.revision = 1;
+                snapshot.construction = Some(construction);
+                lock(&db).insert_pine_alert(&row).unwrap();
+            }
+            let delivery = PineDelivery::default();
+            let recorder = Recording::default();
+            let mut told = 0;
+            // What is new of (alert, message, bar), sorted.
+            let mut pass = |runner: &mut PineSubscriptionHost, bars: &[Kline], now, restated| {
+                runner.reload(&lock(&db));
+                let fired = runner.run_with_test_bars(
+                    "binance:BTCUSDT",
+                    Timeframe::HOUR_1,
+                    bars,
+                    now,
+                    restated,
+                );
+                delivery.dispatch_pine(&fired, &db, &recorder, now);
+                let mut history = lock(&db).pine_alert_history().unwrap();
+                history.sort_by_key(|event| (event.alert_id, event.bar_time_ms));
+                let count = history.len();
+                let new: Vec<_> = history
+                    .into_iter()
+                    .filter(|event| event.timestamp_ms == now)
+                    .map(|event| (event.alert_id, event.message, event.bar_time_ms))
+                    .collect();
+                assert_eq!(count, told + new.len(), "{case}");
+                told = count;
+                new
+            };
+            // The low bars of the forming candle: open times.
+            let low_bars = |bars: &[Kline], now| -> Vec<i64> {
+                let series = build_with(construction, bars, now);
+                let times = series.klines();
+                (series.bars.iter().zip(times))
+                    .filter(|(bar, _)| bar.last_source == 4 && bar.close < 103.)
+                    .map(|(_, bar)| bar.open_time)
+                    .collect()
+            };
+            let of = |new: &[(u64, String, i64)], alert, message: &str| -> Vec<i64> {
+                new.iter()
+                    .filter(|told| told.0 == alert && told.1 == message)
+                    .map(|told| told.2)
+                    .collect()
+            };
+            let mut runner = PineSubscriptionHost::load(&lock(&db));
+            let mut now = 4 * HOUR + MINUTE;
+            let fresh = |now, price| candles(price, now as f64);
+            assert!(pass(&mut runner, &fresh(now, 105.), now, 0).is_empty());
+            let mut once = BTreeSet::new();
+            let mut restated = 0;
+            for (step, price) in [99., 99., 102., 105., 99., 99., 102., last]
+                .into_iter()
+                .enumerate()
+            {
+                now += MINUTE;
+                let bars = fresh(now, price);
+                let low = low_bars(&bars, now);
+                let new = pass(&mut runner, &bars, now, restated);
+                assert!(of(&new, 3, "low").is_empty(), "{case}, step {step}");
+                assert!(of(&new, 5, "close").is_empty(), "{case}, step {step}");
+                let unseen: Vec<_> = low
+                    .iter()
+                    .copied()
+                    .filter(|time| !once.contains(time))
+                    .collect();
+                for (alert, message) in [(2, "low"), (5, "bar")] {
+                    assert_eq!(
+                        of(&new, alert, message),
+                        unseen,
+                        "{case}, step {step}, {message}"
+                    );
+                }
+                if step == 0 {
+                    assert!(!low.is_empty(), "{case}");
+                    assert_eq!(of(&new, 4, "low"), low[..1], "{case}");
+                }
+                if step == 0 || step == 4 {
+                    assert_eq!(of(&new, 1, "low"), low, "{case}, step {step}");
+                    assert_eq!(of(&new, 5, "all"), low, "{case}, step {step}");
+                }
+                once.extend(low);
+                if step == 5 {
+                    // The feed reconnects, then the app restarts.
+                    restated += 1;
+                    assert!(
+                        pass(&mut runner, &bars, now + 1, restated).is_empty(),
+                        "{case}"
+                    );
+                    runner = PineSubscriptionHost::load(&lock(&db));
+                    assert!(
+                        pass(&mut runner, &bars, now + 2, restated).is_empty(),
+                        "{case}"
+                    );
+                }
+            }
+            let bars = fresh(now, last);
+            while now + 4 * MINUTE < CLOSE {
+                now += 4 * MINUTE;
+                assert!(pass(&mut runner, &bars, now, restated).is_empty(), "{case}");
+            }
+            let settled: Vec<_> = {
+                let series = build_with(construction, &bars, CLOSE);
+                (series.bars.iter().zip(series.klines()))
+                    .filter(|(bar, _)| bar.confirmed && bar.last_source == 4 && bar.close < 103.)
+                    .map(|(_, bar)| bar.open_time)
+                    .collect()
+            };
+            let new = pass(&mut runner, &bars, CLOSE, restated);
+            for (alert, message) in [(1, "low"), (3, "low"), (5, "all"), (5, "close")] {
+                assert_eq!(of(&new, alert, message), settled, "{case}, {message}");
+            }
+            for (alert, message) in [(2, "low"), (4, "low"), (5, "bar")] {
+                assert!(of(&new, alert, message).is_empty(), "{case}, {message}");
+            }
+            restated += 1;
+            assert!(
+                pass(&mut runner, &bars, CLOSE + 1, restated).is_empty(),
+                "{case}"
+            );
+            runner = PineSubscriptionHost::load(&lock(&db));
+            assert!(
+                pass(&mut runner, &bars, CLOSE + 2, restated).is_empty(),
+                "{case}"
+            );
         }
     }
 

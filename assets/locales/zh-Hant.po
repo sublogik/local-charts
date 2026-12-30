@@ -1262,6 +1262,10 @@ msgstr "提醒"
 msgid "Alert action failed"
 msgstr "提醒操作失敗"
 
+#: src/model/chart/canvas/axis.rs
+msgid "Alert lines"
+msgstr "提醒線"
+
 #: src/ui/alert/editor.rs
 msgid "Alert me when the price"
 msgstr "當價格"
@@ -1269,14 +1273,6 @@ msgstr "當價格"
 #: src/ui/alert/pine_editor.rs
 msgid "Alert name"
 msgstr "提醒名稱"
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price}"
-msgstr "提醒 {direction} {price}"
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price} · paused"
-msgstr "提醒 {direction} {price} · 已暫停"
 
 #: src/app/alert/window.rs src/pine_studio/drawer/mod.rs src/ui/alert/center.rs
 msgid "Alerts"
@@ -1293,6 +1289,10 @@ msgstr "此圖表無法使用提醒。"
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
 msgstr "只有在 Local Charts 開啟時才會檢查提醒。"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
+msgstr "提醒顏色"
 
 #: src/ui/alert/center.rs
 msgid "Alerts keep being checked when Local Charts is closed."
@@ -3180,6 +3180,10 @@ msgstr "修改圖表上的腳本"
 #: src/model/mcp/operation.rs
 msgid "Change a watchlist"
 msgstr "修改自選清單"
+
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr "變更提醒顏色…"
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
@@ -6172,10 +6176,6 @@ msgstr "在圖表上拖曳"
 msgid "Drag symbols here"
 msgstr "將標的拖移到這裡"
 
-#: src/ui/alert/lines.rs
-msgid "Drag to change the price · right-click for options"
-msgstr "拖曳可修改價格 · 按右鍵查看選項"
-
 #: src/ui/paper/chart_trading.rs
 msgid "Drag to modify; release to commit"
 msgstr "拖曳以修改，放開即確認"
@@ -6514,6 +6514,10 @@ msgstr "編輯副本"
 #: src/ui/portfolio/empty.rs
 msgid "Edit a row to correct a price or a fee."
 msgstr "編輯某一列即可修正價格或手續費。"
+
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr "編輯提醒，{caption}"
 
 #: src/model/chart/context/mod.rs
 msgid "Edit alert…"
@@ -8351,6 +8355,12 @@ msgstr "距高點"
 msgid "A dash means there is not enough history for that average."
 msgstr "破折號代表歷史資料不足，無法計算該均線。"
 
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr "在每個提醒的價格處顯示一條橫跨圖表的虛線。關閉後，只在價格軸上顯示三角形。"
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Average volume"
 msgstr "平均成交量"
@@ -9300,14 +9310,6 @@ msgstr "隱藏所有繪圖"
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Hide choices"
 msgstr "隱藏選項"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details"
-msgstr "隱藏詳細資訊"
-
-#: src/ui/alert/lines.rs
-msgid "Hide details · drag to change the price"
-msgstr "隱藏詳細資訊 · 拖曳可修改價格"
 
 #: src/ui/alert/lines.rs
 msgid "Hide details, {caption}"
@@ -14095,10 +14097,6 @@ msgstr "暫停（Shift–下方向鍵）"
 msgid "Pause a price alert"
 msgstr "暫停價格提醒"
 
-#: src/model/chart/context/mod.rs
-msgid "Pause alert"
-msgstr "暫停提醒"
-
 #: src/ui/workspace/empty_state/mod.rs
 msgid "Pause animation"
 msgstr "暫停動畫"
@@ -16152,10 +16150,6 @@ msgstr "恢復"
 msgid "Resume a price alert"
 msgstr "恢復價格提醒"
 
-#: src/model/chart/context/mod.rs
-msgid "Resume alert"
-msgstr "恢復提醒"
-
 #: src/ui/fundamentals/labels.rs
 msgid "Retained earnings"
 msgstr "保留盈餘"
@@ -16345,10 +16339,6 @@ msgstr "右頸線"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Right shoulder"
 msgstr "右肩"
-
-#: src/ui/alert/lines.rs
-msgid "Right-click for options"
-msgstr "按右鍵查看選項"
 
 #: src/model/alert/draft/mod.rs
 msgid "Rises"
@@ -17477,14 +17467,6 @@ msgid "Show choices"
 msgstr "顯示選項"
 
 #: src/ui/alert/lines.rs
-msgid "Show details"
-msgstr "顯示詳細資訊"
-
-#: src/ui/alert/lines.rs
-msgid "Show details · drag to change the price"
-msgstr "顯示詳細資訊 · 拖曳可修改價格"
-
-#: src/ui/alert/lines.rs
 msgid "Show details, {caption}"
 msgstr "顯示詳細資訊，{caption}"
 
@@ -18051,6 +18033,10 @@ msgstr "標準（1×）"
 #: src/ui/alert/pine_editor.rs
 msgid "Standard bars"
 msgstr "標準 K 線"
+
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr "標準顏色"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Standard deviations"
@@ -20072,6 +20058,10 @@ msgstr "在最新價下方顯示目前 K 線收盤前的剩餘時間。磚型圖
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
 msgstr "頂層"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "所有圖表上全部提醒的三角形和線條。"
 
 #: src/ui/chart/session_stats_view/result.rs
 msgid "The two halves' 95% intervals do not overlap: the pattern may have changed."
@@ -23337,6 +23327,10 @@ msgstr "{ago} 至 {next} 分鐘前：淨 {net}（買進 {bought}，賣出 {sold}
 msgid "{ago} to {next} minutes ago: not observed, the sockets were not connected"
 msgstr "{ago} 至 {next} 分鐘前：未觀測到，連線尚未建立"
 
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
+msgstr "{alert} · 已暫停"
+
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "{allowed} of {total}"
 msgstr "{allowed} / {total}"
@@ -25019,6 +25013,26 @@ msgstr "{style} 分頁標題"
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
 msgstr "{subtitle} · 回放"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr "{symbol} 向下穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr "{symbol} 向上穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr "{symbol} 穿越 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr "{symbol} 下跌至 {price}"
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
+msgstr "{symbol} 上漲至 {price}"
 
 #: src/host/mcp/confirmation.rs
 msgid "{symbol} alert {price}"
@@ -29498,6 +29512,22 @@ msgstr "套用平移設定"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "選擇「套用」儲存對預設集的變更，選擇「取消」將其捨棄。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "套用提醒線"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "將提醒線套用至圖表…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "在所選圖表上顯示提醒線。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "在所選圖表上隱藏提醒線。"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

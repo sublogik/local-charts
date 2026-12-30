@@ -208,10 +208,14 @@ impl Session {
         {
             return self.eval(&found.value, context);
         }
-        if index < arguments.len() {
-            return self.eval(&arguments[index].value, context);
+        // An argument named for another parameter does not stand in for one that was left out.
+        match arguments
+            .get(index)
+            .filter(|argument| key.is_none() || argument.name.is_none())
+        {
+            Some(argument) => self.eval(&argument.value, context),
+            None => Ok(RuntimeValue::Na),
         }
-        Ok(RuntimeValue::Na)
     }
 
     pub(crate) fn eval_all(

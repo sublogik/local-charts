@@ -183,6 +183,11 @@ those colours writes.
   axis's width, and an extended-hours price keeps its own tag and line. Per chart, in the Scales
   section of this page and in the price axis' right-click menu, under *Labels* and *Lines* as in
   TradingView. On by default; written only when off.
+- **Alert lines.** The dashed line across the plot at each price alert (`alert_lines`); off, only the
+  triangle on the price axis is left. Per chart, on the Scales page under *Lines*, in the price axis'
+  *Lines* menu and in an alert's right-click menu, which also gives the choice to other charts. On by
+  default; written only when off. A 1.10.4 build opens such a layout with everything else intact and
+  shows the lines; saving the layout there drops the key.
 - **Symbol and indicator labels.** Turn the symbol name and last price on independently.
   The indicator name and value switches also work independently. A name shares its value's row
   when both are visible. A name by itself takes the value's place. The main price scale can

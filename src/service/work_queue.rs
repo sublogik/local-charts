@@ -18,6 +18,12 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, mpsc};
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
+/// The stack of every thread that runs the user's scripts. A script may go as deep as its thread's
+/// stack lets it before it is stopped with an error, so this is twice the usual 2 MB: a script
+/// that fits those runs, with what the engine keeps in reserve to spare. The system hands out only
+/// what a thread uses.
+pub const SCRIPT_STACK_BYTES: usize = 4 << 20;
+
 /// How soon what a job asks its provider for is wanted, most urgent first. A provider that lets
 /// few requests through at a time (Interactive Brokers) takes them in this order.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -181,7 +187,8 @@ impl WorkQueue {
                 let receiver = receiver.clone();
                 let permits = permits.clone();
                 let (set_aside, urgency) = (self.set_aside, self.urgency);
-                std::thread::spawn(move || {
+                let worker = std::thread::Builder::new().stack_size(SCRIPT_STACK_BYTES);
+                let started = worker.spawn(move || {
                     SET_ASIDE.set(set_aside);
                     URGENCY.set(urgency);
                     loop {
@@ -201,6 +208,8 @@ impl WorkQueue {
                         }
                     }
                 });
+                // As `std::thread::spawn` does: without its workers the queue would never answer.
+                started.expect("start a worker thread");
             }
             sender
         });

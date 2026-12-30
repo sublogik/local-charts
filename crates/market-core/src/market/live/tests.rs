@@ -389,6 +389,21 @@ fn an_unknown_volume_cannot_prove_a_snapshot_newer_than_a_live_close() {
     }
 }
 
+/// The socket missed the most of minute 0 and went on to minute 1. The refresh repairs the finished
+/// minute, whether or not the volumes can say which state is the later, and leaves the newest one.
+#[test]
+fn a_refresh_repairs_a_finished_minute_of_unknown_volume() {
+    for (streamed, fetched) in [(3.0, 9.0), (f64::NAN, f64::NAN), (f64::NAN, 9.0)] {
+        let (mut fold, mut candles) = (LiveFold::default(), Vec::new());
+        fold_into(&mut fold, &mut candles, bar(0, 102.0, streamed));
+        fold_into(&mut fold, &mut candles, bar(1, 103.0, fetched));
+        let answer = vec![bar(0, 130.0, fetched), bar(1, 90.0, streamed)];
+        candles = merge_rest(&mut fold, vec![held_bucket()], answer, &candles, Some(0));
+        assert_eq!(candles[0].close, 103.0, "{streamed} and {fetched}");
+        assert!(candles[0].high >= 130.0, "{streamed} and {fetched}");
+    }
+}
+
 #[test]
 fn a_bar_the_socket_has_further_along_than_rest_keeps_the_socket_volume() {
     let (mut fold, mut candles) = (LiveFold::default(), Vec::new());
