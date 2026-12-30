@@ -27,6 +27,8 @@ mod futures_bench;
 #[cfg(test)]
 mod futures_tests;
 #[cfg(test)]
+mod futures_week;
+#[cfg(test)]
 mod live_tests;
 mod lookup;
 mod options;

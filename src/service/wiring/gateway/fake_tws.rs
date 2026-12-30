@@ -549,6 +549,15 @@ impl Stock {
         }
     }
 
+    const fn synthetic_future(con_id: i32, symbol: &'static str, base: f64) -> Self {
+        Self {
+            primary: "CME",
+            sec_type: "FUT",
+            stock_type: "",
+            ..Self::synthetic(con_id, symbol, base)
+        }
+    }
+
     /// Interactive Brokers writes a share class with a space.
     fn local(&self) -> &str {
         self.symbol
@@ -572,6 +581,35 @@ const STOCKS: &[Stock] = &[
     Stock::synthetic(9_100_013, "QAAN", 230.0),
     Stock::synthetic(9_100_014, "QAAO", 240.0),
     Stock::synthetic(9_100_015, "QAAP", 250.0),
+    Stock::synthetic(9_100_016, "QAAQ", 260.0),
+    Stock::synthetic(9_100_017, "QAAR", 270.0),
+    Stock::synthetic(9_100_018, "QAAS", 280.0),
+    Stock::synthetic(9_100_019, "QAAT", 290.0),
+    Stock::synthetic_future(9_200_000, "ZQA", 1000.0),
+    Stock::synthetic_future(9_200_001, "ZQB", 1100.0),
+    Stock::synthetic_future(9_200_002, "ZQC", 1200.0),
+    Stock::synthetic_future(9_200_003, "ZQD", 1300.0),
+    Stock::synthetic_future(9_200_004, "ZQE", 1400.0),
+    Stock::synthetic_future(9_200_005, "ZQF", 1500.0),
+    Stock::synthetic_future(9_200_006, "ZQG", 1600.0),
+    Stock::synthetic_future(9_200_007, "ZQH", 1700.0),
+    Stock::synthetic_future(9_200_008, "ZQI", 1800.0),
+    Stock::synthetic_future(9_200_009, "ZQJ", 1900.0),
+    Stock::synthetic_future(9_200_010, "ZQK", 2000.0),
+    Stock::synthetic_future(9_200_011, "ZQL", 2100.0),
+    Stock::synthetic_future(9_200_012, "ZQM", 2200.0),
+    Stock::synthetic_future(9_200_013, "ZQN", 2300.0),
+    Stock::synthetic_future(9_200_014, "ZQO", 2400.0),
+    Stock::synthetic_future(9_200_015, "ZQP", 2500.0),
+    Stock::synthetic_future(9_200_016, "ZQQ", 2600.0),
+    Stock::synthetic_future(9_200_017, "ZQR", 2700.0),
+    Stock::synthetic_future(9_200_018, "ZQS", 2800.0),
+    Stock::synthetic_future(9_200_019, "ZQT", 2900.0),
+    Stock::synthetic_future(9_200_020, "ZQU", 3000.0),
+    Stock::synthetic_future(9_200_021, "ZQV", 3100.0),
+    Stock::synthetic_future(9_200_022, "ZQW", 3200.0),
+    Stock::synthetic_future(9_200_023, "ZQX", 3300.0),
+    Stock::synthetic_future(9_200_024, "ZQY", 3400.0),
     Stock {
         con_id: 265_598,
         symbol: "AAPL",
@@ -1270,6 +1308,11 @@ impl FakeTws {
     /// Every request received so far, oldest first.
     pub fn requests(&self) -> Vec<Request> {
         self.shared.log.lock().unwrap().clone()
+    }
+
+    /// Those after the first `count`.
+    pub fn requests_after(&self, count: usize) -> Vec<Request> {
+        self.shared.log.lock().unwrap()[count..].to_vec()
     }
 
     pub fn requests_of(&self, kind: &str) -> Vec<Request> {

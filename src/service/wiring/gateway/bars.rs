@@ -961,8 +961,10 @@ fn blank_end_history(
     };
     let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
     let wait = |urgency: &dyn Fn() -> Urgency| turn(gateway, request, Kind::History, urgency);
+    let sent = std::cell::Cell::new(false);
     let read = |duration| {
         let (page, _guard) = gateway.dispatch(Kind::History, |client| {
+            sent.set(true);
             client
                 .historical_data(contract, size)
                 .duration(duration)
@@ -990,6 +992,7 @@ fn blank_end_history(
                 }
                 continuous::Read::Whole(count) => read(whole(count)),
             },
+            was_sent: &|| sent.replace(false),
         };
         let (bars, served) = gateway.continuous.load(&window, &source)?;
         // How the newest bars stand says nothing of a time in the past that they reach.

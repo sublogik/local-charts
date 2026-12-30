@@ -89,6 +89,8 @@ pub(super) struct Source<'a, T> {
     /// Waits for the turn to send a request, as urgent as its argument says at the time.
     pub(super) turn: &'a dyn Fn(&dyn Fn() -> Urgency) -> Result<T, Error>,
     pub(super) read: &'a dyn Fn(Read, T) -> Result<Vec<Bar>, Error>,
+    /// Whether the last read sent its request. While the program is away none does.
+    pub(super) was_sent: &'a dyn Fn() -> bool,
 }
 
 impl<T> Source<'_, T> {
@@ -144,10 +146,14 @@ impl Page {
         self.asked_ms = asked_ms;
         self.arrived_ms = (source.clock)();
         self.came = Instant::now();
-        self.bucket = grid.bucket_start_ms(length, asked_ms);
         // A newest bar of an hour the market is thought to be shut in: its calendar is not the one
         // assumed, or this computer's clock is behind and it has opened. It is read on.
         let last = self.rows.last().and_then(|bar| bar.stamp.open_ms(grid));
+        self.bucket = grid.bucket_start_ms(length, asked_ms);
+        if last < Some(self.bucket) && !(source.trades)(asked_ms - SAME) {
+            // Asked as the market opened, before its first trade: that may be there by now.
+            self.bucket -= 1;
+        }
         let trades = last.is_some_and(|open| {
             open > asked_ms || (length.is_intraday() && !(source.trades)(open))
         });
@@ -646,11 +652,7 @@ impl Windows {
             let rows = match (source.read)(read, turn) {
                 Ok(rows) => rows,
                 Err(reason) => {
-                    // Not sent: the program is away, which the link tells.
-                    if !matches!(
-                        reason,
-                        Error::ConnectionLost | Error::TimedOut | Error::Refused { .. }
-                    ) {
+                    if !(source.was_sent)() {
                         give_back(taken.map(|_| asked));
                         // The failure may have been forgiven meanwhile.
                         if let Some(now) = lock(&self.ledger).of.get_mut(&key) {

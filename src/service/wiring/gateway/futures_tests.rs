@@ -402,19 +402,19 @@ fn storm(
     hours: i64,
     held: bool,
 ) -> [usize; 2] {
-    const MARKETS: [&str; 5] = [
+    const MARKETS: [&str; 6] = [
         MES,
         "MNQ@CME.USD.CONTFUT.711280074",
         "FDXM@EUREX.EUR.CONTFUT.711280075",
         "MCL@NYMEX.USD.CONTFUT.711280076",
         "MGC@COMEX.USD.CONTFUT.711280077",
+        "ZQA@CME.USD.CONTFUT.9200000",
     ];
-    const LENGTHS: [Timeframe; 6] = [
+    const LENGTHS: [Timeframe; 5] = [
         Timeframe::MINUTE_1,
         Timeframe::MINUTE_5,
         Timeframe::MINUTE_15,
         Timeframe::MINUTE_30,
-        Timeframe::HOUR_1,
         Timeframe::DAY_1,
     ];
     let fake = program();
