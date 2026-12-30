@@ -878,6 +878,49 @@ fn getting_a_failed_replay_back_is_not_held_to_the_deadline_again() {
     assert_eq!(session.output().plots[0].values.len(), 200);
 }
 
+#[test]
+fn deadline_exceeded_during_history_replay_does_not_replay_from_bar_zero() {
+    let program = crate::compiler::compile(
+        "//@version=6\nindicator(\"T\")\ntotal = 0\n\
+        for i = 0 to 3000\n    total += i\n\
+        plot(total)",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits {
+            deadline_seconds: 0.05,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.clock = ticking_clock;
+    let bars: Vec<Kline> = (0..201).map(|hour| hourly(hour * 3_600_000)).collect();
+    let started = ticking_clock();
+    let error = match session.load_history(&bars, None, None) {
+        Err(RunError::Script(error)) => error,
+        other => panic!("expected PINE8007, got {other:?}"),
+    };
+    let elapsed = ticking_clock() - started;
+
+    assert_eq!(error.code, "PINE8007");
+    assert!(session.is_halted());
+    assert_eq!(
+        session.output().bar_count,
+        0,
+        "a deadline-cut replay must not rerun bars 0..failed_bar"
+    );
+    assert!(
+        elapsed < Duration::from_millis(100),
+        "expected stop near 50ms deadline without replaying, took {elapsed:?}"
+    );
+}
+
 /// A copy a slice came apart onto can be as long as the array, so a tick keeps only one it wrote.
 #[test]
 fn a_tick_keeps_no_copy_of_a_detached_array_it_did_not_write() {

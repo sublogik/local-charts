@@ -277,6 +277,13 @@ impl Session {
         let Some(error) = self.halted.take() else {
             return;
         };
+        if error.code == "PINE8007" {
+            self.working = self.fresh_state();
+            self.anchor = None;
+            self.uncommitted = false;
+            self.halted = Some(error);
+            return;
+        }
         let hooks = self.hooks.take();
         let logs = std::mem::take(&mut self.logs);
         self.deadline_at = None;
