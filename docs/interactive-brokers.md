@@ -350,7 +350,8 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   replace it. These are local limits. Other applications can consume the same account's capacity.
 - TWS updates a kept request every 5 s while its market trades. Without real-time permission it
   sends the first bars and then nothing, with no error, so a request that has been silent for 60 s
-  while the market is open is replaced (`bars::Patience`). The new one takes over the older bars
+  while the market is open is replaced (`bars::Patience`), and once more after the close when it went
+  quiet before it, for the closing bar. The new one takes over the older bars
   held, and a page read meanwhile for a longer chart gives a silent one the bars it lacks.
 - **The forming candle follows a live price** (`gateway::ticks`). A kept request moves it every 5 s
   and a continuous future has none, so each market on a chart also holds one market data line,

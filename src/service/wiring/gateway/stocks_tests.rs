@@ -8,8 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
-/// Wednesday 2026-12-16 in New York, 10:29:50.
+/// Wednesday 2026-12-16 in New York: 10:29:50, and the close.
 const HALF_PAST_TEN: i64 = 1_797_434_990_000;
+const CLOSE: i64 = 1_797_454_800_000;
 
 struct Desk {
     roll: Arc<Roll>,
@@ -144,4 +145,47 @@ fn a_stream_behind_a_page_does_not_have_the_page_read_again_at_every_refresh() {
         desk.read(Timeframe::HOUR_1).unwrap(),
         desk.roll.whole(Timeframe::HOUR_1, 500)
     );
+}
+
+#[test]
+fn a_stream_that_went_quiet_before_the_close_is_opened_once_more_after_it() {
+    for silent in [true, false] {
+        let desk = if silent {
+            desk!("QAAT", CLOSE - 30_000)
+        } else {
+            desk!("QAAP", CLOSE - 30_000)
+        };
+        desk.roll.fake.options().silent_updates = silent;
+        let days = [Timeframe::MINUTE_5];
+        desk.read(days[0]).unwrap();
+        desk.watch(&days, Duration::from_secs(25));
+        if !silent {
+            // What was sent last before the close.
+            std::thread::sleep(Duration::from_millis(700));
+        }
+        desk.watch(&days, Duration::from_secs(20 * 60));
+        assert_eq!(desk.sent(), 2, "silent: {silent}");
+        assert_eq!(
+            desk.read(days[0]).unwrap(),
+            desk.roll.whole(days[0], 500),
+            "silent: {silent}"
+        );
+        let sent = desk.sent();
+        // The night, as a chart of a shut market refreshes.
+        while desk.clock.load(Ordering::SeqCst) < CLOSE + 17 * 3_600_000 {
+            desk.pass(Duration::from_secs(20));
+            desk.read(days[0]).unwrap();
+        }
+        assert_eq!(desk.sent(), sent, "silent: {silent}");
+    }
+}
+
+#[test]
+fn a_catch_up_after_the_close_that_fails_is_not_repeated_all_night() {
+    let desk = desk!("QAAO", CLOSE - 30_000);
+    let bars = desk.read(Timeframe::MINUTE_5).unwrap();
+    desk.roll.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    desk.watch(&[Timeframe::MINUTE_5], Duration::from_secs(2 * 3_600));
+    assert_eq!(desk.sent(), 2);
+    assert_eq!(desk.read(Timeframe::MINUTE_5).unwrap(), bars);
 }

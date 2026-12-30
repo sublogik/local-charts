@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Stock and dated futures charts from Interactive Brokers that stopped receiving live candles just before the close now load the finished closing candle.",
+      "de": "Charts von Aktien und Futures mit festem Verfall von Interactive Brokers, die kurz vor Handelsschluss keine Live-Kerzen mehr erhielten, laden jetzt die fertige Schlusskerze.",
+      "es": "Los gráficos de acciones y de futuros con vencimiento de Interactive Brokers que dejaban de recibir velas en vivo justo antes del cierre ahora cargan la vela de cierre completa.",
+      "hi": "Interactive Brokers के स्टॉक और निश्चित एक्सपायरी वाले फ़्यूचर्स के जिन चार्ट को बाज़ार बंद होने से ठीक पहले लाइव कैंडल मिलनी बंद हो जाती थीं, वे अब पूरी हो चुकी अंतिम कैंडल लोड करते हैं।",
+      "pl": "Wykresy akcji i kontraktów futures z terminem wygaśnięcia z Interactive Brokers, które tuż przed zamknięciem przestały otrzymywać świece na żywo, wczytują teraz pełną świecę zamknięcia.",
+      "ru": "Графики акций и фьючерсов с датой экспирации от Interactive Brokers, которые перестали получать свечи в реальном времени перед самым закрытием, теперь загружают завершённую последнюю свечу.",
+      "zh": "来自 Interactive Brokers 的股票和有到期日的期货图表，如果在收盘前不久停止接收实时K线，现在会加载完整的收盘K线。",
+      "zh-Hant": "來自 Interactive Brokers 的股票和有到期日的期貨圖表，若在收盤前不久停止接收即時K線，現在會載入完整的收盤K線。"
+    }
+  }
+]

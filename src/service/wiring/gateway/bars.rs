@@ -83,11 +83,17 @@ impl Default for Patience {
 }
 
 impl Patience {
+    /// Whether a stream last heard from at `heard` misses bars. One that went quiet before the close
+    /// does until it is asked again after it, which, answered or not, counts as heard: a shut market
+    /// is asked once.
     fn lost(self, ticker: &str, heard: Instant, feed: BarFeed) -> bool {
-        if heard.elapsed() < self.quiet {
+        let silent = heard.elapsed();
+        if silent < self.quiet {
             return false;
         }
-        is_trading_now(ticker, feed, (self.now_ms)())
+        let now = (self.now_ms)();
+        is_trading_now(ticker, feed, now)
+            || is_trading_now(ticker, feed, now - silent.as_millis() as i64)
     }
 }
 
