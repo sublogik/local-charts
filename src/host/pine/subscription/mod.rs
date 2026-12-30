@@ -175,10 +175,7 @@ impl Running {
             Ok(Ok(controller)) => {
                 let controller = controller.with_alert_mode().with_timeframe(timeframe);
                 Ok(if key.construction.is_some() {
-                    // Every tick of the forming candle can change several of its bars.
-                    controller
-                        .with_bar_seconds(seconds_of(timeframe))
-                        .with_recent_bars_kept()
+                    controller.with_bar_seconds(seconds_of(timeframe))
                 } else {
                     controller.with_settle_delay(key.market.market.source().settle_delay_ms())
                 })
@@ -264,11 +261,10 @@ impl Running {
         self.restated = Some(market.restated);
         let constructed;
         let bars = if let Some(construction) = self.key.construction {
-            let as_of = market.freshness.as_of_ms.unwrap_or(now_ms).min(now_ms);
             constructed = synthetic::build_with(
                 construction,
                 &market.bars,
-                self.key.symbol().market_time_ms(as_of),
+                self.key.symbol().market_time_ms(now_ms),
             )
             .klines();
             &constructed
@@ -487,12 +483,11 @@ impl PineSubscriptionHost {
         timeframe: Timeframe,
         bars: &[local_charts_market_core::Kline],
         now_ms: i64,
-        restated: u64,
     ) -> Vec<(PineAlertSubscription, AlertEvent)> {
         let key = MarketKey::new(symbol_key, timeframe).expect("test market");
         let snapshot = MarketSnapshot {
             bars: std::sync::Arc::new(bars.to_vec()),
-            restated,
+            restated: 0,
             error: None,
             freshness: Default::default(),
         };

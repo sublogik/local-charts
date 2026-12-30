@@ -12,7 +12,7 @@
 //! happens records the level, so the renderer can switch thickness in the middle of it.
 //!
 //! The first segment starts when price first moves a reversal amount from the first price read.
-//! The last segment can still grow. A turn is provisional until its source candle closes.
+//! Only the last segment can still grow, so it is the one left unconfirmed.
 
 use super::{BarShape, SyntheticBar, price_path, tolerance};
 use crate::kind::ConstructionSource;
@@ -47,10 +47,6 @@ pub(super) fn build(
     for (index, candle) in source.iter().enumerate() {
         volume_since_segment += candle.volume;
         first_since_segment.get_or_insert(index);
-        // Every candle contributes its volume, including the one that turns the line.
-        if let Some(segment) = &mut current {
-            segment.last_source = index;
-        }
         let (path, count) = price_path(candle, price_source);
         for &price in &path[..count] {
             let slack = tolerance(reversal, price);
@@ -84,6 +80,7 @@ pub(super) fn build(
                     };
                     if extends {
                         segment.end = price;
+                        segment.last_source = index;
                         if segment.rising {
                             if !segment.thick && last_peak.is_some_and(|peak| price > peak) {
                                 segment.thick = true;

@@ -3,17 +3,15 @@
 //! responsible for evaluating the program. This is the Rust counterpart of Swift's execution
 //! controller and scheduler.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, atomic::AtomicBool};
 
-use local_charts_bars::synthetic::UNCONFIRMED_CLOSE_TIME;
 use local_charts_market_core::{Kline, Timeframe, same_bars};
 
 use super::session::resume::same_bar;
 use super::session::{RunError, Session};
 use super::state::AlertEvent;
 use super::support::SecurityDataProvider;
-use crate::builtins::alert::frequency::AlertFrequency;
 use crate::compiler::program::{
     BarEvent, BarPhase, InputValue, ScriptType, SymbolInfo, VisualOutput,
 };
@@ -78,12 +76,6 @@ pub struct ExecutionController {
     /// does not run the script, so it must still say the script is failing: otherwise a failure
     /// would be reported once and then read as a success.
     last_error: Option<Diagnostic>,
-    /// The bars of the forming candle ([`is_provisional`]) as the script last ran them for an
-    /// update: running one again only because another changed is no news of it.
-    provisional_runs: Vec<Kline>,
-    /// The bar and call of each once-per-bar `alert()` a provisional bar has made. It outlives the
-    /// bar: one that is taken back and made again is the same bar.
-    provisional_alerts: HashSet<(i64, usize)>,
     /// How many replays ran only the newest bars.
     #[cfg(test)]
     resumed: usize,
@@ -139,8 +131,6 @@ impl ExecutionController {
             watching_since_ms: 0,
             settle_delay_ms: Some(0),
             last_error: None,
-            provisional_runs: Vec::new(),
-            provisional_alerts: HashSet::new(),
             #[cfg(test)]
             resumed: 0,
         })
@@ -346,7 +336,6 @@ impl ExecutionController {
             self.session.visible_range = visible_range;
             self.session.reset(None);
             self.last_error = None;
-            self.provisional_runs.clear();
             return (Vec::new(), None, true);
         }
 
@@ -355,10 +344,7 @@ impl ExecutionController {
         self.session.visible_range = visible_range;
         // A stopped script runs nothing, so what a live feed does to its newest bars (finishing
         // one after its close, adding the next) is no reason to replay and start it again.
-        if keeps_view
-            && self.session.is_halted()
-            && (has_same_history(&self.bars, bars) || self.keeps_settled_bars(bars))
-        {
+        if keeps_view && self.session.is_halted() && has_same_history(&self.bars, bars) {
             self.note_snapshot(bars, clock.settle_ms);
             return (Vec::new(), self.last_error.clone(), false);
         }
@@ -366,11 +352,7 @@ impl ExecutionController {
             .then(|| self.continuation(bars, clock.settle_ms))
             .flatten()
         else {
-            if keeps_view && !self.partial && self.keeps_settled_bars(bars) {
-                let (alerts, error) = self.rerun_provisional(bars, clock);
-                return (alerts, error, false);
-            }
-            return self.rebuild(bars, clock, keeps_view);
+            return self.rebuild(bars, clock.settle_ms, keeps_view);
         };
         let seen = self.bars.len() - step.trimmed;
         if let Some(last) = self.bars.last() {
@@ -384,7 +366,7 @@ impl ExecutionController {
             // that gave a request no history at the load has it by now. What the forming bar alerted
             // once was delivered, so it stays alerted.
             let alerted = std::mem::take(&mut self.session.once_per_bar_ledger);
-            let (_, error, _) = self.rebuild(bars, clock, false);
+            let (_, error, _) = self.rebuild(bars, clock.settle_ms, false);
             if self.live_open_time.is_some() {
                 self.session.once_per_bar_ledger = alerted;
             }
@@ -439,25 +421,38 @@ impl ExecutionController {
         } else {
             if self.live_open_time == Some(old_last.open_time) {
                 let closed = bars[seen - 1].clone();
-                let (phase, deliver) = if is_provisional(&closed) {
-                    (BarPhase::RealtimePassed, self.is_news(&closed, false))
-                } else {
-                    (
-                        BarPhase::RealtimeClose { is_new: false },
-                        self.delivers_close(&closed, clock),
-                    )
-                };
-                ran |= self.execute_bar(
+                let deliver = self.delivers_close(&closed, clock);
+                ran |= self.execute_event(
                     &bars[..seen - 1],
                     closed,
-                    phase,
-                    false,
+                    BarPhase::RealtimeClose { is_new: false },
                     deliver,
                     &mut alerts,
                     &mut error,
                 );
             }
-            ran |= self.run_new_bars(bars, seen, clock, &mut alerts, &mut error);
+            for (index, bar) in bars.iter().enumerate().skip(seen) {
+                if error.is_some() {
+                    break;
+                }
+                let newest = bar.open_time == new_last.open_time;
+                let (phase, deliver) = if newest && !self.has_settled(bar, clock.settle_ms) {
+                    (BarPhase::RealtimeTick { is_new: true }, true)
+                } else if self.delivers_close(bar, clock) {
+                    (BarPhase::RealtimeClose { is_new: true }, true)
+                } else {
+                    (BarPhase::Historical, false)
+                };
+                ran |= self.execute_bar(
+                    &bars[..index],
+                    bar.clone(),
+                    phase,
+                    newest,
+                    deliver,
+                    &mut alerts,
+                    &mut error,
+                );
+            }
         }
         self.note_snapshot(bars, clock.settle_ms);
         if ran {
@@ -468,191 +463,34 @@ impl ExecutionController {
         (alerts, error)
     }
 
-    /// Runs `bars` from `start` on, none of which the session has run or it has taken back. Says
-    /// whether the script ran.
-    fn run_new_bars(
-        &mut self,
-        bars: &[Kline],
-        start: usize,
-        clock: Clock,
-        alerts: &mut Vec<AlertEvent>,
-        error: &mut Option<Diagnostic>,
-    ) -> bool {
-        let mut ran = false;
-        for (index, bar) in bars.iter().enumerate().skip(start) {
-            if error.is_some() {
-                break;
-            }
-            let newest = index + 1 == bars.len();
-            let (phase, deliver) = if newest && !self.has_settled(bar, clock.settle_ms) {
-                (
-                    BarPhase::RealtimeTick { is_new: true },
-                    self.is_news(bar, true),
-                )
-            } else if is_provisional(bar) {
-                (BarPhase::RealtimePassed, self.is_news(bar, false))
-            } else if self.delivers_close(bar, clock) {
-                (BarPhase::RealtimeClose { is_new: true }, true)
-            } else {
-                (BarPhase::Historical, false)
-            };
-            ran |= self.execute_bar(
-                &bars[..index],
-                bar.clone(),
-                phase,
-                newest,
-                deliver,
-                alerts,
-                error,
-            );
-        }
-        ran
-    }
-
-    /// Runs the bars made from the forming candle again, after the settled ones before them. The
-    /// candle's every tick may change any of them or take some back, and its close settles them
-    /// all together, each with a close of its own.
-    fn rerun_provisional(
-        &mut self,
-        bars: &[Kline],
-        clock: Clock,
-    ) -> (Vec<AlertEvent>, Option<Diagnostic>) {
-        let settled = self.settled_before(bars);
-        let mut alerts = Vec::new();
-        let mut error = None;
-        let takes_ticks = self.load_before(bars, settled, true, &mut error);
-        if takes_ticks {
-            self.run_new_bars(bars, settled, clock, &mut alerts, &mut error);
-        }
-        self.finish_load(bars, clock, takes_ticks);
-        self.last_error = error.clone();
-        (alerts, error)
-    }
-
-    /// How many bars of `next` the settled ones seen are, by the time they open.
-    fn settled_before(&self, next: &[Kline]) -> usize {
-        match self.bars.iter().find(|bar| is_provisional(bar)) {
-            Some(first) => next.partition_point(|bar| bar.open_time < first.open_time),
-            None => next.len(),
-        }
-    }
-
-    /// Whether `next` differs from the bars seen only in what the forming candle made, or adds
-    /// to them. False for a run that has seen no provisional bar.
-    fn keeps_settled_bars(&self, next: &[Kline]) -> bool {
-        let seen = self.bars.partition_point(|bar| !is_provisional(bar));
-        let settled = self.settled_before(next);
-        let Some(first) = next.first() else {
-            return false;
-        };
-        let trimmed = self
-            .bars
-            .partition_point(|bar| bar.open_time < first.open_time);
-        seen < self.bars.len()
-            && trimmed <= seen
-            && settled == seen - trimmed
-            && same_bars(&self.bars[trimmed..seen], &next[..settled])
-    }
-
-    /// Whether a provisional bar says something it did not when it last ran. One that others follow
-    /// is told by its prices: the forming candle keeps adding to its volume.
-    fn is_news(&self, bar: &Kline, newest: bool) -> bool {
-        !self.provisional_runs.iter().any(|ran| {
-            let prices = |bar: &Kline| [bar.open, bar.high, bar.low, bar.close].map(f64::to_bits);
-            ran.open_time == bar.open_time
-                && prices(ran) == prices(bar)
-                && (!newest || ran.volume.to_bits() == bar.volume.to_bits())
-        })
-    }
-
     /// Keeps `bars` as the snapshot seen. Which bar is forming is a fact about the snapshot,
     /// whether or not the script ran it: a stopped script must not look like new history on the
     /// next tick, which would replay it.
     fn note_snapshot(&mut self, bars: &[Kline], settle_ms: i64) {
         let newest = bars.last().expect("non-empty snapshot");
         self.live_open_time = (!self.has_settled(newest, settle_ms)).then_some(newest.open_time);
-        self.keep_seen(bars);
-    }
-
-    fn keep_seen(&mut self, bars: &[Kline]) {
         self.bars = bars.to_vec();
-        let settled = bars.partition_point(|bar| !is_provisional(bar));
-        let made = &bars[settled..];
-        self.provisional_runs
-            .retain(|ran| made.iter().any(|bar| bar.open_time == ran.open_time));
-        if let Some(last) = settled.checked_sub(1).map(|index| &bars[index]) {
-            self.provisional_alerts
-                .retain(|(time, _)| *time > last.open_time);
-        }
     }
 
-    /// Runs `bars` from the start: history, then the forming candle's bars. Nothing it emits is
+    /// Runs `bars` from the start: history, then the forming bar's tick. Nothing it emits is
     /// delivered, so it leaves no once-per-bar guard behind either: an `alert()` true on the
     /// forming bar is still delivered by the bar's next tick. `same_view`: only the bars differ
     /// from the last run's, so the ones that do not may be left as they ran.
     fn rebuild(
         &mut self,
         bars: &[Kline],
-        clock: Clock,
+        settle_ms: i64,
         same_view: bool,
     ) -> (Vec<AlertEvent>, Option<Diagnostic>, bool) {
         let mut alerts = Vec::new();
         let mut error = None;
+        self.partial = false;
         let last_is_live = bars
             .last()
-            .is_some_and(|bar| !self.has_settled(bar, clock.settle_ms));
-        let history_len = bars
-            .partition_point(|bar| !is_provisional(bar))
-            .min(bars.len() - usize::from(last_is_live));
-        let takes_ticks = self.load_before(bars, history_len, same_view, &mut error);
-        if takes_ticks {
-            for (index, bar) in bars.iter().enumerate().skip(history_len) {
-                if error.is_some() {
-                    break;
-                }
-                let newest = index + 1 == bars.len();
-                let phase = if newest {
-                    BarPhase::RealtimeTick { is_new: true }
-                } else {
-                    BarPhase::RealtimePassed
-                };
-                let ran = self.execute_bar(
-                    &bars[..index],
-                    bar.clone(),
-                    phase,
-                    newest,
-                    false,
-                    &mut alerts,
-                    &mut error,
-                );
-                if ran && error.is_none() {
-                    alerts.extend(self.session.emitted_alerts.clone());
-                }
-                // What the newest bar has to say is said by its next tick.
-                if !newest {
-                    self.note_provisional_run(bar);
-                }
-            }
-            self.session.once_per_bar_ledger.clear();
-        }
-        self.finish_load(bars, clock, takes_ticks);
-        self.last_error = error.clone();
-        (alerts, error, true)
-    }
-
-    /// Runs the first `count` of `bars` as history, for the others to follow. False if the run was
-    /// cut short between bars or the script stopped: a replay interrupted between bars leaves a
-    /// partial state that only another replay can continue from; one that finished, or stopped the
-    /// script, takes ticks.
-    fn load_before(
-        &mut self,
-        bars: &[Kline],
-        count: usize,
-        same_view: bool,
-        error: &mut Option<Diagnostic>,
-    ) -> bool {
-        let (history, rest) = bars.split_at(count);
-        let live = rest.first();
+            .is_some_and(|bar| !self.has_settled(bar, settle_ms));
+        let history_len = bars.len().saturating_sub(usize::from(last_is_live));
+        let live = bars.last().filter(|_| last_is_live);
+        let history = &bars[..history_len];
         let seed = bars.last().map(bar_length);
         let resumed = same_view
             && self.kept_bars_are_in(history)
@@ -666,52 +504,34 @@ impl ExecutionController {
         } else {
             self.session.load_history(history, live, seed).map(|_| ())
         };
-        self.partial = false;
-        if let Err(run_error) = replayed {
-            *error = script_error(run_error);
-            return self.session.is_halted();
+        // A replay interrupted between bars leaves a partial state that only another replay can
+        // continue from; one that finished, or stopped the script, takes ticks.
+        let takes_ticks = replayed.is_ok() || self.session.is_halted();
+        match replayed {
+            Err(run_error) => error = script_error(run_error),
+            Ok(()) => {
+                if let Some(live) = live {
+                    self.execute_event(
+                        history,
+                        live.clone(),
+                        BarPhase::RealtimeTick { is_new: true },
+                        true,
+                        &mut alerts,
+                        &mut error,
+                    );
+                    self.session.once_per_bar_ledger.clear();
+                }
+            }
         }
-        if let Some(first) = live.filter(|_| rest.len() > 1) {
-            self.session.note_update(first, rest);
-        }
-        true
-    }
-
-    /// Ends what [`Self::load_before`] began, once the bars after the history have run.
-    fn finish_load(&mut self, bars: &[Kline], clock: Clock, takes_ticks: bool) {
         // An interrupted replay is run again, so it has not yet said what the script reads.
         if takes_ticks && let Some(provider) = &self.session.security_data {
             provider.replay_finished();
         }
         self.partial |= !takes_ticks;
-        self.note_snapshot(bars, clock.settle_ms);
-        self.live_open_time = self.live_open_time.filter(|_| takes_ticks);
-    }
-
-    fn note_provisional_run(&mut self, bar: &Kline) {
-        if is_provisional(bar) {
-            self.provisional_runs
-                .retain(|ran| ran.open_time != bar.open_time);
-            self.provisional_runs.push(bar.clone());
-        }
-    }
-
-    /// Keeps what the bar that just ran emitted, but for a once-per-bar call it had made before the
-    /// forming candle took it back or ran it again.
-    fn take_alerts(&mut self, bar: &Kline, alerts: &mut Vec<AlertEvent>) {
-        for alert in &self.session.emitted_alerts {
-            if alert.frequency == AlertFrequency::OncePerBar {
-                let call = (alert.time, alert.site);
-                if self.provisional_alerts.contains(&call) {
-                    continue;
-                }
-                if is_provisional(bar) {
-                    self.provisional_alerts.insert(call);
-                }
-            }
-            alerts.push(alert.clone());
-        }
-        self.note_provisional_run(bar);
+        self.live_open_time = live.map(|bar| bar.open_time).filter(|_| takes_ticks);
+        self.bars = bars.to_vec();
+        self.last_error = error.clone();
+        (alerts, error, true)
     }
 
     /// Whether `history` starts with the bars the run can be taken up again after.
@@ -827,15 +647,14 @@ impl ExecutionController {
         if !should_execute(&self.session, phase) {
             return false;
         }
-        let is_last = newest || phase.is_realtime() && phase.is_confirmed();
+        let is_last = newest || phase.is_realtime();
         let seed = Some(bar_length(&candle));
-        let bar = candle.clone();
         let (result, goes_on) =
             self.session
                 .execute_after(before, seed, BarEvent { candle, phase }, is_last);
         self.partial |= !goes_on;
         match result {
-            Ok(_) if deliver => self.take_alerts(&bar, alerts),
+            Ok(_) if deliver => alerts.extend(self.session.emitted_alerts.clone()),
             Ok(_) => {}
             Err(run_error) => *error = script_error(run_error),
         }
@@ -862,12 +681,6 @@ impl ExecutionController {
     }
 }
 
-/// Whether `bar` was constructed from a candle that is still forming, or can still grow: later bars
-/// of the same candle may follow it, and the candle's next tick may take it back.
-fn is_provisional(bar: &Kline) -> bool {
-    bar.close_time == UNCONFIRMED_CLOSE_TIME
-}
-
 /// The seconds from the open of `bar` to its close.
 fn bar_length(bar: &Kline) -> f64 {
     (bar.close_time - bar.open_time).max(0) as f64 / 1000.0
@@ -876,7 +689,7 @@ fn bar_length(bar: &Kline) -> f64 {
 fn should_execute(session: &Session, phase: BarPhase) -> bool {
     if session.program.declaration.script_type != ScriptType::Strategy
         || !phase.is_realtime()
-        || phase.commits()
+        || phase.is_confirmed()
     {
         return true;
     }
@@ -907,6 +720,7 @@ fn has_same_history(seen: &[Kline], next: &[Kline]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtins::alert::frequency::AlertFrequency;
     use crate::compiler::NoLibraries;
 
     fn bar(open_time: i64, close: f64) -> Kline {
@@ -1136,7 +950,7 @@ mod tests {
     /// A price-based chart's bars built from the forming candle close at no set time, and one can
     /// be taken back: that is another series, not a late correction.
     #[test]
-    fn a_retracted_constructed_bar_runs_again() {
+    fn a_retracted_constructed_bar_is_replayed() {
         let mut controller = controller("//@version=6\nindicator(\"T\")\nplot(close)");
         let mut bars = history(4);
         for forming in &mut bars[2..] {
@@ -1144,17 +958,7 @@ mod tests {
         }
         controller.update(&bars, None, 200_000);
         bars[2].close = 5.0;
-        let update = controller.update(&bars, None, 210_000);
-        assert!(!update.rebuilt, "only the forming candle's bars run again");
-        assert_eq!(
-            update.output.plots[0].values,
-            [Some(10.0), Some(11.0), Some(5.0), Some(13.0)]
-        );
-        bars.truncate(2);
-        let update = controller.update(&bars, None, 220_000);
-        assert_eq!(update.output.plots[0].values, [Some(10.0), Some(11.0)]);
-        bars[0].close = 5.0;
-        assert!(controller.update(&bars, None, 230_000).rebuilt);
+        assert!(controller.update(&bars, None, 210_000).rebuilt);
     }
 
     const AFTER: i64 = 1_000_000_000;

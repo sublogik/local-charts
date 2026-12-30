@@ -439,7 +439,6 @@ impl Session {
             );
         }
         let confirmed = event.phase.is_confirmed();
-        let commits = event.phase.commits();
         let realtime = event.phase.is_realtime();
         // Every bar starts from the confirmed ones: what an unconfirmed tick did is taken back.
         let replaying = matches!(event.phase, BarPhase::Historical);
@@ -522,11 +521,11 @@ impl Session {
         if self.is_strategy() {
             self.finish_strategy_bar(candle.clone());
         }
-        if !commits {
+        if !confirmed {
             self.mark_parted_slices();
             self.capture_intrabar_objects();
         }
-        if commits {
+        if confirmed {
             if self.keeps_series_bars {
                 self.series_bars.push(crate::runtime::state::LoggedBar {
                     bar: candle.clone(),

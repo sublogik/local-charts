@@ -9,8 +9,8 @@
 //! that box. Time plays no part: a column holds as many source candles as it took.
 //!
 //! A bar is one column: `open` is where the column starts and `close` where it ends (box edges),
-//! `high` and `low` are its extremes. The last column can still grow. A turn is provisional
-//! until its source candle closes.
+//! `high` and `low` are its extremes. Only the last column can still grow, so it is the one left
+//! unconfirmed.
 
 use super::{BarShape, SyntheticBar, price_path};
 use crate::kind::ConstructionSource;
@@ -47,10 +47,6 @@ pub(super) fn build(
     for (index, candle) in source.iter().enumerate() {
         volume += candle.volume;
         first.get_or_insert(index);
-        // The candle that reverses the column contributes to it even without a new extreme.
-        if let Some(column) = &mut current {
-            column.last_source = index;
-        }
         let (path, count) = price_path(candle, price_source);
         for &price in &path[..count] {
             let boxed = box_of(price, size);
@@ -71,6 +67,7 @@ pub(super) fn build(
                 Some(column) if column.rising => {
                     if boxed > column.high {
                         column.high = boxed;
+                        column.last_source = index;
                     } else if column.high - boxed >= reversal {
                         let (end, mut done) = (column.high, current.take().expect("column"));
                         done.volume = volume;
@@ -90,6 +87,7 @@ pub(super) fn build(
                 Some(column) => {
                     if boxed < column.low {
                         column.low = boxed;
+                        column.last_source = index;
                     } else if boxed - column.low >= reversal {
                         let (end, mut done) = (column.low, current.take().expect("column"));
                         done.volume = volume;

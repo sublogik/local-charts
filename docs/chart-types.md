@@ -186,13 +186,6 @@ not drift. A price one binary step short of a level counts as reaching it (`tole
 
 Confirmed vs live: a bar made while its candle is still forming is unconfirmed, and so is anything
 that can still grow (the last Kagi segment, the last P&F column, a Range bar short of its range).
-A Kagi segment or P&F column ends on the candle that turns it: that candle is its last source, dates
-its close, and confirms it only by closing, since price can still go back before then.
-Scripts run a forming candle's bars as realtime bars that have not closed (`barstate.isconfirmed` is
-false), even those a later one follows (`BarPhase::RealtimePassed`), so an alert for every update or
-once per bar tells of a turn or a brick at once. A tick that changes or takes back one of them runs
-all of them again from the last confirmed bar, and only what is new is told. The candle's close
-gives each bar it leaves one closing run, which is when alerts that wait for a close are told.
 The renderer fades unconfirmed bars; scripts see the last one as the realtime bar (its close time
 is `UNCONFIRMED_CLOSE_TIME`). Unconfirmed bars are never persisted; they are rebuilt from candles.
 

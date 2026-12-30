@@ -453,48 +453,6 @@ mod tests {
     }
 
     #[test]
-    fn both_directions_close_on_the_reversal_candle_and_only_when_it_settles() {
-        let price = ConstructionSource::Close;
-        for construction in [
-            Construction::Kagi {
-                size: fixed(3.0),
-                source: price,
-            },
-            Construction::PointFigure {
-                size: fixed(1.0),
-                reversal: 3,
-                source: price,
-            },
-        ] {
-            for direction in [1.0, -1.0] {
-                let source =
-                    testing::closes(&[0.0, 5.0, 4.0, 2.0].map(|step| 100.0 + direction * step));
-                let now = source[3].open_time;
-                let turning = build_with(construction, &source, now);
-                assert_eq!(turning.bars.len(), 2);
-                assert!(
-                    turning
-                        .klines()
-                        .iter()
-                        .all(|bar| bar.close_time == UNCONFIRMED_CLOSE_TIME),
-                    "{construction:?}"
-                );
-                let settled = build_with(construction, &source, testing::after(&source));
-                let done = settled.bars[0];
-                assert!(done.confirmed && !settled.bars[1].confirmed);
-                assert_eq!(
-                    (done.first_source, done.last_source, done.volume),
-                    (0, 3, 40.0)
-                );
-                assert_eq!(settled.klines()[0].close_time, source[3].close_time);
-                assert_eq!(settled.bars[1].volume, 0.0);
-                let quiet = build_with(construction, &source[..3], now);
-                assert_eq!((quiet.bars[0].last_source, quiet.bars[0].volume), (2, 30.0));
-            }
-        }
-    }
-
-    #[test]
     fn klines_keep_a_strict_order_when_a_candle_makes_several_bars() {
         let mut series = SyntheticSeries {
             chart_type: ChartType::Renko,
