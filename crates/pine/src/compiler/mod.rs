@@ -332,6 +332,7 @@ fn apply_declaration(
     let parameters = signatures::parameters(&declaration.name).unwrap_or_default();
     let mut positional = 0usize;
     let mut seen_named = false;
+    let mut bound = HashSet::new();
     let mut has_valid_title = false;
     let mut scale_range = None;
 
@@ -377,6 +378,16 @@ fn apply_declaration(
                 name
             }
         };
+
+        if !bound.insert(name) {
+            diagnostics.push(Diagnostic::error(
+                "PINE9001",
+                DiagnosticCategory::Semantic,
+                format!("Duplicate argument '{name}' in {}().", declaration.name),
+                argument.name_range.unwrap_or(argument.value.range()),
+            ));
+            continue;
+        }
 
         if name == "scale" {
             scale_range = Some(argument.name_range.unwrap_or(argument.value.range()));
@@ -1630,6 +1641,22 @@ mod tests {
                 .iter()
                 .any(|item| item.code == "PINE8002")
         );
+    }
+
+    #[test]
+    fn lane_f_probe_declaration_cannot_bind_the_same_slot_twice() {
+        for declaration in [
+            r#"indicator(123, title = "Replacement")"#,
+            r#"indicator("Title", "Short", true, overlay = false)"#,
+            r#"strategy("Test", initial_capital = 1000, initial_capital = 5000)"#,
+        ] {
+            let source = format!("//@version=6\n{declaration}\nplot(close)");
+            let program = compile(&source, Limits::default(), &NoLibraries);
+            assert!(
+                !program.is_valid(),
+                "{declaration} silently replaced an already bound parameter"
+            );
+        }
     }
 
     #[test]
