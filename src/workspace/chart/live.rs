@@ -34,7 +34,7 @@ impl Chart {
     }
 
     pub(super) fn observe_ibkr(&mut self, link: service::ibkr::ChartLink, now_ms: i64) {
-        if self.source != DataSource::Ibkr || !self.is_market() {
+        if !self.is_market() || !self.source.draws_on(DataSource::Ibkr, &self.symbol) {
             return;
         }
         self.link_seen(link.up);
@@ -81,7 +81,7 @@ impl ChartWorkspace {
         let ibkr = if self
             .charts
             .iter()
-            .any(|c| c.source == DataSource::Ibkr && c.is_market())
+            .any(|c| c.is_market() && c.source.draws_on(DataSource::Ibkr, &c.symbol))
             || self.overlay_hub.shows_ibkr()
         {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));

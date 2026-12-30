@@ -203,7 +203,8 @@ impl Chart {
 
     /// Marks the chart stale only while its connection has been away for a moment.
     pub(super) fn shows_gap(&mut self, now: Instant) -> bool {
-        let gap = self.source == DataSource::Ibkr && self.series_gap_since_ms.is_some();
+        let gap = self.series_gap_since_ms.is_some()
+            && self.source.draws_on(DataSource::Ibkr, &self.symbol);
         self.marks.stale.show(gap, HOLDS, now)
     }
 
@@ -370,6 +371,20 @@ mod tests {
                     assert!(chart.series_gap_since_ms.is_none(), "{case}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_formula_with_a_leg_of_interactive_brokers_tells_of_its_gap() {
+        for (symbol, says) in [
+            (format!("IBKR:{SYMBOL}/BINANCE:BTCUSDT"), true),
+            ("BINANCE:ETHUSDT/BINANCE:BTCUSDT".to_owned(), false),
+        ] {
+            let mut chart = Chart::blank(1, symbol.clone(), DataSource::Formula);
+            chart.series_gap_since_ms = Some(1);
+            let now = Instant::now();
+            chart.shows_gap(now);
+            assert_eq!(chart.shows_gap(now + HOLDS), says, "{symbol}");
         }
     }
 

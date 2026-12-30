@@ -336,6 +336,22 @@ pub fn fetch_klines(
     ))
 }
 
+/// [`fetch_klines`] for a caller that shows a failure and cannot show that candles are old: those a
+/// provider holds and could not renew are one.
+pub fn fetch_current(
+    source: DataSource,
+    symbol: &str,
+    timeframe: Timeframe,
+    limit: u32,
+) -> Result<Vec<Kline>, ProviderError> {
+    let (answer, served) = served::collect(|| fetch_klines(source, symbol, timeframe, limit));
+    if served.stale {
+        answer.and(Err(ProviderError::interrupted(source)))
+    } else {
+        answer
+    }
+}
+
 /// The newest candles of a market for a glance (a watchlist row's sparkline, the symbol picker's
 /// preview, the new tab's trends): what a venue that keeps its downloads has kept, without asking
 /// it, so resting on a market never spends a rationed plan (Tiingo's); Interactive Brokers uses a

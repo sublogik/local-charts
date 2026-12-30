@@ -39,7 +39,7 @@ impl PreviewState {
             market.source,
             &ticker,
             Some(ctx.into()),
-            move || service::fetch_klines(market.source, &market.ticker, timeframe, count),
+            move || service::fetch_current(market.source, &market.ticker, timeframe, count),
         ));
         self.loading = true;
         self.last_fetch = Some(Instant::now());

@@ -338,6 +338,10 @@ fn retry_after(source: DataSource, symbol: &str) -> Duration {
     }
 }
 
+fn draws_on_ibkr(market: &InstrumentId) -> bool {
+    market.source.draws_on(DataSource::Ibkr, &market.symbol)
+}
+
 pub(super) struct OverlayHub {
     backend: Arc<dyn OverlayBackend>,
     series: HashMap<SeriesKey, Series>,
@@ -350,20 +354,22 @@ impl OverlayHub {
     pub(super) fn shows_ibkr(&self) -> bool {
         self.series
             .values()
-            .any(|s| s.instrument.source == DataSource::Ibkr && s.shown())
+            .any(|s| s.shown() && draws_on_ibkr(&s.instrument))
     }
 
     pub(super) fn reload(&mut self, reload: Reload) {
         for series in self.series.values_mut().filter(|s| s.shown()) {
             if let Reload::Restored(since) = reload
-                && (series.instrument.source != DataSource::Ibkr
+                && (!draws_on_ibkr(&series.instrument)
                     || series.last_fetch.is_none_or(|last| last >= since))
             {
                 continue;
             }
             series.generation.fetch_add(1, Ordering::AcqRel);
             series.inbox = None;
-            series.older_inbox = None;
+            if series.older_inbox.take().is_some() {
+                series.older.abandoned();
+            }
             series.retry_at = None;
             series.last_fetch = None;
             series.status = OverlayStatus::Queued;
@@ -846,7 +852,13 @@ fn receive_fetch(series: &mut Series, timeframe: Timeframe, now: Instant) -> boo
             }
             series.candles_restated = series.data_version.restated;
             series.set_candles(refreshed.candles);
-            series.status = OverlayStatus::Ready;
+            // Bars that were held, because newer ones were not given, are drawn as old ones.
+            series.status = if fresh.stale {
+                let error = ProviderError::interrupted(series.instrument.source);
+                OverlayStatus::Error(provider_message::message(&error).into())
+            } else {
+                OverlayStatus::Ready
+            };
             series.retry_at = None;
             series.unlisted = false;
         }
