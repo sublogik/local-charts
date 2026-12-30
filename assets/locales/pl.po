@@ -34010,3 +34010,11 @@ msgstr "Zlecenie {market} w {venue}: {error}"
 #: src/workspace/trade/sheet.rs
 msgid "An order is on its way. Change where you trade once it is answered."
 msgstr "Zlecenie jest w drodze. Zmień miejsce handlu, gdy nadejdzie odpowiedź."
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "Połączenie zmieniło się od czasu polecenia. Nic nie anulowano."
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}: {text}"

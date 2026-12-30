@@ -31205,3 +31205,11 @@ msgstr "{venue} 上的 {market} 订单：{error}"
 #: src/workspace/trade/sheet.rs
 msgid "An order is on its way. Change where you trade once it is answered."
 msgstr "有订单正在发送。收到答复后再更换交易场所。"
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "自你发出请求后连接已更改。未取消任何订单。"
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}：{text}"

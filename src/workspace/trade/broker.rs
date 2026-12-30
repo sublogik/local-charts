@@ -217,6 +217,7 @@ impl ChartWorkspace {
         let Some((backend, prefs)) = self.active_broker() else {
             return;
         };
+        self.trade.broker_panel.follow(backend.binding());
         for action in actions {
             match action {
                 BrokerOverlayAction::Cancel(order) => {
@@ -621,6 +622,32 @@ mod tests {
         pick(&mut workspace, TradingVenue::Paper);
         assert!(workspace.trade.broker_panel.is_empty_for_test());
         pick(&mut workspace, TradingVenue::Broker(ID));
+    }
+
+    /// Another key at the same broker, or the same account connected again.
+    #[test]
+    fn another_account_starts_with_an_empty_panel_and_gets_no_cancel_of_the_last_one() {
+        use crate::trading::model::Binding;
+        let ((_, _, hub), _turn) = shared();
+        let mut workspace = workspace(hub);
+        let backend = hub.backend(TradingVenue::Broker(ID)).unwrap();
+        let commands = backend.broker_commands().unwrap();
+        let now = backend.binding();
+        let before = Binding {
+            generation: now.generation + 1,
+            ..now.clone()
+        };
+        let panel = &mut workspace.trade.broker_panel;
+        panel.follow(before.clone());
+        panel.fill_for_test(commands);
+        panel.follow(before.clone());
+        assert!(!panel.is_empty_for_test(), "the same account keeps it");
+        workspace.apply_broker_overlay_actions(Vec::new());
+        assert!(workspace.trade.broker_panel.is_empty_for_test());
+        assert_eq!(
+            commands.cancel(vec!["resting".to_owned()], &before).wait().unwrap_err(),
+            "The connection changed since you asked. Nothing was cancelled."
+        );
     }
 
     #[test]

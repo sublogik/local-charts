@@ -33151,3 +33151,11 @@ msgstr "Заявка {market}, {venue}: {error}"
 #: src/workspace/trade/sheet.rs
 msgid "An order is on its way. Change where you trade once it is answered."
 msgstr "Заявка отправляется. Сменить место торговли можно после ответа."
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "После запроса подключение изменилось. Ничего не отменено."
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}: {text}"

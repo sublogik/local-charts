@@ -31358,3 +31358,11 @@ msgstr "{venue} 上的 {market} 委託單：{error}"
 #: src/workspace/trade/sheet.rs
 msgid "An order is on its way. Change where you trade once it is answered."
 msgstr "有委託單正在傳送。收到回覆後再更換交易場所。"
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "自你提出要求後連線已變更。未取消任何委託單。"
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}：{text}"

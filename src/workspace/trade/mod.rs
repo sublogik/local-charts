@@ -47,8 +47,10 @@ impl TradeSide {
     /// where it was sent; answers whether the tab is on `venue` now.
     fn trade_on(&mut self, venue: TradingVenue) -> bool {
         if self.venue != venue && !self.sheet.is_sending() {
+            let left = self.hub.as_ref().and_then(|hub| hub.backend(self.venue));
+            let name = left.map(|backend| backend.info().name).unwrap_or_default();
             self.venue = venue;
-            self.broker_panel.leave_broker();
+            self.broker_panel.leave_broker(&name);
         }
         self.venue == venue
     }

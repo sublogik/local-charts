@@ -31448,3 +31448,11 @@ msgstr "Orden de {market} en {venue}: {error}"
 #: src/workspace/trade/sheet.rs
 msgid "An order is on its way. Change where you trade once it is answered."
 msgstr "Hay una orden en camino. Cambia dónde operas cuando llegue la respuesta."
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "La conexión cambió desde que lo pediste. No se canceló nada."
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}: {text}"
