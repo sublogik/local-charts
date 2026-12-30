@@ -50,7 +50,9 @@ delivery while listed. A missing month never selects another delivery.
   The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
   and the history IBKR provides. A replay date beyond this reach can return no bars.
 - **Refreshes** (`gateway::continuous`). A continuous series has no stream, so one window of its
-  newest bars is held for each market and length, shared by all who read it, and read again every 30
+  newest bars is held for each market and length, shared by all who read it. Listings that differ
+  only in their last part, the ID of the front contract, are one market here, since that ID is never
+  sent, and a page of one contract is only ever replaced whole by one of another. It is read again every 30
   seconds and at each new bar. That read is short: from ten bars before the newest one held. It is
   joined only where every closed bar both hold has the same prices. Otherwise the bars stay, marked
   stale, and the next read takes the whole window, as it does when a session opens, after a lost link
@@ -73,7 +75,10 @@ delivery while listed. A missing month never selects another delivery.
   the bars they have and are asked again as `bars::newest` says). `continuous::Asked` holds, for each
   market and length, when the last short and the last whole request went out and how often in a row
   they failed. Everything else is looked at when a reader asks:
-  - The same request never goes out twice within 15 seconds, whatever happened.
+  - The same request never goes out twice within 15 seconds, whatever happened. Counts that come to
+    the same duration are the same request, a short read as long as the whole window included.
+  - A reader of fewer bars than a chart holds refreshes the chart's window, so a failure of that
+    window holds for it too.
   - After failures a window waits 15, 30, 60 and then 300 seconds. The wait is 15 seconds if the
     market has opened, the link was away or the chart was reloaded since; 15 minutes while the market
     is shut and the bars held are complete; and 5 minutes after a refusal for a missing permission or

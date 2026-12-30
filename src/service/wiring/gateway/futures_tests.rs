@@ -236,6 +236,56 @@ fn bars_that_are_there_do_not_wait_for_a_longer_read() {
 }
 
 #[test]
+fn continuous_aliases_share_the_window_and_its_reload_across_front_ids() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    fake.set_now(MIDSESSION / 1_000);
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let saved = newest(Timeframe::MINUTE_30);
+    let found = BarsRequest {
+        ticker: "MES@CME.USD.CONTFUT.811280073",
+        ..saved
+    };
+    let held = gateway.bars(&saved).unwrap();
+    assert_eq!(gateway.bars(&found).unwrap(), held);
+    let sent = windows(&fake);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+
+    // Once the wait has passed a reload from either chart refreshes both,
+    // replacing the previous contract's history in full.
+    NOW.store(MIDSESSION + 16_000, Ordering::SeqCst);
+    fake.set_now(MIDSESSION / 1_000 + 16);
+    fake.options().restated = 0.9;
+    gateway.expire_bars(found.ticker, found.length, std::time::Instant::now());
+    let rolled = gateway.bars(&saved).unwrap();
+    assert_ne!(rolled.first().unwrap().open, held.first().unwrap().open);
+    assert_eq!(gateway.bars(&found).unwrap(), rolled);
+    assert_eq!(windows(&fake).len(), 2);
+
+    // A roll nobody reloads for: the refresh of one listing does not join, so both keep the bars
+    // of one contract, and the next read gives both all of the other's.
+    let go = |after: i64| {
+        NOW.store(MIDSESSION + after, Ordering::SeqCst);
+        fake.set_now((MIDSESSION + after) / 1_000);
+    };
+    fake.options().restated = 1.1;
+    go(60_000);
+    assert_eq!(told(&gateway, &found), (Ok(rolled.clone()), Some(44)));
+    let next = gateway.bars(&saved).unwrap();
+    assert_eq!(gateway.bars(&found).unwrap(), next);
+    assert_eq!(windows(&fake).len(), 4);
+    let anew = reader(&fake, || NOW.load(Ordering::SeqCst));
+    assert_eq!(anew.bars(&found).unwrap(), next);
+
+    // The exchange is on the wire and must still distinguish windows.
+    let _ = gateway.bars(&BarsRequest {
+        ticker: "MES@CBOT.USD.CONTFUT.811280073",
+        ..found
+    });
+    assert!(windows(&fake).last().unwrap().contains("via=CBOT"));
+}
+
+#[test]
 fn a_reader_is_told_of_its_own_answer_and_not_of_anothers() {
     static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
     let fake = program();
@@ -293,6 +343,39 @@ fn a_clock_set_back_or_behind_neither_freezes_nor_rereads_a_series() {
     let before = windows(&fake).len();
     gateway.bars(&ask).unwrap();
     assert!(windows(&fake).len() > before, "it is asked again");
+}
+
+#[test]
+fn a_reload_does_not_resend_the_tail_as_the_same_whole_window() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    // At midsession the tenth preceding daily bar opened fourteen days ago.
+    // The tail including those bars asks for the same duration as this chart.
+    let ask = BarsRequest {
+        count: 16,
+        ..newest(Timeframe::DAY_1)
+    };
+    let read = |after: i64| {
+        NOW.store(MIDSESSION + after, Ordering::SeqCst);
+        fake.set_now((MIDSESSION + after) / 1_000);
+        told(&gateway, &ask)
+    };
+    assert_eq!(read(0).0.unwrap().len(), 16);
+    let (latest, age) = read(40_000);
+    assert_eq!(age, None);
+    let held = latest.unwrap();
+    let sent = windows(&fake);
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert_eq!(sent[0], sent[1]);
+
+    gateway.expire_bars(MES, ask.length, std::time::Instant::now());
+    assert_eq!(read(41_000), (Ok(held), Some(1)));
+    assert_eq!(windows(&fake), sent);
+    let (next, stale) = read(55_000);
+    assert_eq!(stale, None);
+    assert_eq!(next.unwrap().len(), 16);
+    assert_eq!(windows(&fake).len(), 3);
 }
 
 #[test]
@@ -377,6 +460,40 @@ fn after_a_weekend_no_refresh_asks_for_more_than_the_whole_page() {
 }
 
 #[test]
+fn longer_readers_share_the_same_continuous_wire_window() {
+    // Fewer sessions than a full Globex history. The window is complete even though the
+    // number of bars in it is smaller than either reader asked for.
+    let fake = program();
+    fake.options().on_globex = false;
+    fake.set_now(MIDSESSION / 1_000);
+    let gateway = reader(&fake, || MIDSESSION);
+    let read = |count| {
+        let ask = BarsRequest {
+            count,
+            ..newest(Timeframe::MINUTE_30)
+        };
+        let (answer, age) = told(&gateway, &ask);
+        assert_eq!(age, None);
+        answer.unwrap()
+    };
+    // 500 and 501 hourly candles both ask for 24 days of half hours.
+    let held = read(1_002);
+    assert!(!held.is_empty() && held.len() < 1_002);
+    assert_eq!(read(1_004), held);
+    let sent = windows(&fake);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+
+    // A longer window may go straight out. Above the ceiling all counts mean one year.
+    assert!(read(1_048).len() > held.len());
+    let capped = read(17_000);
+    assert_eq!(read(18_000), capped);
+    let sent = windows(&fake);
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert_ne!(sent[0], sent[1]);
+    assert_ne!(sent[1], sent[2]);
+}
+
+#[test]
 fn a_short_reader_leaves_the_page_as_long_as_it_was() {
     static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
     let fake = program();
@@ -387,6 +504,28 @@ fn a_short_reader_leaves_the_page_as_long_as_it_was() {
     NOW.fetch_add(24 * HOUR, Ordering::SeqCst);
     fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
     let glance = BarsRequest { count: 31, ..ask };
+    assert_eq!(gateway.bars(&glance).unwrap().len(), 31);
+    let sent = windows(&fake).len();
+    assert_eq!(gateway.bars(&ask).unwrap().len(), 500);
+    assert_eq!(windows(&fake).len(), sent);
+
+    // A later whole refresh fails for its length. A short reader after the wait
+    // must not replace the held chart with its own much shorter window.
+    NOW.fetch_add(24 * HOUR, Ordering::SeqCst);
+    fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
+    fake.options().refuse_history = Some((162, "Historical data duration too long"));
+    assert!(gateway.bars(&ask).unwrap_err().is_for_its_length());
+    // Nor does it send that same window again, at once or after the wait more than once.
+    let refused = windows(&fake).len();
+    for (wait, sent) in [(0, 0), (15_000, 1), (15_000, 1)] {
+        NOW.fetch_add(wait, Ordering::SeqCst);
+        fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
+        assert!(gateway.bars(&glance).is_err());
+        assert_eq!(windows(&fake).len(), refused + sent);
+    }
+    fake.options().refuse_history = None;
+    NOW.fetch_add(15_000, Ordering::SeqCst);
+    fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
     assert_eq!(gateway.bars(&glance).unwrap().len(), 31);
     let sent = windows(&fake).len();
     assert_eq!(gateway.bars(&ask).unwrap().len(), 500);
@@ -482,6 +621,37 @@ fn thirty_charts_that_all_fail_for_days() {
         (HOLIDAY, 36, true),
         (HOLIDAY, 6, false),
     ]);
+}
+
+#[test]
+fn a_length_refusal_waits_for_every_count_in_the_same_window() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let read = |after: i64, count| {
+        NOW.store(MIDSESSION + after, Ordering::SeqCst);
+        fake.set_now((MIDSESSION + after) / 1_000);
+        gateway.bars(&BarsRequest {
+            count,
+            ..newest(Timeframe::MINUTE_30)
+        })
+    };
+
+    fake.options().refuse_history = Some((162, "Historical data duration too long"));
+    let refusal = read(0, 1_004).unwrap_err();
+    assert!(refusal.is_for_its_length());
+    assert_eq!(read(15_000, 1_004), Err(refusal.clone()));
+    fake.options().refuse_history = None;
+    // A second refusal waits 30 s. Two fewer bars still ask for those same 24 days.
+    assert_eq!(read(30_000, 1_002), Err(refusal));
+    assert_eq!(windows(&fake).len(), 2);
+    // An actually shorter request can still go first.
+    assert!(!read(30_000, 900).unwrap().is_empty());
+    assert!(!read(45_000, 1_002).unwrap().is_empty());
+    let sent = windows(&fake);
+    assert_eq!(sent.len(), 4, "{sent:?}");
+    assert_ne!(sent[2], sent[1]);
+    assert_eq!(sent[3], sent[1]);
 }
 
 #[test]
@@ -652,8 +822,16 @@ fn a_chart_lengthened_for_a_study_loads_at_once_when_that_is_too_long() {
         count: 20_000,
         ..ask
     };
-    assert!(gateway.bars(&study).is_err());
+    let refusal = gateway.bars(&study).unwrap_err();
     fake.options().refuse_history = None;
+    // One bar less still sends the same 75 days. Keep its refusal while letting
+    // the chart's four days through immediately.
+    let same = BarsRequest {
+        count: 19_999,
+        ..study
+    };
+    assert_eq!(gateway.bars(&same), Err(refusal));
+    assert_eq!(windows(&fake).len(), 1);
     // The chart asks for its own bars, the study not for the same again.
     assert_eq!(gateway.bars(&ask).unwrap().len(), 500);
     assert!(gateway.bars(&study).is_err());

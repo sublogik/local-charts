@@ -1043,17 +1043,17 @@ fn blank_end_history(
             .is_some_and(|listing| {
                 matches!(listing.exchange, "CME" | "CBOT" | "COMEX" | "NYMEX" | "CFE")
             });
+        let duration = |wanted| match wanted {
+            continuous::Read::Tail(count) => tail_duration(request.length, count, request.feed),
+            continuous::Read::Whole(count) => whole(count),
+        };
         let source = continuous::Source {
             clock: gateway.patience.now_ms,
             trades: &|at| !timed || is_trading_now(request.ticker, request.feed, at),
             covers: &|rows| rows.partition_point(visible) >= request.count,
+            same_window: &|a, b| duration(a).to_string() == duration(b).to_string(),
             turn: &wait,
-            read: &|wanted, _slot| match wanted {
-                continuous::Read::Tail(count) => {
-                    read(tail_duration(request.length, count, request.feed))
-                }
-                continuous::Read::Whole(count) => read(whole(count)),
-            },
+            read: &|wanted, _slot| read(duration(wanted)),
             was_sent: &|| sent.replace(false),
         };
         let (bars, served) = gateway.continuous.load(&window, &source)?;

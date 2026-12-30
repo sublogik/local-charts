@@ -90,6 +90,8 @@ pub(super) struct Source<'a, T> {
     pub(super) trades: &'a dyn Fn(i64) -> bool,
     /// Whether the bars held reach as far back as is wanted, though fewer than asked for.
     pub(super) covers: &'a dyn Fn(&[Bar]) -> bool,
+    /// Counts rounded to the same days or years, or capped at the same limit, are one request.
+    pub(super) same_window: &'a dyn Fn(Read, Read) -> bool,
     /// Waits for the turn to send a request, as urgent as its argument says at the time.
     pub(super) turn: &'a dyn Fn(&dyn Fn() -> Urgency) -> Result<T, Error>,
     pub(super) read: &'a dyn Fn(Read, T) -> Result<Vec<Bar>, Error>,
@@ -98,6 +100,11 @@ pub(super) struct Source<'a, T> {
 }
 
 impl<T> Source<'_, T> {
+    /// Whether asking for `count` bars sends at least the window for `wanted`.
+    fn reaches(&self, count: usize, wanted: usize) -> bool {
+        count >= wanted || (self.same_window)(Read::Whole(count), Read::Whole(wanted))
+    }
+
     fn is_shut(&self, at: i64) -> bool {
         !(self.trades)(at) && !(self.trades)(at - SETTLED)
     }
@@ -304,30 +311,36 @@ impl Failed {
 /// What was last sent for a window and how that went. It stays when the bars go.
 #[derive(Clone, Default)]
 struct Asked {
-    tail_ms: Option<i64>,
+    tail: Option<(i64, usize)>,
     /// When a whole window was, and of how many bars.
     whole: Option<(i64, usize)>,
     failed: Option<Failed>,
 }
 
 impl Asked {
-    /// Whether `read` is what went out less than [`SAME`] ago. A longer one that failed for its length
-    /// is another request.
-    fn is_same(&self, read: Read, now: i64) -> bool {
-        let at = match read {
-            Read::Tail(_) => self.tail_ms,
+    /// Whether `read` is what went out less than [`SAME`] ago. A genuinely shorter
+    /// window can still go out after the longer one failed for its length.
+    fn is_same<T>(&self, read: Read, now: i64, source: &Source<'_, T>) -> bool {
+        let recent = |at| (at..at + SAME).contains(&now);
+        let covers = |of| match read {
+            Read::Tail(_) => (source.same_window)(Read::Whole(of), read),
             Read::Whole(count) => {
                 let from = self.failed.as_ref().map_or(0, |failed| failed.from);
-                let covers = |of: usize| count <= of && !(count < from && from <= of);
-                self.whole.filter(|(_, of)| covers(*of)).map(|(at, _)| at)
+                source.reaches(of, count)
+                    && (source.reaches(count, from) || !source.reaches(of, from))
             }
         };
-        at.is_some_and(|at| (at..at + SAME).contains(&now))
+        self.tail.is_some_and(|(at, count)| {
+            recent(at)
+                && (matches!(read, Read::Tail(_)) || (source.same_window)(Read::Tail(count), read))
+        }) || self.whole.is_some_and(|(at, of)| recent(at) && covers(of))
     }
 
     /// The failure that concerns a reader of `count` bars.
-    fn failure(&self, count: usize) -> Option<&Failed> {
-        self.failed.as_ref().filter(|failed| failed.from <= count)
+    fn failure<T>(&self, count: usize, source: &Source<'_, T>) -> Option<&Failed> {
+        self.failed
+            .as_ref()
+            .filter(|failed| source.reaches(count, failed.from))
     }
 
     fn failed<T>(&mut self, read: Read, held: usize, reason: &Error, source: &Source<'_, T>) {
@@ -354,8 +367,11 @@ impl Asked {
         });
     }
 
-    fn answered(&mut self, count: usize) {
-        self.failed = self.failed.take().filter(|failed| failed.count > count);
+    fn answered<T>(&mut self, count: usize, source: &Source<'_, T>) {
+        self.failed = self
+            .failed
+            .take()
+            .filter(|failed| !source.reaches(count, failed.count));
         if let Some(failed) = &mut self.failed {
             failed.from = failed.count;
         }
@@ -400,13 +416,13 @@ impl Ledger {
     /// Notes that `read` goes out, and returns what stood before.
     fn sent(&mut self, key: &Key, read: Read, now: i64) -> Asked {
         self.of.retain(|of, asked| {
-            let last = asked.tail_ms.max(asked.whole.map(|(at, _)| at));
-            of == key || last.is_some_and(|at| (now - at).abs() < DAY / 2)
+            let last = asked.tail.max(asked.whole);
+            of == key || last.is_some_and(|(at, _)| (now - at).abs() < DAY / 2)
         });
         let asked = self.of.entry(key.clone()).or_default();
         let before = asked.clone();
         match read {
-            Read::Tail(_) => asked.tail_ms = Some(now),
+            Read::Tail(count) => asked.tail = Some((now, count)),
             Read::Whole(count) => asked.whole = Some((now, count)),
         }
         before
@@ -439,11 +455,11 @@ impl Slot {
         most.unwrap_or(Urgency::Background)
     }
 
-    /// The most bars anyone here asks for, below `limit`.
-    fn wanted(&self, limit: usize) -> usize {
+    /// The most bars anyone here asks for in a window that can still be read.
+    fn wanted(&self, allowed: impl Fn(usize) -> bool) -> usize {
         let readers = lock(&self.readers);
         let counts = readers.1.iter().map(|(.., count)| *count);
-        counts.filter(|count| *count < limit).max().unwrap_or(0)
+        counts.filter(|count| allowed(*count)).max().unwrap_or(0)
     }
 }
 
@@ -459,6 +475,13 @@ impl Drop for Reading<'_> {
 /// A market and the length of its bars. Every feed of it is the same request.
 type Key = (String, Timeframe);
 
+/// Like the CONTFUT contract in `bars`, keep the root, exchange and currency. The last
+/// component of a continuous listing is the current front's id and never goes on the wire.
+fn window_key(ticker: &str, length: Timeframe) -> Key {
+    let market = ticker.rsplit_once('.').map_or(ticker, |(market, _)| market);
+    (market.to_owned(), length)
+}
+
 #[derive(Default)]
 pub(super) struct Windows {
     slots: Mutex<HashMap<Key, (Instant, Arc<Slot>)>>,
@@ -469,7 +492,7 @@ impl Windows {
     /// A person reloads: the next read asks the program, unless the bars came after `since`. They
     /// stay for one that fails.
     pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
-        let key = (ticker.to_owned(), length);
+        let key = window_key(ticker, length);
         if let Some((_, slot)) = lock(&self.slots).get(&key)
             && let Some(page) = &mut *lock(&slot.page)
             && page.came < since
@@ -544,7 +567,7 @@ impl Windows {
     ) -> Result<(Vec<Bar>, Served), Error> {
         let (count, length) = (request.count, request.length);
         let grid = DataSource::Ibkr.market_grid(request.ticker);
-        let key = (request.ticker.to_owned(), length);
+        let key = window_key(request.ticker, length);
         let came = Instant::now();
         let slot = self.slot(&key);
         let _reader = slot.join(count);
@@ -555,7 +578,22 @@ impl Windows {
             rows[len.saturating_sub(count)..len].to_vec()
         };
         let holds = |page: &&Page| {
-            page.count >= count || page.rows.len() >= count || (source.covers)(&page.rows)
+            page.rows.len() >= count
+                || source.reaches(page.count, count)
+                || (source.covers)(&page.rows)
+        };
+        // A short reader still refreshes the held chart. Apply the same duration to its
+        // wait, its retry budget and the actual request after it has waited for a turn.
+        let planned = |kept: Option<&Page>, now| {
+            let tail = kept
+                .filter(holds)
+                .and_then(|page| page.behind(grid, length, now));
+            let wanted = if tail.is_some() {
+                count
+            } else {
+                count.max(kept.map_or(0, |page| page.count.min(CHART)))
+            };
+            (tail, wanted)
         };
         let as_it_is = |page: &Page| {
             let now = (source.clock)();
@@ -586,16 +624,16 @@ impl Windows {
             }
             let ledger = lock(&self.ledger);
             let asked = ledger.of.get(&key)?;
-            if let Some(failed) = asked.failure(count) {
+            let (tail, wanted) = planned(kept.as_ref(), now);
+            if let Some(failed) = asked.failure(wanted, source) {
                 let settled = shut && page.is_some_and(|page| page.complete && !page.outdated);
                 let wait = failed.wait(now, settled, source);
                 if failed.came >= came || (failed.at_ms..failed.at_ms + wait).contains(&now) {
                     return Some(instead(kept.as_ref(), &failed.reason));
                 }
             }
-            let read = page.and_then(|page| page.behind(grid, length, now));
             asked
-                .is_same(read.map_or(Read::Whole(count), Read::Tail), now)
+                .is_same(tail.map_or(Read::Whole(wanted), Read::Tail), now, source)
                 .then(|| page.map_or_else(|| Err(too_soon()), as_it_is))
         };
         if let Some(answer) = ready() {
@@ -608,10 +646,14 @@ impl Windows {
             }
             let held = || lock(&slot.page).clone();
             let taken = {
-                let mut ledger = lock(&self.ledger);
-                let failed = ledger.of.get(&key).and_then(|asked| asked.failure(count));
-                let reason = failed.map(|failed| failed.reason.clone());
                 let now = (source.clock)();
+                let (_, wanted) = planned(lock(&slot.page).as_ref(), now);
+                let mut ledger = lock(&self.ledger);
+                let failed = ledger
+                    .of
+                    .get(&key)
+                    .and_then(|asked| asked.failure(wanted, source));
+                let reason = failed.map(|failed| failed.reason.clone());
                 if let Some(reason) = &reason
                     && !ledger.take(&key, now)
                 {
@@ -633,13 +675,10 @@ impl Windows {
                 }
             };
             let asked = (source.clock)();
-            let (tail, page_count) = {
+            let (tail, wanted, page_count) = {
                 let page = lock(&slot.page);
-                let held = page.as_ref().filter(holds);
-                (
-                    held.and_then(|page| page.behind(grid, length, asked)),
-                    page.as_ref().map_or(0, |page| page.count),
-                )
+                let (tail, wanted) = planned(page.as_ref(), asked);
+                (tail, wanted, page.as_ref().map_or(0, |page| page.count))
             };
             let (read, before) = {
                 let mut ledger = lock(&self.ledger);
@@ -648,13 +687,22 @@ impl Windows {
                         // Decided only now: a longer reader may have come. A chart's bars stay as
                         // many as they were, though who asks now wants less.
                         let failed = ledger.of.get(&key).and_then(|asked| asked.failed.as_ref());
-                        let limit = failed
-                            .filter(|failed| failed.from > 0)
-                            .map_or(MOST + 1, |failed| failed.from);
-                        Read::Whole(slot.wanted(limit).max(count).max(page_count.min(CHART)))
+                        let allowed =
+                            |n| failed.is_none_or(|f| f.from == 0 || !source.reaches(n, f.from));
+                        Read::Whole(slot.wanted(allowed).max(wanted))
                     },
                     Read::Tail,
                 );
+                // A longer reader may have changed the duration while we waited in the queue.
+                if ledger
+                    .of
+                    .get(&key)
+                    .is_some_and(|last| last.is_same(read, asked, source))
+                {
+                    drop(ledger);
+                    give_back(taken);
+                    return instead(held().as_ref(), &too_soon());
+                }
                 if let Some(at) = taken {
                     ledger.give_back(at);
                     ledger.again.push_back(asked);
@@ -668,7 +716,7 @@ impl Windows {
                         give_back(taken.map(|_| asked));
                         // The failure may have been forgiven meanwhile.
                         if let Some(now) = lock(&self.ledger).of.get_mut(&key) {
-                            (now.tail_ms, now.whole) = (before.tail_ms, before.whole);
+                            (now.tail, now.whole) = (before.tail, before.whole);
                         }
                         return Err(reason);
                     }
@@ -689,7 +737,7 @@ impl Windows {
             };
             let answered = |count| {
                 if let Some(asked) = lock(&self.ledger).of.get_mut(&key) {
-                    asked.answered(count);
+                    asked.answered(count, source);
                 }
             };
             if tail.is_some() {
