@@ -708,6 +708,8 @@ pub fn journal_table(ui: &mut egui::Ui, entries: &[PaperJournalEntry], ctx: Cont
 
 /// What the footer needs to count.
 pub struct FooterFacts<'a> {
+    /// The account the panel shows.
+    pub account_id: Option<u64>,
     pub positions: &'a [PaperPosition],
     pub unrealized_total: f64,
     pub working_orders: usize,
@@ -939,6 +941,7 @@ mod tests {
             footer_note(
                 tab,
                 &FooterFacts {
+                    account_id: Some(1),
                     positions: p,
                     unrealized_total: 12.0,
                     working_orders: orders,

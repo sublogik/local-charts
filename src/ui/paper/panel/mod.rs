@@ -309,6 +309,7 @@ impl PaperPanel {
                 &mut self.footer,
                 self.header.tab,
                 &FooterFacts {
+                    account_id,
                     positions,
                     unrealized_total,
                     working_orders: working_orders.len(),
@@ -323,7 +324,7 @@ impl PaperPanel {
 
         self.apply_header_actions(header_actions, host, account);
         self.apply_table_actions(table_actions, host);
-        self.apply_footer_actions(footer_actions, host, account_id);
+        self.apply_footer_actions(footer_actions, host);
         if std::mem::take(&mut self.export_requested) {
             self.begin_export(ui.ctx(), host, account_id);
         }
@@ -561,25 +562,24 @@ impl PaperPanel {
         &mut self,
         actions: Vec<PaperFooterAction>,
         host: &mut PaperHost,
-        account_id: Option<u64>,
     ) {
         for action in actions {
-            match (action, account_id) {
-                (PaperFooterAction::CloseAllPositions, Some(id)) => {
+            match action {
+                PaperFooterAction::CloseAllPositions(id) => {
                     let results = host.close_all_positions(id);
                     if let Some(text) = bulk_failure_text(BulkAction::ClosePositions, &results) {
                         self.notice = Some(PanelNotice::error(text));
                         host.clear_error();
                     }
                 }
-                (PaperFooterAction::CancelAllOrders, Some(id)) => {
+                PaperFooterAction::CancelAllOrders(id) => {
                     let results = host.cancel_all_orders(id);
                     if let Some(text) = bulk_failure_text(BulkAction::CancelOrders, &results) {
                         self.notice = Some(PanelNotice::error(text));
                         host.clear_error();
                     }
                 }
-                (PaperFooterAction::CancelSelectedOrders, _) => {
+                PaperFooterAction::CancelSelectedOrders => {
                     let ids = std::mem::take(&mut self.selected_orders);
                     let failures: Vec<PaperHostError> = ids
                         .iter()
@@ -588,8 +588,7 @@ impl PaperPanel {
                         .collect();
                     self.report_failures(host, &failures);
                 }
-                (PaperFooterAction::Export, _) => self.export_requested = true,
-                _ => {}
+                PaperFooterAction::Export => self.export_requested = true,
             }
         }
     }

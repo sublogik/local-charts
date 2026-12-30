@@ -169,8 +169,9 @@ pub fn header_parts(input: &PaperHeaderInput) -> HeaderParts {
 /// What the footer's bulk button asks the host to do once confirmed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PaperFooterAction {
-    CloseAllPositions,
-    CancelAllOrders,
+    /// With the account the question was opened for.
+    CloseAllPositions(u64),
+    CancelAllOrders(u64),
     /// The orders ticked in the table; the panel knows which.
     CancelSelectedOrders,
     Export,
@@ -184,7 +185,9 @@ pub enum PaperFooterConfirm {
 
 #[derive(Default)]
 pub struct PaperFooterState {
-    pub pending: Option<PaperFooterConfirm>,
+    /// The open question and the account it is about: another window can choose another account
+    /// meanwhile, and the question then closes.
+    pub pending: Option<(PaperFooterConfirm, u64)>,
 }
 
 /// "Close 1 Position" / "Cancel 3 Orders".
@@ -241,12 +244,13 @@ pub fn footer(
     selected_orders: usize,
 ) -> Vec<PaperFooterAction> {
     let mut actions = Vec::new();
+    let ask = |confirm| facts.account_id.map(|account| (confirm, account));
     if tab == PaperTab::Orders {
         // The orders bar is the same for every venue: how many are working, and the two ways to
         // cancel several.
         let bar = crate::ui::trade::tables::orders_bar(ui, facts.working_orders, selected_orders);
         if bar.cancel_all {
-            state.pending = Some(PaperFooterConfirm::CancelAll);
+            state.pending = ask(PaperFooterConfirm::CancelAll);
         }
         if bar.cancel_selected {
             actions.push(PaperFooterAction::CancelSelectedOrders);
@@ -273,8 +277,8 @@ pub fn footer(
     );
     if clicked {
         match tab {
-            PaperTab::Positions => state.pending = Some(PaperFooterConfirm::CloseAll),
-            PaperTab::Orders => state.pending = Some(PaperFooterConfirm::CancelAll),
+            PaperTab::Positions => state.pending = ask(PaperFooterConfirm::CloseAll),
+            PaperTab::Orders => state.pending = ask(PaperFooterConfirm::CancelAll),
             _ => actions.push(PaperFooterAction::Export),
         }
     }
@@ -288,7 +292,10 @@ fn confirm_dialog(
     facts: &FooterFacts,
     actions: &mut Vec<PaperFooterAction>,
 ) {
-    let Some(confirm) = state.pending else {
+    state
+        .pending
+        .take_if(|(_, account)| Some(*account) != facts.account_id);
+    let Some((confirm, account)) = state.pending else {
         return;
     };
     let count = match confirm {
@@ -311,8 +318,8 @@ fn confirm_dialog(
     );
     if result == Some(ConfirmOutcome::Confirmed) {
         actions.push(match confirm {
-            PaperFooterConfirm::CloseAll => PaperFooterAction::CloseAllPositions,
-            PaperFooterConfirm::CancelAll => PaperFooterAction::CancelAllOrders,
+            PaperFooterConfirm::CloseAll => PaperFooterAction::CloseAllPositions(account),
+            PaperFooterConfirm::CancelAll => PaperFooterAction::CancelAllOrders(account),
         });
     }
     if result.is_some() {
@@ -344,6 +351,34 @@ pub fn no_account_state(ui: &mut egui::Ui) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_about_every_position_closes_when_another_account_is_chosen() {
+        let ctx = egui::Context::default();
+        let mut state = PaperFooterState {
+            pending: Some((PaperFooterConfirm::CloseAll, 1)),
+        };
+        for (account_id, open) in [(Some(1), true), (Some(2), false), (Some(1), false)] {
+            let facts = FooterFacts {
+                account_id,
+                positions: &[],
+                unrealized_total: 0.0,
+                working_orders: 1,
+                events: 0,
+                trades: &[],
+                journal_entries: 0,
+                currency: PaperCurrency::Usd,
+            };
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                assert_eq!(
+                    footer(ui, &mut state, PaperTab::Positions, &facts, 0),
+                    Vec::new()
+                );
+            });
+            output.textures_delta.clear();
+            assert_eq!(state.pending.is_some(), open, "{account_id:?}");
+        }
+    }
 
     fn input<'a>(accounts: &'a [AccountChoice], selected: Option<u64>) -> PaperHeaderInput<'a> {
         PaperHeaderInput {
@@ -410,6 +445,7 @@ mod tests {
         assert_eq!(bulk_label(PaperTab::Orders), "Cancel All");
         assert_eq!(bulk_label(PaperTab::Journal), "Export…");
         let facts = FooterFacts {
+            account_id: Some(1),
             positions: &[],
             unrealized_total: 0.0,
             working_orders: 0,
