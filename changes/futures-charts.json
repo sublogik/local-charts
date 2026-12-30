@@ -3,14 +3,14 @@
     "kind": "fixed",
     "rank": 8,
     "text": {
-      "en": "Futures charts from Interactive Brokers load and refresh with far less data, and keep their candles when a request fails.",
-      "de": "Futures-Charts von Interactive Brokers laden und aktualisieren sich mit weit weniger Daten und behalten ihre Kerzen, wenn eine Anfrage fehlschlägt.",
-      "es": "Los gráficos de futuros de Interactive Brokers se cargan y actualizan con muchos menos datos y conservan sus velas cuando falla una solicitud.",
-      "hi": "Interactive Brokers के फ़्यूचर्स चार्ट अब बहुत कम डेटा से लोड और रीफ़्रेश होते हैं, और अनुरोध विफल होने पर अपनी कैंडल बनाए रखते हैं।",
-      "pl": "Wykresy kontraktów futures z Interactive Brokers wczytują się i odświeżają przy znacznie mniejszej ilości danych i zachowują świece, gdy zapytanie się nie powiedzie.",
-      "ru": "Графики фьючерсов Interactive Brokers загружаются и обновляются с гораздо меньшим объёмом данных и сохраняют свечи, если запрос не удался.",
-      "zh": "来自 Interactive Brokers 的期货图表加载和刷新所需的数据大大减少，请求失败时也会保留已有的K线。",
-      "zh-Hant": "來自 Interactive Brokers 的期貨圖表載入和重新整理所需的資料大幅減少，請求失敗時也會保留已有的K線。"
+      "en": "Continuous futures charts from Interactive Brokers load and refresh with far less data, and keep their candles when a request fails.",
+      "de": "Charts fortlaufender Futures von Interactive Brokers laden und aktualisieren sich mit weit weniger Daten und behalten ihre Kerzen, wenn eine Anfrage fehlschlägt.",
+      "es": "Los gráficos de futuros continuos de Interactive Brokers se cargan y actualizan con muchos menos datos y conservan sus velas cuando falla una solicitud.",
+      "hi": "Interactive Brokers के निरंतर फ़्यूचर्स चार्ट अब बहुत कम डेटा से लोड और रीफ़्रेश होते हैं, और अनुरोध विफल होने पर अपनी कैंडल बनाए रखते हैं।",
+      "pl": "Wykresy ciągłych kontraktów futures z Interactive Brokers wczytują się i odświeżają przy znacznie mniejszej ilości danych i zachowują świece, gdy zapytanie się nie powiedzie.",
+      "ru": "Графики непрерывных фьючерсов Interactive Brokers загружаются и обновляются с гораздо меньшим объёмом данных и сохраняют свечи, если запрос не удался.",
+      "zh": "来自 Interactive Brokers 的连续期货图表加载和刷新所需的数据大大减少，请求失败时也会保留已有的K线。",
+      "zh-Hant": "來自 Interactive Brokers 的連續期貨圖表載入和重新整理所需的資料大幅減少，請求失敗時也會保留已有的K線。"
     }
   }
 ]

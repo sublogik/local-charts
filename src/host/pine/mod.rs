@@ -36,7 +36,7 @@ use local_charts_pine::runtime::support::{
 use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use local_charts_pine::time::bucket::timeframe_of;
 pub use security_cache::SeriesHold;
-use security_cache::{Reach, SeriesCache, TTL_MS, is_finer};
+use security_cache::{Reach, SeriesCache, is_finer};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -209,14 +209,11 @@ impl KlineSecurityDataProvider {
         let raw = raw_security_key(key, &market);
         let settle_ms = settle_ms_of(&raw.symbol);
         let reach = |held: &[Kline]| Self::reach(&raw, chart, held, fetch_older);
-        // Candles that a provider holds and could not renew are no answer once they are older than
-        // those the cache itself gives again: an alert would fire, or not, on them.
+        // Candles that the provider holds and could not renew are no answer, as a failure is none.
         let fetch = |since| {
             let (answer, served) =
                 crate::service::served::collect(|| Self::fetch(&raw, chart, since));
-            let tolerated = TTL_MS * if self.backs_off { 1 } else { 4 };
-            let old = served.age.as_millis() > tolerated as u128;
-            answer.filter(|_| !(served.stale && old))
+            answer.filter(|_| !served.stale)
         };
         let candles = SECURITY_CACHE
             .held_by(&self.hold)

@@ -487,10 +487,14 @@ impl Series {
         }
         match result {
             Ok(fresh) if !fresh.candles.is_empty() => {
-                // An answer from what is held is no newer than the provider gave it.
+                // What a failed refresh left there is no newer than the provider gave it.
                 let provided_ms = crate::clock::now_ms() - fresh.age.as_millis() as i64;
-                let as_of_ms = self.fetch_began_ms.min(provided_ms);
                 let stale = fresh.stale;
+                let as_of_ms = if stale {
+                    self.fetch_began_ms.min(provided_ms)
+                } else {
+                    self.fetch_began_ms
+                };
                 let count = history::refresh_count(
                     key.market.source(),
                     key.market.as_str(),

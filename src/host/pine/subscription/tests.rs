@@ -526,3 +526,43 @@ fn a_saved_alert_without_volume_says_nothing_of_the_bars_before_the_launch() {
         assert_eq!(closed, ["tick", "close"], "volume {volume}");
     }
 }
+
+#[test]
+fn a_script_does_not_fire_on_the_old_bars_of_a_continuous_future_it_reads() {
+    use crate::service::chart_fixture::Roll;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    const MGC: &str = "MGC@COMEX.USD.CONTFUT.711280077";
+    /// Wednesday 2026-12-16 10:31:30 in New York.
+    static CLOCK: AtomicI64 = AtomicI64::new(1_797_435_090_000);
+    let desk = Roll::start(MGC, || CLOCK.load(Ordering::SeqCst));
+    let source = format!(
+        "//@version=6\nindicator(\"S\")\ngold = request.security(\"IBKR:{MGC}\", \"5\", close)\n\
+         if gold > 0\n    alert(\"any\", alert.freq_all)"
+    );
+    let (_, mut host) = setup(&[row(1, &source)]);
+    let mut data = market();
+    let now = CLOCK.load(Ordering::SeqCst);
+    let first = now - now % HOUR - 4 * HOUR;
+    for (index, bar) in Arc::make_mut(&mut data.bars).iter_mut().enumerate() {
+        bar.open_time = first + index as i64 * HOUR;
+        bar.close_time = bar.open_time + HOUR;
+    }
+    let mut fires = |by: i64| {
+        let now = CLOCK.fetch_add(by, Ordering::SeqCst) + by;
+        desk.fake.set_now(now / 1_000);
+        host.running.iter_mut().for_each(|run| run.looked = None);
+        tick(&mut data);
+        let fired = update(&mut host, &data, now).len();
+        (fired, host.data_status(1).unwrap())
+    };
+    assert_eq!(fires(0).0, 0, "history");
+    assert_eq!(fires(1_000), (1, PineAlertDataStatus::Ready));
+    desk.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    for _ in 0..3 {
+        let (fired, status) = fires(40_000);
+        assert_eq!(fired, 0);
+        assert!(matches!(status, PineAlertDataStatus::Stale(_)));
+    }
+    desk.fake.options().refuse_history = None;
+    assert_eq!(fires(61_000), (1, PineAlertDataStatus::Ready));
+}

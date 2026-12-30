@@ -1125,9 +1125,13 @@ impl Chart {
                 }
                 // A REST snapshot accounts for the candles a reconnect missed only if it was
                 // asked for after the stream broke: an older request can still be answered with
-                // candles that stop short of the break. An answer from what is held is no newer
-                // than the provider gave it, and one that a failed refresh left there is a gap.
-                let as_of_ms = self.fetch_began_ms.min(fetched.provided_ms);
+                // candles that stop short of the break. What a failed refresh left there is no newer
+                // than the provider gave it, and is a gap.
+                let as_of_ms = if fetched.stale {
+                    self.fetch_began_ms.min(fetched.provided_ms)
+                } else {
+                    self.fetch_began_ms
+                };
                 if self
                     .series_gap_since_ms
                     .is_some_and(|broke| as_of_ms > broke)

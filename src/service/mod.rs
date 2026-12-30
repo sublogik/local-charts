@@ -465,12 +465,9 @@ pub(crate) fn read_klines(
         )
     });
     let candles = candles?;
-    // What the Gateway says of its bars came with them. A formula's are as old as its oldest leg's.
-    let held = match symbol.source() {
-        DataSource::Ibkr => None,
-        _ => cache::age(symbol, timeframe),
-    };
-    let age = served.age.max(held.unwrap_or_default());
+    // A formula's are as old as its oldest leg's.
+    let held = cache::age(symbol, timeframe).unwrap_or_default();
+    let age = served.age.max(held);
     let stale = served.stale;
     let bars = symbol
         .plan(timeframe)

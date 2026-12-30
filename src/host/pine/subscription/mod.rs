@@ -19,9 +19,9 @@ use local_charts_pine::compiler::program::SymbolInfo;
 use local_charts_pine::runtime::execution::ExecutionController;
 use local_charts_pine::runtime::state::AlertEvent;
 use local_charts_pine::syntax::token::Limits;
-use local_charts_pine::time::bucket::seconds_of;
+use local_charts_pine::time::bucket::{seconds_of, timeframe_of};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 mod tests;
@@ -151,6 +151,8 @@ struct Running {
     /// Holds requested series across a replay and detects corrections to those series.
     series: SeriesHold,
     restated: Option<u64>,
+    /// When [`Self::old_series`] last looked, and what it found.
+    looked: Option<(Instant, Option<ProviderError>)>,
 }
 
 impl Running {
@@ -189,7 +191,26 @@ impl Running {
             controller,
             series,
             restated: None,
+            looked: None,
         }
+    }
+
+    /// Why a continuous future the script reads besides its own market cannot be brought up to date.
+    /// The interpreter keeps the candles it had, and would fire on them.
+    fn old_series(&mut self) -> Option<ProviderError> {
+        let again = |found: bool| Duration::from_secs(if found { 5 } else { 15 });
+        if let Some((at, found)) = &self.looked
+            && at.elapsed() < again(found.is_some())
+        {
+            return found.clone();
+        }
+        let found = self.series.rolling().iter().find_map(|key| {
+            let market = super::resolve_symbol(&key.symbol)?;
+            let timeframe = timeframe_of(key.interval)?;
+            crate::service::fetch_current(market.source(), market.as_str(), timeframe, 500).err()
+        });
+        self.looked = Some((Instant::now(), found.clone()));
+        found
     }
 
     fn failure(&self) -> Option<ScriptFailure> {
@@ -253,6 +274,9 @@ impl Running {
             .map_or(PineAlertDataStatus::Ready, PineAlertDataStatus::Stale);
         if market.freshness.gap {
             return (data, Vec::new());
+        }
+        if let Some(error) = self.old_series() {
+            return (PineAlertDataStatus::Stale(error), Vec::new());
         }
         let Ok(controller) = &mut self.controller else {
             return (data, Vec::new());

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 /// How long an answer is given again without asking the source, so scripts that read the same
 /// series do not each fetch it.
-pub(super) const TTL_MS: i64 = 30_000;
+const TTL_MS: i64 = 30_000;
 
 /// Avoid repeat calls from independent runs that use the same temporarily unavailable market.
 const ALERT_RETRY: Duration = Duration::from_secs(5);
@@ -247,6 +247,13 @@ impl SeriesHold {
         let entry = lock(&self.0).asked.get(key).cloned()?;
         let read = lock(&entry).read;
         Some(read.elapsed())
+    }
+
+    /// The series the run has read that a contract roll can restate: continuous futures, and
+    /// formulas made with one.
+    pub(super) fn rolling(&self) -> Vec<SecurityKey> {
+        let keys: Vec<_> = lock(&self.0).asked.keys().cloned().collect();
+        keys.into_iter().filter(rolls).collect()
     }
 
     /// The run asks for a series of the user's own data.
