@@ -368,19 +368,31 @@ impl TicketDraft {
         }
     }
 
+    /// The funds the order takes in all: its margin and its fee when it adds exposure, nothing when
+    /// it only closes. The engine's `funds_needed`.
+    fn funds_needed(&self) -> Option<f64> {
+        let margin = self.required_margin()?;
+        let adds = self.quantity()? > self.reducible_quantity();
+        Some(if adds {
+            margin + self.estimated_fee().unwrap_or(0.0)
+        } else {
+            margin
+        })
+    }
+
     pub fn exceeds_funds(&self) -> bool {
-        match (self.required_margin(), self.available_funds) {
+        match (self.funds_needed(), self.available_funds) {
             (Some(required), Some(funds)) => required > funds,
             _ => false,
         }
     }
 
-    /// How much margin is missing, when the order needs more than the account has free.
+    /// How much money is missing, when the order needs more than the account has free.
     pub fn shortfall(&self) -> Option<f64> {
         if !self.exceeds_funds() {
             return None;
         }
-        Some(self.required_margin()? - self.available_funds?)
+        Some(self.funds_needed()? - self.available_funds?)
     }
 
     // MARK: Validation
@@ -435,27 +447,43 @@ impl TicketDraft {
     // MARK: Actions
 
     /// The quantity that would use `fraction` (0...1) of the available funds at the valuation
-    /// price, rounded down to the instrument's increment. None when funds, price or minimum size
-    /// rule it out.
+    /// price, its fee included, rounded down to the instrument's increment. Against an open
+    /// position it is that share of the position: all of it closes it, whatever funds are free,
+    /// and never opens the other side. None when funds, price or minimum size rule it out.
     pub fn quantity_for_funds_fraction(&self, fraction: f64) -> Option<f64> {
-        let funds = self.available_funds.filter(|funds| *funds > 0.0)?;
         if fraction <= 0.0 {
             return None;
         }
+        let step = self.instrument.quantity_increment;
+        let held = self.reducible_quantity();
+        if held > 0.0 {
+            let quantity = rounded_down(held * fraction.min(1.0), step);
+            return (quantity >= self.instrument.minimum_quantity && quantity > 0.0)
+                .then_some(quantity);
+        }
+        if self.instrument.is_legacy_future() {
+            return None;
+        }
+        let funds = self.available_funds.filter(|funds| *funds > 0.0)? * fraction.min(1.0);
         let price = self.valuation_price().or_else(|| self.market_price())?;
         if price <= 0.0 {
             return None;
         }
-        if self.instrument.is_legacy_future() {
-            let quantity = rounded_down(
-                self.reducible_quantity() * fraction.min(1.0),
-                self.instrument.quantity_increment,
-            );
-            return (quantity > 0.0).then_some(quantity);
+        let value = price * self.multiplier()?;
+        let (fixed, per_unit) = match self.commission {
+            PaperCommissionConfiguration::None => (0.0, 0.0),
+            PaperCommissionConfiguration::FixedPerOrder { value } => (value, 0.0),
+            PaperCommissionConfiguration::Percentage { value: percent } => {
+                (0.0, value * percent / 100.0)
+            }
+            PaperCommissionConfiguration::PerContract { value } => (0.0, value),
+        };
+        let cost = value / self.leverage.max(1.0) + per_unit;
+        let mut rounded = rounded_down((funds - fixed) / cost, step);
+        // Float noise can put the cost of the last step a hair over the funds.
+        if rounded * cost + fixed > funds {
+            rounded = rounded_down(rounded - step, step);
         }
-        let raw =
-            funds * fraction.min(1.0) * self.leverage.max(1.0) / (price * self.multiplier()?);
-        let rounded = rounded_down(raw, self.instrument.quantity_increment);
         (rounded.is_finite() && rounded >= self.instrument.minimum_quantity && rounded > 0.0)
             .then_some(rounded)
     }
@@ -797,6 +825,45 @@ mod tests {
         assert_eq!(ticket.shortfall(), Some(41.0));
         ticket.available_funds = None;
         assert!(!ticket.exceeds_funds(), "unknown funds never block");
+        // The fee is paid from the same funds, but not by an order that only closes.
+        ticket.available_funds = Some(101.0);
+        assert!(!ticket.exceeds_funds());
+        ticket.commission = PaperCommissionConfiguration::FixedPerOrder { value: 2.0 };
+        assert_eq!(ticket.shortfall(), Some(2.0));
+        ticket.side = PaperOrderSide::Sell;
+        ticket.existing_signed_quantity = 1.0;
+        ticket.available_funds = Some(0.0);
+        assert!(!ticket.exceeds_funds());
+    }
+
+    #[test]
+    fn the_most_an_account_can_order_leaves_room_for_the_fee() {
+        for commission in [
+            PaperCommissionConfiguration::None,
+            PaperCommissionConfiguration::FixedPerOrder { value: 5.0 },
+            PaperCommissionConfiguration::Percentage { value: 0.1 },
+            PaperCommissionConfiguration::PerContract { value: 0.5 },
+        ] {
+            let mut ticket = draft();
+            ticket.commission = commission;
+            let most = ticket.quantity_for_funds_fraction(1.0).unwrap();
+            ticket.quantity_text = decimal_text(most, false);
+            assert!(!ticket.exceeds_funds(), "{commission:?} {most}");
+            ticket.quantity_text = decimal_text(rounded_to_increment(most + 0.002, 0.001), false);
+            assert!(ticket.exceeds_funds(), "{commission:?} could take more");
+        }
+    }
+
+    #[test]
+    fn an_order_against_a_position_is_sized_by_the_position() {
+        let mut ticket = draft();
+        ticket.side = PaperOrderSide::Sell;
+        ticket.existing_signed_quantity = 2.0;
+        for funds in [Some(0.0), Some(10_000.0)] {
+            ticket.available_funds = funds;
+            assert_eq!(ticket.quantity_for_funds_fraction(1.0), Some(2.0));
+            assert_eq!(ticket.quantity_for_funds_fraction(0.25), Some(0.5));
+        }
     }
 
     #[test]
