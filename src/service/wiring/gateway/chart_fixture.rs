@@ -232,8 +232,10 @@ impl Roll {
         self.venues.ibkr.fetch_candles(&request)
     }
 
-    /// Lets `by` pass for the kept streams, whose silence is not told by the clock.
+    /// Lets `by` pass for the kept streams, whose silence is not told by the clock, and for the
+    /// pause after a refusal.
     pub(crate) fn pass(&self, by: std::time::Duration) {
+        self.gateway.meter.pass(by);
         for live in lock(&self.gateway.live).values() {
             live.age(by);
             live.silence(by);

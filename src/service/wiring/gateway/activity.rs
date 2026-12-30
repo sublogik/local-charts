@@ -119,6 +119,14 @@ impl Meter {
         Ok(())
     }
 
+    /// Lets `by` pass for the pauses, so that a test need not wait for them.
+    #[cfg(test)]
+    pub(super) fn pass(&self, by: Duration) {
+        for (until, ..) in &mut lock(&self.state).paused {
+            *until = until.checked_sub(by).unwrap();
+        }
+    }
+
     /// Called just before dispatch. A cached read never passes this point.
     pub(super) fn begin(&self, kind: Kind) -> Request {
         let c = &mut lock(&self.state).counts;

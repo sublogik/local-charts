@@ -182,13 +182,82 @@ fn a_stream_that_went_quiet_before_the_close_is_opened_once_more_after_it() {
 }
 
 #[test]
-fn a_catch_up_after_the_close_that_fails_is_not_repeated_all_night() {
-    let desk = desk!("QAAO", CLOSE - 30_000);
-    let bars = desk.read(Timeframe::MINUTE_5).unwrap();
+fn a_catch_up_after_the_close_that_fails_is_tried_three_times_and_not_all_night() {
+    let desk = desk!("QAAO", CLOSE - 100_000);
+    let length = [Timeframe::MINUTE_5];
+    let bars = desk.read(length[0]).unwrap();
     desk.roll.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
-    desk.watch(&[Timeframe::MINUTE_5], Duration::from_secs(2 * 3_600));
+    // One that was asked before the close is none of the three.
+    desk.watch(&length, Duration::from_secs(95));
     assert_eq!(desk.sent(), 2);
-    assert_eq!(desk.read(Timeframe::MINUTE_5).unwrap(), bars);
+    for tries in 1..=3 {
+        desk.watch(&length, Duration::from_secs(60));
+        assert_eq!(desk.sent(), 2 + tries);
+    }
+    desk.watch(&length, Duration::from_secs(2 * 3_600));
+    assert_eq!(desk.sent(), 5);
+    assert_eq!(desk.read(length[0]).unwrap(), bars);
+}
+
+#[test]
+fn a_catch_up_held_back_by_the_pause_after_a_refusal_still_comes() {
+    let desk = desk!("QAAM", CLOSE - 30_000);
+    let lengths = [Timeframe::MINUTE_5, Timeframe::MINUTE_15];
+    for length in lengths {
+        desk.read(length).unwrap();
+    }
+    // Each time the first is refused for the pace, and the second is not sent at all.
+    desk.roll.fake.options().refuse_next = 3;
+    desk.watch(&lengths, Duration::from_secs(20 * 60));
+    assert_eq!(desk.roll.fake.requests_of("refused").len(), 3);
+    assert_eq!(desk.sent(), 6);
+    assert_eq!(
+        desk.read(lengths[1]).unwrap(),
+        desk.roll.whole(lengths[1], 500)
+    );
+}
+
+#[test]
+fn an_answer_asked_for_before_the_close_is_not_the_one_after_it() {
+    let desk = desk!("QAAL", CLOSE - 70_000);
+    let length = [Timeframe::MINUTE_5];
+    desk.read(length[0]).unwrap();
+    desk.watch(&length, Duration::from_secs(55));
+    // Asked at ten seconds to four, answered after it.
+    desk.roll.fake.options().history_latency = Duration::from_secs(1);
+    desk.pass(Duration::from_secs(5));
+    std::thread::scope(|scope| {
+        let read = scope.spawn(|| desk.read(length[0]).unwrap());
+        while desk.sent() < 2 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        desk.pass(Duration::from_secs(20));
+        read.join().unwrap();
+    });
+    desk.roll.fake.options().history_latency = Duration::ZERO;
+    desk.watch(&length, Duration::from_secs(20 * 60));
+    assert_eq!(desk.sent(), 3);
+    assert_eq!(
+        desk.read(length[0]).unwrap(),
+        desk.roll.whole(length[0], 500)
+    );
+}
+
+#[test]
+fn a_silent_stream_does_not_put_an_older_last_candle_over_that_of_a_page() {
+    let desk = desk!("QAAK", HALF_PAST_TEN + 70_000);
+    desk.read(Timeframe::MINUTE_30).unwrap();
+    // The candle of the stream goes on, and an hourly chart opens with pages.
+    desk.pass(Duration::from_secs(40));
+    let opened = desk.read(Timeframe::HOUR_1).unwrap();
+    let old = desk.roll.latest(Timeframe::MINUTE_30, 1).unwrap();
+    let before = desk.sent();
+    desk.watch(&[Timeframe::HOUR_1], Duration::from_secs(10));
+    assert_eq!(desk.sent(), before);
+    let hours = desk.read(Timeframe::HOUR_1).unwrap();
+    assert_eq!(hours.last(), opened.last());
+    assert_eq!(old[0].close, hours.last().unwrap().close);
 }
 
 #[test]

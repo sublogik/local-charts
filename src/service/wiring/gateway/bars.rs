@@ -52,6 +52,9 @@ const KEPT_IDLE: Duration = Duration::from_secs(45);
 /// program updates one every five seconds, traded or not; without real-time permission it sends
 /// the first bars and then nothing, not even an error.
 const QUIET: Duration = Duration::from_secs(60);
+/// How many requests a silent stream sends after a close for its closing bar, [`QUIET`] or more
+/// apart, when they fail.
+const CLOSING_TRIES: u32 = 3;
 /// Sessions in a year, at the least. A year holds about nine holidays, so counting five days of
 /// every seven comes short of a long page, which reads as the start of the history.
 const YEAR_OF_SESSIONS: usize = 250;
@@ -83,17 +86,12 @@ impl Default for Patience {
 }
 
 impl Patience {
-    /// Whether a stream last heard from at `heard` misses bars. One that went quiet before the close
-    /// does until it is asked again after it, which, answered or not, counts as heard: a shut market
-    /// is asked once.
-    fn lost(self, ticker: &str, heard: Instant, feed: BarFeed) -> bool {
-        let silent = heard.elapsed();
-        if silent < self.quiet {
-            return false;
-        }
-        let now = (self.now_ms)();
-        is_trading_now(ticker, feed, now)
-            || is_trading_now(ticker, feed, now - silent.as_millis() as i64)
+    /// Whether a stream misses bars and may be asked for again. One whose bars are of before the
+    /// close does until an answer that was asked for after it, for [`CLOSING_TRIES`] requests.
+    fn lost(self, ticker: &str, word: Word, feed: BarFeed) -> bool {
+        word.tried.elapsed() >= self.quiet
+            && (is_trading_now(ticker, feed, (self.now_ms)())
+                || (word.failed < CLOSING_TRIES && is_trading_now(ticker, feed, word.current_ms)))
     }
 }
 
@@ -145,6 +143,20 @@ pub(in crate::service::wiring) fn is_trading_now(ticker: &str, feed: BarFeed, no
 
 pub(super) type LiveKey = (String, Timeframe, BarFeed);
 
+/// What a stream last had from the program, and how it was asked since.
+#[derive(Clone, Copy)]
+struct Word {
+    /// When its bars were current: as the last update came, or as the request went out that they
+    /// answer, which can be on the other side of a close.
+    current_ms: i64,
+    /// When the program last sent a bar.
+    heard: Instant,
+    /// The same, or when it last could not be asked again.
+    tried: Instant,
+    /// The requests that failed since the market shut.
+    failed: u32,
+}
+
 /// The newest bars of one chart, current while a thread reads the program's updates into them.
 pub(super) struct Live {
     /// The beginning of the opening request, not the time its reply arrived.
@@ -157,8 +169,8 @@ pub(super) struct Live {
     /// Only US equities apply the `Hours23`/`Hours24` weekend filter inside `put`.
     is_us_equity: bool,
     touched: std::sync::Mutex<Instant>,
-    /// When the program last sent a bar.
-    heard: std::sync::Mutex<Instant>,
+    word: std::sync::Mutex<Word>,
+    now_ms: fn() -> i64,
     stopped: AtomicBool,
     /// Shared subscription handle so `stop()` sends the TWS cancel frame and wakes `next_timeout`
     /// immediately without polling at a short interval.
@@ -188,8 +200,9 @@ impl Live {
     /// The same of the last bar the program sent.
     #[cfg(test)]
     pub(super) fn silence(&self, by: Duration) {
-        let mut heard = lock(&self.heard);
-        *heard = heard.checked_sub(by).unwrap();
+        let mut word = lock(&self.word);
+        word.heard = word.heard.checked_sub(by).unwrap();
+        word.tried = word.tried.checked_sub(by).unwrap();
     }
 
     fn usable_for(&self, count: usize) -> bool {
@@ -219,14 +232,34 @@ impl Live {
     }
 
     fn put(&self, bar: Bar) {
-        *lock(&self.heard) = Instant::now();
+        let now = Instant::now();
+        *lock(&self.word) = Word {
+            current_ms: (self.now_ms)(),
+            heard: now,
+            tried: now,
+            failed: 0,
+        };
         self.insert(&mut lock(&self.bars), bar);
     }
 
-    /// Takes the bars that began since this stream last spoke from `page`, which is of everything
-    /// up to when it was asked for, at `asked`. Behind the page, the stream's bars could not refresh
-    /// a chart that has read it, which would read the page again each time. The stream still counts
-    /// as silent.
+    /// Notes that it could not be asked for again. `sent_ms` is when the request went out, if one
+    /// did: held back by a pause, or sent before the close, it is none of [`CLOSING_TRIES`].
+    fn failed(&self, ticker: &str, sent_ms: Option<i64>) {
+        let mut word = lock(&self.word);
+        word.tried = Instant::now();
+        if let Some(at) = sent_ms {
+            word.failed = if is_trading_now(ticker, self.feed, at) {
+                0
+            } else {
+                word.failed + 1
+            };
+        }
+    }
+
+    /// Takes the last bar and those that began since this stream last spoke from `page`, which is of
+    /// everything up to when it was asked for, at `asked`. Behind the page, the stream's bars would
+    /// put an older last candle back on a chart that has read it, or could not refresh it, so that
+    /// it would read the page again each time. The stream still counts as silent.
     fn catch_up(&self, page: &[Bar], asked: Instant) {
         let mut bars = lock(&self.bars);
         let Some((last, open)) = bars.last_key_value().map(|(last, bar)| (*last, bar.open)) else {
@@ -236,7 +269,7 @@ impl Live {
         let joins = page
             .get(from)
             .is_some_and(|bar| key(bar.stamp) == last && bar.open == open);
-        if !joins || from + 1 == page.len() || *lock(&self.heard) >= asked {
+        if !joins || lock(&self.word).heard >= asked {
             return;
         }
         for bar in &page[from..] {
@@ -698,24 +731,34 @@ fn newest(
         .get(&live_key)
         .cloned()
         .filter(|live| live.usable_for(request.count));
+    let sent_ms = std::cell::Cell::new(None);
     let Some(live) = held else {
-        return ask(gateway, request, size, contract, live_key, None);
+        return ask(gateway, request, size, contract, live_key, None, &sent_ms);
     };
     live.touch();
     if !gateway
         .patience
-        .lost(request.ticker, *lock(&live.heard), request.feed)
+        .lost(request.ticker, *lock(&live.word), request.feed)
     {
         gateway.meter.reused();
         return Ok(live.newest(request.count));
     }
-    match ask(gateway, request, size, contract, live_key, Some(&live)) {
+    let answer = ask(
+        gateway,
+        request,
+        size,
+        contract,
+        live_key,
+        Some(&live),
+        &sent_ms,
+    );
+    match answer {
         // A program that will not answer just now leaves the chart the bars it has, and is asked
         // again after as long a silence.
         Err(Error::Refused { .. } | Error::TimedOut | Error::ConnectionLost)
             if live.usable_for(request.count) =>
         {
-            *lock(&live.heard) = Instant::now();
+            live.failed(request.ticker, sent_ms.get());
             gateway.meter.reused();
             Ok(live.newest(request.count))
         }
@@ -726,6 +769,7 @@ fn newest(
 /// Sends a new kept request and answers with its first bars. The request it replaces, if any,
 /// stays until this one has answered, and leaves it the older bars, `silent` being the one that
 /// says nothing: a refresh asks for the last few, and the charts of the stream need them all.
+/// `sent_ms` tells when the request went out, also of one that failed.
 fn ask(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
@@ -733,13 +777,16 @@ fn ask(
     contract: &Contract,
     live_key: LiveKey,
     silent: Option<&Live>,
+    sent_ms: &std::cell::Cell<Option<i64>>,
 ) -> Result<Vec<Bar>, Error> {
     let slot = turn(gateway, request, Kind::Live, &work_queue::urgency)?;
     let wanted = request.count.max(1);
     let opened = Instant::now();
+    let now_ms = gateway.patience.now_ms;
     let ((subscription, owner, owner_stamp), request_guard) =
         gateway.dispatch(Kind::Live, |client| {
             let owner_stamp = super::Stamp::read(client);
+            sent_ms.set(Some(now_ms()));
             client
                 .historical_data(contract, size)
                 .duration(duration_for(
@@ -761,6 +808,7 @@ fn ask(
         .filter(|silent| silent.held > wanted)
         .and_then(|silent| Some((silent.held, silent.before(&first)?)))
         .unwrap_or((wanted, Vec::new()));
+    let answered = Instant::now();
     let live = Arc::new(Live {
         opened,
         owner_stamp,
@@ -770,12 +818,18 @@ fn ask(
         is_us_equity: local_charts_market_core::market::ibkr_listing::parse(request.ticker)
             .is_none(),
         touched: std::sync::Mutex::new(Instant::now()),
-        heard: std::sync::Mutex::new(Instant::now()),
+        word: std::sync::Mutex::new(Word {
+            current_ms: sent_ms.get().unwrap_or_else(now_ms),
+            heard: answered,
+            tried: answered,
+            failed: 0,
+        }),
+        now_ms,
         stopped: AtomicBool::new(false),
         cancel: std::sync::Mutex::new(None),
     });
     for bar in before.into_iter().chain(first) {
-        live.put(bar);
+        live.insert(&mut lock(&live.bars), bar);
     }
     let answer = live.newest(request.count);
     keep(
