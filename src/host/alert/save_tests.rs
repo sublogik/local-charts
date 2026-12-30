@@ -740,4 +740,46 @@ fn a_resumed_or_edited_alert_still_crosses_from_the_price_that_stood_there() {
     send(&rig, payload);
     price(&rig.book, &btc(), 102.0, rig.now + 1_000);
     assert_eq!(rig.tick(), 1, "the edit changed nothing about the crossing");
+
+    // Edited in the window, which hands in the price it shows: already past the level, before the
+    // alert has judged it.
+    price(&rig.book, &btc(), 97.0, rig.now + 1_000);
+    assert_eq!(rig.tick(), 0);
+    let mut edited = rig.host.snapshot().alerts[0].clone();
+    edited.note = "edited again".into();
+    let payload = AlertRuntimeCommandPayload::Save {
+        alert: Box::new(edited),
+        baseline: Some(103.0),
+    };
+    send(&rig, payload);
+    price(&rig.book, &btc(), 103.0, rig.now + 1_000);
+    assert_eq!(rig.tick(), 1, "97 to 103 crosses 100");
+}
+
+/// Nobody asked for the market while its alert was paused, so the book holds the price from then.
+#[test]
+fn a_resumed_alert_waits_for_a_price_from_after_the_pause() {
+    let store = Store::open_in_memory().unwrap();
+    let book = WatchlistQuoteBook::default();
+    let mut host = AlertHost::load(&store, T0);
+    queue(&store, save(alert(1, btc())), T0);
+    for state in [AlertState::Paused, AlertState::Active] {
+        let payload = AlertRuntimeCommandPayload::SetState {
+            id: 1,
+            state,
+            baseline: None,
+        };
+        queue(&store, payload, T0);
+    }
+    host.drain_commands(&store, T0);
+    let mut look = |unconfirmed: &[String], last: f64, at: i64| {
+        price(&book, &btc(), last, at);
+        let unconfirmed = unconfirmed.iter().cloned().collect();
+        host.evaluate_confirmed(&book, &unconfirmed, &Default::default(), at)
+            .len()
+    };
+    assert_eq!(look(&[btc().key()], 95.0, T0), 0);
+    assert_eq!(look(&[], 105.0, T0 + 1_000), 0, "it was there already");
+    assert_eq!(look(&[], 99.0, T0 + 2_000), 0);
+    assert_eq!(look(&[], 101.0, T0 + 3_000), 1);
 }

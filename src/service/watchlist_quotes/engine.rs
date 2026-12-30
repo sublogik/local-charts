@@ -166,6 +166,11 @@ pub struct Engine {
     known: HashMap<String, WatchlistQuote>,
     /// When each price was last confirmed by its provider; what freshness is judged by.
     received: HashMap<String, i64>,
+    /// The markets asked for when the demand was last reconciled.
+    asked: HashSet<String>,
+    /// Markets asked for again after a time nobody asked, that their provider has not answered
+    /// since: what the book holds of them is the price from before.
+    unconfirmed: HashSet<String>,
     /// Per listing: a source's markets are separate APIs, which fail and back off on their own.
     sources: HashMap<Listing, SourceState>,
     rejected: HashMap<String, i64>,
@@ -220,6 +225,8 @@ impl Engine {
             consumers: HashMap::new(),
             known: HashMap::new(),
             received: HashMap::new(),
+            asked: HashSet::new(),
+            unconfirmed: HashSet::new(),
             sources: HashMap::new(),
             rejected: HashMap::new(),
             chains: HashMap::new(),
@@ -407,6 +414,11 @@ impl Engine {
         self.reconcile(now);
     }
 
+    /// The markets whose price in the book is from before anybody asked for them again.
+    pub fn unconfirmed(&self) -> HashSet<String> {
+        self.unconfirmed.clone()
+    }
+
     /// Every market an active sidebar needs, once each.
     pub fn wanted(&self) -> BTreeMap<String, InstrumentId> {
         let mut wanted = BTreeMap::new();
@@ -483,6 +495,12 @@ impl Engine {
     fn reconcile(&mut self, now: i64) {
         let wanted = self.wanted();
         self.prune(&wanted, now);
+        for key in wanted.keys() {
+            if !self.asked.contains(key) && self.received.contains_key(key) {
+                self.unconfirmed.insert(key.clone());
+            }
+        }
+        self.asked = wanted.keys().cloned().collect();
         if wanted.is_empty() {
             self.stream_products.clear();
             return;
@@ -553,6 +571,7 @@ impl Engine {
             self.idle_since.remove(key);
             self.known.remove(key);
             self.received.remove(key);
+            self.unconfirmed.remove(key);
             self.rejected.remove(key);
             self.stream_subscribed_at.remove(key);
             self.stream_references.remove(key);
@@ -1170,6 +1189,8 @@ impl Engine {
                     self.polls.insert(key.clone(), (quote.clone(), now));
                 }
                 self.received.insert(key.clone(), now);
+                self.unconfirmed.remove(key);
+                self.unconfirmed.remove(key);
                 self.rejected.remove(key);
                 if source.ticks_lack_market_state() {
                     self.polled_states
@@ -2200,6 +2221,23 @@ mod tests {
 
         lock(&engine).release(1, T0 + 2_000);
         assert!(lock(&engine).wanted().is_empty());
+    }
+
+    #[test]
+    fn a_price_from_before_a_pause_is_unconfirmed_until_the_provider_answers() {
+        let (engine, _, provider) = setup();
+        provider.price("BTCUSDT", 100.0);
+        let btc = id(DataSource::Binance, "BTCUSDT");
+        let ask = |on, at| lock(&engine).update(1, vec![btc.clone()], on, at);
+        ask(true, T0);
+        round(&engine, &provider, T0);
+        assert!(lock(&engine).unconfirmed().is_empty());
+        ask(false, T0 + 5_000);
+        ask(true, T0 + 15_000);
+        assert_eq!(lock(&engine).unconfirmed(), HashSet::from([btc.key()]));
+        // The same price again is an answer too.
+        round(&engine, &provider, T0 + 60_000);
+        assert!(lock(&engine).unconfirmed().is_empty());
     }
 
     #[test]

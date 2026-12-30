@@ -358,9 +358,22 @@ impl AlertHost {
     /// are converted with the FX rates. A unit that cannot be converted is skipped, never
     /// zero-filled.
     /// Uses an already fetched FX snapshot so the UI frame never waits on a rate request.
+    #[cfg(test)]
     pub fn evaluate_from_book_with_rates(
         &mut self,
         book: &WatchlistQuoteBook,
+        rates: &FxRates,
+        now_ms: i64,
+    ) -> Vec<AlertTriggerEvent> {
+        self.evaluate_confirmed(book, &HashSet::new(), rates, now_ms)
+    }
+
+    /// Judges the markets of `book` but those in `unconfirmed`, whose price there is from before
+    /// their alerts were resumed: it would be the start of a move that happened meanwhile.
+    pub fn evaluate_confirmed(
+        &mut self,
+        book: &WatchlistQuoteBook,
+        unconfirmed: &HashSet<String>,
         rates: &FxRates,
         now_ms: i64,
     ) -> Vec<AlertTriggerEvent> {
@@ -368,6 +381,9 @@ impl AlertHost {
         for asset in self.engine.active_assets() {
             let source = asset.source();
             let key = asset.key();
+            if unconfirmed.contains(&key) {
+                continue;
+            }
             let Some(quote) = book.get_by_key(&key) else {
                 continue;
             };
