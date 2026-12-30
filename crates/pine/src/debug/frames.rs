@@ -65,6 +65,10 @@ pub(crate) struct Frame {
     /// the interpreter's table still holds from the previous bar is only a value of this bar once
     /// the statement that declares it has run.
     executed: Vec<u64>,
+    /// The call-site prefix active inside this frame, so watches resolve function-local histories.
+    pub site_prefix: usize,
+    /// Locals whose histories are stored per call site inside this frame.
+    pub history_locals: Option<std::sync::Arc<std::collections::HashSet<String>>>,
 }
 
 impl Frame {
@@ -79,6 +83,8 @@ impl Frame {
             location: None,
             shadowed,
             executed: Vec::new(),
+            site_prefix: 0,
+            history_locals: None,
         }
     }
 

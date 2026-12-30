@@ -60,15 +60,13 @@ pub(crate) fn evaluate(
     session.working.instructions = session.limits.instructions_per_bar.saturating_sub(BUDGET);
 
     let mut scratch = context.clone();
-    scratch.site_prefix = 0;
+    let target = frames.get(frame);
+    scratch.site_prefix = target.map_or(0, |f| f.site_prefix);
     scratch.depth = 0;
     scratch.scope = None;
     scratch.locals = None;
-    scratch.history_locals = None;
-    let offset = frames
-        .get(frame)
-        .and_then(|f| f.location)
-        .map_or(0, |l| l.offset);
+    scratch.history_locals = target.and_then(|f| f.history_locals.clone());
+    let offset = target.and_then(|f| f.location).map_or(0, |l| l.offset);
     let resolved = expression.in_scope(map, offset);
     let outcome = session.eval(&resolved, &mut scratch);
 

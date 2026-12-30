@@ -136,6 +136,8 @@ impl Session {
         scope: Option<&str>,
         declared_at: usize,
         saved: &[(String, Option<RuntimeValue>)],
+        site_prefix: usize,
+        history_locals: Option<std::sync::Arc<std::collections::HashSet<String>>>,
     ) {
         match self.hooks.as_deref_mut() {
             Some(Hooks::Debug(debug)) => {
@@ -144,6 +146,8 @@ impl Session {
                     range,
                     scope,
                     saved.to_vec(),
+                    site_prefix,
+                    history_locals,
                 );
             }
             // A library's offsets belong to another text: its calls are not timed.
