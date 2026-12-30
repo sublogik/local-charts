@@ -1,6 +1,166 @@
 {
   "versions": [
     {
+      "version": "1.10.5",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 10,
+          "text": {
+            "en": "Pine Studio now asks which version to keep when a script changes outside the app, even if you reopen a draft or choose Save All.",
+            "de": "Wenn ein Skript außerhalb der App geändert wird, fragt Pine Studio jetzt auch beim erneuten Öffnen eines Entwurfs oder bei „Alle speichern“, welche Version du behalten möchtest.",
+            "es": "Si un script cambia fuera de la aplicación, Pine Studio te pregunta qué versión quieres conservar, incluso al volver a abrir un borrador o elegir Guardar todo.",
+            "hi": "अगर ऐप के बाहर स्क्रिप्ट बदलती है, तो Pine Studio अब पूछता है कि कौन सा संस्करण रखना है। यह ड्राफ़्ट फिर से खोलने या सभी को सहेजने पर भी लागू होता है।",
+            "pl": "Gdy skrypt zmieni się poza aplikacją, Pine Studio pyta teraz, którą wersję zachować, także po ponownym otwarciu szkicu lub wybraniu „Zapisz wszystko”.",
+            "ru": "Если скрипт изменился вне приложения, Pine Studio теперь спрашивает, какую версию оставить, даже при повторном открытии черновика или выборе «Сохранить всё».",
+            "zh": "在应用外修改脚本后，即使你重新打开草稿或选择“全部保存”，Pine Studio 也会询问要保留哪个版本。",
+            "zh-Hant": "在應用程式外修改腳本後，即使你重新開啟草稿或選擇「全部儲存」，Pine Studio 也會詢問要保留哪個版本。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 10,
+          "text": {
+            "en": "Pine Studio keeps your unsaved edits if a script file is moved or deleted. Save to recreate the file, or discard the edits.",
+            "de": "Pine Studio behält deine ungespeicherten Änderungen, wenn eine Skriptdatei verschoben oder gelöscht wird. Du kannst die Datei durch Speichern erneut erstellen oder die Änderungen verwerfen.",
+            "es": "Pine Studio conserva los cambios sin guardar si se mueve o elimina un archivo de script. Puedes guardar para volver a crear el archivo o descartar los cambios.",
+            "hi": "स्क्रिप्ट फ़ाइल को हटाने या दूसरी जगह ले जाने पर Pine Studio आपके बिना सहेजे बदलाव संभालकर रखता है। फ़ाइल दोबारा बनाने के लिए सहेजें या बदलाव खारिज करें।",
+            "pl": "Pine Studio zachowuje niezapisane zmiany po przeniesieniu lub usunięciu pliku skryptu. Możesz zapisać zmiany, aby odtworzyć plik, lub je odrzucić.",
+            "ru": "Pine Studio сохраняет несохранённые правки при перемещении или удалении файла скрипта. Можно создать файл заново с правками или отменить их.",
+            "zh": "移动或删除脚本文件后，Pine Studio 会保留未保存的更改。你可以保存更改以重新创建文件，也可以放弃更改。",
+            "zh-Hant": "移動或刪除腳本檔案後，Pine Studio 會保留尚未儲存的變更。你可以儲存變更來重新建立檔案，也可以放棄變更。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 10,
+          "text": {
+            "en": "Pine scripts keep their chart links, revisions, drafts and stars when another window creates or renames a script.",
+            "de": "Pine-Skripte behalten ihre Verknüpfungen mit Charts, Versionen, Entwürfe und Sterne, wenn in einem anderen Fenster ein Skript erstellt oder umbenannt wird.",
+            "es": "Los scripts de Pine conservan sus vínculos con los gráficos, versiones, borradores y estrellas cuando creas o renombras un script en otra ventana.",
+            "hi": "दूसरी विंडो में स्क्रिप्ट बनाने या उसका नाम बदलने पर अब Pine स्क्रिप्ट के चार्ट लिंक, संस्करण, ड्राफ़्ट और सितारे बने रहते हैं।",
+            "pl": "Skrypty Pine zachowują powiązania z wykresami, wersje, szkice i gwiazdki po utworzeniu skryptu lub zmianie jego nazwy w innym oknie.",
+            "ru": "При создании или переименовании скрипта в другом окне скрипты Pine сохраняют связь с графиками, версии, черновики и отметки избранного.",
+            "zh": "在另一个窗口中创建脚本或为脚本改名时，Pine 脚本会保留与图表的关联、历史版本、草稿和收藏标记。",
+            "zh-Hant": "在其他視窗中建立腳本或重新命名腳本時，Pine 腳本會保留與圖表的關聯、歷史版本、草稿和收藏標記。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "With several charts of the same market open, closing a position, canceling an order or dragging it on one chart no longer acts on the other charts too.",
+            "de": "Sind mehrere Charts desselben Marktes offen, wirkt das Schließen einer Position, das Stornieren oder Ziehen einer Order in einem Chart nicht mehr auch auf die anderen.",
+            "es": "Con varios gráficos del mismo mercado abiertos, cerrar una posición, cancelar una orden o arrastrarla en un gráfico ya no actúa también en los demás.",
+            "hi": "एक ही बाज़ार के कई चार्ट खुले होने पर, एक चार्ट पर पोज़िशन बंद करने, ऑर्डर रद्द करने या खींचने का असर अब दूसरे चार्ट पर नहीं होता।",
+            "pl": "Gdy otwartych jest kilka wykresów tego samego rynku, zamknięcie pozycji, anulowanie zlecenia lub przeciągnięcie go na jednym wykresie nie działa już także na pozostałych.",
+            "ru": "Если открыто несколько графиков одного рынка, закрытие позиции, отмена или перетаскивание заявки на одном графике больше не срабатывает и на остальных.",
+            "zh": "同时打开同一市场的多个图表时，在一个图表上平仓、取消或拖动订单，不会再影响其他图表。",
+            "zh-Hant": "同時開啟同一市場的多個圖表時，在一個圖表上平倉、取消或拖曳訂單，不會再影響其他圖表。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Named arguments in a Pine script now work in any order. Before, calls such as color.new(transp = 50, color = color.red) or math.pow(exponent = 2, base = 3) gave a wrong result.",
+            "de": "Benannte Argumente in einem Pine-Skript funktionieren jetzt in jeder Reihenfolge. Zuvor lieferten Aufrufe wie color.new(transp = 50, color = color.red) oder math.pow(exponent = 2, base = 3) ein falsches Ergebnis.",
+            "es": "Los argumentos con nombre de un script de Pine ahora funcionan en cualquier orden. Antes, llamadas como color.new(transp = 50, color = color.red) o math.pow(exponent = 2, base = 3) daban un resultado incorrecto.",
+            "hi": "Pine स्क्रिप्ट में नाम वाले आर्ग्युमेंट अब किसी भी क्रम में काम करते हैं। पहले color.new(transp = 50, color = color.red) या math.pow(exponent = 2, base = 3) जैसे कॉल गलत परिणाम देते थे।",
+            "pl": "Nazwane argumenty w skrypcie Pine działają teraz w dowolnej kolejności. Wcześniej wywołania takie jak color.new(transp = 50, color = color.red) lub math.pow(exponent = 2, base = 3) dawały błędny wynik.",
+            "ru": "Именованные аргументы в скрипте Pine теперь работают в любом порядке. Раньше вызовы вроде color.new(transp = 50, color = color.red) или math.pow(exponent = 2, base = 3) давали неверный результат.",
+            "zh": "Pine 脚本中带名称的参数现在可以按任意顺序书写。以前，color.new(transp = 50, color = color.red) 或 math.pow(exponent = 2, base = 3) 这样的调用会给出错误的结果。",
+            "zh-Hant": "Pine 腳本中帶名稱的參數現在可以按任意順序書寫。以前，color.new(transp = 50, color = color.red) 或 math.pow(exponent = 2, base = 3) 這樣的呼叫會給出錯誤的結果。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Price alerts now sit on the price axis as a small triangle. Point at it to see the price and what the alert waits for, double-click it or click the text to edit it, or drag it to another price. Right-click to show or hide the alert lines on that chart, give that choice to your other charts, or change the color.",
+            "de": "Preisalarme stehen jetzt als kleines Dreieck an der Preisachse. Zeigen Sie darauf, um den Preis und die Bedingung des Alarms zu sehen, bearbeiten Sie den Alarm mit einem Doppelklick darauf oder einem Klick auf den Text, oder ziehen Sie ihn auf einen anderen Preis. Mit einem Rechtsklick blenden Sie die Alarmlinien in diesem Chart ein oder aus, übernehmen diese Wahl für Ihre anderen Charts oder ändern die Farbe.",
+            "es": "Las alertas de precio ahora aparecen en el eje de precios como un pequeño triángulo. Señálalo para ver el precio y qué espera la alerta, haz doble clic en él o clic en el texto para editarla, o arrástrala a otro precio. Haz clic derecho para mostrar u ocultar las líneas de alerta en ese gráfico, aplicar esa elección a tus otros gráficos o cambiar el color.",
+            "hi": "कीमत अलर्ट अब कीमत अक्ष पर एक छोटे त्रिकोण के रूप में दिखते हैं। कीमत और अलर्ट की शर्त देखने के लिए उस पर पॉइंटर ले जाएँ, संपादित करने के लिए उस पर डबल-क्लिक करें या टेक्स्ट पर क्लिक करें, या उसे दूसरी कीमत पर खींचें। उस चार्ट पर अलर्ट लाइनें दिखाने या छिपाने, यही चुनाव अपने दूसरे चार्टों पर लागू करने या रंग बदलने के लिए राइट-क्लिक करें।",
+            "pl": "Alerty cenowe są teraz na osi cen jako mały trójkąt. Wskaż go, aby zobaczyć cenę i warunek alertu, kliknij go dwukrotnie lub kliknij tekst, aby edytować alert, albo przeciągnij go na inną cenę. Kliknij prawym przyciskiem, aby pokazać lub ukryć linie alertów na tym wykresie, zastosować ten wybór do innych wykresów lub zmienić kolor.",
+            "ru": "Ценовые оповещения теперь стоят на шкале цен в виде маленького треугольника. Наведите на него указатель, чтобы увидеть цену и условие, дважды щёлкните по нему или нажмите на текст, чтобы изменить оповещение, или перетащите его на другую цену. Щёлкните правой кнопкой, чтобы показать или скрыть линии оповещений на этом графике, применить этот выбор к другим графикам или изменить цвет.",
+            "zh": "价格提醒现在以小三角形显示在价格轴上。将指针移到上面可查看价格和提醒条件，双击三角形或点击文字即可编辑，也可以拖动到其他价格。右键点击可在该图表上显示或隐藏提醒线、将此选择应用到其他图表，或更改颜色。",
+            "zh-Hant": "價格提醒現在以小三角形顯示在價格軸上。將指標移到上面可查看價格和提醒條件，按兩下三角形或點擊文字即可編輯，也可以拖曳到其他價格。按右鍵可在該圖表上顯示或隱藏提醒線、將此選擇套用至其他圖表，或變更顏色。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "A Pine script that nests extremely deeply now shows an error. It no longer closes the app, or stops it from starting.",
+            "de": "Ein extrem tief verschachteltes Pine-Skript zeigt jetzt einen Fehler an. Es beendet die App nicht mehr und verhindert auch nicht mehr ihren Start.",
+            "es": "Un script de Pine con un anidamiento extremo ahora muestra un error. Ya no cierra la aplicación ni impide que se inicie.",
+            "hi": "बहुत गहराई तक नेस्ट की गई Pine स्क्रिप्ट अब त्रुटि दिखाती है। इससे ऐप अब न बंद होता है और न ही शुरू होने से रुकता है।",
+            "pl": "Skrypt Pine z ekstremalnie głębokim zagnieżdżeniem pokazuje teraz błąd. Nie zamyka już aplikacji ani nie uniemożliwia jej uruchomienia.",
+            "ru": "Скрипт Pine с чрезмерно глубокой вложенностью теперь показывает ошибку. Он больше не закрывает приложение и не мешает ему запуститься.",
+            "zh": "嵌套层数过多的 Pine 脚本现在会显示错误，不会再使应用关闭或无法启动。",
+            "zh-Hant": "巢狀層數過多的 Pine 腳本現在會顯示錯誤，不會再使應用程式關閉或無法啟動。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "A Pine script whose array, matrix or text grows without end now shows an error at TradingView's limits. It no longer uses up the memory and closes the app.",
+            "de": "Ein Pine-Skript, dessen Array, Matrix oder Text endlos wächst, zeigt jetzt an den Grenzen von TradingView einen Fehler an. Es verbraucht nicht mehr den gesamten Speicher und beendet die App nicht mehr.",
+            "es": "Un script de Pine cuyo array, matriz o texto crece sin fin ahora muestra un error al llegar a los límites de TradingView. Ya no agota la memoria ni cierra la aplicación.",
+            "hi": "जिस Pine स्क्रिप्ट का ऐरे, मैट्रिक्स या टेक्स्ट लगातार बढ़ता जाता है, वह अब TradingView की सीमा पर त्रुटि दिखाती है। इससे अब मेमोरी खत्म नहीं होती और ऐप बंद नहीं होता।",
+            "pl": "Skrypt Pine, którego tablica, macierz lub tekst rośnie bez końca, pokazuje teraz błąd po osiągnięciu limitów TradingView. Nie zużywa już całej pamięci i nie zamyka aplikacji.",
+            "ru": "Скрипт Pine, в котором массив, матрица или текст растут бесконечно, теперь показывает ошибку на пределах TradingView. Он больше не занимает всю память и не закрывает приложение.",
+            "zh": "数据或文本无限增长的 Pine 脚本，现在达到 TradingView 的上限时会显示错误，不会再占用全部内存并使应用关闭。",
+            "zh-Hant": "資料或文字無限增長的 Pine 腳本，現在達到 TradingView 的上限時會顯示錯誤，不會再占用全部記憶體並使應用程式關閉。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Renko, Range, Kagi and Point & Figure charts with small box sizes no longer miss a box, or draw a stray one, when the price lands exactly on a step.",
+            "de": "Renko-, Range-, Kagi- und Point-&-Figure-Charts mit kleinen Box-Größen lassen keine Box mehr aus und zeichnen keine überzählige, wenn der Kurs genau auf einer Stufe landet.",
+            "es": "Los gráficos Renko, de rango, Kagi y de punto y figura con cajas pequeñas ya no se saltan una caja ni dibujan una de más cuando el precio cae justo en un escalón.",
+            "hi": "छोटे बॉक्स आकार वाले Renko, रेंज, Kagi और पॉइंट एंड फ़िगर चार्ट अब कीमत के ठीक किसी स्तर पर पहुँचने पर न कोई बॉक्स छोड़ते हैं, न कोई अतिरिक्त बॉक्स बनाते हैं।",
+            "pl": "Wykresy Renko, zakresowe, Kagi oraz „Kreski i kropki” z małymi pudełkami nie pomijają już pudełka ani nie rysują zbędnego, gdy cena trafia dokładnie na poziom kolejnego kroku.",
+            "ru": "Графики Ренко, диапазонные, Каги и «крестики-нолики» с маленьким размером блока больше не пропускают блок и не рисуют лишний, когда цена попадает точно на границу шага.",
+            "zh": "砖块尺寸较小的砖形图、区间图、卡吉图和点数图，在价格正好落在一格边界上时，不再漏画或多画一格。",
+            "zh-Hant": "磚塊大小較小的磚形圖、區間圖、卡吉圖和點數圖，在價格正好落在一格邊界上時，不再漏畫或多畫一格。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "In short windows, you can now reach the buttons below asset details and finish importing portfolio transactions.",
+            "de": "Auch in niedrigen Fenstern erreichst du jetzt die Schaltflächen unter den Anlagedetails und kannst den Import von Portfoliotransaktionen abschließen.",
+            "es": "En ventanas de poca altura ya puedes acceder a los botones bajo los detalles del activo y terminar de importar las transacciones de la cartera.",
+            "hi": "कम ऊँचाई वाली विंडो में भी अब आप एसेट के विवरण के नीचे दिए बटन इस्तेमाल कर सकते हैं और पोर्टफ़ोलियो के लेनदेन का इंपोर्ट पूरा कर सकते हैं।",
+            "pl": "W niskich oknach masz teraz dostęp do przycisków pod szczegółami aktywa i możesz zakończyć import transakcji portfela.",
+            "ru": "Даже в невысоком окне теперь доступны кнопки под сведениями об активе и можно завершить импорт сделок портфеля.",
+            "zh": "即使窗口高度较小，现在也能使用资产详情下方的按钮，并完成投资组合交易记录的导入。",
+            "zh-Hant": "即使視窗高度較小，現在也能使用資產詳細資料下方的按鈕，並完成投資組合交易紀錄的匯入。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "At the narrowest chart window, the layout, chart linking, settings and snapshot buttons now stay on the toolbar even with long names.",
+            "de": "Im schmalsten Chartfenster bleiben die Schaltflächen für Layout, Chartverknüpfung, Einstellungen und Schnappschüsse auch bei langen Namen in der Symbolleiste.",
+            "es": "En la ventana de gráficos más estrecha, los botones de diseño, vinculación de gráficos, ajustes y capturas siguen en la barra de herramientas incluso con nombres largos.",
+            "hi": "चार्ट की सबसे संकरी विंडो में भी लंबे नाम होने पर लेआउट, चार्ट लिंक करने, सेटिंग और स्नैपशॉट के बटन टूलबार पर बने रहते हैं।",
+            "pl": "W najwęższym oknie wykresu przyciski układu, łączenia wykresów, ustawień i zrzutów ekranu pozostają na pasku narzędzi nawet przy długich nazwach.",
+            "ru": "Даже при длинных названиях кнопки макета, связывания графиков, настроек и снимка остаются на панели инструментов в самом узком окне графика.",
+            "zh": "即使名称很长，图表窗口缩到最窄时，工具栏仍会显示布局、图表联动、设置和快照按钮。",
+            "zh-Hant": "即使名稱很長，圖表視窗縮到最窄時，工具列仍會顯示版面配置、圖表連動、設定和快照按鈕。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.4",
       "date": "2026-12-29",
       "changes": [

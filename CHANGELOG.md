@@ -4,6 +4,25 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.5 (2026-12-29)
+
+### New
+
+- Price alerts now sit on the price axis as a small triangle. Point at it to see the price and what the alert waits for, double-click it or click the text to edit it, or drag it to another price. Right-click to show or hide the alert lines on that chart, give that choice to your other charts, or change the color.
+
+### Fixed
+
+- Pine Studio now asks which version to keep when a script changes outside the app, even if you reopen a draft or choose Save All.
+- Pine Studio keeps your unsaved edits if a script file is moved or deleted. Save to recreate the file, or discard the edits.
+- Pine scripts keep their chart links, revisions, drafts and stars when another window creates or renames a script.
+- With several charts of the same market open, closing a position, canceling an order or dragging it on one chart no longer acts on the other charts too.
+- Named arguments in a Pine script now work in any order. Before, calls such as color.new(transp = 50, color = color.red) or math.pow(exponent = 2, base = 3) gave a wrong result.
+- A Pine script that nests extremely deeply now shows an error. It no longer closes the app, or stops it from starting.
+- A Pine script whose array, matrix or text grows without end now shows an error at TradingView's limits. It no longer uses up the memory and closes the app.
+- Renko, Range, Kagi and Point & Figure charts with small box sizes no longer miss a box, or draw a stray one, when the price lands exactly on a step.
+- In short windows, you can now reach the buttons below asset details and finish importing portfolio transactions.
+- At the narrowest chart window, the layout, chart linking, settings and snapshot buttons now stay on the toolbar even with long names.
+
 ## 1.10.4 (2026-12-29)
 
 ### Fixed
