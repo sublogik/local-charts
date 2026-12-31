@@ -22,15 +22,35 @@ pub(in crate::ui) fn corner_reach(closable: bool) -> f32 {
     corner_width(closable) + AFTER
 }
 
+/// Width reserved for the corner buttons (remove cross and/or multi-cell slot-options button).
+pub(in crate::ui) fn corner_reach_with(closable: bool, has_slot_menu: bool) -> f32 {
+    corner_width_with(closable, has_slot_menu) + AFTER
+}
+
 fn corner_width(closable: bool) -> f32 {
-    INSET + if closable { SIZE } else { 0.0 }
+    corner_width_with(closable, false)
+}
+
+fn corner_width_with(closable: bool, has_slot_menu: bool) -> f32 {
+    let count = usize::from(closable) + usize::from(has_slot_menu);
+    INSET + count as f32 * SIZE
 }
 
 /// Draws the cross of a card that can be removed into a header's right-to-left end. Returns it,
 /// when the card has one.
 pub(in crate::ui) fn corner(ui: &mut egui::Ui, closable: bool) -> Option<egui::Response> {
+    corner_with_slot(ui, closable, None).0
+}
+
+/// Draws the corner cross (when `closable`) and the multi-cell slot-options trigger (when
+/// `slot_label` is `Some`) in the header's right-to-left corner.
+pub(in crate::ui) fn corner_with_slot(
+    ui: &mut egui::Ui,
+    closable: bool,
+    slot_label: Option<&str>,
+) -> (Option<egui::Response>, Option<egui::Response>) {
     ui.spacing_mut().item_spacing.x = AFTER;
-    let width = corner_width(closable);
+    let width = corner_width_with(closable, slot_label.is_some());
     ui.allocate_ui_with_layout(
         Vec2::new(width, ui.available_height()),
         egui::Layout::top_down(egui::Align::Min),
@@ -42,7 +62,7 @@ pub(in crate::ui) fn corner(ui: &mut egui::Ui, closable: bool) -> Option<egui::R
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(INSET);
-                    closable.then(|| {
+                    let cross = closable.then(|| {
                         icons::button(
                             ui,
                             Icon::Xmark,
@@ -52,7 +72,19 @@ pub(in crate::ui) fn corner(ui: &mut egui::Ui, closable: bool) -> Option<egui::R
                         )
                         // A header is drawn over the plot, whose crosshair cursor would show here.
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    })
+                    });
+                    let slot = slot_label.map(|access| {
+                        let response = icons::button(
+                            ui,
+                            Icon::ChartGrid,
+                            SIZE,
+                            theme::text_secondary(),
+                            tr!("Slot options"),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        crate::ui::accessibility::label(response, access)
+                    });
+                    (cross, slot)
                 },
             )
             .inner
@@ -82,7 +114,7 @@ pub(in crate::ui) fn star(
         ui.label(egui::RichText::new(tr!("Add to Watchlist")).small().weak());
         for list in watchlists {
             let mut included = list.contains_market;
-            if ui.checkbox(&mut included, &list.name).changed() {
+            if ui.checkbox(&mut included, list.name.as_ref()).changed() {
                 action.watchlist_change = Some((list.id, included));
                 ui.close();
             }

@@ -91,7 +91,9 @@ impl Chart {
         self.is_market()
             && self.shelved.is_none()
             && !self.candles.is_empty()
-            && self.data_timeframe == Some(timeframe)
+            && (self.data_timeframe == Some(timeframe)
+                || (self.partial == Some(crate::service::metatrader::Opening::Kept)
+                    && self.kept_timeframe == Some(timeframe)))
             && !self.borrowed_candles
             && self.pm_series.is_empty()
             && !read
@@ -169,8 +171,17 @@ impl Chart {
             .and_then(|stored| decode(&stored.bytes));
         if let Some(candles) = candles {
             self.candles = candles.into();
-            self.data_timeframe = Some(shelved.timeframe);
+            self.bump_candles_revision();
+            // Disk-cached bars are shown as a warm placeholder until fresh provider data arrives:
+            // never published to alerts, never counted down, and marked stale until refreshed.
+            self.partial = Some(crate::service::metatrader::Opening::Kept);
+            self.kept_timeframe = Some(shelved.timeframe);
+            self.data_timeframe = None;
             self.chart.set_timeframe(shelved.timeframe);
+            let now = std::time::Instant::now();
+            self.timing.restart(now);
+            self.timing
+                .note_first_visible(super::timing::FirstVisibleKind::Cached, now);
         }
     }
 }

@@ -23,7 +23,7 @@ pub(super) fn modals(
     if let Some(notice) = input.error {
         let dismissed = kit::notice(
             ctx,
-            Id::unique("watchlist-error"),
+            Id::unique(("watchlist-error", ctx.viewport_id())),
             &kit::Notice {
                 icon: Icon::Triangle,
                 tint: theme::ORANGE,
@@ -50,10 +50,10 @@ pub(super) fn prompt_window(
     let mut commit = false;
     let mut cancel = false;
     let message = kind.message();
-    let field_id = Id::unique("watchlist-prompt-name");
+    let field_id = Id::unique(("watchlist-prompt-name", ctx.viewport_id()));
     let valid = Watchlist::validated(&state.prompt_text).is_ok();
     let fresh = ctx.data_mut(|data| data.get_temp::<bool>(field_id).is_none());
-    let sheet_id = Id::unique("watchlist-prompt");
+    let sheet_id = Id::unique(("watchlist-prompt", ctx.viewport_id()));
     let (_, escaped) = sheet::show_escapable(ctx, sheet_id, PROMPT_WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
@@ -164,7 +164,7 @@ fn delete_window(
     let title = tr!("Delete “{name}”?", name = list.name);
     let result = kit::confirm(
         ctx,
-        Id::unique("watchlist-delete"),
+        Id::unique(("watchlist-delete", ctx.viewport_id())),
         &Confirm {
             icon: Icon::Trash,
             title: &title,
@@ -216,6 +216,10 @@ fn import_editor(ui: &mut egui::Ui, text: &mut String) {
         });
 }
 
+pub(super) fn import_sheet_id(ctx: &egui::Context) -> Id {
+    Id::unique(("watchlist-import", ctx.viewport_id()))
+}
+
 pub(super) fn import_window(
     ctx: &egui::Context,
     state: &mut WatchlistSidebarState,
@@ -228,7 +232,7 @@ pub(super) fn import_window(
     };
     let mut close = false;
     let mut submit = false;
-    let sheet_id = Id::unique("watchlist-import");
+    let sheet_id = import_sheet_id(ctx);
     let (_, escaped) = sheet::show_escapable(ctx, sheet_id, 460.0, |ui| {
         ui.set_height(380.0);
         ui.add_space(20.0);

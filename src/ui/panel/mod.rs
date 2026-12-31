@@ -5,10 +5,6 @@
 pub mod bar;
 pub mod kept;
 pub mod link;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Mounted by the independent trading panel host")
-)]
 pub mod options;
 pub mod question;
 
@@ -20,16 +16,16 @@ pub fn icon(kind: &PanelKind) -> Icon {
         PanelKind::Watchlist => Icon::List,
         PanelKind::Screener => Icon::Filter,
         PanelKind::Performance => Icon::ChartUptrend,
+        PanelKind::News => Icon::News,
+        PanelKind::OptionChain => Icon::ChainLinked,
         PanelKind::Positions
         | PanelKind::Orders
         | PanelKind::Trades
         | PanelKind::Balances
         | PanelKind::OrderTicket
-        | PanelKind::OptionChain
         | PanelKind::BookTrader
         | PanelKind::Depth
         | PanelKind::TimeAndSales
-        | PanelKind::News
         | PanelKind::Futures
         | PanelKind::Unknown(_) => Icon::CircleDashed,
     }

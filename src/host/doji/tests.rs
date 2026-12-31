@@ -900,3 +900,79 @@ fn a_message_that_did_not_go_out_stays_in_the_box() {
     assert!(!f.host.is_running());
     assert_eq!(f.host.draft().as_str(), "keep me");
 }
+
+#[test]
+fn is_configured_agrees_strictly_with_problem_for_provider_mismatch_and_incomplete_compatible() {
+    use crate::service::keychain::api_keys::MemoryBackend;
+
+    let store = store();
+    let cache = Arc::new(CachedAiPrefs::default());
+    let keys = Arc::new(AiKeyStore::with_backend(Box::new(MemoryBackend::default())));
+
+    let check_store = Arc::clone(&store);
+    let check_cache = Arc::clone(&cache);
+    let check_keys = Arc::clone(&keys);
+    let host = DojiHost::new(
+        Arc::clone(&store),
+        Box::new(|_| Err("unused".into())),
+        Box::new(|_| Err(Problem::Key(ProviderKind::OpenAi))),
+        Box::new(move || {
+            let prefs = check_cache.load(&check_store).ok()?;
+            missing_with(&prefs, &|kind| check_keys.stamp(kind).configured == Some(true))
+        }),
+        Arc::new(|| {}),
+    );
+
+    // 1. Anthropic key saved while selected provider is still OpenAI -> NOT configured!
+    keys.save(ProviderKind::Anthropic, "sk-anthropic-test")
+        .unwrap();
+    assert_eq!(host.problem(), Some(Problem::Key(ProviderKind::OpenAi)));
+    assert!(!host.is_configured());
+
+    // Switching provider to Anthropic -> both problem() and is_configured() agree!
+    AiPrefs {
+        provider: ProviderKind::Anthropic,
+        ..AiPrefs::default()
+    }
+    .save(&store.lock().unwrap())
+    .unwrap();
+    assert_eq!(host.problem(), None);
+    assert!(host.is_configured());
+
+    // 2. Compatible base URL set WITHOUT a model -> NOT configured!
+    AiPrefs {
+        provider: ProviderKind::Compatible,
+        compatible_base_url: "http://localhost:11434/v1".into(),
+        ..AiPrefs::default()
+    }
+    .save(&store.lock().unwrap())
+    .unwrap();
+    assert_eq!(host.problem(), Some(Problem::Model));
+    assert!(!host.is_configured());
+
+    // Adding the model -> both problem() and is_configured() agree!
+    let mut ready_local = AiPrefs {
+        provider: ProviderKind::Compatible,
+        compatible_base_url: "http://localhost:11434/v1".into(),
+        ..AiPrefs::default()
+    };
+    ready_local.set_model(ProviderKind::Compatible, "llama3.2");
+    ready_local.save(&store.lock().unwrap()).unwrap();
+    assert_eq!(host.problem(), None);
+    assert!(host.is_configured());
+}
+
+#[test]
+fn is_configured_stays_false_when_source_is_unconfigured_api_even_if_claude_is_ready() {
+    let mut c = claude_fixture();
+    *c.f.problem.lock().unwrap() = Some(Problem::Key(ProviderKind::OpenAi));
+    // Source defaults to Api (claude_code == false): Claude Ready must not make Api look configured.
+    assert_eq!(c.f.host.source(), Source::Api);
+    assert_eq!(c.f.host.problem(), Some(Problem::Key(ProviderKind::OpenAi)));
+    assert!(!c.f.host.is_configured());
+
+    // Switching source to ClaudeCode makes both problem() and is_configured() agree.
+    c.f.host.set_source(Source::ClaudeCode);
+    assert_eq!(c.f.host.problem(), None);
+    assert!(c.f.host.is_configured());
+}

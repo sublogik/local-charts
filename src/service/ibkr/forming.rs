@@ -22,6 +22,11 @@ const CONTINUOUS_PRICE_HOLDS_MS: i64 = 40_000;
 /// for, and the live price also brings the trades around them; a shorter candle's own grid leaves
 /// those out.
 fn counts_in_candle(market: &VenueSymbol, timeframe: Timeframe, at_ms: i64) -> bool {
+    if !timeframe.is_intraday() && market.close_basis().is_settlement() {
+        // Settlement-based daily bars close on the official exchange settlement price;
+        // never overwrite a settled bar with an extended-hours last trade.
+        return false;
+    }
     if market.session() == SessionMode::ExtendedDays {
         return market.grid().is_trading(at_ms);
     }

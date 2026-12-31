@@ -164,7 +164,10 @@ fn merge_slots(
         &keyed(&ours.slots, |s| s.id),
         &keyed(&theirs.slots, |s| s.id),
         |before, slot| {
-            before.tabs == slot.tabs && before.link == slot.link && before.rest == slot.rest
+            before.tabs == slot.tabs
+                && before.link == slot.link
+                && before.span == slot.span
+                && before.rest == slot.rest
         },
         |before, a, b| {
             let before = before?;
@@ -182,6 +185,7 @@ fn merge_slots(
                 tabs: tabs.into_iter().map(|(_, item)| item).collect(),
                 active: a.active,
                 link: take(&before.link, &a.link, &b.link),
+                span: take(&before.span, &a.span, &b.span),
                 rest: patched(&before.rest, &a.rest, &b.rest),
             })
         },
@@ -218,6 +222,8 @@ fn same_chart(was: &ChartConfig, chart: &PersistedChart) -> bool {
         && was.session == chart.session
         && was.dividend_adjusted == chart.dividend_adjusted
         && was.extended_days == chart.extended_days
+        && was.continuous_adjustment == chart.continuous_adjustment
+        && was.close_basis == chart.close_basis
         && was.appearance == chart.appearance
         && was.overlays == chart.overlays
         && was.studies.as_ref().is_none_or(|old| {
@@ -289,6 +295,12 @@ fn merged_chart(
             &ours.extended_days,
             &theirs.extended_days,
         ),
+        continuous_adjustment: take(
+            &was.continuous_adjustment,
+            &ours.continuous_adjustment,
+            &theirs.continuous_adjustment,
+        ),
+        close_basis: take(&was.close_basis, &ours.close_basis, &theirs.close_basis),
         appearance: patched(&was.appearance, &ours.appearance, &theirs.appearance),
         overlays: merged_overlays(&was.overlays, &ours.overlays, &theirs.overlays),
         indicators,

@@ -16,7 +16,7 @@ impl ChartWorkspace {
     /// A seed from the chart or the empty tab has already been read from the event
     /// stream. A simultaneous Enter must travel with it through the provider lookup.
     pub(in crate::workspace) fn open_typed_picker(&mut self, query: &str, enter: bool) {
-        self.studies.pick_desk = self.charts.is_empty() && self.stock_start_page();
+        self.studies.pick_desk = self.charts.is_empty();
         if enter {
             self.symbol_picker.open_submitted(query);
         } else {
@@ -49,6 +49,7 @@ impl ChartWorkspace {
 
     /// Opens the picker to add a chart (the new-tab page's search).
     pub(in crate::workspace) fn open_add_picker(&mut self) {
+        self.studies.pick_desk = self.charts.is_empty();
         self.symbol_picker.open_add();
     }
 
@@ -184,7 +185,12 @@ impl ChartWorkspace {
         actions
     }
 
-    fn finish_market_pick(&mut self, result: &SearchResult, replace: bool, ctx: &egui::Context) {
+    pub(in crate::workspace) fn finish_market_pick(
+        &mut self,
+        result: &SearchResult,
+        replace: bool,
+        ctx: &egui::Context,
+    ) {
         crate::service::discovery::names::restore_ibkr_company(result);
         if std::mem::take(&mut self.studies.pick_desk)
             && self.charts.is_empty()
@@ -370,7 +376,7 @@ mod tests {
         ] {
             let mut workspace = empty_workspace(1);
             workspace.studies.pick_desk = true;
-            workspace.studies.start.single = single;
+            workspace.studies.single = single;
             let result = SearchResult::new(feed, "Display title", ticker);
             workspace.finish_market_pick(&result, false, &ctx);
             assert_eq!(workspace.charts.len(), if single { 1 } else { 3 });

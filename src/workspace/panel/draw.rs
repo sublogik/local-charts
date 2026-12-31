@@ -25,6 +25,11 @@ pub(in crate::workspace) enum SlotAsk {
         place: u64,
         pick: bar::Pick,
     },
+    /// A pick from a plain multi-cell chart card's corner "Slot options" menu.
+    Cell {
+        place: u64,
+        pick: bar::CellPick,
+    },
     /// A content was dropped on the bar of a place.
     Join {
         place: u64,
@@ -122,6 +127,26 @@ impl ChartWorkspace {
             .seats
             .get(&front.id())
             .is_some_and(|seat| seat.kept.is_some() && !seat.view.waits_to_run());
+        let slot_span = self.slot_span_at(place);
+        let expand = if self.panels.alone {
+            Vec::new()
+        } else {
+            self.available_spans(place)
+        };
+        let span_controls = if self.panels.alone {
+            None
+        } else {
+            let managed = slot_span.is_some();
+            let panel_covering = slot_span.is_some_and(|s| s.panel_covering);
+            let combined = slot_span.is_some_and(|s| s.is_combined());
+            (managed || !expand.is_empty()).then_some(bar::SpanControls {
+                horizontal: self.is_horizontal_grid(),
+                managed,
+                panel_covering,
+                combined,
+                expand,
+            })
+        };
         let shown = bar::Bar {
             place: bar::Place {
                 alone: self.panels.alone,
@@ -146,6 +171,7 @@ impl ChartWorkspace {
                 .resolved_focused_id()
                 .is_some_and(|id| self.charts.iter().any(|c| c.id == id && c.can_copy())),
             others: &others,
+            span: span_controls,
         };
         let (top, room) = rect.split_top_bottom_at_y(rect.top() + bar::HEIGHT);
         let id = egui::Id::unique(("slot-bar", self.id, place));
@@ -156,11 +182,12 @@ impl ChartWorkspace {
     }
 
     /// What stands in the other places of the tab, for the plus menu to bring here.
-    fn contents_beside(&self, place: u64) -> Vec<(u64, String)> {
+    pub(super) fn contents_beside(&self, place: u64) -> Vec<(u64, String)> {
         let places = self.columns.iter().flat_map(|column| column.chart_ids());
         places
             .filter(|other| **other != place)
             .flat_map(|other| match self.panels.slots.slot(*other) {
+                Some(slot) if slot.span.is_some() => Vec::new(),
                 Some(slot) => slot.tabs.clone(),
                 None => vec![Content::Chart(*other)],
             })
@@ -244,6 +271,12 @@ impl ChartWorkspace {
 
     pub(super) fn with_shots<R>(&self, panel: u64, f: impl FnOnce(&Snapshots<'_>) -> R) -> R {
         let market = self.market_for(panel);
+        let is_news = self
+            .panel(panel)
+            .is_some_and(|panel| panel.kind == PanelKind::News);
+        let news_prices = is_news
+            .then(|| self.news_prices(crate::clock::now_ms()))
+            .flatten();
         f(&Snapshots {
             watchlist: &self.watchlist,
             quotes: &self.quote_book,
@@ -252,8 +285,10 @@ impl ChartWorkspace {
             alerts: &self.context.alerts,
             rates: self.alerts.fx_rates(),
             news: self.news.as_ref(),
+            news_prices: news_prices.as_ref(),
             replaying: self.replay.is_engaged(),
             charts: &self.charts,
+            shared_timeframe: self.shared_timeframe,
             screener: &self.screener,
             fundamentals: self.fundamentals.as_ref(),
             cards: self.card_env.as_ref(),
@@ -280,7 +315,7 @@ impl ChartWorkspace {
         if self.side_view_open(kind) {
             return false;
         }
-        if !kind.has_market() {
+        if !matches!(kind, PanelKind::Watchlist | PanelKind::Screener) {
             return true;
         }
         let held = self
@@ -343,6 +378,10 @@ impl ChartWorkspace {
         for ask in asks {
             match ask {
                 SlotAsk::Bar { place, pick } => self.apply_bar_pick(place, pick, ctx),
+                SlotAsk::Cell { place, pick } => match pick {
+                    bar::CellPick::OpenPanel(kind) => self.set_place_panel(place, kind, None, ctx),
+                    bar::CellPick::Expand(direction) => self.expand_place(place, direction, ctx),
+                },
                 SlotAsk::Join { place, content } => {
                     self.change_slots(SlotChange::Join { content, place }, ctx);
                 }
@@ -381,7 +420,18 @@ impl ChartWorkspace {
                 self.focus_in_view();
                 ctx.request_repaint();
             }
-            bar::Pick::Close(content) => self.close_content(content),
+            bar::Pick::Close(content) => {
+                if !self.restore_if_managed_panel(content, Some(ctx)) {
+                    self.close_content(content);
+                }
+            }
+            bar::Pick::SwitchPanel(kind) => self.set_place_panel(place, kind, None, ctx),
+            bar::Pick::SwitchToChart => self.switch_place_to_chart(place, ctx),
+            bar::Pick::Expand(direction) => self.expand_place(place, direction, ctx),
+            bar::Pick::Shrink => self.shrink_place(place, ctx),
+            bar::Pick::Restore => {
+                self.restore_place(place, Some(ctx));
+            }
             bar::Pick::Add(kind) => self.change_slots(SlotChange::Stack { place, kind }, ctx),
             bar::Pick::AddChart => self.change_slots(SlotChange::StackChart { place }, ctx),
             bar::Pick::Join(content) => {
@@ -408,6 +458,11 @@ impl ChartWorkspace {
     fn apply_panel_action(&mut self, id: u64, action: PanelAction, ctx: &egui::Context) {
         match action {
             PanelAction::Open(item) => self.open_from_panel(id, item, ctx),
+            PanelAction::OpenInChart { chart_id, item } => {
+                if self.replace_chart_market(chart_id, &item, None, ctx) {
+                    self.focus_chart(chart_id);
+                }
+            }
             PanelAction::OpenInNewTab(item) => self
                 .error_outbox
                 .push(WorkspaceAction::OpenWatchlistInNewTab(item)),
@@ -417,6 +472,17 @@ impl ChartWorkspace {
                 } else {
                     self.ask_app(Request::Show(item));
                 }
+            }
+            PanelAction::AddToWatchlist(item) => {
+                let favorites = local_charts_market_core::lock::lock(&self.watchlist).favorites();
+                let requests = self.apply_watchlist_actions(
+                    vec![crate::ui::watchlist::sidebar::WatchlistAction::AddToList {
+                        list: favorites,
+                        item,
+                    }],
+                    ctx,
+                );
+                self.error_outbox.extend(requests);
             }
             PanelAction::Lists(actions) => {
                 // The edits are the sidebar's own: they run on the panel's lists in its place.
@@ -438,6 +504,9 @@ impl ChartWorkspace {
                 }
             }
             PanelAction::SecSettings => self.error_outbox.push(WorkspaceAction::OpenSecSettings),
+            PanelAction::FinnhubSettings => {
+                self.error_outbox.push(WorkspaceAction::OpenFinnhubSettings)
+            }
             PanelAction::Say(text, error) => self.announce(text, error),
         }
     }

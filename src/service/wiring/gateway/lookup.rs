@@ -719,6 +719,21 @@ impl TwsGateway {
             tick: details.tick,
         })
     }
+
+    /// Dated futures contracts (active and expired) for `family`, cached per trading day
+    /// apart from active-only picker searches. Used to build back-adjusted continuous series.
+    pub(super) fn dated_futures_with_expired(
+        &self,
+        family: &Family,
+    ) -> Result<Vec<Share>, Error> {
+        let mut search = lock(&self.symbol_search);
+        let generation = self.generation();
+        if search.generation != generation {
+            search.generation = generation;
+            search.futures = Cache::default();
+        }
+        search.futures.dated_with_expired(self, family)
+    }
 }
 
 struct QuoteStream<'a> {

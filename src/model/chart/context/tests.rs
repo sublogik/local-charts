@@ -772,6 +772,40 @@ fn a_position_menu_closes_that_position() {
     assert!(find(&menu, &Command::ClosePosition("binance:BTCUSD".to_owned())).is_some());
 }
 
+#[test]
+fn a_read_only_position_menu_offers_display_modes_and_never_order_mutation() {
+    let mut pill = context(Some(5.0));
+    pill.target = Target::ReadOnlyPosition {
+        id: "ibkr:U123:100".to_owned(),
+    };
+    let entries = menu(&pill, &facts());
+    assert!(
+        find(
+            &entries,
+            &Command::SetPositionDisplay(crate::model::chart::position::PositionDisplayMode::Compact)
+        )
+        .is_some()
+    );
+    assert!(
+        find(
+            &entries,
+            &Command::SetPositionDisplay(crate::model::chart::position::PositionDisplayMode::MarkerOnly)
+        )
+        .is_some()
+    );
+    assert!(
+        find(
+            &entries,
+            &Command::SetPositionDisplay(crate::model::chart::position::PositionDisplayMode::Hidden)
+        )
+        .is_some()
+    );
+    assert!(
+        find(&entries, &Command::ClosePosition("ibkr:U123:100".to_owned())).is_none(),
+        "read-only position menu must never offer Close position"
+    );
+}
+
 fn live() -> Live {
     Live {
         chart: Some(("BTCUSD".to_owned(), DataSource::Binance)),
@@ -780,6 +814,7 @@ fn live() -> Live {
         alerts: vec![9],
         orders: vec![2],
         positions: vec!["k".to_owned()],
+        read_only_positions: vec!["ibkr:U123:100".to_owned()],
     }
 }
 
@@ -818,6 +853,9 @@ fn a_removed_target_is_stale() {
         Target::Order { id: 3 },
         Target::Position {
             key: "gone".to_owned(),
+        },
+        Target::ReadOnlyPosition {
+            id: "gone".to_owned(),
         },
     ] {
         context.target = target;

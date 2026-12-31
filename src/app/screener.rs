@@ -14,6 +14,10 @@ use crate::ui::workspace::screener::Spot;
 use crate::workspace::screener::{How, Outcome, Pick, Request, Screener, Seat};
 use eframe::egui;
 
+/// Initial size for a standalone detached Screener `TabWindow`: wide enough for its bar and
+/// controls without crowding, while staying proportional to a side panel.
+pub(super) const SCREENER_WINDOW_SIZE: egui::Vec2 = egui::vec2(560.0, 720.0);
+
 /// A tab showing the app's screener.
 pub(super) struct ScreenerTab {
     id: u64,
@@ -50,7 +54,7 @@ impl ScreenerTab {
             return None;
         }
         let ctx = ui.ctx().clone();
-        let typing = egui::Id::unique("screener-tab");
+        let typing = egui::Id::unique(("screener-tab", self.id));
         let modal = ctx.memory(|memory| memory.top_modal_layer().is_some());
         let escape = !modal
             && !popover::is_open(&ctx)
@@ -161,8 +165,10 @@ impl SharedTabs {
         self.windows().snapshot().len() > 1
             && self.content(tab).is_some_and(|content| {
                 content.lock().is_ok_and(|content| {
-                    matches!(&*content, TabContent::Screener(_) | TabContent::News(_))
-                        || matches!(&*content, TabContent::Chart(tab) if !tab.takes_charts())
+                    matches!(
+                        &*content,
+                        TabContent::Screener(_) | TabContent::News(_) | TabContent::SidePanel(_)
+                    ) || matches!(&*content, TabContent::Chart(tab) if !tab.takes_charts())
                 })
             })
     }
@@ -171,6 +177,45 @@ impl SharedTabs {
 impl TabState {
     fn screener_tab(&self) -> Option<u64> {
         self.find(|content| matches!(content, TabContent::Screener(_)))
+    }
+
+    /// Records the source chart tab before moving the Screener into its own tab or window so
+    /// results and one-click redock follow the originating chart, returning both that source tab
+    /// and its stock feed for a first-time load.
+    fn note_screener_source(
+        &self,
+        screener: &Screener,
+        explicit_source: Option<u64>,
+    ) -> (Option<u64>, Option<local_charts_market_core::DataSource>) {
+        let placement = screener.placement();
+        let focused = self.focused_tab();
+        let source = explicit_source
+            .filter(|&tab| self.shared().is_chart(tab))
+            .or_else(|| {
+                if placement.last == Place::Docked {
+                    placement
+                        .dock_tab
+                        .filter(|&tab| self.shared().is_chart(tab))
+                        .or_else(|| self.shared().is_chart(focused).then_some(focused))
+                } else {
+                    self.shared().is_chart(focused).then_some(focused)
+                }
+            })
+            .or_else(|| self.shared().last_chart());
+        if let Some(tab) = source {
+            self.shared().note_recent_chart(tab);
+            screener.note_last_chart(Some(tab));
+            let feed = self.content(tab).and_then(|content| {
+                let guard = content.lock().ok()?;
+                match &*guard {
+                    TabContent::Chart(workspace) => workspace.screener_feed(),
+                    _ => None,
+                }
+            });
+            (Some(tab), feed)
+        } else {
+            (None, None)
+        }
     }
 
     /// Takes the screener to `to`. `blank` makes an empty chart tab, for a dock with no chart
@@ -182,16 +227,46 @@ impl TabState {
         to: Destination,
         blank: impl FnOnce(&mut Self) -> TabSlot,
     ) {
+        self.move_screener_from(ctx, screener, to, None, blank);
+    }
+
+    /// Like [`Self::move_screener`], with an explicit originating chart tab (used by the toolbar's
+    /// Screener tab button so it targets the exact chart tab that clicked it without mutating dock
+    /// placement mid-frame).
+    pub(super) fn move_screener_from(
+        &mut self,
+        ctx: &egui::Context,
+        screener: &Screener,
+        to: Destination,
+        explicit_source: Option<u64>,
+        blank: impl FnOnce(&mut Self) -> TabSlot,
+    ) {
         let own = self.screener_tab();
         match to {
             Destination::Dock(tab) => {
-                let tab = match tab {
-                    Some(tab) if self.shared().is_chart(tab) => tab,
-                    // The tab picked closed meanwhile.
-                    Some(_) if self.shared().last_chart().is_some() => {
-                        self.shared().last_chart().unwrap_or_default()
-                    }
-                    _ => {
+                let placement = screener.placement();
+                let preferred = tab
+                    .or(placement.chart_tab)
+                    .or(placement.dock_tab)
+                    .unwrap_or(0);
+                let target = tab
+                    .filter(|&id| self.shared().is_chart(id))
+                    .or_else(|| {
+                        tab.is_none()
+                            .then_some(placement.chart_tab)
+                            .flatten()
+                            .filter(|&id| self.shared().is_chart(id))
+                    })
+                    .or_else(|| {
+                        super::side_panel::chart_tab_for_dock(
+                            self.shared(),
+                            own.unwrap_or(0),
+                            preferred,
+                        )
+                    });
+                let tab = match target {
+                    Some(tab) => tab,
+                    None => {
                         let slot = blank(self);
                         let id = slot.id();
                         self.register(slot, None);
@@ -208,28 +283,34 @@ impl TabState {
                 self.show(ctx, tab);
                 if let Some(own) = own {
                     self.windows().close_tab(own);
+                    self.drop_closed(ctx);
                 }
             }
             Destination::Tab => {
-                screener.undock(Place::Tab);
+                let (source, feed) = self.note_screener_source(screener, explicit_source);
+                let source_window = source.and_then(|tab| self.window_of(tab));
+                screener.undock_from(Place::Tab, feed);
                 let id = own.unwrap_or_else(|| {
                     let id = self.allocate_id();
                     let tab = ScreenerTab::new(id, screener.clone());
-                    self.register(TabSlot::new(TabContent::Screener(Box::new(tab))), None);
+                    self.register(
+                        TabSlot::new(TabContent::Screener(Box::new(tab))),
+                        source_window,
+                    );
                     id
                 });
                 self.join_the_charts(id);
                 self.show(ctx, id);
             }
             Destination::Window => {
-                screener.undock(Place::Window);
+                let (_, feed) = self.note_screener_source(screener, explicit_source);
+                screener.undock_from(Place::Window, feed);
                 let id = match own {
                     Some(id) => {
                         if let Some(window) = self.window_of(id)
                             && self.windows().tabs_of(window).len() > 1
                         {
-                            self.windows()
-                                .apply(window, vec![TabBarEvent::MoveToNewWindow(id)]);
+                            self.windows().detach_tab_sized(id, SCREENER_WINDOW_SIZE);
                         }
                         id
                     }
@@ -237,13 +318,8 @@ impl TabState {
                         let id = self.allocate_id();
                         let tab = ScreenerTab::new(id, screener.clone());
                         let slot = TabSlot::new(TabContent::Screener(Box::new(tab)));
-                        match self.windows().focused_window() {
-                            Some(source) => {
-                                self.track(slot);
-                                self.windows().new_window(source, id);
-                            }
-                            None => self.register(slot, None),
-                        }
+                        self.track(slot);
+                        self.windows().new_window_sized(id, SCREENER_WINDOW_SIZE);
                         id
                     }
                 };
@@ -298,7 +374,7 @@ impl TabState {
 
     /// Where the tab in the window `own` goes to be among the charts, if it is alone there: the
     /// window of the chart tab used last, else any other.
-    fn charts_window(&self, own: WindowId) -> Option<WindowId> {
+    pub(super) fn charts_window(&self, own: WindowId) -> Option<WindowId> {
         if self.windows().tabs_of(own).len() > 1 {
             return None;
         }
@@ -391,6 +467,10 @@ impl LocalChartsApp {
         let maker = self.blank_tabs();
         match request {
             Request::Toggle { keys } => self.tabs.toggle_screener(ctx, &screener, keys, maker),
+            Request::OpenTab { source } => {
+                self.tabs
+                    .move_screener_from(ctx, &screener, Destination::Tab, Some(source), maker)
+            }
             Request::Move(to) => self.tabs.move_screener(ctx, &screener, to, maker),
             Request::Connect(Target::LastUsed) => screener.connect(None),
             Request::Connect(Target::Tab(tab)) => screener.connect(Some(tab)),

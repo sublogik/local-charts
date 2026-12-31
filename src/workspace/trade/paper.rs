@@ -143,6 +143,41 @@ impl ChartWorkspace {
                 })
                 .map(|position| (position.clone(), host.unrealized_pnl(position)))
                 .collect();
+            chart.chart.paper.quote_stale.clear();
+            chart.chart.paper.last_prices.clear();
+            let now_ms = crate::clock::now_ms();
+            for (position, _) in &chart.chart.paper.positions {
+                match host.snapshot().quotes.get(&position.instrument.key) {
+                    Some(quote) => {
+                        if let Some(last) = quote.last.filter(|p| p.is_finite() && *p > 0.0) {
+                            chart
+                                .chart
+                                .paper
+                                .last_prices
+                                .insert(position.instrument.key.clone(), last);
+                        }
+                        let freshness = evaluate_freshness(
+                            (&chart.symbol, chart.source),
+                            quote.timestamp,
+                            now_ms,
+                        );
+                        if matches!(freshness, Freshness::Stale | Freshness::Unavailable) {
+                            chart
+                                .chart
+                                .paper
+                                .quote_stale
+                                .insert(position.instrument.key.clone());
+                        }
+                    }
+                    None => {
+                        chart
+                            .chart
+                            .paper
+                            .quote_stale
+                            .insert(position.instrument.key.clone());
+                    }
+                }
+            }
             chart.chart.paper.orders = host
                 .snapshot()
                 .orders

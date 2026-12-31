@@ -174,6 +174,22 @@ impl PineInstance {
         }
     }
 
+    /// Compares layout-significant fields without cloning, ignoring `pane` and (for saved
+    /// library scripts) `name` and `source`.
+    pub fn same_layout_as(&self, other: &Self) -> bool {
+        let same_text = self.saved_script_id().is_some()
+            || (self.name == other.name && self.source == other.source);
+        self.id == other.id
+            && self.script_id == other.script_id
+            && same_text
+            && self.inputs == other.inputs
+            && self.visible == other.visible
+            && self.study_rule == other.study_rule
+            && self.style_overrides == other.style_overrides
+            && self.tables_below == other.tables_below
+            && self.visual_order == other.visual_order
+    }
+
     /// Takes the saved source and name of the script this instance came from, keeping the user's
     /// inputs, style and layout. Returns whether anything changed; another script's save, never.
     pub fn take_saved(&mut self, saved: &SavedScript) -> bool {

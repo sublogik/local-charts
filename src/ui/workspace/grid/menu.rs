@@ -2,7 +2,8 @@
 
 use crate::i18n::{tr, tr_n};
 use crate::model::ChartSyncSettings;
-use crate::model::panel::PanelKind;
+use crate::model::panel::{PanelKind, RightSlotSpan};
+use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::workspace::link_charts;
@@ -22,6 +23,9 @@ pub struct GridMenu {
     pub link: Option<Linking>,
     /// A panel can also go on top of the chart in use.
     pub can_stack: bool,
+    /// `Some(active)` when the grid's right-hand column has two stacked rows (e.g. a ten-chart
+    /// 5×2 grid or any `N×2` grid), offering quick 1-cell and 2-cell placement for any panel tool.
+    pub right_slot: Option<Option<(PanelKind, RightSlotSpan)>>,
 }
 
 /// What the link column shows.
@@ -40,6 +44,8 @@ pub enum Pick {
     Panel(&'static PanelKind),
     /// A panel on top of the chart in use.
     Stack(&'static PanelKind),
+    /// Place any panel in the top-right or both right-hand slots, or restore original charts (`None`).
+    RightSlot(Option<(&'static PanelKind, RightSlotSpan)>),
 }
 
 /// Draws the menu hanging off `response`, and returns what was picked. A preset ends the menu; a
@@ -73,8 +79,19 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
         .map(|group| group.len())
         .max()
         .unwrap_or(1);
+    let right_slot_width = if menu.right_slot.is_some() {
+        let rows = [
+            (tr!("Top-right slot"), None),
+            (tr!("Both right-hand slots"), None),
+            (tr!("Restore original charts"), None),
+        ];
+        kit::menu_width_for_rows(ui, &rows, 0.0) + 18.0
+    } else {
+        0.0
+    };
     let width = (label_width + choices as f32 * 33.0 + 4.0)
         .max(link_charts::width(ui))
+        .max(right_slot_width)
         .min((ui.ctx().content_rect().width() - 32.0).max(label_width + 200.0));
     let popup = kit::menu_popup(response)
         .align(egui::RectAlign::BOTTOM)
@@ -93,6 +110,64 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.set_width(width);
+                if let Some(active) = &menu.right_slot {
+                    kit::menu_heading(ui, tr!("Right-hand slots"));
+                    let panel_titles: Vec<&str> =
+                        PanelKind::OFFERED.iter().map(PanelKind::title).collect();
+                    for (span, icon, label) in [
+                        (RightSlotSpan::TopRight, Icon::ChartGrid, tr!("Top-right slot")),
+                        (
+                            RightSlotSpan::BothRight,
+                            Icon::Maximize,
+                            tr!("Both right-hand slots"),
+                        ),
+                    ] {
+                        let is_span = active.as_ref().is_some_and(|(_, s)| *s == span);
+                        kit::menu_submenu(
+                            ui,
+                            kit::MenuRow {
+                                icon: Some(icon),
+                                current: is_span,
+                                ..kit::MenuRow::new(label)
+                            },
+                            0.0,
+                            |ui| {
+                                kit::menu_fit(ui, &panel_titles);
+                                for kind in PanelKind::OFFERED {
+                                    let checked = active
+                                        .as_ref()
+                                        .is_some_and(|(k, s)| k == kind && *s == span);
+                                    if kit::menu_row(
+                                        ui,
+                                        kit::MenuRow {
+                                            icon: Some(crate::ui::panel::icon(kind)),
+                                            checked,
+                                            ..kit::MenuRow::new(kind.title())
+                                        },
+                                    )
+                                    .clicked()
+                                    {
+                                        pick = Some(Pick::RightSlot(Some((kind, span))));
+                                        ui.close();
+                                    }
+                                }
+                            },
+                        );
+                    }
+                    if active.is_some()
+                        && kit::menu_item(
+                            ui,
+                            Icon::ResetView,
+                            tr!("Restore original charts"),
+                            true,
+                            false,
+                        )
+                    {
+                        pick = Some(Pick::RightSlot(None));
+                        ui.close();
+                    }
+                    kit::menu_separator(ui);
+                }
                 let pitch = ((width - label_width - 4.0) / choices as f32).min(33.0);
                 for (idx, (options, label)) in
                     grid::PRESET_GROUPS.into_iter().zip(labels).enumerate()
@@ -274,6 +349,7 @@ mod tests {
                     most: 16,
                     link,
                     can_stack: true,
+                    right_slot: None,
                 },
                 button: Pos2::ZERO,
                 popup: None,

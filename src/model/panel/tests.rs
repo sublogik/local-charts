@@ -43,7 +43,10 @@ fn every_kind_reads_back_as_itself_and_an_unknown_one_keeps_its_name() {
 #[test]
 fn only_kinds_with_a_view_are_offered() {
     let offered: Vec<_> = PanelKind::OFFERED.iter().map(PanelKind::key).collect();
-    assert_eq!(offered, ["watchlist", "screener", "performance"]);
+    assert_eq!(
+        offered,
+        ["watchlist", "screener", "performance", "news", "option_chain"]
+    );
     assert!(!PanelKind::Orders.is_offered());
 }
 

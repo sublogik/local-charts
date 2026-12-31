@@ -4,7 +4,9 @@
 //! (`docs/economic-events.md`).
 
 pub mod biquote;
+pub mod bls;
 pub mod concern;
+pub mod faireconomy;
 pub mod placement;
 pub mod refresh;
 mod release;

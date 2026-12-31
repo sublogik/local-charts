@@ -20,6 +20,7 @@ pub mod moment_format;
 pub mod name_mark;
 pub mod object_tree;
 pub(in crate::model) mod persisted;
+pub mod position;
 pub(crate) mod preferences;
 pub mod price_format;
 pub mod price_scale;

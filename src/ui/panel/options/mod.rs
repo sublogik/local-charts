@@ -16,13 +16,60 @@ use crate::ui::{
     theme,
 };
 use eframe::egui::{self, Align, Color32, Key, Rect, Response, Sense, Ui, pos2, vec2};
+use local_charts_market_core::DataSource;
 use std::ops::Range;
 use std::sync::Arc;
 use words::{number, price};
 
+/// Drag-and-drop payload emitted when a user drags a Call or Put row onto a chart cell in the grid.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraggedOptionContract {
+    pub source: DataSource,
+    pub symbol: String,
+    pub label: String,
+}
+
+/// One open chart cell in the current workspace, offered in the row context menu's `Open in chart`
+/// submenu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChartTarget {
+    pub chart_id: u64,
+    pub label: String,
+}
+
+/// Workspace context passed to [`OptionChain::show_workspace`] so the chain can offer underlying
+/// switching, source switching, Link Group re-sync, and exact-chart routing without coupling the
+/// view to workspace state.
+#[derive(Default)]
+pub struct WorkspaceContext<'a> {
+    pub charts: &'a [ChartTarget],
+    pub linked: bool,
+    pub linked_symbol: Option<&'a str>,
+    pub manual_override: bool,
+}
+
+/// Events emitted by [`OptionChain::show_workspace`] to its panel/sidebar/window host.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChainEvent {
+    Open(Arc<Contract>),
+    OpenInChart {
+        chart_id: u64,
+        contract: Arc<Contract>,
+    },
+    OpenInNewTab(Arc<Contract>),
+    AddToWatchlist(Arc<Contract>),
+    SetUnderlying(String),
+    FollowLinked,
+    SetSource(DataSource),
+    SelectExpiry(i64),
+    SetPaused(bool),
+    Reconnect,
+    ColumnsChanged(Vec<Column>),
+}
+
 #[derive(Default)]
 pub struct OptionChain {
-    selection: Selection,
+    pub(crate) selection: Selection,
     filters: controls::Filter,
     demand: Demand,
     range: Range<usize>,
@@ -31,19 +78,66 @@ pub struct OptionChain {
     table: table::Table,
     builder: builder::Builder,
     generation: Option<u64>,
+    ticker_draft: String,
+    synced_ticker: String,
 }
 
 impl OptionChain {
+    #[cfg(test)]
     pub fn title() -> &'static str {
         tr!("Option chain")
     }
 
+    #[cfg(test)]
     pub fn wants(&self) -> &Demand {
         &self.demand
     }
 
+    pub fn is_paused(&self) -> bool {
+        self.selection.paused
+    }
+
+    pub fn set_paused(&mut self, paused: bool) {
+        self.selection.paused = paused;
+    }
+
+    pub fn set_columns(&mut self, columns: Vec<Column>) {
+        self.selection.columns = columns;
+    }
+
+    pub fn columns(&self) -> &[Column] {
+        &self.selection.columns
+    }
+
+    pub fn set_sides(&mut self, sides: Sides) {
+        self.selection.sides = sides;
+    }
+
+    pub fn set_strikes(&mut self, strikes: Option<usize>) {
+        self.selection.strikes = strikes;
+        self.selection.first = None;
+    }
+
+    pub fn set_builder(&mut self, open: bool) {
+        self.selection.builder = open;
+    }
+
+    pub fn set_filter(&mut self, filter: String) {
+        self.selection.filter = filter;
+        self.selection.first = None;
+    }
+
+    pub fn selected_expiry_day(&self) -> Option<i64> {
+        self.selection.expiry.as_ref().map(|e| e.day)
+    }
+
+    pub fn calendar_expiry_day(&self) -> Option<i64> {
+        self.selection.calendar.as_ref().map(|e| e.day)
+    }
+
     /// The host hands back the snapshot used for the last paint and immediately
     /// releases this view's demand. No live cache or egui state survives.
+    #[cfg(test)]
     pub fn sleep(self, s: &Snapshot) -> Kept {
         Kept::capture(
             &self.selection,
@@ -53,6 +147,7 @@ impl OptionChain {
         )
     }
 
+    #[cfg(test)]
     pub fn wake(kept: Kept) -> Self {
         Self {
             selection: kept.selection,
@@ -62,8 +157,45 @@ impl OptionChain {
         }
     }
 
+    /// Broker-mode entry point (preserves all existing broker/IBKR invariants and tests).
+    #[cfg(test)]
     pub fn show(&mut self, ui: &mut Ui, s: &Snapshot) -> Vec<Action> {
         let mut actions = Vec::new();
+        let mut events = Vec::new();
+        let ctx = WorkspaceContext::default();
+        self.show_inner(ui, s, &ctx, &mut actions, &mut events);
+        actions
+    }
+
+    /// Workspace-mode entry point for grid panels, right-rail sidebar, and detached windows.
+    /// Strictly read-only analysis — never emits broker order submission actions.
+    pub fn show_workspace(
+        &mut self,
+        ui: &mut Ui,
+        s: &Snapshot,
+        ctx: &WorkspaceContext<'_>,
+    ) -> Vec<ChainEvent> {
+        let mut actions = Vec::new();
+        let mut events = Vec::new();
+        self.show_inner(ui, s, ctx, &mut actions, &mut events);
+        for action in actions {
+            match action {
+                Action::Open(contract) => events.push(ChainEvent::Open(contract)),
+                Action::Reconnect => events.push(ChainEvent::Reconnect),
+                Action::Prefill(_) | Action::ReviewCombo { .. } => {}
+            }
+        }
+        events
+    }
+
+    fn show_inner(
+        &mut self,
+        ui: &mut Ui,
+        s: &Snapshot,
+        ctx: &WorkspaceContext<'_>,
+        actions: &mut Vec<Action>,
+        events: &mut Vec<ChainEvent>,
+    ) {
         let (area, _) = ui.allocate_exact_size(ui.available_size_before_wrap(), Sense::hover());
         // A host can expose just one corner of a larger slot. Measure the
         // table and ask for lines only inside the space we can actually use.
@@ -72,7 +204,7 @@ impl OptionChain {
             self.demand = Demand::default();
             self.table = table::Table::default();
             self.builder = builder::Builder::default();
-            return actions;
+            return;
         }
         let area =
             Rect::from_center_size(area.center(), vec2(area.width().min(1480.), area.height()));
@@ -89,16 +221,28 @@ impl OptionChain {
                 .as_ref()
                 .is_some_and(|e| e.series.underlying != s.underlying);
         if changed {
+            if s.mode == PanelMode::Analysis {
+                self.selection.select(None);
+            }
             self.selection.basket = Basket::default();
+            self.selection.basket_undo.clear();
+            self.selection.basket_redo.clear();
             self.selection.edited_legs();
             self.selection.paused = false;
+            self.selection.filter.clear();
             self.table = table::Table::default();
             self.builder = builder::Builder::default();
             self.kept = None;
         }
         self.generation = Some(s.generation);
+        if self.synced_ticker != s.underlying.symbol.as_ref() {
+            self.synced_ticker = s.underlying.symbol.to_string();
+            self.ticker_draft = self.synced_ticker.clone();
+        }
         let mut saved = self.kept.take().filter(|f| f.underlying == s.underlying);
         let was_paused = self.selection.paused;
+        let prev_expiry = self.selection.expiry.as_ref().map(|e| e.day);
+        let prev_columns = self.selection.columns.clone();
         // If the gateway is still loading, retain the time on the old picture.
         // An account or listing change must never inherit this picture.
         let waiting = matches!(s.state, State::Loading)
@@ -123,11 +267,27 @@ impl OptionChain {
         self.selection.sync(display);
         self.sides = effective_sides(self.selection.sides, area.width());
         let mut body = area;
-        let lines = self.controls(&mut ui, display, &mut body, &mut actions);
+        let lines = self.controls(&mut ui, display, ctx, &mut body, actions, events);
         self.sides = effective_sides(self.selection.sides, area.width());
+
+        // Non-optionable markets (crypto, forex, futures, prediction markets): honest empty state
+        // with quick-switch buttons to liquid US optionable tickers.
+        if let Some(reason) = &display.unsupported_reason {
+            self.paint_unsupported(&mut ui, body, display, reason, events);
+            self.demand = Demand::default();
+            self.kept = saved;
+            return;
+        }
+
         let drawer_visible = self.selection.builder && body.height() > 90.;
         if drawer_visible {
-            let h = if body.height() >= 235. {
+            let h = if display.mode == PanelMode::Analysis {
+                if body.height() >= 280. {
+                    162.
+                } else {
+                    (body.height() - 56.).min(130.)
+                }
+            } else if body.height() >= 235. {
                 130.
             } else {
                 (body.height() - 50.).min(110.)
@@ -139,7 +299,7 @@ impl OptionChain {
                 drawer.1,
                 &mut self.selection,
                 display,
-                &mut actions,
+                actions,
             );
         } else {
             self.builder = builder::Builder::default();
@@ -163,7 +323,9 @@ impl OptionChain {
             &mut self.selection,
             self.sides,
             display,
-            &mut actions,
+            ctx,
+            actions,
+            events,
         );
         if saved.is_some() {
             self.selection.first = first;
@@ -184,6 +346,17 @@ impl OptionChain {
             self.selection.sync(s);
             self.range = self.selection.visible(s, self.range.len());
         }
+        if self.selection.paused != was_paused {
+            events.push(ChainEvent::SetPaused(self.selection.paused));
+        }
+        if let Some(day) = self.selection.expiry.as_ref().map(|e| e.day)
+            && prev_expiry != Some(day)
+        {
+            events.push(ChainEvent::SelectExpiry(day));
+        }
+        if self.selection.columns != prev_columns {
+            events.push(ChainEvent::ColumnsChanged(self.selection.columns.clone()));
+        }
         self.selection.demand(
             s,
             saved.as_ref().unwrap_or(s),
@@ -194,7 +367,40 @@ impl OptionChain {
         );
         self.line_status(&mut ui, lines, saved.as_ref().unwrap_or(s));
         self.kept = saved;
-        actions
+    }
+
+    fn paint_unsupported(
+        &self,
+        ui: &mut Ui,
+        area: Rect,
+        s: &Snapshot,
+        reason: &str,
+        events: &mut Vec<ChainEvent>,
+    ) {
+        let title = tr!(
+            "No option chain for {symbol}",
+            symbol = s.underlying.symbol.as_ref()
+        );
+        let upper = Rect::from_min_max(area.min, pos2(area.right(), (area.bottom() - 44.).max(area.top())));
+        kit::empty_state(ui, upper, Icon::ChainLinked, &title, reason);
+        if area.height() >= 110. {
+            let strip_rect = Rect::from_center_size(
+                pos2(area.center().x, (area.center().y + 68.).min(area.bottom() - 22.)),
+                vec2(area.width().min(280.), 28.),
+            );
+            let mut row = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("unsupported-quick-tickers")
+                    .max_rect(strip_rect)
+                    .layout(egui::Layout::left_to_right(Align::Center)),
+            );
+            row.spacing_mut().item_spacing.x = 6.;
+            for ticker in ["AAPL", "NVDA", "SPY", "QQQ"] {
+                if kit::push_button(&mut row, None, ticker, true).clicked() {
+                    events.push(ChainEvent::SetUnderlying(ticker.to_owned()));
+                }
+            }
+        }
     }
 }
 

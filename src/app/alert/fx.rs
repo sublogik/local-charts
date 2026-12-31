@@ -78,13 +78,13 @@ impl SharedFxRates {
 
 /// USD rates of the alert currencies, while an alert or an open sheet needs them. The app thread
 /// reads its own copy; the windows read the shared one.
-pub(super) struct AlertFxFeed {
+pub(in crate::app) struct AlertFxFeed {
     feed: AlertRates,
     shared: SharedFxRates,
 }
 
 impl AlertFxFeed {
-    pub(super) fn new(service: Arc<FxRateService>) -> Self {
+    pub(in crate::app) fn new(service: Arc<FxRateService>) -> Self {
         Self {
             feed: AlertRates::new(service.clone()),
             shared: SharedFxRates {
@@ -99,7 +99,7 @@ impl AlertFxFeed {
         self.feed.rates()
     }
 
-    pub(super) fn shared(&self) -> &SharedFxRates {
+    pub(in crate::app) fn shared(&self) -> &SharedFxRates {
         &self.shared
     }
 

@@ -39,6 +39,8 @@ pub(crate) struct Focus {
     pub session: SessionButton,
     pub timeline: Option<(Hours, Arc<Timeline>)>,
     pub adjustment: Option<bool>,
+    pub continuous_adjustment: Option<local_charts_market_core::ContinuousAdjustment>,
+    pub close_basis: Option<local_charts_market_core::CloseBasis>,
     pub events: bool,
     pub mode: PriceScaleMode,
     pub auto: bool,
@@ -234,6 +236,8 @@ impl Snapshot {
             Session => self.focus.as_ref().is_some_and(|f| {
                 !f.session.offered.is_empty()
                     || f.adjustment.is_some()
+                    || f.continuous_adjustment.is_some()
+                    || f.close_basis.is_some()
                     || f.events
                     || f.timeline.is_some()
             }),
@@ -267,6 +271,8 @@ pub(crate) enum Action {
     Session(SessionMode),
     ChooseCharts,
     Adjustment(bool),
+    ContinuousAdjustment(local_charts_market_core::ContinuousAdjustment),
+    CloseBasis(local_charts_market_core::CloseBasis),
     Events,
     Zone(ChartTimezone),
     OpenChart(InstrumentId),

@@ -66,6 +66,21 @@ impl Lines {
             .copied()
             .collect()
     }
+
+    #[cfg(test)]
+    pub(super) fn push_test_price(&self, ticker: &str, at_ms: i64, price: f64) {
+        let mut held = lock(&self.held);
+        let entry = held.lines.entry(ticker.to_owned()).or_insert_with(|| Line {
+            asked: Instant::now(),
+            readers: HashMap::new(),
+            conid: None,
+            failed: None,
+            feed: LiveFeed::default(),
+            seen: None,
+            recent: VecDeque::new(),
+        });
+        entry.recent.push_back((at_ms, price));
+    }
 }
 
 /// What the program has for `ticker` now, and the ask that keeps it read: call it for as long as

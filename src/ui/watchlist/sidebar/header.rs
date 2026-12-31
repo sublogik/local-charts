@@ -12,7 +12,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::watchlist::style::{self as style, LEADING_INSET, TRAILING_INSET};
-use eframe::egui::{self, Color32, Id, Pos2, Rect, Sense, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 
 pub(super) fn header(
     ui: &mut egui::Ui,
@@ -27,10 +27,29 @@ pub(super) fn header(
         rect.bottom(),
         egui::Stroke::new(1.0, kit::hairline()),
     );
-    let slot = if rect.width() < 210.0 { 21.0 } else { 25.0 };
+    let controls_count = crate::ui::watchlist::frame::controls_count(ui);
+    let narrow = if controls_count > 0 { 270.0 } else { 210.0 };
+    let slot = if rect.width() < narrow { 21.0 } else { 25.0 };
+    let controls_width = controls_count as f32 * slot;
+    if controls_count > 0 {
+        let region = Rect::from_min_max(
+            Pos2::new(rect.right() - 4.0 - controls_width, rect.top()),
+            Pos2::new(rect.right() - 4.0, rect.bottom()),
+        );
+        let mut strip = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(region)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        strip.spacing_mut().item_spacing.x = 0.0;
+        crate::ui::watchlist::frame::controls_sized(&mut strip, slot);
+    }
     let action = |index: f32| {
         Rect::from_center_size(
-            Pos2::new(rect.right() - 4.0 - slot * (index + 0.5), rect.center().y),
+            Pos2::new(
+                rect.right() - 4.0 - controls_width - slot * (index + 0.5),
+                rect.center().y,
+            ),
             Vec2::splat(slot),
         )
     };
@@ -73,7 +92,7 @@ pub(super) fn header(
     };
     let selector_rect = Rect::from_min_max(
         Pos2::new(left, rect.center().y - 13.0),
-        Pos2::new(add_rect.left() - 1.0, rect.center().y + 13.0),
+        Pos2::new((add_rect.left() - 1.0).max(left), rect.center().y + 13.0),
     );
     list_selector(ui, state, input, list, selector_rect, actions);
     let enabled = !input.load_failed && list.is_some();
@@ -98,7 +117,7 @@ pub(super) fn header(
     let add = kit::hover_button(
         ui,
         add_rect,
-        Id::unique("watchlist-add"),
+        ui.scope_id().with("watchlist-add"),
         Icon::Plus,
         tr!("Add Symbol"),
         true,
@@ -112,7 +131,7 @@ pub(super) fn header(
     let filtering = state.filter_visible || state.filter.is_active();
     let filter = ui.interact(
         filter_rect,
-        Id::unique("watchlist-filter-toggle"),
+        ui.scope_id().with("watchlist-filter-toggle"),
         Sense::click(),
     );
     let filter = crate::ui::accessibility::label(filter, tr!("Filter this watchlist"))
@@ -158,22 +177,21 @@ pub(super) fn list_selector(
     } else {
         theme::text_primary()
     };
-    let galley = kit::galley(
-        ui,
-        title,
-        13.0,
-        kit::SEMIBOLD,
-        color,
-        (rect.width() - PAD * 3.0 - CHEVRON).max(10.0),
-    );
-    // The title keeps the panel's leading edge; the plate reaches out behind it.
-    let plate = Rect::from_min_size(
-        Pos2::new(rect.left() - PAD, rect.center().y - 14.0),
-        Vec2::new(PAD * 3.0 + galley.size().x + CHEVRON, 28.0),
+    let max_text = (rect.width() - PAD * 2.0 - CHEVRON).max(0.0);
+    let galley = kit::galley(ui, title, 13.0, kit::SEMIBOLD, color, max_text.max(1.0));
+    // The title keeps the panel's leading edge; the plate reaches out behind it, clamped to
+    // `rect.right()` so it can never paint or hit-test over the adjacent Add Symbol button.
+    let plate_left = rect.left() - PAD;
+    let plate_right = (plate_left + PAD * 3.0 + galley.size().x + CHEVRON)
+        .min(rect.right())
+        .max(plate_left);
+    let plate = Rect::from_min_max(
+        Pos2::new(plate_left, rect.center().y - 14.0),
+        Pos2::new(plate_right, rect.center().y + 14.0),
     );
     let response = ui.interact(
         plate,
-        Id::unique("watchlist-selector"),
+        ui.scope_id().with("watchlist-selector"),
         if input.load_failed {
             Sense::hover()
         } else {
@@ -377,7 +395,7 @@ fn options_menu(
     let response = kit::hover_button(
         ui,
         rect,
-        Id::unique("watchlist-options"),
+        ui.scope_id().with("watchlist-options"),
         Icon::Ellipsis,
         tr!("Watchlist options"),
         true,
@@ -598,7 +616,7 @@ pub(super) fn filter_field(ui: &mut egui::Ui, state: &mut WatchlistSidebarState)
         if kit::hover_button(
             ui,
             clear_rect,
-            Id::unique("watchlist-filter-clear"),
+            ui.scope_id().with("watchlist-filter-clear"),
             Icon::XmarkCircleFill,
             tr!("Clear filter"),
             true,

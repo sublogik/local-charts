@@ -1,12 +1,59 @@
 use super::*;
+use local_charts_market_core::market::option::{self, OptionContract};
+use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Sides {
     Calls,
     #[default]
     Both,
     Puts,
+}
+
+/// Parsed quick-jump / strike filter typed in the Option Chain header.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ContractFilter {
+    None,
+    /// Full OCC contract symbol such as `NVDA260116C00135000`.
+    Occ(OptionContract),
+    /// Strike and right such as `135C`, `135.5P`, or `200 c`.
+    StrikeRight { strike: f64, right: Right },
+    /// Numeric strike prefix / exact match such as `135` or `202.5`.
+    Strike(String),
+}
+
+pub fn parse_contract_query(raw: &str) -> ContractFilter {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return ContractFilter::None;
+    }
+    if let Some(occ) = option::parse(trimmed) {
+        return ContractFilter::Occ(occ);
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    let compact: String = upper.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(last) = compact.chars().last()
+        && matches!(last, 'C' | 'P')
+    {
+        let prefix = &compact[..compact.len() - 1];
+        if !prefix.is_empty()
+            && let Ok(strike) = prefix.parse::<f64>()
+            && strike.is_finite()
+            && strike > 0.0
+        {
+            return ContractFilter::StrikeRight {
+                strike,
+                right: if last == 'C' { Right::Call } else { Right::Put },
+            };
+        }
+    }
+    let numeric = compact.trim_start_matches('$');
+    if !numeric.is_empty() && numeric.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return ContractFilter::Strike(numeric.to_owned());
+    }
+    ContractFilter::None
 }
 
 impl Sides {
@@ -50,6 +97,11 @@ pub struct Selection {
     pub failed_preset: bool,
     pub selected_leg: usize,
     pub calendar: Option<Expiry>,
+    /// Quick strike / contract filter typed in the header (e.g. `135`, `135C`, OCC symbol).
+    pub filter: String,
+    /// Bounded Undo/Redo history for Strategy Builder edits.
+    pub basket_undo: Vec<Basket>,
+    pub basket_redo: Vec<Basket>,
 }
 
 impl Default for Selection {
@@ -67,11 +119,44 @@ impl Default for Selection {
             failed_preset: false,
             selected_leg: 0,
             calendar: None,
+            filter: String::new(),
+            basket_undo: Vec::new(),
+            basket_redo: Vec::new(),
         }
     }
 }
 
 impl Selection {
+    /// Snapshots `self.basket` onto the undo stack before a Strategy Builder edit.
+    pub fn record_basket(&mut self) {
+        if self.basket_undo.last() != Some(&self.basket) {
+            self.basket_undo.push(self.basket.clone());
+            if self.basket_undo.len() > 32 {
+                self.basket_undo.remove(0);
+            }
+        }
+        self.basket_redo.clear();
+    }
+
+    pub fn undo_basket(&mut self) -> bool {
+        let Some(prev) = self.basket_undo.pop() else {
+            return false;
+        };
+        self.basket_redo.push(self.basket.clone());
+        self.basket = prev;
+        self.edited_legs();
+        true
+    }
+
+    pub fn redo_basket(&mut self) -> bool {
+        let Some(next) = self.basket_redo.pop() else {
+            return false;
+        };
+        self.basket_undo.push(self.basket.clone());
+        self.basket = next;
+        self.edited_legs();
+        true
+    }
     pub fn edited_legs(&mut self) {
         self.calendar = None;
         self.preset = None;
@@ -85,6 +170,8 @@ impl Selection {
         if expiry != self.expiry {
             if expiry.as_ref().map(|e| &e.series) != self.expiry.as_ref().map(|e| &e.series) {
                 self.basket = Basket::default();
+                self.basket_undo.clear();
+                self.basket_redo.clear();
                 self.edited_legs();
             }
             self.expiry = expiry;
@@ -109,7 +196,9 @@ impl Selection {
                 .expiry
                 .as_ref()
                 .and_then(|e| s.dates(&e.series).first());
-            self.select(same.or_else(|| s.available().next()).cloned());
+            let loaded = (self.expiry.is_none() && s.chains.len() == 1)
+                .then(|| &s.chains[0].expiry);
+            self.select(same.or(loaded).or_else(|| s.available().next()).cloned());
         }
     }
 
@@ -126,6 +215,75 @@ impl Selection {
             .unwrap_or_else(|| chain.nearest(s.spot_price()).saturating_sub(count / 2))
             .min(chain.rows.len() - count);
         start..start + count
+    }
+
+    /// Matching row indices when `self.filter` targets a strike or contract.
+    /// Returns `None` when no strike filter is active.
+    pub fn filtered_indices(&self, chain: &Chain) -> Option<Vec<usize>> {
+        match parse_contract_query(&self.filter) {
+            ContractFilter::None => None,
+            ContractFilter::Occ(occ) => {
+                let target = occ.strike();
+                let mut indices: Vec<usize> = chain
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| (r.strike - target).abs() < 1e-4)
+                    .map(|(i, _)| i)
+                    .collect();
+                if indices.is_empty() && !chain.rows.is_empty() {
+                    let near = chain
+                        .rows
+                        .iter()
+                        .enumerate()
+                        .min_by(|(_, a), (_, b)| {
+                            (a.strike - target)
+                                .abs()
+                                .total_cmp(&(b.strike - target).abs())
+                        })
+                        .map(|(i, _)| i);
+                    if let Some(i) = near {
+                        indices.push(i);
+                    }
+                }
+                Some(indices)
+            }
+            ContractFilter::StrikeRight { strike, .. } => {
+                let exact: Vec<usize> = chain
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| (r.strike - strike).abs() < 1e-4)
+                    .map(|(i, _)| i)
+                    .collect();
+                if !exact.is_empty() {
+                    return Some(exact);
+                }
+                let prefix = option::strike_text(strike);
+                Some(
+                    chain
+                        .rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, r)| option::strike_text(r.strike).starts_with(&prefix))
+                        .map(|(i, _)| i)
+                        .collect(),
+                )
+            }
+            ContractFilter::Strike(prefix) => Some(
+                chain
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| {
+                        let plain = option::strike_text(r.strike);
+                        let fixed = format!("{:.2}", r.strike);
+                        plain.starts_with(&prefix) || fixed.starts_with(&prefix)
+                    })
+                    .map(|(i, _)| i)
+                    .collect(),
+            ),
+        }
     }
 
     /// On a wake `display` may be a sleeping slice. Only the incoming state
@@ -197,6 +355,10 @@ impl Selection {
     }
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "Restored by broker OptionChain::wake")
+)]
 pub struct Kept {
     pub selection: Selection,
     pub frame: Snapshot,
@@ -213,6 +375,9 @@ impl Kept {
         frame.masked = s.masked;
         frame.needs_opra = s.needs_opra;
         frame.catalog_ms = s.catalog_ms;
+        frame.mode = s.mode;
+        frame.source = s.source;
+        frame.unsupported_reason = s.unsupported_reason.clone();
         if let Some(expiry) = &selection.expiry {
             frame.retained_iv = Some((expiry.clone(), s.atm_iv(expiry)));
             // A calendar's selected back month can be outside the viewport.

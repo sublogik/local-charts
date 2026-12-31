@@ -20,9 +20,12 @@ pub(crate) fn claude_models() -> [(&'static str, &'static str); 4] {
     ]
 }
 
-/// Who answers, in words: the provider and model of Settings ▸ AI, or Claude Code and the model
-/// picked for it (nothing after it while Claude Code chooses).
+/// Who answers, in words: the exact provider and model that will be used for a request, or
+/// "Not configured" while the active source has no key/endpoint/sign-in ready.
 fn label(host: &DojiHost) -> String {
+    if host.problem().is_some() {
+        return tr!("Not configured").to_owned();
+    }
     if host.source() != Source::ClaudeCode {
         return host.engine_label();
     }

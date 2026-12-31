@@ -2,8 +2,10 @@
 //! Calendar panel does. A header, the week and the filters, then the rows. It reads what it is
 //! handed and returns what it was asked to change.
 
+mod breakdown;
 mod filters;
 mod week_view;
+use crate::host::calendar::BlsView;
 use crate::i18n::{datetime, tr, tr_c};
 use crate::model::chart::moment_format;
 use crate::model::timezone::effective_offset_secs;
@@ -12,6 +14,7 @@ use crate::ui::kit;
 use crate::ui::kit::date_picker;
 use crate::ui::theme;
 use eframe::egui::{self, Align, Id, Layout, Rect, Sense, Ui, Vec2, vec2};
+use local_charts_calendar::bls::BlsReport;
 use local_charts_calendar::week::{self, Filters};
 use local_charts_calendar::{Country, EconomicEvent, Sector};
 use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
@@ -33,6 +36,8 @@ pub struct PanelState {
     top: Option<i64>,
     filter_view: filters::View,
     picked_day: Option<i64>,
+    /// When `Some`, the panel shows the BLS release breakdown drill-down for that report family.
+    pub breakdown: Option<BlsReport>,
 }
 
 impl PanelState {
@@ -44,6 +49,7 @@ impl PanelState {
             top: None,
             filter_view: filters::View::default(),
             picked_day: Some(day),
+            breakdown: None,
         }
     }
 }
@@ -87,6 +93,8 @@ pub struct Input<'a> {
     pub monday: i64,
     /// The tab the panel is in: popovers of two windows must not share an id.
     pub tab: u64,
+    /// Cached BLS breakdown for `state.breakdown`, when the drill-down view is open.
+    pub bls: Option<&'a BlsView>,
 }
 
 /// What the panel asks for.
@@ -95,6 +103,7 @@ pub enum Action {
     Close,
     SetFilters(Filters),
     SetReminders(Reminders),
+    RefreshBls(BlsReport),
 }
 
 pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action> {
@@ -104,6 +113,9 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
     ui.spacing_mut().item_spacing = Vec2::ZERO;
     let area = ui.available_rect_before_wrap();
     ui.painter().rect_filled(area, 0., theme::floating());
+    if let Some(report) = state.breakdown {
+        return breakdown::show(ui, state, input, report);
+    }
     let room = area.left() - ui.ctx().content_rect().left();
     let beside = room >= 300.;
     if state.filter_view.open && !beside {

@@ -109,6 +109,7 @@ const RETRY_AFTER: Duration = Duration::from_secs(4);
 pub(crate) fn continuous_preview(
     ticker: &str,
     length: local_charts_market_core::Timeframe,
+    feed: local_charts_market::ports::gateway::BarFeed,
     epoch: u64,
     now: i64,
     count: usize,
@@ -117,12 +118,12 @@ pub(crate) fn continuous_preview(
     if let Some(gateway) = chart_fixture::roll_gateway(ticker) {
         return gateway
             .continuous
-            .preview(ticker, length, epoch, now, count);
+            .preview(ticker, length, feed, epoch, now, count);
     }
     super::gateway()
         .tws()
         .continuous
-        .preview(ticker, length, epoch, now, count)
+        .preview(ticker, length, feed, epoch, now, count)
 }
 
 /// Makes `connection` the one the gateway reaches the program by. Returns whether it changed.
@@ -167,6 +168,9 @@ pub struct TwsGateway {
     directory: Mutex<lookup::Directory>,
     daily: daily::Pages,
     continuous: continuous::Windows,
+    /// Winning front-contract `con_id` from the last whole back-adjusted continuous stitch,
+    /// so tail refreshes keep reading the rolled-into delivery during the pre-expiry roll window.
+    front_leg: Mutex<HashMap<bars::LiveKey, i32>>,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     lines: ticks::Lines,
     pub(crate) alert_prices: crate::service::alert::gateway::Routes,
@@ -198,6 +202,7 @@ impl TwsGateway {
     fn forget_pages(&self) {
         self.daily.clear();
         self.continuous.renew();
+        lock(&self.front_leg).clear();
     }
 
     fn stop_live(&self) {
@@ -234,6 +239,18 @@ impl TwsGateway {
         let mut gateway = Self::default();
         gateway.pinned = Some(connection);
         gateway
+    }
+
+    /// A gateway pinned to a loopback port with a deterministic test clock.
+    #[cfg(test)]
+    pub(crate) fn at_test_clock(port: u16, now_ms: fn() -> i64) -> Arc<Self> {
+        let mut gateway = Self::at(Connection {
+            host: "127.0.0.1".to_owned(),
+            port: Some(port),
+            reserved_lines: 0,
+        });
+        gateway.patience.now_ms = now_ms;
+        Arc::new(gateway)
     }
 
     /// Let a picker defer scheduling during the matching-symbol cooldown.

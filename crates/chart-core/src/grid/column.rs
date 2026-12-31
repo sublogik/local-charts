@@ -37,6 +37,16 @@ impl ChartColumn {
         }
     }
 
+    pub fn with_orientation(id: u64, chart_ids: Vec<u64>, horizontal: bool) -> Self {
+        Self {
+            id,
+            horizontal,
+            chart_ids,
+            width: None,
+            heights: Vec::new(),
+        }
+    }
+
     pub fn horizontal(&self) -> bool {
         self.horizontal
     }
@@ -202,6 +212,35 @@ pub fn remove(columns: &mut Vec<ChartColumn>, chart: u64) {
         columns.retain(|column| !column.chart_ids.is_empty());
         normalize(columns);
     }
+}
+
+/// Inserts `chart` at `row` inside the column with id `column_id`, keeping all other columns and
+/// widths intact. Does nothing if `column_id` is absent or `chart` is already placed in the grid.
+pub fn insert_in_column(columns: &mut [ChartColumn], column_id: u64, row: usize, chart: u64) {
+    if find(columns, chart).is_some() {
+        return;
+    }
+    if let Some(column) = columns.iter_mut().find(|column| column.id == column_id) {
+        column.insert(row, chart);
+        normalize(columns);
+    }
+}
+
+/// Removes the column at `index` (when in range) and normalizes the remaining columns.
+pub fn remove_column(columns: &mut Vec<ChartColumn>, index: usize) -> Option<ChartColumn> {
+    if index >= columns.len() {
+        return None;
+    }
+    let removed = columns.remove(index);
+    normalize(columns);
+    Some(removed)
+}
+
+/// Inserts `column` at `index` (clamped to the end) and normalizes the columns.
+pub fn insert_column(columns: &mut Vec<ChartColumn>, index: usize, column: ChartColumn) {
+    let at = index.min(columns.len());
+    columns.insert(at, column);
+    normalize(columns);
 }
 
 /// Resolves persisted columns against the charts that actually exist. With no columns yet, lays

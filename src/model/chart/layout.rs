@@ -1,6 +1,7 @@
 use crate::model::indicators::IndicatorConfig;
 use crate::model::pine::instance::PineInstance;
 use local_charts_chart_core::grid::ColumnSizes;
+use local_charts_market_core::market::futures::{CloseBasis, ContinuousAdjustment};
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Timeframe};
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,10 @@ pub struct ChartConfig {
     /// Whether its candles of a day and longer hold the extended hours.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub extended_days: bool,
+    #[serde(default, skip_serializing_if = "ContinuousAdjustment::is_as_traded")]
+    pub continuous_adjustment: ContinuousAdjustment,
+    #[serde(default, skip_serializing_if = "CloseBasis::is_last_trade")]
+    pub close_basis: CloseBasis,
     #[serde(default)]
     pub appearance: crate::model::ChartAppearance,
     /// Set for a portfolio card; its kind, scope and range are part of the layout.
@@ -62,22 +67,7 @@ pub struct ChartStudies {
 /// script is saved and when it is loaded, and neither is a change to the layout.
 impl PartialEq for ChartStudies {
     fn eq(&self, other: &Self) -> bool {
-        let same = |a: &PineInstance, b: &PineInstance| {
-            if a.saved_script_id().is_none() {
-                return a == b;
-            }
-            let mut a = a.clone();
-            a.source = b.source.clone();
-            a.name.clone_from(&b.name);
-            a == *b
-        };
-        self.indicators == other.indicators
-            && self.scripts.len() == other.scripts.len()
-            && self
-                .scripts
-                .iter()
-                .zip(&other.scripts)
-                .all(|(a, b)| same(a, b))
+        self.matches(&other.indicators, &other.scripts)
     }
 }
 
@@ -90,6 +80,17 @@ impl ChartStudies {
                 .map(PineInstance::without_pane_layout)
                 .collect(),
         }
+    }
+
+    /// Compares against live chart studies without cloning or allocating.
+    pub fn matches(&self, indicators: &IndicatorConfig, scripts: &[PineInstance]) -> bool {
+        self.indicators == *indicators
+            && self.scripts.len() == scripts.len()
+            && self
+                .scripts
+                .iter()
+                .zip(scripts)
+                .all(|(a, b)| a.same_layout_as(b))
     }
 }
 
@@ -125,6 +126,8 @@ mod tests {
                     session: Default::default(),
                     dividend_adjusted: false,
                     extended_days: false,
+                    continuous_adjustment: ContinuousAdjustment::AsTraded,
+                    close_basis: CloseBasis::LastTrade,
                     id: 1,
                     symbol: "BTCUSDT".into(),
                     source: DataSource::Binance,
@@ -141,6 +144,8 @@ mod tests {
                     session: Default::default(),
                     dividend_adjusted: false,
                     extended_days: false,
+                    continuous_adjustment: ContinuousAdjustment::AsTraded,
+                    close_basis: CloseBasis::LastTrade,
                     id: 2,
                     symbol: "ETHUSDT".into(),
                     source: DataSource::Binance,
@@ -179,6 +184,8 @@ mod tests {
                 session: Default::default(),
                 dividend_adjusted: false,
                 extended_days: false,
+                continuous_adjustment: ContinuousAdjustment::AsTraded,
+                close_basis: CloseBasis::LastTrade,
                 id: 1,
                 symbol: "BTCUSDT".into(),
                 source: DataSource::Binance,

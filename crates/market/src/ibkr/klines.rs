@@ -16,6 +16,7 @@ use crate::ports::gateway::{Bar, BarFeed, BarFeeds, BarsRequest, Stamp};
 use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::market::futures::{CloseBasis, ContinuousAdjustment};
 use local_charts_market_core::market::history;
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
@@ -51,6 +52,8 @@ const DAY_MS: i64 = 86_400_000;
 struct Session<'a, const PAGE: usize> {
     venue: &'a Ibkr,
     hours: SessionMode,
+    adjustment: ContinuousAdjustment,
+    close_basis: CloseBasis,
     /// How many base candles are wanted in all, over however many pages.
     whole: usize,
 }
@@ -174,7 +177,13 @@ impl<const PAGE: usize> Session<'_, PAGE> {
         let ticker = wire::ticker(id);
         let listing = local_charts_market_core::market::ibkr_listing::parse(id);
         let foreign = listing.is_some();
-        let feeds = BarFeeds::for_chart(listing, self.hours);
+        let feeds = BarFeeds::for_futures(
+            listing,
+            self.hours,
+            self.adjustment,
+            self.close_basis,
+            base,
+        );
         let hours = feeds.hours;
         let earliest = if hours == SessionMode::ExtendedDays {
             EXTENDED_DAYS_FROM * DAY_MS
@@ -346,6 +355,8 @@ impl Ibkr {
     fn read_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
         let symbol = request.symbol.clone().for_timeframe(request.timeframe);
         let hours = symbol.session();
+        let adjustment = symbol.continuous_adjustment();
+        let close_basis = symbol.close_basis();
         let now = self.clock.now_ms();
         let request = CandleRequest {
             symbol: &symbol,
@@ -358,6 +369,8 @@ impl Ibkr {
                 &Session::<MOST_CANDLES> {
                     venue: self,
                     hours,
+                    adjustment,
+                    close_basis,
                     whole: MOST_CANDLES,
                 },
                 now,
@@ -397,6 +410,8 @@ impl Ibkr {
                     &Session::<DAYS> {
                         venue: self,
                         hours,
+                        adjustment,
+                        close_basis,
                         whole,
                     },
                     now,
@@ -408,6 +423,8 @@ impl Ibkr {
                     &Session::<STEP> {
                         venue: self,
                         hours,
+                        adjustment,
+                        close_basis,
                         whole,
                     },
                     now,
@@ -419,6 +436,8 @@ impl Ibkr {
                     &Session::<REGULAR_SESSION> {
                         venue: self,
                         hours,
+                        adjustment,
+                        close_basis,
                         whole,
                     },
                     now,
@@ -429,6 +448,8 @@ impl Ibkr {
                     &Session::<LONG_SESSION> {
                         venue: self,
                         hours,
+                        adjustment,
+                        close_basis,
                         whole,
                     },
                     now,
@@ -440,6 +461,8 @@ impl Ibkr {
             &Session::<STEP> {
                 venue: self,
                 hours,
+                adjustment,
+                close_basis,
                 whole,
             },
             now,
@@ -696,5 +719,106 @@ mod tests {
         assert_eq!(candles.last().unwrap().volume, 0.0);
         let metrics = Metrics::for_screen(&candles, preset, &filters).unwrap();
         assert!(filters.matches(preset, &metrics, Cap::Millions(500.0)));
+    }
+
+    #[test]
+    fn continuous_and_dated_futures_route_each_adjustment_and_close_basis_to_its_own_feed() {
+        use crate::ports::fakes::GatewayAsked;
+        let cont = "MES@CME.USD.CONTFUT.711280073";
+        let dated = "MESH7@CME.USD.FUT.711280073";
+        let day = days_from_civil(2026, 12, 28);
+
+        for (symbol, adjustment, basis, timeframe, expected_feed) in [
+            (
+                cont,
+                ContinuousAdjustment::AsTraded,
+                CloseBasis::LastTrade,
+                Timeframe::DAY_1,
+                BarFeed::Extended,
+            ),
+            (
+                cont,
+                ContinuousAdjustment::AsTraded,
+                CloseBasis::Settlement,
+                Timeframe::DAY_1,
+                BarFeed::FuturesSettlement,
+            ),
+            (
+                cont,
+                ContinuousAdjustment::BackAdjusted,
+                CloseBasis::LastTrade,
+                Timeframe::DAY_1,
+                BarFeed::ContinuousBackAdjusted,
+            ),
+            (
+                cont,
+                ContinuousAdjustment::BackAdjusted,
+                CloseBasis::Settlement,
+                Timeframe::DAY_1,
+                BarFeed::ContinuousBackAdjustedSettlement,
+            ),
+            // Weekly folds from daily bars, preserving settlement close basis.
+            (
+                cont,
+                ContinuousAdjustment::BackAdjusted,
+                CloseBasis::Settlement,
+                Timeframe::WEEK_1,
+                BarFeed::ContinuousBackAdjustedSettlement,
+            ),
+            // Intraday ignores daily settlement basis while keeping back-adjustment.
+            (
+                cont,
+                ContinuousAdjustment::BackAdjusted,
+                CloseBasis::Settlement,
+                Timeframe::HOUR_1,
+                BarFeed::ContinuousBackAdjusted,
+            ),
+            // Dated futures support settlement vs last-trade on daily bars, ignoring back-adjust.
+            (
+                dated,
+                ContinuousAdjustment::BackAdjusted,
+                CloseBasis::Settlement,
+                Timeframe::DAY_1,
+                BarFeed::FuturesSettlement,
+            ),
+            (
+                dated,
+                ContinuousAdjustment::BackAdjusted,
+                CloseBasis::LastTrade,
+                Timeframe::DAY_1,
+                BarFeed::Extended,
+            ),
+        ] {
+            let rig = Rig::new();
+            if timeframe.is_intraday() {
+                let open = days_from_civil(2026, 12, 28) * DAY_MS + 15 * 3_600_000;
+                rig.gateway.answer_bars(vec![Bar {
+                    stamp: Stamp::Instant(open),
+                    open: 6000.0,
+                    high: 6010.0,
+                    low: 5995.0,
+                    close: 6005.0,
+                    volume: Some(100.0),
+                }]);
+            } else {
+                rig.gateway
+                    .answer_bars(vec![daily_bar(day, 6000.0, Some(100.0))]);
+            }
+            let market = VenueSymbol::new(DataSource::Ibkr, symbol)
+                .with_continuous_adjustment(adjustment)
+                .with_close_basis(basis);
+            let _ = Ibkr::new(&rig.context())
+                .fetch_candles(&CandleRequest::latest(&market, timeframe, 10))
+                .unwrap();
+            let asked = rig.gateway.asked();
+            assert_eq!(asked.len(), 1, "{symbol} {adjustment:?} {basis:?} {timeframe}");
+            let GatewayAsked::Bars { feed, .. } = asked[0] else {
+                panic!("expected bars request");
+            };
+            assert_eq!(
+                feed, expected_feed,
+                "{symbol} {adjustment:?} {basis:?} {timeframe}"
+            );
+        }
     }
 }

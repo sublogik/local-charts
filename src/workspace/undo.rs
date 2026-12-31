@@ -8,11 +8,13 @@ use super::chart::{Chart, MarketState};
 use crate::model::drawings::moved_by;
 use crate::model::drawings::patch::DrawingPatch;
 use crate::model::overlay::OverlayId;
+use crate::model::panel::slot::Arrangement;
 use crate::model::pine::script::SavedScript;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{Drawing, DrawingCommand, IndicatorConfig};
 use crate::ui::{ViewMove, ViewStep};
 use eframe::egui;
+use local_charts_chart_core::grid::{self, ChartColumn};
 use local_charts_market::venue::search::SearchResult;
 use local_charts_market_core::market::session::SessionMode;
 use std::collections::VecDeque;
@@ -21,14 +23,25 @@ use std::time::{Duration, Instant};
 /// The most steps Undo keeps: past it the oldest is dropped.
 const STEP_LIMIT: usize = 200;
 
-/// A reversible change: what each chart it touched held before, so undo can restore them together.
-/// The stack is the workspace's, in the order things happened, whatever they changed.
+/// A reversible change of the grid's columns, sizes and panel slots.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::workspace) struct GridSnapshot {
+    pub(in crate::workspace) columns: Vec<ChartColumn>,
+    pub(in crate::workspace) slots: Arrangement,
+    pub(in crate::workspace) focused: Option<u64>,
+}
+
+/// A reversible change: what each chart it touched held before, or a grid/slot arrangement change,
+/// so undo can restore them together. The stack is the workspace's, in the order things happened,
+/// whatever they changed.
 pub(super) struct UndoEntry {
     /// The chart the change was made on. Linked symbols change others with it, and linking them
-    /// changes only the others.
+    /// changes only the others. `0` for workspace-wide grid steps.
     pub(super) chart_id: u64,
-    /// Never empty.
+    /// Per-chart snapshots; empty only when `grid` is `Some`.
     pub(super) parts: Vec<(u64, Snapshot)>,
+    /// Workspace-wide grid/slot state before the step.
+    pub(super) grid: Option<GridSnapshot>,
 }
 
 impl UndoEntry {
@@ -36,6 +49,15 @@ impl UndoEntry {
         Self {
             chart_id,
             parts: vec![(chart_id, before)],
+            grid: None,
+        }
+    }
+
+    fn grid(before: GridSnapshot) -> Self {
+        Self {
+            chart_id: 0,
+            parts: Vec::new(),
+            grid: Some(before),
         }
     }
 }
@@ -74,6 +96,10 @@ pub(super) enum Snapshot {
     Session(SessionMode),
     /// Whether the chart's days held the extended hours.
     ExtendedDays(bool),
+    /// Continuous futures adjustment mode (as-traded vs. back-adjusted).
+    ContinuousAdjustment(local_charts_market_core::ContinuousAdjustment),
+    /// Futures daily close basis (last trade vs. settlement).
+    CloseBasis(local_charts_market_core::CloseBasis),
 }
 
 impl Snapshot {
@@ -186,6 +212,12 @@ impl Snapshot {
             Self::Session(session) => Self::Session(std::mem::replace(&mut chart.session, session)),
             Self::ExtendedDays(extended) => {
                 Self::ExtendedDays(std::mem::replace(&mut chart.extended_days, extended))
+            }
+            Self::ContinuousAdjustment(adjustment) => Self::ContinuousAdjustment(
+                std::mem::replace(&mut chart.continuous_adjustment, adjustment),
+            ),
+            Self::CloseBasis(basis) => {
+                Self::CloseBasis(std::mem::replace(&mut chart.close_basis, basis))
             }
             Self::Scripts(mut scripts) => {
                 let current = Self::scripts_of(chart);
@@ -305,7 +337,21 @@ impl UndoHistory {
         if parts.is_empty() {
             return;
         }
-        push(&mut self.undo, UndoEntry { chart_id, parts });
+        push(
+            &mut self.undo,
+            UndoEntry {
+                chart_id,
+                parts,
+                grid: None,
+            },
+        );
+        self.redo.clear();
+        self.end_runs();
+    }
+
+    /// Records a workspace-wide grid/slot arrangement change (columns, split sizes and slots).
+    pub(in crate::workspace) fn record_grid(&mut self, before: GridSnapshot) {
+        push(&mut self.undo, UndoEntry::grid(before));
         self.redo.clear();
         self.end_runs();
     }
@@ -421,7 +467,7 @@ impl UndoHistory {
         for stack in [&mut self.undo, &mut self.redo] {
             stack.retain_mut(|entry| {
                 entry.parts.retain(|(chart, before)| !gone(*chart, before));
-                !entry.parts.is_empty()
+                !entry.parts.is_empty() || entry.grid.is_some()
             });
         }
         if self.undo.len() + self.redo.len() != held {
@@ -735,6 +781,32 @@ impl ChartWorkspace {
         }
     }
 
+    pub(in crate::workspace) fn grid_snapshot(&self) -> GridSnapshot {
+        GridSnapshot {
+            columns: self.columns.clone(),
+            slots: self.panels.slots.clone(),
+            focused: self.focused,
+        }
+    }
+
+    fn apply_grid_snapshot(&mut self, snapshot: GridSnapshot, ctx: &egui::Context) -> GridSnapshot {
+        let after = self.grid_snapshot();
+        let chart_ids: Vec<u64> = self.charts.iter().map(|chart| chart.id).collect();
+        self.panels.slots = snapshot.slots;
+        let places = self.panels.slots.repair(&chart_ids);
+        self.reserve_ids(self.panels.slots.ids().collect::<Vec<_>>());
+        self.columns = grid::resolved(Some(&snapshot.columns), &places, &mut self.next_id);
+        self.focused = snapshot.focused;
+        self.grid_resize = None;
+        self.settle_slots();
+        self.rouse_charts();
+        self.wake_empty_visible_charts(ctx);
+        self.settle_intervals(ctx);
+        self.focus_in_view();
+        ctx.request_repaint();
+        after
+    }
+
     fn step_through(&mut self, undoing: bool, ctx: &egui::Context) {
         self.settle_live_settings();
         self.end_drawing_moves();
@@ -743,6 +815,12 @@ impl ChartWorkspace {
             let Some(entry) = self.history.pop(undoing) else {
                 return;
             };
+            if let Some(grid_before) = entry.grid {
+                let grid_after = self.apply_grid_snapshot(grid_before, ctx);
+                self.history
+                    .push_inverse(undoing, UndoEntry::grid(grid_after));
+                return;
+            }
             // An invisible peer is not a deletion. Undoing a change of scope
             // must never overwrite a newer original with an old hidden copy,
             // nor accidentally undo an earlier edit instead.
@@ -779,14 +857,26 @@ impl ChartWorkspace {
                     continue;
                 };
                 let changes_market = before.changes_market();
-                let old_session = (chart.session, chart.extended_days);
+                let old_session = (
+                    chart.session,
+                    chart.extended_days,
+                    chart.continuous_adjustment,
+                    chart.close_basis,
+                );
                 let mut shared = SharedChanges::default();
                 let Some(after) = before.swap_into(chart, &mut shared) else {
                     continue;
                 };
                 if changes_market {
                     reloads.push(chart_id);
-                } else if old_session != (chart.session, chart.extended_days) {
+                } else if old_session
+                    != (
+                        chart.session,
+                        chart.extended_days,
+                        chart.continuous_adjustment,
+                        chart.close_basis,
+                    )
+                {
                     sessions.push(chart_id);
                 }
                 if !self.publish_shared(shared) {
@@ -810,6 +900,7 @@ impl ChartWorkspace {
             let moved = UndoEntry {
                 chart_id: entry.chart_id,
                 parts: inverse,
+                grid: None,
             };
             self.history.push_inverse(undoing, moved);
             // The chart the change was made on is turned to and told to linked tabs; those that
@@ -836,9 +927,20 @@ impl ChartWorkspace {
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             let mut shared = SharedChanges::default();
             let reloads = before.changes_market();
-            let old_session = (chart.session, chart.extended_days);
+            let old_session = (
+                chart.session,
+                chart.extended_days,
+                chart.continuous_adjustment,
+                chart.close_basis,
+            );
             let inverse = before.swap_into(chart, &mut shared);
-            let session_changed = old_session != (chart.session, chart.extended_days);
+            let session_changed = old_session
+                != (
+                    chart.session,
+                    chart.extended_days,
+                    chart.continuous_adjustment,
+                    chart.close_basis,
+                );
             if !self.publish_shared(shared)
                 && let Some(Snapshot::Drawings(step)) = inverse
             {

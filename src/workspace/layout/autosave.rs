@@ -169,6 +169,8 @@ mod tests {
                 session: Default::default(),
                 dividend_adjusted: false,
                 extended_days: false,
+                continuous_adjustment: Default::default(),
+                close_basis: Default::default(),
                 timeframe: None,
                 id: 1,
                 symbol: "BTCUSDT".into(),

@@ -38,6 +38,7 @@ fn draw(state: &mut PanelState, releases: &[EconomicEvent], monday: i64) {
         replay: false,
         monday,
         tab: 1,
+        bls: None,
     };
     let ctx = egui::Context::default();
     crate::ui::theme::install_offscreen(&ctx);
@@ -193,6 +194,7 @@ fn calendar_controls_filter_the_list_and_keep_future_actuals_private_in_replay()
                     replay: true,
                     monday: state.monday,
                     tab: 5,
+                    bls: None,
                 };
                 if let Some(Action::SetFilters(next)) = show(ui, &mut state, &input) {
                     db.set_calendar_filters(&next).unwrap();
@@ -246,6 +248,7 @@ fn calendar_input<'a>(
         replay: false,
         monday: MONDAY,
         tab: 19,
+        bls: None,
     }
 }
 
@@ -275,25 +278,47 @@ fn upcoming_skips_all_day_events_and_respects_the_shown_week_and_filters() {
 
 #[test]
 fn calendar_moves_between_dock_overlay_and_window_without_resetting_the_week() {
+    use crate::ui::watchlist::frame::{self, Outcome, WindowOutcome};
+
     let mut screen = Clicker::new(vec2(1100., 720.));
     let mut state = PanelState::at(MONDAY);
+    let mut detached = false;
     let events = sample_week();
     let reminders = Reminders::default();
     let filters = Filters::united_states();
     let mut body = |ui: &mut Ui| {
-        crate::ui::watchlist::frame::panel(
-            ui,
-            egui::Id::unique("calendar_placement"),
-            tr!("Economic calendar"),
-            [402., 300., 620.],
-            |ui| {
-                show(
-                    ui,
-                    &mut state,
-                    &calendar_input(&events, &filters, &reminders),
-                )
-            },
-        );
+        if detached {
+            if matches!(
+                frame::window(ui, egui::Id::unique("calendar_placement"), |ui| {
+                    show(
+                        ui,
+                        &mut state,
+                        &calendar_input(&events, &filters, &reminders),
+                    )
+                }),
+                WindowOutcome::Dock(_)
+            ) {
+                detached = false;
+            }
+            return;
+        }
+        if matches!(
+            frame::panel(
+                ui,
+                egui::Id::unique("calendar_placement"),
+                [402., 300., 620.],
+                |ui| {
+                    show(
+                        ui,
+                        &mut state,
+                        &calendar_input(&events, &filters, &reminders),
+                    )
+                },
+            ),
+            Outcome::Detach(_)
+        ) {
+            detached = true;
+        }
     };
     for _ in 0..3 {
         screen.frame(vec![], &mut body);
@@ -306,7 +331,9 @@ fn calendar_moves_between_dock_overlay_and_window_without_resetting_the_week() {
         "Dock in sidebar",
     ] {
         screen.click(label, &mut body);
+        screen.frame(vec![], &mut body);
     }
+    assert!(!detached);
     assert_eq!(state.monday, MONDAY + 7);
 }
 
@@ -563,4 +590,338 @@ fn removing_one_member_from_top_economies_keeps_the_others_and_saved_countries()
             .filter(|&&code| code != "us")
             .all(|&code| filters.countries.contains(code))
     );
+}
+
+fn synthetic_series(id: &str, base: f64, deltas: &[f64]) -> serde_json::Value {
+    // Builds 14 chronological monthly observations ending in Nov 2026 (2025-10 .. 2026-11).
+    let mut vals = Vec::with_capacity(deltas.len() + 1);
+    let mut cur = base;
+    vals.push(cur);
+    for &d in deltas {
+        cur += d;
+        vals.push(cur);
+    }
+    let months = [
+        (2025, "M10"),
+        (2025, "M11"),
+        (2025, "M12"),
+        (2026, "M01"),
+        (2026, "M02"),
+        (2026, "M03"),
+        (2026, "M04"),
+        (2026, "M05"),
+        (2026, "M06"),
+        (2026, "M07"),
+        (2026, "M08"),
+        (2026, "M09"),
+        (2026, "M10"),
+        (2026, "M11"),
+    ];
+    let data: Vec<serde_json::Value> = months
+        .iter()
+        .zip(vals.iter())
+        .rev()
+        .map(|((year, period), val)| {
+            serde_json::json!({
+                "year": year.to_string(),
+                "period": period,
+                "value": format!("{val:.3}"),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "seriesID": id,
+        "data": data,
+    })
+}
+
+fn sample_cpi_view() -> BlsView {
+    let payload = serde_json::json!({
+        "status": "REQUEST_SUCCEEDED",
+        "Results": {
+            "series": [
+                synthetic_series("CUSR0000SA0", 327.0, &[0.6, 0.7, 0.5, 0.8, 0.7, 0.6, 0.8, 0.7, 0.9, 0.6, 0.8, 1.0, 1.0]),
+                synthetic_series("CUSR0000SA0L1E", 318.0, &[0.7, 0.8, 0.9, 0.8, 0.7, 0.8, 0.9, 0.7, 0.8, 0.9, 0.8, 0.9, 1.0]),
+                synthetic_series("CUSR0000SAH1", 402.0, &[1.2, 1.3, 1.1, 1.4, 1.3, 1.2, 1.1, 1.3, 1.2, 1.4, 1.3, 1.2, 1.5]),
+                synthetic_series("CUSR0000SEHC", 415.0, &[1.3, 1.2, 1.3, 1.4, 1.2, 1.1, 1.3, 1.2, 1.3, 1.4, 1.2, 1.3, 1.4]),
+                synthetic_series("CUSR0000SEHA", 422.0, &[1.4, 1.3, 1.2, 1.5, 1.3, 1.2, 1.4, 1.3, 1.2, 1.3, 1.4, 1.3, 1.3]),
+                synthetic_series("CUSR0000SAF1", 331.0, &[0.4, 0.5, 0.3, 0.6, 0.5, 0.4, 0.6, 0.5, 0.7, 0.4, 0.6, 0.7, 0.8]),
+                synthetic_series("CUSR0000SA0E", 282.0, &[-2.1, 1.4, -3.2, 2.5, -1.8, 1.1, -0.9, 2.2, -1.5, 0.8, -1.2, 1.9, 0.6]),
+                synthetic_series("CUSR0000SASLE", 418.0, &[1.1, 1.2, 1.0, 1.3, 1.1, 1.2, 1.0, 1.1, 1.2, 1.3, 1.1, 1.2, 1.4]),
+                synthetic_series("CUSR0000SETA02", 184.0, &[-1.2, -0.8, -0.5, 0.6, 1.1, 0.9, -0.4, -0.7, 0.5, 1.2, 1.5, 1.8, 2.1]),
+                synthetic_series("CUSR0000SETA01", 178.0, &[0.1, -0.1, 0.0, 0.2, 0.1, -0.1, 0.1, 0.2, 0.0, 0.1, 0.2, 0.1, 0.3]),
+                synthetic_series("CUSR0000SAM", 564.0, &[1.0, 1.2, 1.1, 1.4, 1.3, 1.2, 1.1, 1.4, 1.3, 1.2, 1.5, 1.4, 1.6]),
+            ]
+        }
+    })
+    .to_string();
+    let parsed = local_charts_calendar::bls::parse_response(BlsReport::Cpi, &payload).unwrap();
+    BlsView {
+        data: Some(std::sync::Arc::new(parsed)),
+        error: None,
+        loading: false,
+        answered: true,
+    }
+}
+
+fn sample_employment_view() -> BlsView {
+    let payload = serde_json::json!({
+        "status": "REQUEST_SUCCEEDED",
+        "Results": {
+            "series": [
+                synthetic_series("CES0000000001", 157_000.0, &[180.0, 195.0, 210.0, 165.0, 190.0, 150.0, 175.0, 140.0, 205.0, 160.0, 185.0, 112.0, 227.0]),
+                synthetic_series("CES0500000001", 134_500.0, &[145.0, 160.0, 170.0, 130.0, 155.0, 120.0, 140.0, 110.0, 170.0, 125.0, 150.0, 80.0, 194.0]),
+                synthetic_series("CES3000000001", 12_910.0, &[4.0, -6.0, 8.0, -12.0, 5.0, -3.0, 7.0, -10.0, 2.0, -8.0, -15.0, -22.0, 22.0]),
+                synthetic_series("CES6562000001", 17_600.0, &[48.0, 52.0, 55.0, 44.0, 50.0, 46.0, 53.0, 49.0, 58.0, 51.0, 54.0, 50.0, 54.0]),
+                synthetic_series("CES7000000001", 16_850.0, &[25.0, 32.0, 28.0, 18.0, 30.0, 22.0, 35.0, 20.0, 38.0, 27.0, 31.0, 15.0, 53.0]),
+                synthetic_series("CES9000000001", 23_200.0, &[35.0, 35.0, 40.0, 35.0, 35.0, 30.0, 35.0, 30.0, 35.0, 35.0, 35.0, 32.0, 33.0]),
+                synthetic_series("LNS14000000", 3.8, &[0.0, 0.1, 0.0, 0.1, 0.0, -0.1, 0.1, 0.1, 0.0, 0.1, -0.1, 0.1, 0.1]),
+                synthetic_series("LNS13327709", 7.3, &[0.1, 0.1, 0.0, 0.1, 0.0, 0.1, 0.0, 0.1, 0.0, -0.1, 0.1, 0.0, 0.1]),
+                synthetic_series("LNS11300000", 62.7, &[0.0, -0.1, 0.0, 0.1, 0.0, -0.1, 0.0, 0.1, -0.1, 0.0, -0.1, 0.0, -0.1]),
+                synthetic_series("CES0500000003", 34.20, &[0.10, 0.11, 0.12, 0.09, 0.11, 0.12, 0.10, 0.12, 0.11, 0.10, 0.12, 0.13, 0.14]),
+                synthetic_series("CES0500000002", 34.4, &[0.0, -0.1, 0.0, 0.1, -0.1, 0.0, 0.0, -0.1, 0.1, -0.1, 0.0, 0.0, 0.1]),
+            ]
+        }
+    })
+    .to_string();
+    let parsed =
+        local_charts_calendar::bls::parse_response(BlsReport::Employment, &payload).unwrap();
+    BlsView {
+        data: Some(std::sync::Arc::new(parsed)),
+        error: None,
+        loading: false,
+        answered: true,
+    }
+}
+
+#[test]
+fn clicking_a_bls_release_opens_breakdown_switches_reports_returns_and_survives_detach_redock() {
+    use crate::ui::watchlist::frame::{self, Outcome, WindowOutcome};
+    use std::cell::{Cell, RefCell};
+
+    let mut screen = Clicker::new(vec2(1100., 720.));
+    let state = RefCell::new(PanelState::at(MONDAY));
+    let detached = Cell::new(false);
+    let refreshed = Cell::new(None);
+    let events = sample_week();
+    let reminders = Reminders::default();
+    let filters = Filters::united_states();
+    let cpi_view = sample_cpi_view();
+    let emp_view = sample_employment_view();
+
+    let mut body = |ui: &mut Ui| {
+        let mut st = state.borrow_mut();
+        let bls = match st.breakdown {
+            Some(BlsReport::Cpi) => Some(&cpi_view),
+            Some(BlsReport::Employment) => Some(&emp_view),
+            _ => None,
+        };
+        let mut input = calendar_input(&events, &filters, &reminders);
+        input.bls = bls;
+        if detached.get() {
+            match frame::window(ui, egui::Id::unique("calendar_bls_placement"), |ui| {
+                show(ui, &mut st, &input)
+            }) {
+                WindowOutcome::Dock(action) => {
+                    if let Some(Action::RefreshBls(r)) = action {
+                        refreshed.set(Some(r));
+                    }
+                    detached.set(false);
+                }
+                WindowOutcome::Shown(action) => {
+                    if let Some(Action::RefreshBls(r)) = action {
+                        refreshed.set(Some(r));
+                    }
+                }
+            }
+            return;
+        }
+        match frame::panel(
+            ui,
+            egui::Id::unique("calendar_bls_placement"),
+            [360., 300., 620.],
+            |ui| show(ui, &mut st, &input),
+        ) {
+            Outcome::Detach(action) => {
+                if let Some(Action::RefreshBls(r)) = action {
+                    refreshed.set(Some(r));
+                }
+                detached.set(true);
+            }
+            Outcome::Shown(action) => {
+                if let Some(Action::RefreshBls(r)) = action {
+                    refreshed.set(Some(r));
+                }
+            }
+            Outcome::Closed => {}
+        }
+    };
+
+    for _ in 0..3 {
+        screen.frame(vec![], &mut body);
+    }
+    assert_eq!(state.borrow().breakdown, None);
+
+    // Clicking a US CPI release row opens the CPI breakdown inside the sidebar.
+    screen.click("CPI y/y", &mut body);
+    screen.frame(vec![], &mut body);
+    assert_eq!(state.borrow().breakdown, Some(BlsReport::Cpi));
+    assert!(screen.words().iter().any(|w| w == "All items (headline)"));
+    assert!(screen.words().iter().any(|w| w == "Shelter"));
+
+    // Switching to Jobs via the report switcher renders Employment breakdown.
+    screen.click_text("Jobs", &mut body);
+    screen.frame(vec![], &mut body);
+    assert_eq!(state.borrow().breakdown, Some(BlsReport::Employment));
+    assert!(screen.words().iter().any(|w| w == "Total nonfarm payrolls"));
+    assert!(screen.words().iter().any(|w| w == "Unemployment rate (U-3)"));
+
+    // Detaching to a window and docking back preserves the open Breakdown view.
+    screen.click("Open in a window", &mut body);
+    screen.frame(vec![], &mut body);
+    assert!(detached.get());
+    assert_eq!(state.borrow().breakdown, Some(BlsReport::Employment));
+    assert!(screen.words().iter().any(|w| w == "Total nonfarm payrolls"));
+
+    screen.click("Dock in sidebar", &mut body);
+    screen.frame(vec![], &mut body);
+    assert!(!detached.get());
+    assert_eq!(state.borrow().breakdown, Some(BlsReport::Employment));
+
+    // Refresh emits Action::RefreshBls for the active report.
+    screen.click("Refresh breakdown", &mut body);
+    assert_eq!(refreshed.get(), Some(BlsReport::Employment));
+
+    // Back returns cleanly to the week list.
+    screen.click("Back to calendar", &mut body);
+    screen.frame(vec![], &mut body);
+    assert_eq!(state.borrow().breakdown, None);
+    assert!(screen.words().iter().any(|w| w == "CPI y/y"));
+}
+
+#[test]
+fn bls_breakdown_shows_rate_limit_error_and_retry_and_respects_replay_cutoff() {
+    use local_charts_calendar::bls::BlsError;
+    use local_charts_market_core::calendar::parse_iso8601;
+
+    let mut screen = Clicker::new(vec2(340., 640.));
+    let mut state = PanelState::at(MONDAY);
+    state.breakdown = Some(BlsReport::Cpi);
+    let events = sample_week();
+    let reminders = Reminders::default();
+    let filters = Filters::united_states();
+    let limited = BlsView {
+        data: None,
+        error: Some(BlsError::RateLimited),
+        loading: false,
+        answered: true,
+    };
+    let mut retried = None;
+    let mut body = |ui: &mut Ui| {
+        let mut input = calendar_input(&events, &filters, &reminders);
+        input.bls = Some(&limited);
+        if let Some(Action::RefreshBls(r)) = show(ui, &mut state, &input) {
+            retried = Some(r);
+        }
+    };
+    for _ in 0..3 {
+        screen.frame(vec![], &mut body);
+    }
+    assert!(
+        screen
+            .words()
+            .iter()
+            .any(|w| w.contains("daily limit reached"))
+    );
+    screen.click_text("Retry", &mut body);
+    assert_eq!(retried, Some(BlsReport::Cpi));
+
+    // Replay mode at June 10, 2026 (pre-release) hides May 2026 CPI and shows April 2026 · Replay;
+    // June 18, 2026 (post-release) reveals May 2026 · Replay while still hiding June..Nov 2026.
+    let cpi_view = sample_cpi_view();
+    let pre_release_ms = parse_iso8601("2026-06-10T12:00:00Z").unwrap();
+    let mut pre_body = |ui: &mut Ui| {
+        let mut input = calendar_input(&events, &filters, &reminders);
+        input.replay = true;
+        input.now_ms = pre_release_ms;
+        input.bls = Some(&cpi_view);
+        show(ui, &mut state, &input);
+    };
+    for _ in 0..3 {
+        screen.frame(vec![], &mut pre_body);
+    }
+    assert!(screen.words().iter().any(|w| w.contains("April 2026")));
+    assert!(!screen.words().iter().any(|w| w.contains("May 2026")));
+
+    let post_release_ms = parse_iso8601("2026-06-18T12:00:00Z").unwrap();
+    let mut replay_body = |ui: &mut Ui| {
+        let mut input = calendar_input(&events, &filters, &reminders);
+        input.replay = true;
+        input.now_ms = post_release_ms;
+        input.bls = Some(&cpi_view);
+        show(ui, &mut state, &input);
+    };
+    for _ in 0..3 {
+        screen.frame(vec![], &mut replay_body);
+    }
+    assert!(screen.words().iter().any(|w| w.contains("May 2026")));
+    assert!(!screen.words().iter().any(|w| w.contains("November 2026")));
+}
+
+#[test]
+#[ignore = "writes BLS breakdown verification screenshots"]
+fn bls_breakdown_screenshots() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    let _theme = theme::RestoreDefaultTheme;
+    let events = sample_week();
+    let filters = Filters::united_states();
+    let reminders = Reminders::default();
+    let cpi_view = sample_cpi_view();
+    let emp_view = sample_employment_view();
+
+    with_timezone(ChartTimezone::NewYork, || {
+        for (theme_name, look) in [
+            ("dark", theme::AppTheme::Dark),
+            ("light", theme::AppTheme::Light),
+        ] {
+            for width in [340.0_f32, 460.0_f32] {
+                for (scene, report) in [
+                    ("week", None),
+                    ("cpi", Some(BlsReport::Cpi)),
+                    ("jobs", Some(BlsReport::Employment)),
+                ] {
+                    if scene == "week" && width > 400.0 {
+                        continue;
+                    }
+                    let mut screen = Clicker::new(vec2(width, 680.0));
+                    screen.frame(vec![], &mut |_| {});
+                    let ctx = screen.context();
+                    theme::apply(&ctx, look);
+                    ctx.set_pixels_per_point(2.0);
+                    let mut state = PanelState::at(MONDAY);
+                    state.reveal = None;
+                    state.breakdown = report;
+                    let bls = match report {
+                        Some(BlsReport::Cpi) => Some(&cpi_view),
+                        Some(BlsReport::Employment) => Some(&emp_view),
+                        _ => None,
+                    };
+                    let mut body = |ui: &mut Ui| {
+                        let mut input = calendar_input(&events, &filters, &reminders);
+                        input.bls = bls;
+                        show(ui, &mut state, &input);
+                    };
+                    for _ in 0..3 {
+                        screen.frame(vec![], &mut body);
+                    }
+                    screen.save(
+                        &format!("bls-{scene}-{theme_name}-{}", width as i32),
+                        &mut body,
+                    );
+                }
+            }
+        }
+    });
 }

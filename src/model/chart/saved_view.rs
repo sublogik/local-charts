@@ -103,6 +103,8 @@ pub struct PreviewMarket {
     pub session: SessionMode,
     pub extended_days: bool,
     pub dividend_adjusted: bool,
+    pub continuous_adjustment: local_charts_market_core::ContinuousAdjustment,
+    pub close_basis: local_charts_market_core::CloseBasis,
     pub multi_series: bool,
 }
 
@@ -149,6 +151,8 @@ impl SavedView {
                                 session: chart.session,
                                 extended_days: chart.extended_days,
                                 dividend_adjusted: chart.dividend_adjusted,
+                                continuous_adjustment: chart.continuous_adjustment,
+                                close_basis: chart.close_basis,
                                 multi_series: !chart.pm_series.is_empty(),
                             })
                         }
@@ -202,6 +206,8 @@ mod tests {
                 legend_collapsed: false,
                 dividend_adjusted: false,
                 extended_days: false,
+                continuous_adjustment: Default::default(),
+                close_basis: Default::default(),
             }],
             columns: Some(vec![ChartColumn::new(1, vec![1])]),
             candle_count: 200,

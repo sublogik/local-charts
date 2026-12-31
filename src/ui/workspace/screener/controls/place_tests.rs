@@ -101,26 +101,24 @@ fn its_own_tab_asks_which_chart_tab_to_connect_to_or_dock_in() {
     page.pick(spot, "AMD · 15m");
     assert_eq!(page.asked, [Action::Connect(Target::Tab(2))]);
     page.asked.clear();
-    page.press(spot, "Dock the screener at the right of a chart tab");
-    assert!(page.asked.is_empty(), "several tabs: it asks which");
-    page.pick(spot, "SPY · 1D");
+    page.press(spot, "Dock in sidebar");
     assert_eq!(
         page.asked,
-        [Action::Move(Destination::Dock(Some(4)))],
-        "also one of another window"
+        [Action::Move(Destination::Dock(None))],
+        "one-click Dock in sidebar even when multiple chart tabs are open"
     );
     page.asked.clear();
     page.press(spot, "Move the screener to a window of its own");
     assert_eq!(page.asked, [Action::Move(Destination::Window)]);
 
-    // With one chart tab there is nothing to ask.
+    // With one chart tab it also docks in one click.
     page.asked.clear();
     let one = Spot {
         tabs: &tabs[..1],
         ..spot
     };
-    page.press(one, "Dock the screener at the right of a chart tab");
-    assert_eq!(page.asked, [Action::Move(Destination::Dock(Some(1)))]);
+    page.press(one, "Dock in sidebar");
+    assert_eq!(page.asked, [Action::Move(Destination::Dock(None))]);
 
     // The connected tab closed: the bar says the last used one is meant.
     let gone = Spot {
@@ -166,7 +164,7 @@ fn long_names_never_push_a_move_button_out_or_hide_which_tab_is_which() {
                 page.settle(spot);
                 for name in [
                     tr!("Move the screener to a window of its own"),
-                    tr!("Dock the screener at the right of a chart tab"),
+                    tr!("Dock in sidebar"),
                 ] {
                     let rect = page.screen.rect_of(name);
                     assert!(rect.right() <= width, "{width}: {name}: {rect:?}");
@@ -257,6 +255,7 @@ fn a_narrow_dock_keeps_every_control_in_reach() {
         "Refresh",
         "Close",
         "More",
+        "Open in a window",
         "Open in its own tab",
         "Filters",
         "Add filter",
@@ -268,6 +267,9 @@ fn a_narrow_dock_keeps_every_control_in_reach() {
         let rect = page.screen.rect_of(name);
         assert!(room.contains_rect(rect), "{name}: {rect:?}");
     }
+    page.press(spot, "Open in a window");
+    assert_eq!(page.asked, [Action::Move(Destination::Window)]);
+    page.asked.clear();
     page.press(spot, "Open in its own tab");
     assert_eq!(page.asked, [Action::Move(Destination::Tab)]);
     page.asked.clear();
@@ -319,7 +321,7 @@ fn the_places_are_named_in_full_in_a_long_language() {
                 _ => [
                     tr!("Rows open in"),
                     tr!("Open in window"),
-                    tr!("Open in chart tab"),
+                    tr!("Dock in sidebar"),
                 ],
             };
             for word in ours {
@@ -356,8 +358,8 @@ fn screener_tab_gallery() {
             page.draw(spot, |screen, mut ui| {
                 screen.click_at(egui::pos2(200.0, 700.0), &mut ui);
             });
-            page.press(spot, "Dock the screener at the right of a chart tab");
-            page.save(spot, &format!("screener-tab-{width}-dock-menu-{look}"));
+            page.press(spot, "Dock in sidebar");
+            page.save(spot, &format!("screener-tab-{width}-dock-{look}"));
         }
         // Long names, and more tabs than the menu shows at once.
         let many: Vec<ChartTab> = (1..=18)

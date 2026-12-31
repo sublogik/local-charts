@@ -6,7 +6,7 @@
 //! chart settings act on the focused chart.
 
 use crate::i18n::tr;
-use crate::model::panel::PanelKind;
+use crate::model::panel::{PanelKind, RightSlotSpan};
 use crate::model::{ChartSyncSettings, ChartType};
 use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::account::Page;
@@ -49,6 +49,8 @@ pub struct ToolbarInput<'a> {
     pub calendar_visible: bool,
     /// The person's IBKR account can be read, so its pages are offered.
     pub has_account: bool,
+    /// An AI provider is configured, so Doji is offered.
+    pub has_doji: bool,
     /// The screener is docked in this tab.
     pub screener_visible: bool,
     pub open_layout_menu: bool,
@@ -121,6 +123,8 @@ pub enum ToolbarAction {
     AddPanel(&'static PanelKind),
     /// A panel on top of the chart in use.
     StackPanel(&'static PanelKind),
+    /// Place any panel in the top-right or both right-hand slots, or restore original charts (`None`).
+    SetRightSlot(Option<(&'static PanelKind, RightSlotSpan)>),
     /// What the tab's charts share, from the grid menu's link column.
     SetSync(ChartSyncSettings),
     ShowLayouts,
@@ -241,6 +245,9 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                     }
                     Some(grid_menu::Pick::Stack(kind)) => {
                         actions.push(ToolbarAction::StackPanel(kind));
+                    }
+                    Some(grid_menu::Pick::RightSlot(choice)) => {
+                        actions.push(ToolbarAction::SetRightSlot(choice));
                     }
                     Some(grid_menu::Pick::Sync(sync)) => {
                         actions.push(ToolbarAction::SetSync(sync));
@@ -572,7 +579,7 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
             .on_click(ToolbarAction::OpenPineStudio),
     ));
     items.push(Item::Separator);
-    if input.needs_shortcut(Tool::Assistant) {
+    if input.has_doji && input.needs_shortcut(Tool::Assistant) {
         let tip = if input.doji_visible {
             tr!(
                 "Hide Doji ({shortcut})",
@@ -666,6 +673,7 @@ mod tests {
             market_flow_visible: false,
             calendar_visible: false,
             has_account: false,
+            has_doji: true,
             screener_visible: false,
             open_layout_menu: false,
             doji_visible: false,
@@ -762,6 +770,26 @@ mod tests {
             assert!(!screen.popup_open());
             assert_eq!(actions, [ToolbarAction::OpenAccount(Page::Balances)]);
         }
+    }
+
+    #[test]
+    fn doji_button_is_hidden_when_unconfigured_and_shown_when_configured() {
+        let mut unconfigured = input(true);
+        unconfigured.has_doji = false;
+        let (_, buttons) = layout_at(&unconfigured, 1400.0);
+        assert!(
+            !buttons
+                .iter()
+                .any(|(_, _, action)| *action == Some(ToolbarAction::ToggleDoji)),
+            "Doji button must not exist when unconfigured"
+        );
+
+        let mut configured = input(true);
+        configured.has_doji = true;
+        assert_eq!(
+            click_on(&configured, 1400.0, ToolbarAction::ToggleDoji),
+            [ToolbarAction::ToggleDoji]
+        );
     }
 
     #[test]
@@ -1304,6 +1332,7 @@ mod tests {
             current: None,
             most: 16,
             can_stack: true,
+            right_slot: None,
             link: Some(grid_menu::Linking {
                 sync: Default::default(),
                 excluded: vec![],

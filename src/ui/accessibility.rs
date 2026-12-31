@@ -94,4 +94,11 @@ impl AccessNodes {
                 matches!(node.role(), Role::Label | Role::TextRun)
             })
     }
+
+    pub(crate) fn find_all(&self, label: &str) -> Vec<&eframe::egui::accesskit::Node> {
+        self.nodes
+            .values()
+            .filter(|node| node.label() == Some(label) || node.value() == Some(label))
+            .collect()
+    }
 }

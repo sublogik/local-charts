@@ -13,9 +13,14 @@ mod trail;
 mod window;
 mod worker;
 
+pub(super) use registration::AlertRegistration;
 pub(super) use window::alerts_viewport_id;
 pub(super) use window::script_editor_viewport_id;
 
+#[cfg(test)]
+pub(super) use fx::AlertFxFeed;
+#[cfg(not(test))]
+use fx::AlertFxFeed;
 pub(super) use fx::SharedFxRates;
 
 use super::LocalChartsApp;
@@ -36,9 +41,8 @@ use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordin
 use crate::store::SharedStore;
 use crate::ui::alert::banner::{self, SharedAlertBanner};
 use eframe::egui;
-use fx::AlertFxFeed;
 use local_charts_market_core::lock::lock;
-use registration::{AlertRegistration, AlertRuntimeControl};
+use registration::AlertRuntimeControl;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use window::{AlertsWindow, AlertsWindowEnv};
@@ -313,7 +317,6 @@ impl LocalChartsApp {
                 store: Arc::clone(&self.store),
                 quote_book: self.quote_book.clone(),
                 quote_coordinator: self.quote_coordinator.clone(),
-                settings_host: Arc::clone(&self.settings_host),
                 pine_host: Arc::clone(&self.pine_host),
                 app_actions: Arc::clone(&self.actions),
                 updates: self.updates.clone(),

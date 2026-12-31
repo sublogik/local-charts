@@ -22,7 +22,6 @@ use eframe::egui;
 use local_charts_chart_core::grid;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::lock::lock;
-use std::collections::{HashMap, HashSet};
 
 /// A deferred mutation the grid collects while drawing, applied after the pass.
 enum ChartCommand {
@@ -39,18 +38,6 @@ enum ChartCommand {
         before: Option<u64>,
     },
     NewColumn(u64),
-}
-
-/// The markets of the Favorites list, by `InstrumentId::key`, so the star reads "on" for a
-/// market however its row was spelled and agrees with what adding to the list refuses.
-fn favorite_keys(lists: &[crate::model::watchlist::Watchlist]) -> HashSet<String> {
-    lists
-        .iter()
-        .find(|list| list.is_favorites)
-        .into_iter()
-        .flat_map(|list| list.instruments())
-        .map(|item| item.instrument.key())
-        .collect()
 }
 
 impl ChartWorkspace {
@@ -90,12 +77,6 @@ impl ChartWorkspace {
         {
             held.preview().apply(&mut plan);
         }
-        let index_map: HashMap<u64, usize> = self
-            .charts
-            .iter()
-            .enumerate()
-            .map(|(index, chart)| (chart.id, index))
-            .collect();
         let focused = self.focused;
         let multi = self.charts.len() > 1 && !self.solo_chart;
         let mut toggle_solo = None;
@@ -144,6 +125,8 @@ impl ChartWorkspace {
         // Linked navigation needs another chart to follow.
         let sync = self.sync;
         let linked = self.market_charts() > 1 && sync.is_linked();
+        let position_linked_grid = self.market_charts() > 1 && (sync.is_linked() || sync.symbol);
+        let position_active_chart = self.resolved_focused_id();
         let mut navigated = false;
         // Tab Linking moves and listens to the focused chart only. (A change of what is shared is
         // dealt with when the next event arrives, not here: a tab that was hidden when the
@@ -158,6 +141,7 @@ impl ChartWorkspace {
             .flatten();
         let mut slot_asks: Vec<SlotAsk> = Vec::new();
         let mut slot_bars: Vec<(u64, egui::Rect)> = Vec::new();
+        let mut chart_rects: Vec<(u64, egui::Rect)> = Vec::new();
         // The slots whose chart had no bars to follow its group with.
         let mut slots_waiting: Vec<u64> = Vec::new();
         // The chart that follows the group had no bars to follow with this frame.
@@ -206,24 +190,12 @@ impl ChartWorkspace {
         let mut live_trade = None;
         let mut context_request: Option<(u64, ui::ContextRequest)> = None;
         let mut currency_request = None;
-        let (favorites_id, favorites, watchlist_memberships): (_, HashSet<String>, Vec<_>) = {
-            let store = lock(&self.watchlist);
-            let favorites = favorite_keys(store.lists());
-            let memberships = store
-                .lists()
-                .iter()
-                .map(|list| {
-                    (
-                        list.id,
-                        list.name.clone(),
-                        list.instruments()
-                            .map(|item| item.instrument.key())
-                            .collect::<HashSet<String>>(),
-                    )
-                })
-                .collect();
-            (store.favorites(), favorites, memberships)
-        };
+        let membership_snapshot = lock(&self.watchlist).membership_snapshot();
+        let favorites_id = membership_snapshot.favorites_id;
+        let favorites = &membership_snapshot.favorites;
+        let watchlist_memberships = &membership_snapshot.lists;
+        let mut memberships: Vec<crate::ui::WatchlistMembership> =
+            Vec::with_capacity(watchlist_memberships.len());
         let mut watchlist_changes = Vec::new();
         let card_env = self.card_env.clone();
 
@@ -251,6 +223,8 @@ impl ChartWorkspace {
         }
         let column_total = widths.len();
         let widths = grid::spans(logical.width(), &widths);
+        let multi_places = plan.iter().map(|c| c.chart_ids().len()).sum::<usize>() > 1;
+        let horizontal_grid = axes.horizontal();
 
         // Cards abut, in a column and across them; inside a card the usual spacing returns.
         let spacing = ui.spacing().item_spacing;
@@ -286,10 +260,13 @@ impl ChartWorkspace {
                     row,
                 });
                 let rect = self.draw_slot_bar(ui, place, whole, &mut slot_asks);
-                if rect != whole {
+                let has_bar = rect != whole;
+                if has_bar {
                     slot_bars.push((place, whole.with_max_y(rect.top())));
                     slot.seam_beside(ui, whole.with_max_y(rect.top()));
                 }
+                let cell_slot_menu = (!self.solo_chart && multi_places && !has_bar)
+                    .then(|| (horizontal_grid, self.available_spans(place)));
                 let chart_id = match self.panels.slots.shown_at(place) {
                     Content::Chart(id) => id,
                     Content::Panel(panel) => {
@@ -309,9 +286,12 @@ impl ChartWorkspace {
                         continue;
                     }
                 };
-                let Some(&index) = index_map.get(&chart_id) else {
+                let Some(index) = self.charts.iter().position(|chart| chart.id == chart_id) else {
                     continue;
                 };
+                if self.charts[index].is_market() {
+                    chart_rects.push((chart_id, rect));
+                }
                 self.note_drawn(chart_id);
                 let is_focused = multi && focused == Some(chart_id);
                 // Out of the tab's links, the chart answers to its slot's group alone.
@@ -341,15 +321,15 @@ impl ChartWorkspace {
                     let chart = &mut self.charts[index];
                     if let Some(mut shown) = chart.card {
                         let instrument = shown.instrument_id();
-                        let memberships: Vec<crate::ui::WatchlistMembership> =
-                            watchlist_memberships
-                                .iter()
-                                .map(|(id, name, instruments)| crate::ui::WatchlistMembership {
-                                    id: *id,
-                                    name: name.clone(),
-                                    contains_market: instruments.contains(&instrument.key()),
-                                })
-                                .collect();
+                        let market_key = instrument.key();
+                        memberships.clear();
+                        memberships.extend(watchlist_memberships.iter().map(
+                            |(id, name, instruments)| crate::ui::WatchlistMembership {
+                                id: *id,
+                                name: std::sync::Arc::clone(name),
+                                contains_market: instruments.contains(&market_key),
+                            },
+                        ));
                         return card::show(ui, slot, outline, |ui| {
                             ui.spacing_mut().item_spacing = spacing;
                             card::padded(ui, |ui| {
@@ -368,7 +348,7 @@ impl ChartWorkspace {
                                     &shown,
                                     &scope,
                                     chart_id,
-                                    favorites.contains(&instrument.key()),
+                                    favorites.contains(&market_key),
                                     &memberships,
                                     &mut action,
                                 );
@@ -476,14 +456,17 @@ impl ChartWorkspace {
                         &mut chart.chart,
                         &instrument,
                     );
-                    let memberships: Vec<crate::ui::WatchlistMembership> = watchlist_memberships
-                        .iter()
-                        .map(|(id, name, instruments)| crate::ui::WatchlistMembership {
+                    let market_key = chart.drawing_market_key();
+                    memberships.clear();
+                    memberships.extend(watchlist_memberships.iter().map(
+                        |(id, name, instruments)| crate::ui::WatchlistMembership {
                             id: *id,
-                            name: name.clone(),
-                            contains_market: instruments.contains(&instrument.key()),
-                        })
-                        .collect();
+                            name: std::sync::Arc::clone(name),
+                            contains_market: instruments.contains(market_key.as_ref()),
+                        },
+                    ));
+                    let is_favorite = favorites.contains(market_key.as_ref());
+                    drop(market_key);
                     card::show(ui, slot, outline, |ui| {
                         ui.spacing_mut().item_spacing = spacing;
                         let mut action = ChartCardAction::default();
@@ -500,6 +483,7 @@ impl ChartWorkspace {
                         );
                         chart.chart.set_top_inset(padding + header_rect.height());
                         chart.chart.set_beside_others(beside_others);
+                        chart.chart.set_slot_menu(cell_slot_menu.clone());
                         let selected = selected_drawing
                             .as_ref()
                             .filter(|(chart, _)| *chart == chart_id)
@@ -564,6 +548,10 @@ impl ChartWorkspace {
                             picked_range: None,
                         };
                         chart.chart.set_scale_inverted(chart.scale_inverted);
+                        chart.chart.set_position_grid_state(
+                            position_linked_grid,
+                            position_active_chart == Some(chart_id),
+                        );
                         let mut pointer = chart.chart.body(
                             ui,
                             &chart.symbol,
@@ -588,7 +576,7 @@ impl ChartWorkspace {
                             chart.source,
                             candles,
                             replay_ms.is_some(),
-                            favorites.contains(&instrument.key()),
+                            is_favorite,
                             &memberships,
                             &mut action,
                             chart_id,
@@ -732,6 +720,9 @@ impl ChartWorkspace {
                 if drawn.focus_requested {
                     commands.push(ChartCommand::Focus(chart_id));
                 }
+                if let Some(pick) = drawn.slot_pick {
+                    slot_asks.push(SlotAsk::Cell { place, pick });
+                }
                 if self.charts.len() > 1
                     && !sheet_up
                     && !selecting_portion
@@ -795,7 +786,11 @@ impl ChartWorkspace {
                 resizable,
             )
         {
+            let before = self.grid_snapshot();
             resize.apply(&mut self.columns);
+            if self.columns != before.columns {
+                self.history.record_grid(before);
+            }
         }
 
         self.sync_hub.end_frame();
@@ -809,17 +804,19 @@ impl ChartWorkspace {
             ctx.request_repaint();
         }
 
-        let onto_bar = self.drive_drag_onto_bar(&ctx, dragged, &slot_bars, &mut slot_asks);
-        if !self.solo_chart && !onto_bar {
-            self.drive_grid_drag(
-                &ctx,
-                dragged,
-                grid_rect,
-                zones,
-                can_add_column,
-                previewed,
-                &mut commands,
-            );
+        if !self.drive_option_contract_drop(&ctx, &chart_rects) {
+            let onto_bar = self.drive_drag_onto_bar(&ctx, dragged, &slot_bars, &mut slot_asks);
+            if !self.solo_chart && !onto_bar {
+                self.drive_grid_drag(
+                    &ctx,
+                    dragged,
+                    grid_rect,
+                    zones,
+                    can_add_column,
+                    previewed,
+                    &mut commands,
+                );
+            }
         }
         if let Some(id) = toggle_solo {
             self.solo_chart = !self.solo_chart;
@@ -1124,7 +1121,10 @@ mod favorite_tests {
                 )
                 .unwrap();
         }
-        let keys = favorite_keys(&[Watchlist::new("Other"), favorites]);
+        let keys = crate::store::watchlist::WatchlistStore::favorite_keys(&[
+            Watchlist::new("Other"),
+            favorites,
+        ]);
         for (source, symbol) in [
             (DataSource::Binance, "BTCUSDT"),
             (DataSource::Coinbase, "ETH-USD"),

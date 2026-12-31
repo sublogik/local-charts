@@ -110,8 +110,8 @@ pub enum TabRequest {
     CloseWindow(WindowId),
     /// Save every open window and exit without closing any of its tabs individually.
     Exit,
-    /// The settings button or its shortcut (Windows and Linux): show the Settings window.
-    OpenSettings,
+    /// The settings button or its shortcut (Windows and Linux): show Settings over this window.
+    OpenSettings(WindowId),
 }
 
 /// What a strip shows of a drag, in the host's terms; the app adds the tab titles.
@@ -198,6 +198,8 @@ struct State {
     opening_focus: Option<WindowId>,
     /// A window a drag had hidden when the drag ended without bringing it back.
     reveal: Option<WindowId>,
+    /// Lone page / detached side-panel windows whose narrow size must not overwrite `window.frame`.
+    frame_excluded: std::collections::HashSet<WindowId>,
 }
 
 /// A window as the next launch needs it.
@@ -258,6 +260,8 @@ impl State {
         self.opening_focus = self
             .opening_focus
             .filter(|id| windows.window(*id).is_some());
+        self.frame_excluded
+            .retain(|id| windows.window(*id).is_some());
         self.reveal = self.reveal.filter(|id| windows.window(*id).is_some());
         // A drag ends with the window its press is in, and shows again what it had hidden.
         if let Some(drag) = self.drag
@@ -346,7 +350,10 @@ impl State {
             else {
                 continue;
             };
-            if Some(window) == focused && self.remembered.as_ref() != Some(&saved) {
+            if Some(window) == focused
+                && !self.frame_excluded.contains(&window)
+                && self.remembered.as_ref() != Some(&saved)
+            {
                 self.remembered = Some(saved.clone());
                 self.remembered_at = now;
             }
@@ -556,6 +563,45 @@ impl TabWindowHost {
         window
     }
 
+    /// Opens `tab` in its own new window at `size` (for detached side-panel tool tabs).
+    pub fn new_window_sized(&self, tab: TabId, size: Vec2) -> WindowId {
+        let mut state = self.lock();
+        let window = state.windows.add_tab(None, tab);
+        state.place(
+            window,
+            Placement {
+                position: None,
+                size,
+                mode: WindowMode::Normal,
+            },
+        );
+        state.frame_excluded.insert(window);
+        window
+    }
+
+    /// Moves an existing `tab` out of a multi-tab window into its own window at `size`.
+    pub fn detach_tab_sized(&self, tab: TabId, size: Vec2) -> Option<WindowId> {
+        let mut state = self.lock();
+        let window = state.windows.detach(tab)?;
+        state.place(
+            window,
+            Placement {
+                position: None,
+                size,
+                mode: WindowMode::Normal,
+            },
+        );
+        state.frame_excluded.insert(window);
+        state.forget_gone_windows();
+        Some(window)
+    }
+
+    /// Marks windows (such as lone detached side-panel / page windows) whose geometry must not
+    /// overwrite the app's remembered main window frame (`window.frame`).
+    pub fn set_frame_excluded(&self, windows: impl IntoIterator<Item = WindowId>) {
+        self.lock().frame_excluded = windows.into_iter().collect();
+    }
+
     pub fn add_tab_to(&self, window: WindowId, tab: TabId) {
         self.lock().windows.add_tab(Some(window), tab);
     }
@@ -662,7 +708,7 @@ impl TabWindowHost {
                     state.requests.push(TabRequest::Duplicate(window, tab))
                 }
                 TabBarEvent::ReopenChart => state.requests.push(TabRequest::ReopenChart(window)),
-                TabBarEvent::OpenSettings => state.requests.push(TabRequest::OpenSettings),
+                TabBarEvent::OpenSettings => state.requests.push(TabRequest::OpenSettings(window)),
                 TabBarEvent::MoveToNewWindow(tab) => {
                     Self::detach(&mut state, tab, None);
                 }
@@ -1336,7 +1382,7 @@ mod tests {
             vec![
                 TabRequest::Close(2),
                 TabRequest::New(window),
-                TabRequest::OpenSettings
+                TabRequest::OpenSettings(window)
             ]
         );
         assert!(host.take_requests().is_empty());

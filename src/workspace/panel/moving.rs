@@ -83,6 +83,15 @@ impl ChartWorkspace {
         if self.bound_here(content).is_some() {
             return None;
         }
+        if let Some((panel, link)) = self.detach_managed_panel(content) {
+            return Some(Parcel {
+                packed: Packed::Panel(panel),
+                link,
+                home: self.home_of_leaving(),
+                groups: self.group_toggles(),
+                timeframe: self.shared_timeframe,
+            });
+        }
         let link = self.panels.slots.link_of(content);
         let packed = if let Some(index) = self.chart_index(content) {
             let mut chart = self.charts[index].persisted();

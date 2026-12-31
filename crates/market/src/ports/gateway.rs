@@ -8,8 +8,12 @@
 //! program's request limits and the live feed that keeps the newest bars current; a venue words the
 //! question and reads the answer.
 
-use local_charts_market_core::Timeframe;
-use local_charts_market_core::market::{ibkr_listing, session::SessionMode};
+use local_charts_market_core::market::{
+    futures::{CloseBasis, ContinuousAdjustment},
+    ibkr_listing,
+    session::SessionMode,
+};
+use local_charts_market_core::{Timeframe, VenueSymbol};
 
 /// How TWS writes the share `id` names: a class's dot is its space (`BRK.B` is `BRK B`).
 pub fn ticker(id: &str) -> String {
@@ -68,6 +72,31 @@ pub enum BarFeed {
     /// US equity regular-session daily ADJUSTED_LAST, snapshot only. The gateway must
     /// leave the wire end blank and trim a requested historical boundary locally.
     AdjustedLast,
+    /// Futures daily bars closed on the official exchange settlement price rather than
+    /// the extended-session last trade.
+    FuturesSettlement,
+    /// Continuous futures series back-adjusted across contract rollovers (last-trade closes).
+    ContinuousBackAdjusted,
+    /// Continuous futures daily series back-adjusted across rollovers using settlement closes.
+    ContinuousBackAdjustedSettlement,
+}
+
+impl BarFeed {
+    /// Whether this feed requests official exchange settlement closes on futures daily bars.
+    pub const fn is_settlement(self) -> bool {
+        matches!(
+            self,
+            Self::FuturesSettlement | Self::ContinuousBackAdjustedSettlement
+        )
+    }
+
+    /// Whether this feed requests a roll-gap back-adjusted continuous futures series.
+    pub const fn is_back_adjusted(self) -> bool {
+        matches!(
+            self,
+            Self::ContinuousBackAdjusted | Self::ContinuousBackAdjustedSettlement
+        )
+    }
 }
 
 /// The exact subscriptions behind a chart. Readers of stream activity must use
@@ -81,6 +110,68 @@ pub struct BarFeeds {
 
 impl BarFeeds {
     pub fn for_chart(listing: Option<ibkr_listing::Listing<'_>>, session: SessionMode) -> Self {
+        Self::for_futures(
+            listing,
+            session,
+            ContinuousAdjustment::AsTraded,
+            CloseBasis::LastTrade,
+            Timeframe::MINUTE_1,
+        )
+    }
+
+    /// Maps a `VenueSymbol` and target/base timeframe to the exact `BarFeed`s, keeping
+    /// as-traded vs. back-adjusted and last-trade vs. settlement on separate subscriptions.
+    pub fn for_market(symbol: &VenueSymbol, timeframe: Timeframe) -> Self {
+        Self::for_futures(
+            ibkr_listing::parse(symbol.as_str()),
+            symbol.session(),
+            symbol.continuous_adjustment(),
+            symbol.close_basis(),
+            timeframe,
+        )
+    }
+
+    pub fn for_futures(
+        listing: Option<ibkr_listing::Listing<'_>>,
+        session: SessionMode,
+        adjustment: ContinuousAdjustment,
+        close_basis: CloseBasis,
+        timeframe: Timeframe,
+    ) -> Self {
+        if let Some(contract) = listing {
+            let settlement = !timeframe.is_intraday() && close_basis.is_settlement();
+            match contract.kind {
+                ibkr_listing::Kind::ContinuousFuture => {
+                    let primary = match (adjustment, settlement) {
+                        (ContinuousAdjustment::AsTraded, false) => BarFeed::Extended,
+                        (ContinuousAdjustment::AsTraded, true) => BarFeed::FuturesSettlement,
+                        (ContinuousAdjustment::BackAdjusted, false) => {
+                            BarFeed::ContinuousBackAdjusted
+                        }
+                        (ContinuousAdjustment::BackAdjusted, true) => {
+                            BarFeed::ContinuousBackAdjustedSettlement
+                        }
+                    };
+                    return Self {
+                        hours: SessionMode::Extended,
+                        primary,
+                        night: None,
+                    };
+                }
+                ibkr_listing::Kind::Future => {
+                    return Self {
+                        hours: SessionMode::Extended,
+                        primary: if settlement {
+                            BarFeed::FuturesSettlement
+                        } else {
+                            BarFeed::Extended
+                        },
+                        night: None,
+                    };
+                }
+                _ => {}
+            }
+        }
         let hours = match listing {
             Some(contract) if contract.uses_extended_rth_off() => SessionMode::Extended,
             Some(_) => SessionMode::Regular,

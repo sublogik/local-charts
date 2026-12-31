@@ -473,8 +473,13 @@ fn cache_clock(market: &VenueSymbol, now_ms: i64) -> i64 {
 
 fn raw_security_key(key: &SecurityKey, market: &VenueSymbol) -> SecurityKey {
     let symbol = format!("{}:{}", market.source().watchlist_slug(), market.as_str());
+    let named = session_choice::series_name(&symbol, market.session());
     SecurityKey {
-        symbol: session_choice::series_name(&symbol, market.session()),
+        symbol: session_choice::encode_futures(
+            &named,
+            market.continuous_adjustment(),
+            market.close_basis(),
+        ),
         interval: key.interval,
         depth: key.depth,
     }
@@ -753,9 +758,14 @@ fn construct(symbol: &str, candles: Vec<Kline>, now_ms: i64) -> Vec<Kline> {
 /// crypto market cap, a well-known US share, else Binance's, the chart's default source). A
 /// session the ticker names ([`session_choice`]) is carried with the market.
 fn resolve_symbol(symbol: &str) -> Option<VenueSymbol> {
-    let (symbol, session) = session_choice::split(symbol);
+    let (symbol, session, adjustment, close_basis) = session_choice::split_all(symbol);
     let (source, rest) = venue::resolve(symbol, api_keys::stock_source_looked_up())?;
-    Some(VenueSymbol::new(source, &rest).in_session(session))
+    Some(
+        VenueSymbol::new(source, &rest)
+            .in_session(session)
+            .with_continuous_adjustment(adjustment)
+            .with_close_basis(close_basis),
+    )
 }
 
 /// Compiles `source` and runs it once over every bar (historical phase) with the user's input

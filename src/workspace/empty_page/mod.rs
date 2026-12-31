@@ -1,58 +1,40 @@
-//! The empty page a tab shows before it has a chart, and the slow reads behind it.
+//! The compact New tab launcher behind an empty chart tab, and the cached reads that feed it.
 
-use super::ChartWorkspace;
+#[cfg(test)]
+mod tests;
+
+use super::{ChartWorkspace, WorkspaceAction};
 use crate::host::tradingview::Start;
-use crate::model::watchlist::WatchlistInstrument;
-use crate::service::discovery::trend::TrendLoader;
 use crate::ui::chart::picker_kit::recents;
-use crate::ui::workspace::empty_state::{self, EmptyStateAction, EmptyStateState};
+use crate::ui::workspace::empty_state::{
+    self, EmptyStateAction, EmptyStateState, LauncherTool, OpenTools,
+};
+use crate::ui::workspace::quick_access::Tool;
 use eframe::egui;
-use local_charts_market::venue::search::SearchResult;
 use local_charts_market_core::DataSource;
-use std::sync::Arc;
 use std::time::Duration;
 
-/// The slow inputs of the empty page: the recents setting, every saved layout and whether
-/// Alpaca is configured (a Keychain read). Reloaded when the page first shows and when the
-/// window regains focus, as Swift's `onAppear` and `didBecomeKey` do, so a layout saved in
-/// another tab appears without a read on every repaint.
+/// Cached reads for the New tab launcher (recent markets and saved layouts). Reloaded when the
+/// page first shows, when the window regains focus, or when a hidden tab is brought to the front,
+/// so a layout saved in another tab appears without querying SQLite every frame.
+#[derive(Default)]
 pub(super) struct EmptyPageCache {
     pub(super) data: Option<EmptyPageData>,
     was_focused: bool,
-    /// When the page last drew. A tab behind another in its window is not drawn, so a long gap
-    /// means it was just brought to the front (a frame is requested every 250 ms while it shows).
     last_drawn: Option<std::time::Instant>,
-    /// The tab the person picked, until a chart replaces the page.
     state: EmptyStateState,
-    /// The week of closes behind each tile's sparkline.
-    trends: TrendLoader,
-}
-
-/// Calendar days of closes each tile's sparkline shows.
-const TREND_DAYS: u32 = 7;
-
-impl Default for EmptyPageCache {
-    fn default() -> Self {
-        Self {
-            data: None,
-            was_focused: false,
-            last_drawn: None,
-            state: EmptyStateState::default(),
-            trends: TrendLoader::new(TREND_DAYS, crate::service::glance_klines),
-        }
-    }
 }
 
 impl EmptyPageCache {
-    /// Forgets the slow reads and the picked tab, so the next visit starts from fresh data.
+    /// Forgets cached reads and transient search text so the next visit starts fresh.
     pub(super) fn reset(&mut self) {
         self.data = None;
         self.state = EmptyStateState::default();
     }
 }
 
-/// Longer than the repaint interval, shorter than any deliberate tab switch.
-const EMPTY_PAGE_REVEAL_GAP: Duration = Duration::from_millis(900);
+/// Longer than the workspace heartbeat, shorter than a deliberate tab switch.
+const EMPTY_PAGE_REVEAL_GAP: Duration = Duration::from_millis(1_500);
 
 pub(super) struct EmptyPageData {
     recents: Vec<recents::RecentMarket>,
@@ -71,25 +53,14 @@ fn intervals_of(view: &crate::model::SavedView) -> String {
     if intervals.is_empty() {
         intervals.push(view.timeframe);
     }
-    // Codes joined tight: a tile is narrow, and a worded list of four is cut off in it.
     let labels: Vec<String> = intervals.iter().map(|each| each.label()).collect();
     labels.join("/")
 }
 
 impl ChartWorkspace {
-    /// Both the shared desktop and personal desktop display the stock-launch choice.
-    /// Only the private profile auto-opens a broker workspace on a first launch.
-    pub(super) fn stock_start_page(&self) -> bool {
-        crate::paths::PERSONAL && !self.studies.start.classic
-    }
-
-    /// An empty tab: a search launcher and, in tabs, shortcuts back into recent markets,
-    /// favorites and saved layouts, or starting points.
+    /// Draws the compact New tab launcher: symbol search, recent shortcuts (when present), saved
+    /// layouts, available tools, and calm secondary setup/settings actions.
     pub(super) fn show_empty_state(&mut self, ui: &mut egui::Ui) {
-        if self.stock_start_page() {
-            self.show_stock_start(ui);
-            return;
-        }
         let ctx = ui.ctx().clone();
         let focused = ui.input(|input| input.viewport().focused.unwrap_or(false));
         let revealed = self
@@ -104,90 +75,88 @@ impl ChartWorkspace {
             _ => self.load_empty_page(),
         };
 
-        // Favorites are in memory and follow the sidebar live.
-        let favorites_list: Vec<WatchlistInstrument> = self
-            .watchlist
-            .lock()
-            .map(|store| {
-                let id = store.favorites();
-                store
-                    .lists()
-                    .iter()
-                    .find(|list| list.id == id)
-                    .map(|list| list.instruments().cloned().collect())
-                    .unwrap_or_default()
-            })
-            .unwrap_or_default();
-        let hidden_favorites = favorites_list.len().saturating_sub(empty_state::ITEM_LIMIT);
-        let favorites: Vec<WatchlistInstrument> = favorites_list
-            .into_iter()
-            .take(empty_state::ITEM_LIMIT)
-            .collect();
-        let trends = self.empty_page.trends.snapshot();
-        let animation_paused = self
-            .store
-            .lock()
-            .is_ok_and(|store| store.new_tab_animation_paused());
         let input = empty_state::EmptyStateInput {
-            favorites: &favorites,
-            hidden_favorites,
             recents: &page.recents,
             layouts: &page.layouts,
-            trends: &trends,
-            animation_paused,
+            open_tools: OpenTools {
+                watchlist: self.watchlist_pane.is_visible(),
+                screener: self.screener.docked_in(self.id),
+                news: self.news_dock_open,
+                option_chain: self.option_chain_panel.is_some(),
+                alerts: self.alert_dock.is_open(),
+                calendar: self.calendar_panel.is_some(),
+            },
+            single_pane: self.studies.single,
         };
         let output = empty_state::show(ui, &input, &mut self.empty_page.state);
-        let repaint = ctx.clone();
-        self.empty_page
-            .trends
-            .request(&output.wanted, Arc::new(move || repaint.request_repaint()));
         for action in output.actions {
             match action {
                 EmptyStateAction::AddChart => self.open_add_picker(),
-                EmptyStateAction::OpenFavorite(index) => {
-                    self.add_chart_from_instrument(&favorites[index], &ctx);
+                EmptyStateAction::SubmitSearch(query) => {
+                    // The launcher field already processed any paste or final character.
+                    // Do not feed the same events into the symbol picker's new TextEdit.
+                    ui.input_mut(|input| {
+                        input.events.retain(|event| {
+                            !matches!(
+                                event,
+                                egui::Event::Text(_)
+                                    | egui::Event::Paste(_)
+                                    | egui::Event::Ime(egui::ImeEvent::Commit(_))
+                            )
+                        });
+                    });
+                    self.open_typed_picker(&query, true);
+                }
+                EmptyStateAction::SetSinglePane(single) => {
+                    self.studies.single = single;
                 }
                 EmptyStateAction::OpenRecent(index) => {
-                    self.add_from_search(&page.recents[index].result(), &ctx);
-                }
-                EmptyStateAction::OpenLayout(id) => self.request_open_saved_view(id, &ctx),
-                EmptyStateAction::ImportTradingView => {
-                    self.open_tradingview_import(Start::Welcome, &ctx)
-                }
-                EmptyStateAction::OpenSuggestion(source, symbol, display) => {
-                    self.add_from_search(
-                        &SearchResult {
-                            etf: false,
-                            future: None,
-                            symbol: display,
-                            full_symbol: symbol,
-                            source,
-                            price: None,
-                            event: None,
-                            base: None,
-                            quote: None,
-                            names: Default::default(),
-                        },
-                        &ctx,
-                    );
+                    if let Some(recent) = page.recents.get(index) {
+                        self.add_from_search(&recent.result(), &ctx);
+                    }
                 }
                 EmptyStateAction::RemoveRecent(index) => {
-                    page.recents.remove(index);
-                    self.store_recents(&page.recents);
+                    if index < page.recents.len() {
+                        page.recents.remove(index);
+                        self.store_recents(&page.recents);
+                    }
                 }
                 EmptyStateAction::ClearRecents => {
                     page.recents.clear();
                     self.store_recents(&page.recents);
                 }
-                EmptyStateAction::ShowFavorites => self.watchlist_pane.set_visible(true),
-                EmptyStateAction::SetAnimationPaused(paused) => {
-                    if let Ok(store) = self.store.lock()
-                        && let Err(error) = store.set_new_tab_animation_paused(paused)
-                    {
-                        eprintln!("Could not save the animation choice: {error}");
-                    }
+                EmptyStateAction::OpenLayout(id) => self.request_open_saved_view(id, &ctx),
+                EmptyStateAction::OpenTool(tool) => {
+                    let mut out = Vec::new();
+                    let mapped = match tool {
+                        LauncherTool::Watchlist => Tool::Watchlist,
+                        LauncherTool::Screener => Tool::Screener,
+                        LauncherTool::News => Tool::News,
+                        LauncherTool::OptionChain => Tool::OptionChain,
+                        LauncherTool::Alerts => Tool::Alerts,
+                        LauncherTool::Calendar => Tool::Calendar,
+                        LauncherTool::Portfolio => Tool::Portfolio,
+                        LauncherTool::PineStudio => Tool::Scripts,
+                        LauncherTool::Templates => Tool::Templates,
+                    };
+                    self.launch_tool(mapped, &mut out);
+                    self.error_outbox.extend(out);
                     ctx.request_repaint();
                 }
+                EmptyStateAction::OpenSettings => {
+                    self.error_outbox.push(WorkspaceAction::OpenSettings);
+                }
+                EmptyStateAction::OpenMarketData => {
+                    self.error_outbox
+                        .push(WorkspaceAction::OpenStockSettings(DataSource::Yahoo));
+                }
+                EmptyStateAction::OpenSetupAssistant => {
+                    self.error_outbox.push(WorkspaceAction::OpenSetupAssistant);
+                }
+                EmptyStateAction::ImportTradingView => {
+                    self.open_tradingview_import(Start::Welcome, &ctx);
+                }
+                EmptyStateAction::OpenHelp => self.help.open(),
             }
         }
         self.empty_page.data = Some(page);

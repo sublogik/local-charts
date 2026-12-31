@@ -12,13 +12,49 @@ use crate::ui::chart::session_menu::Pick;
 use crate::workspace::undo::Snapshot;
 use local_charts_market_core::VenueSymbol;
 use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::futures::{CloseBasis, ContinuousAdjustment};
 use local_charts_market_core::market::session::SessionMode;
 
 impl Chart {
-    /// Takes up the hours the chart shows at `timeframe`, which a fetch for it asks for.
+    /// Takes up the hours, continuous adjustment, and daily close basis the chart shows at
+    /// `timeframe`, which a fetch for it asks for.
     pub(in crate::workspace) fn show_session_of(&mut self, timeframe: Timeframe) {
         self.shown_session = self.session_at(timeframe);
+        self.shown_continuous_adjustment = self.continuous_adjustment_at();
+        self.shown_close_basis = self.close_basis_at(timeframe);
         self.chart.set_session(self.shown_session);
+        self.chart
+            .set_futures_view(self.shown_continuous_adjustment, self.shown_close_basis);
+    }
+
+    pub(in crate::workspace) fn continuous_adjustment_at(&self) -> ContinuousAdjustment {
+        self.source
+            .continuous_adjustment_shown(&self.symbol, self.continuous_adjustment)
+    }
+
+    pub(in crate::workspace) fn close_basis_at(&self, timeframe: Timeframe) -> CloseBasis {
+        self.source
+            .close_basis_shown(&self.symbol, timeframe, self.close_basis)
+    }
+
+    /// Whether continuous futures as-traded / back-adjusted switching is offered on this chart.
+    pub(in crate::workspace) fn continuous_adjustment_offered(&self) -> Option<ContinuousAdjustment> {
+        (self.is_market()
+            && self.pm_series.is_empty()
+            && self.source.supports_continuous_adjustment(&self.symbol))
+        .then_some(self.continuous_adjustment)
+    }
+
+    /// Whether daily settlement vs. last-trade close switching is offered at `timeframe`.
+    pub(in crate::workspace) fn close_basis_offered(
+        &self,
+        timeframe: Timeframe,
+    ) -> Option<CloseBasis> {
+        (self.is_market()
+            && self.pm_series.is_empty()
+            && !timeframe.is_intraday()
+            && self.source.supports_settlement_close(&self.symbol))
+        .then_some(self.close_basis)
     }
 
     /// The hours the chart is to show at `timeframe`. Dividend-adjusted prices exist for the regular
@@ -78,7 +114,10 @@ impl Chart {
 
     /// What a request for this chart's candles names.
     pub(in crate::workspace) fn venue_symbol(&self) -> VenueSymbol {
-        VenueSymbol::new(self.source, &self.symbol).in_session(self.shown_session)
+        VenueSymbol::new(self.source, &self.symbol)
+            .in_session(self.shown_session)
+            .with_continuous_adjustment(self.shown_continuous_adjustment)
+            .with_close_basis(self.shown_close_basis)
     }
 }
 
@@ -182,17 +221,72 @@ impl ChartWorkspace {
         self.history.record_change(origin, changes);
     }
 
+    pub(crate) fn set_continuous_adjustment(
+        &mut self,
+        chart_id: u64,
+        adjustment: ContinuousAdjustment,
+        ctx: &egui::Context,
+    ) -> bool {
+        let Some(chart) = self
+            .charts
+            .iter_mut()
+            .find(|chart| chart.id == chart_id && chart.continuous_adjustment_offered().is_some())
+        else {
+            return false;
+        };
+        if chart.continuous_adjustment == adjustment {
+            return false;
+        }
+        let before = Snapshot::ContinuousAdjustment(std::mem::replace(
+            &mut chart.continuous_adjustment,
+            adjustment,
+        ));
+        self.history.record_change(chart_id, vec![(chart_id, before)]);
+        self.reload_session(chart_id, ctx);
+        ctx.request_repaint();
+        true
+    }
+
+    pub(crate) fn set_close_basis(
+        &mut self,
+        chart_id: u64,
+        basis: CloseBasis,
+        ctx: &egui::Context,
+    ) -> bool {
+        let shared = self.shared_timeframe;
+        let Some(chart) = self.charts.iter_mut().find(|chart| {
+            chart.id == chart_id
+                && chart
+                    .close_basis_offered(chart.timeframe_in(shared))
+                    .is_some()
+        }) else {
+            return false;
+        };
+        if chart.close_basis == basis {
+            return false;
+        }
+        let before = Snapshot::CloseBasis(std::mem::replace(&mut chart.close_basis, basis));
+        self.history.record_change(chart_id, vec![(chart_id, before)]);
+        self.reload_session(chart_id, ctx);
+        ctx.request_repaint();
+        true
+    }
+
     pub(in crate::workspace) fn reload_session(&mut self, chart_id: u64, ctx: &egui::Context) {
         let shared = self.shared_timeframe;
         let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return;
         };
         let timeframe = chart.timeframe_in(shared);
-        if chart.session_at(timeframe) == chart.shown_session {
+        if chart.session_at(timeframe) == chart.shown_session
+            && chart.continuous_adjustment_at() == chart.shown_continuous_adjustment
+            && chart.close_basis_at(timeframe) == chart.shown_close_basis
+        {
             return;
         }
         chart.last_paper_quote = None;
         chart.drop_rulers();
+        chart.chart.refresh_indicators();
         chart.reload(timeframe, ctx);
         self.replay.rebase_on_new_bars(Some(chart_id));
         self.forget_views(Some(chart_id));

@@ -30,6 +30,11 @@ pub struct Connection {
 pub const MAX_RESERVED_LINES: u8 = 50;
 
 impl Connection {
+    /// Whether the user explicitly saved a custom host, port or line reservation.
+    pub fn is_configured(&self) -> bool {
+        !self.host.trim().is_empty() || self.port.is_some() || self.reserved_lines > 0
+    }
+
     pub fn reserved_lines(&self) -> usize {
         usize::from(self.reserved_lines.min(MAX_RESERVED_LINES))
     }

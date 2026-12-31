@@ -71,6 +71,7 @@ impl SettingsState {
     pub(crate) fn open_section(&mut self, page: SettingsSection) {
         self.search = Search::default();
         self.shortcuts.cancel();
+        self.closing = false;
         self.section = page;
     }
 

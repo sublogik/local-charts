@@ -522,6 +522,7 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn remove_chart(&mut self, chart_id: u64) {
+        self.unwind_managed_for_chart_leave(chart_id);
         self.sync_hub.forget(chart_id);
         self.overlay_hub.forget_chart(chart_id);
         self.script_setups.forget_chart(chart_id);

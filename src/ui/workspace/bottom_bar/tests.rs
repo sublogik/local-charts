@@ -102,6 +102,8 @@ pub(super) fn fixture() -> Snapshot {
             },
             timeline: Some((hours, Arc::new(hours.timeline(NOW)))),
             adjustment: Some(false),
+            continuous_adjustment: None,
+            close_basis: None,
             events: true,
             mode: PriceScaleMode::Regular,
             auto: true,

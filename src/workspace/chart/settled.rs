@@ -201,6 +201,11 @@ impl Chart {
         (self.wait.shown.clone(), waited.filter(|_| busy))
     }
 
+    /// Whether another session currently holds live data (ignoring the UI calm-down window).
+    pub(super) fn feed_taken(&self) -> bool {
+        self.chart.shows_taken() && !self.marks.taken.is_ending()
+    }
+
     /// Marks the chart stale only while its connection has been away for a moment.
     pub(super) fn shows_gap(&mut self, now: Instant) -> bool {
         let gap = self.series_gap_since_ms.is_some()

@@ -1,11 +1,15 @@
 //! What every panel is to the tab that holds it, and the panels there are.
 
+pub(super) mod news;
+pub(crate) mod options;
 mod performance;
 mod screener;
 mod watchlist;
 
 use crate::host::fundamentals::FundamentalsHost;
+use crate::host::news::NewsHost;
 use crate::host::portfolio::card::PortfolioCardEnv;
+use crate::model::news::{Prices, StoryTarget};
 use crate::model::panel::sleep::Kept;
 use crate::model::panel::{Panel, PanelKind};
 use crate::model::watchlist::WatchlistInstrument;
@@ -30,9 +34,11 @@ pub(in crate::workspace) struct Snapshots<'a> {
     pub(in crate::workspace) account: Option<&'a crate::host::account::AccountHost>,
     pub(in crate::workspace) alerts: &'a Arc<[crate::model::alert::PriceAlert]>,
     pub(in crate::workspace) rates: &'a crate::model::alert::FxRates,
-    pub(in crate::workspace) news: Option<&'a crate::host::news::NewsHost>,
+    pub(in crate::workspace) news: Option<&'a NewsHost>,
+    pub(in crate::workspace) news_prices: Option<&'a Prices>,
     pub(in crate::workspace) replaying: bool,
     pub(in crate::workspace) charts: &'a [crate::workspace::chart::Chart],
+    pub(in crate::workspace) shared_timeframe: local_charts_market_core::Timeframe,
     /// The app's own screener, for the averages the watchlist's stock card shares with it.
     pub(in crate::workspace) screener: &'a Screener,
     pub(in crate::workspace) fundamentals: Option<&'a FundamentalsHost>,
@@ -60,10 +66,18 @@ pub(super) struct Wants {
 pub(in crate::workspace) enum PanelAction {
     /// The person went to a market: it goes to whatever the slot is linked to.
     Open(WatchlistInstrument),
+    /// Load a market directly into a specific chart cell in this workspace (e.g. Option Chain
+    /// row context menu `Open in chart ▸`).
+    OpenInChart {
+        chart_id: u64,
+        item: WatchlistInstrument,
+    },
     /// The same, in a chart tab of its own.
     OpenInNewTab(WatchlistInstrument),
     /// The same, as one more chart of the layout.
     AddChart(WatchlistInstrument),
+    /// Add a market (such as an option contract) to the Favorites watchlist.
+    AddToWatchlist(WatchlistInstrument),
     /// Edits of the lists.
     Lists(Vec<WatchlistAction>),
     /// A choice to keep with the layout.
@@ -72,6 +86,7 @@ pub(in crate::workspace) enum PanelAction {
         value: Value,
     },
     SecSettings,
+    FinnhubSettings,
     /// Something to tell the person, and whether it is a failure.
     Say(String, bool),
 }
@@ -107,6 +122,14 @@ pub(super) trait PanelView: Send {
     fn lists(&mut self) -> Option<&mut WatchlistPane> {
         None
     }
+    /// Keeps an embedded News panel's page alive on `NewsHost` (and sleeps it while hidden).
+    fn keep_news(&mut self, _host: &NewsHost, _now_ms: i64, _visible: bool) -> Option<u64> {
+        None
+    }
+    /// Opens a headline clicked elsewhere in this embedded News panel, if its page matches.
+    fn read_news(&mut self, _target: &StoryTarget) -> bool {
+        false
+    }
 }
 
 /// The view of a panel, or `None` for a kind this version cannot draw.
@@ -123,16 +146,19 @@ pub(super) fn open(
             Arc::clone(watchlist),
         ))),
         PanelKind::Performance => Some(Box::new(performance::PerformancePanel::new(panel))),
+        PanelKind::News => Some(Box::new(news::NewsPanel::new(panel))),
+        PanelKind::OptionChain => Some(Box::new(options::OptionChainPanel::new(
+            panel,
+            store.clone(),
+        ))),
         PanelKind::Positions
         | PanelKind::Orders
         | PanelKind::Trades
         | PanelKind::Balances
         | PanelKind::OrderTicket
-        | PanelKind::OptionChain
         | PanelKind::BookTrader
         | PanelKind::Depth
         | PanelKind::TimeAndSales
-        | PanelKind::News
         | PanelKind::Futures
         | PanelKind::Unknown(_) => None,
     }

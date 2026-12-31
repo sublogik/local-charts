@@ -43,7 +43,9 @@ impl Chart {
             && self.last_fetch < since
         {
             if !matches!(self.reload, Some(Reload::Manual(_))) {
-                self.answer_lost(Instant::now());
+                let now = Instant::now();
+                self.answer_lost(now);
+                self.timing.restart(now);
                 self.request_reload(Reload::Restored(since));
             }
             // No cached price or delayed pre-reconnect answer can bridge
@@ -172,7 +174,15 @@ impl ChartWorkspace {
 
     fn update_live_feeds(&mut self, ctx: &egui::Context) {
         for listing in service::candle_stream_listings() {
-            self.update_listing_feeds(listing, ctx);
+            let active = self.live_feeds.keys().any(|(of, _)| *of == listing)
+                || self
+                    .charts
+                    .iter()
+                    .any(|c| c.is_market() && !c.resting && c.source == listing.source)
+                || self.overlay_hub.streamed(listing).next().is_some();
+            if active {
+                self.update_listing_feeds(listing, ctx);
+            }
         }
     }
 
@@ -512,7 +522,7 @@ fn counts_in_candle(market: &str, timeframe: Timeframe, shown: SessionMode, at_m
 }
 
 impl Chart {
-    fn follow_gateway(
+    pub(super) fn follow_gateway(
         &mut self,
         market: &str,
         timeframe: Timeframe,
@@ -520,6 +530,17 @@ impl Chart {
         now_ms: i64,
     ) {
         self.show_feed_marks(market, feed.delayed, feed.taken, Instant::now());
+        if self.series_gap_since_ms.is_some()
+            || matches!(
+                self.partial,
+                Some(
+                    crate::service::metatrader::Opening::Kept
+                        | crate::service::metatrader::Opening::DaySession
+                )
+            )
+        {
+            return;
+        }
         let continuous = ibkr_listing::parse(market)
             .is_some_and(|listing| listing.kind == ibkr_listing::Kind::ContinuousFuture);
         let holds = if continuous {
@@ -529,6 +550,7 @@ impl Chart {
         };
         let Some(live) = feed.price.filter(|live| {
             self.data_timeframe == Some(timeframe)
+                && !(!timeframe.is_intraday() && self.shown_close_basis.is_settlement())
                 && (0..holds).contains(&now_ms.saturating_sub(live.at_ms))
                 && counts_in_candle(market, timeframe, self.shown_session, live.at_ms)
         }) else {

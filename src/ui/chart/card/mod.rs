@@ -127,11 +127,13 @@ pub struct ChartCardAction {
     pub status_menu: Option<Pos2>,
     /// The heading's overflow button opens actions directly on the clicked listing.
     pub symbol_menu: Option<Pos2>,
+    /// A pick from a multi-cell chart card's corner "Slot options" menu.
+    pub slot_pick: Option<crate::ui::panel::bar::CellPick>,
 }
 
 pub struct WatchlistMembership {
     pub id: u64,
-    pub name: String,
+    pub name: Arc<str>,
     pub contains_market: bool,
 }
 
@@ -415,6 +417,9 @@ pub struct ChartCard {
     top_inset: f32,
     /// The header offers to remove the card: it is not the only one in its grid.
     beside_others: bool,
+    /// When set on a multi-cell grid card without a slot bar, draws a corner slot-options button
+    /// offering panel switching and combining with adjacent cells: `(horizontal, valid_directions)`.
+    slot_menu: Option<(bool, Vec<crate::model::panel::slot::SpanDirection>)>,
     /// Pine Studio's preview: its header has nothing that acts on a workspace (no drag handle, no
     /// watchlist star), and its market title opens the market picker.
     preview: bool,
@@ -494,6 +499,15 @@ pub struct ChartCard {
     pub paper: PaperCardState,
     /// Live trading at a broker: the header pills and the lines of working orders.
     pub live: crate::ui::broker::chart_trading::BrokerCardState,
+    /// Read-only broker positions (e.g. Interactive Brokers) shown on this chart.
+    /// Never persisted, never drawn in shared snapshots, and never editable.
+    broker_positions: Vec<crate::model::chart::position::ChartPosition>,
+    /// Whether Privacy mode masks position sizes and money amounts on this chart.
+    privacy_mode: bool,
+    /// Whether this chart sits in a linked multi-chart grid (for default Compact vs Marker only).
+    position_linked_grid: bool,
+    /// Whether this chart is the active/focused chart in its grid.
+    position_is_focused: bool,
     /// The Pine scripts applied to this chart, in order. Overlay scripts draw over the candles;
     /// the others share a pane under them.
     instances: Vec<PineInstance>,
@@ -661,6 +675,8 @@ pub struct ChartCard {
     /// The hours the candles drawn cover, which the workspace sets with each fetch, and the ones
     /// picked from the corner menu since it last took them.
     session: SessionMode,
+    continuous_adjustment: local_charts_market_core::ContinuousAdjustment,
+    close_basis: local_charts_market_core::CloseBasis,
     session_request: Option<session_menu::Pick>,
     multiple_sessions: bool,
     dividends_requested: bool,
@@ -694,6 +710,7 @@ impl Default for ChartCard {
             bar_change: Default::default(),
             top_inset: 0.0,
             beside_others: false,
+            slot_menu: None,
             preview: false,
             readouts_bottom: Default::default(),
             header_wraps: Default::default(),
@@ -732,6 +749,10 @@ impl Default for ChartCard {
             layer: DrawingLayer::default(),
             paper: PaperCardState::default(),
             live: Default::default(),
+            broker_positions: Vec::new(),
+            privacy_mode: false,
+            position_linked_grid: false,
+            position_is_focused: true,
             instances: Vec::new(),
             preview_inputs: HashMap::new(),
             pine: ChartRuns::default(),
@@ -813,6 +834,8 @@ impl Default for ChartCard {
             alert_edit: None,
             scale_menu: true,
             session: SessionMode::Regular,
+            continuous_adjustment: local_charts_market_core::ContinuousAdjustment::AsTraded,
+            close_basis: local_charts_market_core::CloseBasis::LastTrade,
             session_request: None,
             multiple_sessions: false,
             dividends_requested: false,
@@ -908,6 +931,16 @@ impl ChartCard {
         self.session = session;
     }
 
+    /// Continuous futures adjustment and daily close basis shown on this chart.
+    pub fn set_futures_view(
+        &mut self,
+        adjustment: local_charts_market_core::ContinuousAdjustment,
+        close_basis: local_charts_market_core::CloseBasis,
+    ) {
+        self.continuous_adjustment = adjustment;
+        self.close_basis = close_basis;
+    }
+
     pub fn set_multiple_sessions(&mut self, multiple: bool) {
         self.multiple_sessions = multiple;
     }
@@ -960,6 +993,73 @@ impl ChartCard {
 
     pub fn set_scale_inverted(&mut self, inverted: bool) {
         self.scale_inverted = inverted;
+    }
+
+    /// Sets read-only broker positions (e.g. IBKR) for this chart. Never editable and never
+    /// painted into shared snapshots.
+    pub fn set_broker_positions(
+        &mut self,
+        positions: Vec<crate::model::chart::position::ChartPosition>,
+    ) {
+        self.broker_positions = positions;
+    }
+
+    pub fn broker_positions(&self) -> &[crate::model::chart::position::ChartPosition] {
+        &self.broker_positions
+    }
+
+    /// Enables or disables Privacy mode masking for position labels and tooltips on this chart.
+    pub fn set_privacy_mode(&mut self, privacy: bool) {
+        self.privacy_mode = privacy;
+    }
+
+    pub fn privacy_mode(&self) -> bool {
+        self.privacy_mode
+    }
+
+    #[cfg(test)]
+    pub(in crate::ui) fn axis_width(&self) -> f32 {
+        self.axis_width
+    }
+
+    /// Updates linked-grid focus context used to resolve unset (`None`) position display modes:
+    /// Compact on the active chart, Marker only on the other charts in a linked grid.
+    pub fn set_position_grid_state(&mut self, linked_grid: bool, is_focused: bool) {
+        self.position_linked_grid = linked_grid;
+        self.position_is_focused = is_focused;
+    }
+
+    /// Resolves the effective position display mode for this chart, preserving explicit choices.
+    pub fn effective_position_mode(&self) -> crate::model::chart::position::PositionDisplayMode {
+        crate::model::chart::position::resolve_display_mode(
+            self.appearance.canvas.position_display,
+            self.position_linked_grid,
+            self.position_is_focused,
+        )
+    }
+
+    /// Builds the unified position list for rendering: Paper positions (when `paper.show_markers`
+    /// is on) plus read-only broker positions (when `include_broker` is true). Also returns the
+    /// indices of Paper working orders consumed as confirmed stop/target levels.
+    pub(in crate::ui) fn chart_positions(
+        &self,
+        include_broker: bool,
+    ) -> (Vec<crate::model::chart::position::ChartPosition>, Vec<usize>) {
+        let (mut all, consumed) = if self.paper.show_markers && !self.paper.positions.is_empty() {
+            crate::ui::chart::positions::from_paper(
+                &self.paper.positions,
+                &self.paper.orders,
+                self.paper.currency,
+                &self.paper.quote_stale,
+                &self.paper.last_prices,
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        if include_broker {
+            all.extend(self.broker_positions.iter().cloned());
+        }
+        (all, consumed)
     }
 
     pub fn set_countdown(&mut self, countdown: Option<Countdown>) {
@@ -1189,7 +1289,14 @@ impl ChartCard {
         symbol: &str,
         source: DataSource,
     ) -> local_charts_pine::compiler::program::SymbolInfo {
-        body::symbol_info(symbol, source, ChartType::Candles, SessionMode::Regular)
+        body::symbol_info(
+            symbol,
+            source,
+            ChartType::Candles,
+            SessionMode::Regular,
+            local_charts_market_core::ContinuousAdjustment::AsTraded,
+            local_charts_market_core::CloseBasis::LastTrade,
+        )
     }
 
     /// How the chart builds its bars for `source`: the construction of a price-based type, `None`

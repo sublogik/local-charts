@@ -11,7 +11,8 @@ mod home;
 mod link;
 mod moving;
 mod rest;
-mod view;
+mod span;
+pub(in crate::workspace) mod view;
 
 pub(in crate::workspace) use change::SlotChange;
 pub(in crate::workspace) use draw::SlotAsk;
@@ -315,8 +316,13 @@ impl ChartWorkspace {
 
     /// Whether the tab shows charts, and so their toolbar, tools and sidebars. A panel in a tab of
     /// its own has none of them.
-    pub(super) fn shows_chart_tools(&self) -> bool {
+    pub(crate) fn shows_chart_tools(&self) -> bool {
         !self.panels.alone || !self.charts.is_empty()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_alone_for_test(&mut self) {
+        self.panels.alone = true;
     }
 
     /// The first panel of the tab, for its icon in the tab strip when it has no chart.
@@ -346,7 +352,38 @@ impl ChartWorkspace {
     fn panel(&self, id: u64) -> Option<&Panel> {
         self.panels.slots.panels().find(|panel| panel.id == id)
     }
+
+    /// Keeps embedded grid `PanelKind::News` panels in sync with [`NewsHost`], putting hidden or
+    /// occluded ones to sleep and returning the open `NewsHost` page ids held by this tab.
+    pub fn keep_news(
+        &mut self,
+        host: &crate::host::news::NewsHost,
+        now_ms: i64,
+        tab_visible: bool,
+    ) -> Vec<u64> {
+        let mut open = Vec::new();
+        for (&content_id, seat) in &mut self.panels.seats {
+            let visible = tab_visible && !self.panels.slots.is_behind(content_id);
+            if let Some(page_id) = seat.view.keep_news(host, now_ms, visible) {
+                open.push(page_id);
+            }
+        }
+        open
+    }
+
+    /// Delivers a headline click from elsewhere to a matching embedded `PanelKind::News` panel.
+    pub fn read_news(&mut self, target: &crate::model::news::StoryTarget) -> bool {
+        for (&content_id, seat) in &mut self.panels.seats {
+            if seat.view.read_news(target) {
+                self.panels.slots.bring_forward(content_id);
+                return true;
+            }
+        }
+        false
+    }
 }
 
+#[cfg(test)]
+mod options_tests;
 #[cfg(test)]
 mod tests;

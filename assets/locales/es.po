@@ -3522,7 +3522,6 @@ msgstr "Círculo"
 
 #: src/ui/chart/picker_kit/widgets.rs src/ui/chart/session_stats_view/mod.rs
 #: src/ui/portfolio/transactions.rs src/ui/settings/brokers.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Clear"
 msgstr "Borrar"
 
@@ -6594,7 +6593,6 @@ msgid "Favorite {name}"
 msgstr "Favorito: {name}"
 
 #: src/pine_studio/library/picker.rs src/ui/chart/indicator_picker/sections.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Favorites"
 msgstr "Favoritos"
 
@@ -7239,19 +7237,6 @@ msgstr "Compara impulso, rango y fuerza de tendencia con RSI, ATR y ADX de 14 pe
 msgid "The channel marks the previous 20 bars’ high and low. The current bar is excluded."
 msgstr "El canal marca el máximo y el mínimo de las 20 barras anteriores. Se excluye la barra actual."
 
-#: src/ui/workspace/stock_start.rs
-msgid "Open a stock chart"
-msgstr "Abrir un gráfico de acciones"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Enter one stock symbol, such as SPY or BRK.B."
-msgstr "Escribe un símbolo, como SPY o BRK.B."
-
-#: src/ui/workspace/stock_start.rs
-msgid "Choose a stock feed"
-msgstr "Elige la fuente de cotizaciones"
-
-#: src/ui/workspace/stock_start.rs
 msgid "All markets"
 msgstr "Todos los mercados"
 
@@ -7306,10 +7291,6 @@ msgstr "Local Charts no nos envía datos. Las claves se guardan en este disposit
 #: src/ui/settings/equity_access.rs
 msgid "App key + secret + sign-in"
 msgstr "Clave de app + secreto + acceso"
-
-#: src/ui/settings/equity_access.rs
-msgid "Key ID + secret"
-msgstr "ID de clave + secreto"
 
 #: src/ui/settings/equity_access.rs
 msgid "Register as an Individual Developer and request access to Trader API – Individual."
@@ -9498,7 +9479,7 @@ msgstr "Diseño: {help}"
 msgid "Layout: {name}"
 msgstr "Diseño: {name}"
 
-#: src/ui/workspace/empty_state/tabs.rs src/ui/workspace/toolbar.rs
+#: src/ui/workspace/toolbar.rs
 msgid "Layouts"
 msgstr "Diseños"
 
@@ -10317,10 +10298,6 @@ msgstr "Valor de mercado no disponible · {error}"
 #: src/ui/chart/settings/compare.rs
 msgid "Markets on the chart's scale are drawn from where the chart starts, so their prices only line up as a change. Read them on a relative axis:"
 msgstr "Los mercados en la escala del gráfico se dibujan desde donde empieza el gráfico, así que sus precios solo coinciden como variación. Léelos en un eje relativo:"
-
-#: src/ui/workspace/empty_state/tabs.rs
-msgid "Markets you open will show up here."
-msgstr "Los mercados que abras aparecerán aquí."
 
 #: src/model/pine/bundled/mod.rs
 msgid "Marks swing highs and lows confirmed by the bars on each side."
@@ -12635,14 +12612,6 @@ msgstr "Pausar (Shift–Flecha abajo)"
 msgid "Pause a price alert"
 msgstr "Pausar una alerta de precio"
 
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Pause animation"
-msgstr "Pausar animación"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Play animation"
-msgstr "Reproducir animación"
-
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr "Pausar en la siguiente instrucción"
@@ -13709,7 +13678,6 @@ msgstr "Reconstruido a partir de sus dibujos"
 
 #: src/pine_studio/preview/market_picker.rs src/ui/chart/picker_kit/widgets.rs
 #: src/ui/chart/symbol_picker/mod.rs src/ui/kit/color_picker/mod.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Recent"
 msgstr "Recientes"
 
@@ -13970,7 +13938,7 @@ msgstr "Quitar del gráfico"
 msgid "Remove from Favorites"
 msgstr "Quitar de favoritos"
 
-#: src/ui/chart/picker_kit/widgets.rs src/ui/workspace/empty_state/tabs.rs
+#: src/ui/chart/picker_kit/widgets.rs
 msgid "Remove from Recent"
 msgstr "Quitar de recientes"
 
@@ -14825,7 +14793,6 @@ msgstr "Guardar cambios"
 msgid "Save Layout"
 msgstr "Guardar diseño"
 
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Save a layout from the layout menu and it will show up here."
 msgstr "Guarda un diseño desde el menú de diseños y aparecerá aquí."
 
@@ -15076,10 +15043,6 @@ msgstr "Buscar"
 msgid "Search Failed"
 msgstr "Error en la búsqueda"
 
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search a market, or pick up where you left off."
-msgstr "Busca un mercado o retoma donde lo dejaste."
-
 #: src/ui/portfolio/empty.rs
 msgid "Search and filter by asset, type or date."
 msgstr "Busca y filtra por activo, tipo o fecha."
@@ -15103,14 +15066,6 @@ msgstr "Buscar tipos de gráfico"
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Search colors"
 msgstr "Buscar colores"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search crypto, stocks and prediction markets."
-msgstr "Busca cripto, acciones y mercados de predicción."
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search crypto, stocks, prediction markets…"
-msgstr "Buscar cripto, acciones, mercados de predicción…"
 
 #: src/ui/settings/pine_studio/font_picker/mod.rs
 msgid "Search fonts"
@@ -15658,10 +15613,6 @@ msgstr "Mostrar detalles, {caption}"
 msgid "Show earlier themes"
 msgstr "Mostrar temas anteriores"
 
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "Show every favorite in the watchlist"
-msgstr "Mostrar todos los favoritos en la lista de seguimiento"
-
 #: src/platform.rs
 msgid "Show in Explorer"
 msgstr "Mostrar en el Explorador"
@@ -16150,10 +16101,6 @@ msgstr "Desviaciones estándar respecto a la línea; negativas por debajo."
 msgid "Star"
 msgstr "Estrella"
 
-#: src/ui/workspace/empty_state/tabs.rs
-msgid "Star a market in the watchlist and it will show up here."
-msgstr "Marca con una estrella un mercado en la lista de seguimiento y aparecerá aquí."
-
 #: src/ui/drawing/properties/coordinates.rs src/ui/drawing/properties/style.rs
 #: src/ui/replay/bar.rs
 msgid "Start"
@@ -16175,10 +16122,6 @@ msgstr "Empezar a sincronizar"
 #: src/ui/settings/brokers.rs
 msgid "Start a market buy as an amount to spend"
 msgstr "Iniciar una compra a mercado como importe a gastar"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Start a new chart"
-msgstr "Inicia un gráfico nuevo"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Start bar"
@@ -16539,7 +16482,6 @@ msgid "Suggestion list"
 msgstr "Lista de sugerencias"
 
 #: src/model/editor_theme/roles.rs src/ui/portfolio/asset_picker.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Suggestions"
 msgstr "Sugerencias"
 
@@ -21292,12 +21234,6 @@ msgstr[1] "hace {count} meses"
 msgid "{count} more"
 msgstr "{count} más"
 
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "{count} more favorite"
-msgid_plural "{count} more favorites"
-msgstr[0] "{count} favorito más"
-msgstr[1] "{count} favoritos más"
-
 #: src/ui/trade/order_sheet/open_orders.rs
 msgid "{count} more in the orders panel"
 msgid_plural "{count} more in the orders panel"
@@ -21738,10 +21674,6 @@ msgstr "{from}–{to} de {total}"
 #: src/ui/settings/data_sources/sheet.rs
 msgid "{good} of {total} sample rows read"
 msgstr "{good} de {total} filas de muestra leídas"
-
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "{hidden} more"
-msgstr "{hidden} más"
 
 #: src/ui/settings/snapshots.rs
 msgid "{host} needs setting up"
@@ -28901,14 +28833,6 @@ msgstr "Incluye la apariencia, los ajustes de los gráficos, los atajos de tecla
 msgid "Open calendar"
 msgstr "Abrir calendario"
 
-#: src/ui/workspace/stock_start.rs
-msgid "Broker or API key"
-msgstr "Bróker o clave API"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Email only"
-msgstr "Solo correo"
-
 #: src/ui/workspace/screener/screens.rs
 msgid "Export screen"
 msgstr "Exportar filtro"
@@ -30986,11 +30910,6 @@ msgstr "Elegir la pestaña de gráfico en la que se abre un resultado"
 msgid "Copy ticker"
 msgstr "Copiar ticker"
 
-#: src/ui/workspace/screener/controls/place.rs
-#: src/ui/workspace/screener/controls/place_tests.rs
-msgid "Dock the screener at the right of a chart tab"
-msgstr "Acoplar el filtro de acciones a la derecha de una pestaña de gráfico"
-
 #: src/workspace/screener/dock.rs
 msgid "Drag to resize. Double-click for the usual width."
 msgstr "Arrastra para cambiar el ancho. Haz doble clic para volver al ancho habitual."
@@ -31023,11 +30942,6 @@ msgstr "Nueva pestaña de gráfico"
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Open in a separate window"
 msgstr "Abrir en una ventana aparte"
-
-#: src/ui/workspace/screener/controls/place.rs
-#: src/ui/workspace/screener/controls/place_tests.rs
-msgid "Open in chart tab"
-msgstr "Abrir en un gráfico"
 
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Open in its own tab"
@@ -36195,3 +36109,541 @@ msgstr "¿Sustituir la cabecera de empresa de todas las listas?"
 #: src/ui/watchlist/sidebar/editor.rs
 msgid "Company header"
 msgstr "Cabecera de empresa"
+
+msgid "Available tools"
+msgstr "Herramientas disponibles"
+
+msgid "Enter a symbol, company name, or provider prefix."
+msgstr "Introduce un símbolo, nombre de empresa o prefijo de proveedor."
+
+msgid "Both right-hand slots"
+msgstr "Ambos espacios de la derecha"
+
+msgid "Close and restore original charts"
+msgstr "Cerrar y restaurar gráficos originales"
+
+msgid "Combine slots"
+msgstr "Combinar espacios"
+
+msgid "Combine with column to the left"
+msgstr "Combinar con la columna de la izquierda"
+
+msgid "Combine with column to the right"
+msgstr "Combinar con la columna de la derecha"
+
+msgid "Combine with row above"
+msgstr "Combinar con la fila superior"
+
+msgid "Combine with row below"
+msgstr "Combinar con la fila inferior"
+
+msgid "Combine with slot above"
+msgstr "Combinar con el espacio superior"
+
+msgid "Combine with slot below"
+msgstr "Combinar con el espacio inferior"
+
+msgid "Combine with slot to the left"
+msgstr "Combinar con el espacio de la izquierda"
+
+msgid "Combine with slot to the right"
+msgstr "Combinar con el espacio de la derecha"
+
+msgid "News is unavailable here."
+msgstr "Noticias no está disponible aquí."
+
+msgid "Open News in grid"
+msgstr "Abrir Noticias en la cuadrícula"
+
+msgid "Open panel in this slot"
+msgstr "Abrir panel en este espacio"
+
+msgid "Restore original charts"
+msgstr "Restaurar gráficos originales"
+
+msgid "Right-hand slots"
+msgstr "Espacios de la derecha"
+
+msgid "Slot options"
+msgstr "Opciones del espacio"
+
+msgid "Slot options: {symbol}"
+msgstr "Opciones del espacio: {symbol}"
+
+msgid "Split back into original slots"
+msgstr "Dividir de nuevo en los espacios originales"
+
+msgid "Switch to Chart"
+msgstr "Cambiar a gráfico"
+
+msgid "Top-right slot"
+msgstr "Espacio superior derecho"
+
+msgid "12m"
+msgstr "12m"
+
+msgid "All items (headline)"
+msgstr "Índice general"
+
+msgid "Average hourly earnings"
+msgstr "Ingresos medios por hora"
+
+msgid "Average weekly hours"
+msgstr "Horas semanales medias"
+
+msgid "BLS public API daily limit reached. Try again later."
+msgstr "Se alcanzó el límite diario de la API pública del BLS. Inténtalo más tarde."
+
+msgid "Back to calendar"
+msgstr "Volver al calendario"
+
+msgid "CPI"
+msgstr "CPI"
+
+msgid "CPI breakdown"
+msgstr "Desglose del CPI"
+
+msgid "Click to view BLS breakdown"
+msgstr "Pulsa para ver el desglose del BLS"
+
+msgid "Core (ex food & energy)"
+msgstr "Subyacente (sin alimentos ni energía)"
+
+msgid "Core (ex food, energy & trade)"
+msgstr "Subyacente (sin alimentos, energía ni comercio)"
+
+msgid "Could not load BLS breakdown."
+msgstr "No se pudo cargar el desglose del BLS."
+
+msgid "Daily limit reached"
+msgstr "Límite diario alcanzado"
+
+msgid "Employment breakdown"
+msgstr "Desglose de empleo"
+
+msgid "Final demand"
+msgstr "Demanda final"
+
+msgid "Final demand energy"
+msgstr "Energía de demanda final"
+
+msgid "Final demand goods"
+msgstr "Bienes de demanda final"
+
+msgid "Final demand services"
+msgstr "Servicios de demanda final"
+
+msgid "Food"
+msgstr "Alimentos"
+
+msgid "Hires"
+msgstr "Contrataciones"
+
+msgid "JOLTS"
+msgstr "JOLTS"
+
+msgid "JOLTS breakdown"
+msgstr "Desglose de JOLTS"
+
+msgid "Job openings"
+msgstr "Ofertas de empleo"
+
+msgid "Job openings rate"
+msgstr "Tasa de ofertas de empleo"
+
+msgid "Labor force participation"
+msgstr "Participación laboral"
+
+msgid "Latest: {latest} · MoM: {mom} · YoY: {yoy}"
+msgstr "Último: {latest} · Mensual: {mom} · Interanual: {yoy}"
+
+msgid "Layoffs & discharges"
+msgstr "Despidos y ceses"
+
+msgid "Leisure & hospitality"
+msgstr "Ocio y hostelería"
+
+msgid "Loading BLS breakdown…"
+msgstr "Cargando desglose del BLS…"
+
+msgid "Manufacturing"
+msgstr "Manufacturas"
+
+msgid "Medical care"
+msgstr "Atención médica"
+
+msgid "MoM"
+msgstr "m/m"
+
+msgid "Monthly U.S. release"
+msgstr "Publicación mensual de EE. UU."
+
+msgid "New vehicles"
+msgstr "Vehículos nuevos"
+
+msgid "No BLS data available for this replay date."
+msgstr "No hay datos del BLS disponibles para esta fecha de repetición."
+
+msgid "Owners' equivalent rent"
+msgstr "Alquiler equivalente de propietarios"
+
+msgid "PPI"
+msgstr "PPI"
+
+msgid "PPI breakdown"
+msgstr "Desglose del PPI"
+
+msgid "Quits rate"
+msgstr "Tasa de renuncias"
+
+msgid "Refresh breakdown"
+msgstr "Actualizar desglose"
+
+msgid "Refresh failed"
+msgstr "Error al actualizar"
+
+msgid "Rent of primary residence"
+msgstr "Alquiler de vivienda habitual"
+
+msgid "Services (ex energy)"
+msgstr "Servicios (sin energía)"
+
+msgid "Shelter"
+msgstr "Vivienda"
+
+msgid "Source: U.S. Bureau of Labor Statistics (public domain)"
+msgstr "Fuente: U.S. Bureau of Labor Statistics (dominio público)"
+
+msgid "Total nonfarm payrolls"
+msgstr "Nóminas no agrícolas totales"
+
+msgid "Total private"
+msgstr "Sector privado total"
+
+msgid "Trade services"
+msgstr "Servicios comerciales"
+
+msgid "Underemployment (U-6)"
+msgstr "Subempleo (U-6)"
+
+msgid "Unemployment rate (U-3)"
+msgstr "Tasa de desempleo (U-3)"
+
+msgid "Used cars & trucks"
+msgstr "Coches y camiones usados"
+
+msgid "YoY"
+msgstr "a/a"
+
+msgid "{period} · Replay"
+msgstr "{period} · Repetición"
+
+msgid "Government"
+msgstr "Sector público"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "A subtle horizontal line at the average entry price in Compact mode."
+msgstr "Una línea horizontal sutil en el precio medio de entrada en modo Compacto."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply position display"
+msgstr "Aplicar visualización de posiciones"
+
+#: src/ui/chart/positions/layout.rs
+msgid "Avg"
+msgstr "Med."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Choose charts in this layout to use this position display mode."
+msgstr "Elige los gráficos de este diseño que usarán este modo de visualización de posiciones."
+
+#: src/ui/chart/settings/canvas.rs
+msgid "How open positions appear on this chart. Saved with the layout."
+msgstr "Cómo se muestran las posiciones abiertas en este gráfico. Se guarda con el diseño."
+
+#: src/ui/chart/positions/layout.rs
+msgid "IBKR Paper · Read-only"
+msgstr "IBKR Paper · Solo lectura"
+
+#: src/ui/chart/positions/layout.rs
+msgid "IBKR · Read-only"
+msgstr "IBKR · Solo lectura"
+
+#: src/model/chart/position/mod.rs
+msgid "Marker only"
+msgstr "Solo marcador"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position at {price}"
+msgstr "Posición en {price}"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Position entry guide"
+msgstr "Guía de entrada de posición"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position marker at {price}"
+msgstr "Marcador de posición en {price}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position marker {size} at {price}"
+msgstr "Marcador de posición {size} en {price}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position {size} at {price}, {pnl}"
+msgstr "Posición {size} en {price}, {pnl}"
+
+#: src/model/chart/position/mod.rs
+msgid "Stale quote"
+msgstr "Cotización desactualizada"
+
+#: src/model/chart/position/mod.rs
+msgid "{count} tick"
+msgid_plural "{count} ticks"
+msgstr[0] "{count} tick"
+msgstr[1] "{count} ticks"
+
+#: src/ui/chart/positions/mod.rs
+msgid "{role} at {price}"
+msgstr "{role} en {price}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "{role} {size} at {price}, {pnl}"
+msgstr "{role} {size} en {price}, {pnl}"
+
+#: src/model/chart/position/mod.rs
+msgid "{ticks} ticks"
+msgstr "{ticks} ticks"
+
+#: src/model/chart/position/mod.rs
+msgctxt "position display"
+msgid "Compact"
+msgstr "Compacto"
+
+msgid "Back-adjusted"
+msgstr "Ajustado hacia atrás"
+
+msgctxt "as-traded futures badge"
+msgid "RAW"
+msgstr "RAW"
+
+msgctxt "back-adjusted futures badge"
+msgid "B-ADJ"
+msgstr "B-ADJ"
+
+msgid "Last trade"
+msgstr "Última operación"
+
+msgctxt "last-trade daily close badge"
+msgid "LAST"
+msgstr "LAST"
+
+msgctxt "settlement daily close badge"
+msgid "SET"
+msgstr "SET"
+
+msgid "Continuous contract"
+msgstr "Contrato continuo"
+
+msgid "Daily close"
+msgstr "Cierre diario"
+
+msgid "Back-adjusted across contract rolls"
+msgstr "Ajustado hacia atrás en cada cambio de vencimiento"
+
+msgid "Daily bars closed on official exchange settlement"
+msgstr "Barras diarias cerradas con la liquidación oficial"
+
+msgid "Use unadjusted front-contract prices with rollover gaps visible."
+msgstr "Usar precios sin ajustar del contrato más próximo con los huecos de vencimiento visibles."
+
+msgid "Adjust historical contracts by the roll spread so prices and indicators stay continuous across rolls."
+msgstr "Ajustar los contratos históricos por la diferencia de vencimiento para que los precios e indicadores sean continuos."
+
+msgid "Close daily bars on the last trade of the session."
+msgstr "Cerrar las barras diarias con la última operación de la sesión."
+
+msgid "Close daily bars on the official exchange settlement price."
+msgstr "Cerrar las barras diarias con el precio oficial de liquidación del mercado."
+
+msgid "Ask minus bid"
+msgstr "Ask menos Bid"
+
+msgid "Butterfly"
+msgstr "Butterfly"
+
+msgid "Buy (+1) in Strategy Builder"
+msgstr "Comprar (+1) en Strategy Builder"
+
+msgid "Calendar"
+msgstr "Calendario"
+
+msgid "Click to add Buy (+1) leg · Right-click for chart options"
+msgstr "Pulsa para añadir pata de compra (+1) · Clic derecho para opciones de gráfico"
+
+msgid "Click to add Sell (−1) leg · Right-click for chart options"
+msgstr "Pulsa para añadir pata de venta (−1) · Clic derecho para opciones de gráfico"
+
+msgid "Click to chart · Drag onto any chart · Right-click for menu"
+msgstr "Pulsa para abrir gráfico · Arrastra a cualquier gráfico · Clic derecho para menú"
+
+msgid "Click to flip Buy / Sell"
+msgstr "Pulsa para invertir Compra / Venta"
+
+msgid "Decrease quantity"
+msgstr "Reducir cantidad"
+
+msgid "EM ±${dollars} (±{pct}%)"
+msgstr "ME ±${dollars} (±{pct}%)"
+
+msgid "Enter a ticker or OCC contract symbol (e.g. NVDA, AAPL)"
+msgstr "Introduce un ticker o símbolo OCC (p. ej., NVDA, AAPL)"
+
+msgid "Estimated OTM probability (1 − |Delta|)"
+msgstr "Probabilidad OTM estimada (1 − |Delta|)"
+
+msgid "Expected move ±${dollars} (±{pct}%)"
+msgstr "Movimiento esperado ±${dollars} (±{pct}%)"
+
+msgid "Expiry & T+0 P&L"
+msgstr "Vencimiento y P&L T+0"
+
+msgid "Flip Buy / Sell"
+msgstr "Invertir Compra / Venta"
+
+msgid "Follow linked chart"
+msgstr "Seguir gráfico enlazado"
+
+msgid "Follow linked chart ({symbol})"
+msgstr "Seguir gráfico enlazado ({symbol})"
+
+msgid "Greeks"
+msgstr "Griegas"
+
+msgid "In-the-money intrinsic value"
+msgstr "Valor intrínseco en el dinero"
+
+msgid "Income / Theta"
+msgstr "Ingresos / Theta"
+
+msgid "Increase quantity"
+msgstr "Aumentar cantidad"
+
+msgid "Intrinsic"
+msgstr "Intrínseco"
+
+msgid "Max Pain ${strike}"
+msgstr "Max Pain ${strike}"
+
+msgid "Max loss"
+msgstr "Pérdida máx."
+
+msgid "Max profit"
+msgstr "Beneficio máx."
+
+msgid "Move column down"
+msgstr "Mover columna abajo"
+
+msgid "Move column up"
+msgstr "Mover columna arriba"
+
+msgid "Narrow"
+msgstr "Estrechar"
+
+msgid "Net credit ${amount}"
+msgstr "Crédito neto ${amount}"
+
+msgid "Net debit ${amount}"
+msgstr "Débito neto ${amount}"
+
+msgid "No option chain for {symbol}"
+msgstr "Sin cadena de opciones para {symbol}"
+
+msgid "No strikes match this filter"
+msgstr "Ningún strike coincide con este filtro"
+
+msgid "Open Option chain in grid"
+msgstr "Abrir cadena de opciones en la cuadrícula"
+
+msgid "Open in active chart"
+msgstr "Abrir en gráfico activo"
+
+msgid "Open in chart"
+msgstr "Abrir en gráfico"
+
+msgid "Open in linked chart"
+msgstr "Abrir en gráfico enlazado"
+
+msgid "Options are not listed for {symbol}. Enter a US stock or ETF such as AAPL, NVDA, or SPY."
+msgstr "No hay opciones listadas para {symbol}. Introduce una acción o ETF de EE. UU. como AAPL, NVDA o SPY."
+
+msgid "Pick a preset above or click Ask (Buy) / Bid (Sell) to build a strategy."
+msgstr "Elige un ajuste arriba o pulsa Ask (Compra) / Bid (Venta) para construir una estrategia."
+
+msgid "Read-only analysis"
+msgstr "Análisis de solo lectura"
+
+msgid "Read-only payoff estimate · before commissions"
+msgstr "Estimación de pago de solo lectura · antes de comisiones"
+
+msgid "Risk rev."
+msgstr "Risk rev."
+
+msgid "Sell (−1) in Strategy Builder"
+msgstr "Vender (−1) en Strategy Builder"
+
+msgid "Shift strikes down"
+msgstr "Bajar strikes"
+
+msgid "Shift strikes up"
+msgstr "Subir strikes"
+
+msgid "Spot {price} · IV {iv}%"
+msgstr "Spot {price} · IV {iv}%"
+
+msgid "Strategy Builder"
+msgstr "Strategy Builder"
+
+msgid "Strike / 135C"
+msgstr "Strike / 135C"
+
+msgid "Strike down"
+msgstr "Strike abajo"
+
+msgid "Strike up"
+msgstr "Strike arriba"
+
+msgid "T+0 estimate · {pnl} {currency}"
+msgstr "Estimación T+0 · {pnl} {currency}"
+
+msgid "Ticker"
+msgstr "Ticker"
+
+msgid "Unlimited"
+msgstr "Ilimitado"
+
+msgid "Volume divided by open interest"
+msgstr "Volumen dividido por interés abierto"
+
+msgid "Waiting for option quotes"
+msgstr "Esperando cotizaciones de opciones"
+
+msgid "Weekly expiration"
+msgstr "Vencimiento semanal"
+
+msgid "Wide spread ({pct}% of mid)"
+msgstr "Spread amplio ({pct}% del medio)"
+
+msgid "Widen"
+msgstr "Ampliar"
+
+msgid "{pct}% of mid"
+msgstr "{pct}% del medio"
+
+msgctxt "option chain column"
+msgid "Mid"
+msgstr "Medio"
+
+msgctxt "option chain column"
+msgid "Spread"
+msgstr "Spread"

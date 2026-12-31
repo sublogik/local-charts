@@ -80,7 +80,13 @@ and `workspace::calendar`. The default key can be changed in **Settings → Keyb
   Use All events to include releases outside those families. Filtering does not change chart markers.
 - country names are the app's own, translated (`ui::calendar::countries`): the provider names many
   only by code;
-- in a replay, no actual figure for what had not come out yet.
+- in a replay, no actual figure for what had not come out yet;
+- U.S. **CPI**, **PPI**, **Employment** (Nonfarm Payrolls, Unemployment Rate, Average Hourly
+  Earnings, Labor Force Participation, Average Weekly Hours) and **JOLTS** rows show a chevron and
+  open an in-panel **BLS breakdown** view (`ui::calendar::panel::breakdown`) with MoM and YoY
+  changes, 12-month sparklines, a report switcher (`CPI` / `Jobs` / `PPI` / `JOLTS`) and a refresh
+  control. Opening the calendar in a detached window or docking it back preserves the open
+  breakdown, and replay mode hides any BLS months newer than the replay cut time.
 
 The panel is not tied to a chart and is not kept across sessions.
 
@@ -106,6 +112,8 @@ thread or clock: the caller gets the pages and says the time.
 | `release` (re-exported at the root) | A release and how its figures are written |
 | `concern` | Which charts mark releases, and of which economies |
 | `biquote` | The provider's answers, asked for through a `get` the caller gives |
+| `bls` | Curated U.S. BLS release breakdown series, JSON parser, MoM/YoY math, sparklines and replay cutoff |
+| `faireconomy` | Keyless FairEconomy / ForexFactory JSON fallback for missing `forecast`/`prior` |
 | `refresh` | When to ask again |
 | `placement` | Which releases a chart marks and which bar each sits on |
 | `week` | The calendar panel's filters and the days it lists |
@@ -145,9 +153,26 @@ and for `/api/calendar/countries` once. Measured 2026-12-19:
 `host::calendar::CalendarHost` shares a marker list and per-week calendar results across windows.
 Charts with markers request the marker list. Open panels request the displayed week. Enabled
 reminders request the current week and reuse the same result as an open panel. The host refreshes
-a requested list every 15 minutes, every minute while a published release still lacks its figure,
-and just after the next release. A failed request leaves the last list visible in the panel.
-Reminders wait for a fresh result before notifying.
+a requested list every 15 minutes, every minute while a published numeric release still lacks its
+actual figure (including rated data releases whose `forecast` and `prior` were left blank, while
+excluding speeches, minutes, press conferences and holidays), and just after the next release. A
+failed request leaves the last list visible in the panel. Reminders wait for a fresh result before
+notifying.
+
+When current- or next-week `biquote` releases leave `forecast` or `prior` blank,
+`service::calendar` fetches FairEconomy's keyless weekly JSON
+(`https://nfs.faireconomy.media/ff_calendar_thisweek.json` / `ff_calendar_nextweek.json`) through
+`service::net`, caches each week in memory for 20 minutes (with exponential backoff on errors/429),
+and fills strictly missing `forecast`/`prior` fields on exact `(country, timestamp, canonical
+event)` matches with compatible units — never overwriting non-null `biquote` values and soft-failing
+cleanly if unreachable.
+
+When the user drills into a U.S. BLS release breakdown, `service::calendar::bls` sends one keyless
+POST per report family to the official U.S. Bureau of Labor Statistics Public Data API v1
+(`https://api.bls.gov/publicAPI/v1/timeseries/data/`, public domain) through `service::net::http`
+(`Retry::Never`). `CalendarHost` caches each report in memory for 60 minutes (5 minutes during a
+45-minute window after a matching U.S. release), backs off exponentially on network errors or BLS
+v1 daily limits, and throttles manual refreshes.
 
 ## Differences from TradingView
 

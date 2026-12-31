@@ -299,6 +299,8 @@ impl ChartWorkspace {
                     source: chart.source,
                 },
                 adjustment: self.dividend_adjustment(chart.id),
+                continuous_adjustment: chart.continuous_adjustment_offered(),
+                close_basis: chart.close_basis_offered(tf),
                 timeline,
                 events: Tab::for_market(chart.source, &chart.symbol).contains(&Tab::Events),
                 mode: chart.scale_mode,
@@ -549,6 +551,12 @@ impl ChartWorkspace {
                     ChooseCharts => self.open_session_targets(id),
                     Adjustment(enabled) => {
                         self.set_dividend_adjustment(id, enabled, ctx);
+                    }
+                    ContinuousAdjustment(mode) => {
+                        self.set_continuous_adjustment(id, mode, ctx);
+                    }
+                    CloseBasis(basis) => {
+                        self.set_close_basis(id, basis, ctx);
                     }
                     Events => {
                         self.open_focused_chart_settings();

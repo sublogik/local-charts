@@ -44,9 +44,11 @@ Limit restyling to the requested screens.
   down colours at 90%; the showing tab and a hovered one are at full strength, and the change takes
   0.12 s. `tab_idle_text` is at least 4.5:1 against `tab_strip` in both themes (a test checks it), so
   dimming never costs legibility; keep it that way when you change either colour.
-- **Native window controls.** Secondary windows (Settings, Alerts) keep the platform title bar and
-  close / minimise / zoom. Only tab windows draw their own strip (`ui::window::chrome`). Never draw an
-  in-window title bar, gear-and-title header or close button in a window that has one.
+- **Native window controls.** Secondary windows (Alerts, Financials, floating Doji) keep the
+  platform title bar and close / minimise / zoom. Only tab windows draw their own strip
+  (`ui::window::chrome`). Never draw an in-window title bar, gear-and-title header or close button
+  in a window that has a native one. Settings is an in-window modal overlay over its owning tab
+  window (`ui::settings::window::show_overlay`), so it keeps a bare `Icon::Xmark` close button.
 - **Finished.** Design ships complete: every state (empty, loading, error, hover, disabled, long text) is designed, spacing and alignment are exact, and you have looked at it in a picture before pushing.
 - **Busy states.** Use `kit::loading::LoadingIndicator` throughout. Square size below 20 gives
   three candles, 20 adds wicks, 28 adds `theme::UP`/ `DOWN`; smaller sizes use

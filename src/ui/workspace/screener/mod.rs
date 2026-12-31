@@ -250,10 +250,15 @@ impl View {
         prefs: &mut Preferences,
         data: Input<'_>,
     ) -> Option<Action> {
+        let scope = if data.spot.in_panel {
+            ui.scope_id().with("stock-screener-panel")
+        } else {
+            egui::Id::unique("stock-screener-body")
+        };
         let ui = &mut ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(ui.available_rect_before_wrap())
-                .scope_id(egui::Id::unique("stock-screener-body")),
+                .scope_id(scope),
         );
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         if self.place != data.spot.place {

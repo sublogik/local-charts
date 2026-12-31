@@ -399,8 +399,9 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   requests only. Taken market data lines (101) pause quotes for 60 s, keeping other feeds available.
 - The local connector normalizes only numeric HistoricalDataEnd bounds from server
   228. Without this, ibapi 6.2 drops kept subscriptions after the first message.
-- Duration is asked as whole days with two to spare for holidays (`bars::duration`); the venue keeps
-  the newest `count`.
+- Intraday requests cover at most 365 days. Daily requests use days for short reads and years
+  for longer ones. Gateway rejects a duration over 199 years. The chart, adjusted feed and
+  cache all use the same cap in `bars::duration`, including a 50,000-bar base window.
 
 ## IBKR Desktop
 

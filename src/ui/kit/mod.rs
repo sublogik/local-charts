@@ -24,7 +24,6 @@ pub mod focus;
 mod form;
 pub mod header_controls;
 pub mod hints;
-pub mod icon_tabs;
 pub mod keycap;
 pub mod loading;
 pub(crate) mod logo_loader;

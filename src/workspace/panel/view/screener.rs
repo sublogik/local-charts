@@ -80,7 +80,12 @@ impl PanelView for ScreenerPanel {
             Some(Outcome::Ask(Request::SecSettings)) => asked.push(PanelAction::SecSettings),
             // The places are the slot's to change, and its bar has the controls.
             Some(
-                Outcome::Ask(Request::Toggle { .. } | Request::Move(_) | Request::Connect(_))
+                Outcome::Ask(
+                    Request::Toggle { .. }
+                    | Request::OpenTab { .. }
+                    | Request::Move(_)
+                    | Request::Connect(_),
+                )
                 | Outcome::Close
                 | Outcome::Release,
             )

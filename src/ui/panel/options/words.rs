@@ -6,19 +6,33 @@ pub(super) fn column(c: Column) -> &'static str {
     match c {
         Column::Bid => tr_c!("option chain column", "Bid"),
         Column::Ask => tr_c!("option chain column", "Ask"),
+        Column::Mid => tr_c!("option chain column", "Mid"),
+        Column::Last => tr_c!("option chain column", "Last"),
+        Column::Spread => tr_c!("option chain column", "Spread"),
         Column::Delta => tr_c!("option chain column", "Delta"),
         Column::Iv => tr_c!("option chain column", "IV"),
         Column::Volume => tr_c!("option chain column", "Volume"),
         Column::Gamma => tr!("Gamma"),
         Column::TimeValue => tr!("Time value"),
         Column::OpenInterest => tr!("Open interest"),
-        Column::Last => tr_c!("option chain column", "Last"),
+        Column::VolOi => "Vol/OI",
         Column::Theta => tr!("Theta"),
         Column::Vega => tr!("Vega"),
+        Column::Intrinsic => tr!("Intrinsic"),
+        Column::Pop => "PoP",
         Column::Change => tr!("Change %"),
         Column::BreakEven => tr_c!("option chain column", "Breakeven"),
         Column::Time => tr!("Time"),
         Column::Close => tr_c!("price", "Close"),
+    }
+}
+
+pub(super) fn preset(preset: ColumnPreset) -> &'static str {
+    match preset {
+        ColumnPreset::Standard => tr!("Standard"),
+        ColumnPreset::Greeks => tr!("Greeks"),
+        ColumnPreset::Income => tr!("Income / Theta"),
+        ColumnPreset::Liquidity => tr!("Liquidity"),
     }
 }
 
@@ -28,8 +42,22 @@ pub(super) fn strategy(kind: Strategy) -> &'static str {
         Strategy::Straddle => tr!("Straddle"),
         Strategy::Strangle => tr!("Strangle"),
         Strategy::IronCondor => tr!("Iron condor"),
+        Strategy::Butterfly => tr!("Butterfly"),
         Strategy::Calendar => tr!("Calendar spread"),
         Strategy::RiskReversal => tr!("Risk reversal"),
+        Strategy::Custom => tr!("Custom"),
+    }
+}
+
+pub(super) fn strategy_short(kind: Strategy) -> &'static str {
+    match kind {
+        Strategy::Vertical => tr!("Vertical"),
+        Strategy::Straddle => tr!("Straddle"),
+        Strategy::Strangle => tr!("Strangle"),
+        Strategy::IronCondor => tr!("Iron condor"),
+        Strategy::Butterfly => tr!("Butterfly"),
+        Strategy::Calendar => tr!("Calendar"),
+        Strategy::RiskReversal => tr!("Risk rev."),
         Strategy::Custom => tr!("Custom"),
     }
 }
@@ -123,6 +151,8 @@ pub(super) fn number(col: Column, value: f64) -> String {
             format!("{:.3}", if value.abs() < 0.0005 { 0. } else { value })
         }
         Column::Iv => format!("{:.1}%", value * 100.),
+        Column::Pop => format!("{:.0}%", value * 100.),
+        Column::VolOi => format!("{value:.2}×"),
         Column::Change => format!("{value:+.1}%"),
         _ => price(value),
     }

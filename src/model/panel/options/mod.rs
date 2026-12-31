@@ -7,6 +7,7 @@ mod pricing;
 mod selection;
 mod strategy;
 
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -16,7 +17,23 @@ pub use pricing::*;
 pub use selection::*;
 pub use strategy::*;
 
+/// How the chain panel operates.
+///
+/// `Broker` enforces live-quote and listing-clearance rules for broker order drafts.
+/// `Analysis` runs read-only chain inspection and multi-leg payoff analysis across
+/// Yahoo, Alpaca, and IBKR without order submission.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PanelMode {
+    #[default]
+    Broker,
+    Analysis,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "Index and Future variants used by broker option chains")
+)]
 pub enum Asset {
     Stock,
     Index,
@@ -102,6 +119,10 @@ impl Chain {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "ReadOnly state used by broker option chains")
+)]
 pub enum State {
     Loading,
     Ready,
@@ -168,6 +189,9 @@ pub struct Snapshot {
     pub lines: Lines,
     pub needs_opra: bool,
     pub masked: bool,
+    pub mode: PanelMode,
+    pub source: Option<DataSource>,
+    pub unsupported_reason: Option<Arc<str>>,
 }
 
 impl Snapshot {
@@ -193,6 +217,9 @@ impl Snapshot {
             lines: Lines::default(),
             needs_opra: false,
             masked: false,
+            mode: PanelMode::Broker,
+            source: None,
+            unsupported_reason: None,
         }
     }
 

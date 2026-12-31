@@ -121,7 +121,7 @@ fn row_arrow(ui: &mut Ui, viewport: Rect, right: bool, row_id: Id) -> bool {
         },
         viewport.top()..=viewport.top() + TILE_HEIGHT,
     );
-    let solid = kit::window();
+    let solid = theme::floating();
     let clear = solid.gamma_multiply(0.0);
     let (near, far) = if right {
         (clear, solid)

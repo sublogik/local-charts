@@ -42,7 +42,20 @@ impl Chart {
             || self
                 .source
                 .bars_are_real_time(&self.symbol, timeframe, self.shown_session);
-        if !self.is_market() || !current {
+        if !self.is_market()
+            || !current
+            || self.series_gap_since_ms.is_some()
+            || self.feed_taken()
+            || self.stale_answer
+            || self.own_series_stale
+            || matches!(
+                self.partial,
+                Some(
+                    crate::service::metatrader::Opening::Kept
+                        | crate::service::metatrader::Opening::DaySession
+                )
+            )
+        {
             return None;
         }
         Some(ChartObservation {
@@ -130,7 +143,7 @@ impl ChartWorkspace {
                 continue;
             };
             let held = observed
-                .entry(InstrumentId::new(chart.source, chart.symbol.as_str()).key())
+                .entry(chart.drawing_market())
                 .or_insert(observation);
             if observation.provided_ms > held.provided_ms {
                 *held = observation;

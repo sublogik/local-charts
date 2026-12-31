@@ -137,6 +137,36 @@ pub fn load(store: &Store) {
     apply(store.setting(CONNECTION_KEY).unwrap_or_default());
 }
 
+/// Set once Settings ▸ Market Data ▸ Interactive Brokers successfully tests a connection.
+static TESTED_CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn note_connected() {
+    #[cfg(not(test))]
+    TESTED_CONNECTED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Frame-safe runtime check for IBKR credentials/connections learned without writing SQLite.
+pub fn is_runtime_configured() -> bool {
+    TESTED_CONNECTED.load(std::sync::atomic::Ordering::Relaxed) || desktop::has_token()
+}
+
+/// Whether the user has saved an IBKR TWS/Gateway or IBKR Desktop configuration in `store`.
+pub fn is_connection_configured_in(store: &Store) -> bool {
+    if store
+        .setting::<Connection>(CONNECTION_KEY)
+        .is_some_and(|c| c.is_configured())
+    {
+        return true;
+    }
+    if store
+        .setting::<desktop::Settings>(desktop::SETTINGS_KEY)
+        .is_some_and(|s| s.port.is_some() || !s.certificate.is_empty())
+    {
+        return true;
+    }
+    desktop::has_token()
+}
+
 /// The agent is a separate process. Pick its client id before loading the
 /// same read-only settings the desktop uses.
 #[cfg(windows)]

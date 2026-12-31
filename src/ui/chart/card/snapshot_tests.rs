@@ -719,12 +719,61 @@ fn the_account_stays_out_of_a_snapshot_unless_asked_for() {
     assert!(only_snapshot.is_empty(), "{only_snapshot:?}");
     let missing = only_live.join("\n");
     assert!(
-        missing.contains("Long") || missing.contains("LONG") || missing.contains("BUY"),
-        "the position's pill is left out: {missing}"
+        missing.contains("+1") && missing.contains("+12.50 USD"),
+        "the position's compact label is left out: {missing}"
     );
     assert!(
-        !missing.contains("230"),
+        !missing.contains("Crossing up 230"),
         "an alert is the chart's, not the account's, and stays"
+    );
+}
+
+#[test]
+fn read_only_ibkr_positions_never_reach_a_snapshot_even_when_trading_is_included() {
+    use crate::model::chart::position::{
+        ChartPosition, ExitRole, PnlState, PositionExit, PositionOrigin,
+    };
+
+    let mut harness = Harness::new(ChartCanvas::default());
+    let entry = harness.candles.last().unwrap().close - 3.0;
+    harness.card.set_broker_positions(vec![ChartPosition {
+        id: "ibkr:U999999:265598".into(),
+        origin: PositionOrigin::Ibkr { paper: false },
+        paper_account_id: None,
+        instrument_key: "ibkr:AAPL".into(),
+        signed_quantity: 5.0,
+        average_entry_price: entry,
+        multiplier: 1.0,
+        tick_size: 0.01,
+        quantity_increment: 1.0,
+        currency: "USD".into(),
+        unrealized_pnl: PnlState::Live(15.0),
+        mark_price: Some(entry + 3.0),
+        realized_pnl: None,
+        exits: vec![PositionExit {
+            id: "ibkr-order:1:0:1".into(),
+            paper_order_id: None,
+            role: ExitRole::Target,
+            price: entry + 6.0,
+            quantity: 5.0,
+            projected_pnl: Some(30.0),
+            editable: false,
+            linked: false,
+        }],
+    }]);
+
+    let (live, rect) = settled(&mut harness);
+    let live_dump = dumped(&live).join("\n");
+    assert!(
+        live_dump.contains("+15.00 USD"),
+        "the live chart renders the read-only IBKR position: {live_dump}"
+    );
+
+    // Even when `include_trading: true`, read-only IBKR broker positions stay out of snapshots.
+    let shot_dump = dumped(&snapshot_shapes(&harness, rect, true)).join("\n");
+    assert!(
+        !shot_dump.contains("+15.00 USD") && !shot_dump.contains("+30.00 USD"),
+        "IBKR broker positions must never leak into chart snapshots: {shot_dump}"
     );
 }
 

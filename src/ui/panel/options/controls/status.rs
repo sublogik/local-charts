@@ -10,6 +10,9 @@ impl OptionChain {
             tr!("Paused · lines freed").to_owned()
         } else if idle {
             "—".to_owned()
+        } else if s.mode == PanelMode::Analysis && s.source != Some(DataSource::Ibkr) {
+            let src = s.source.map_or("Yahoo", DataSource::display_name);
+            format!("{src} · {}", words::feed(s.spot_feed))
         } else if let Some(at) = s.lines.rotating_since_ms {
             tr!("Rotating · {time}", time = clock(Some(at)))
         } else {
@@ -19,10 +22,18 @@ impl OptionChain {
                 limit = s.lines.granted
             )
         };
+        let short_source = |src: DataSource| match src {
+            DataSource::Yahoo => "Yahoo",
+            DataSource::Alpaca => "Alpaca",
+            DataSource::Ibkr => "IBKR",
+            other => other.display_name(),
+        };
         let short_status = if self.selection.paused {
             tr!("Paused").to_owned()
         } else if idle {
             "—".to_owned()
+        } else if s.mode == PanelMode::Analysis && s.source != Some(DataSource::Ibkr) {
+            s.source.map_or("Yahoo", short_source).to_owned()
         } else {
             format!(
                 "{}{}/{}",
@@ -43,7 +54,7 @@ impl OptionChain {
             Feed::Unknown,
         ];
         let mut counts = [0; 4];
-        if !idle && !self.selection.paused {
+        if !idle && !self.selection.paused && s.mode == PanelMode::Broker {
             for contract in &self.demand.quotes {
                 if let Some(q) = s.quote(contract)
                     && let Some(i) = feeds.iter().position(|f| *f == q.feed)
@@ -67,18 +78,20 @@ impl OptionChain {
         } else {
             (room, size::SUBHEADLINE)
         };
-        label(
-            ui,
-            line,
-            if room.width() > 113. {
-                &status
-            } else {
-                &short_status
-            },
-            Align::Max,
-            font,
-            theme::text_secondary(),
-        );
+        if room.width() >= 40. {
+            label(
+                ui,
+                line,
+                if room.width() > 113. {
+                    &status
+                } else {
+                    &short_status
+                },
+                Align::Max,
+                font,
+                theme::text_secondary(),
+            );
+        }
         ui.interact(room, ui.scope_id().with("lines"), Sense::hover())
             .on_hover_ui(|ui| {
                 ui.label(status);
@@ -106,7 +119,10 @@ pub(super) fn notice(
                 tr!("Live US options require OPRA (USD 1.50/month) and underlying data.")
                     .to_owned(),
             )
-        } else if s.spot_price().is_some() && s.spot_feed != Feed::Live {
+        } else if s.mode == PanelMode::Broker
+            && s.spot_price().is_some()
+            && s.spot_feed != Feed::Live
+        {
             Some(format!(
                 "{} · {} · {}",
                 s.underlying.symbol,

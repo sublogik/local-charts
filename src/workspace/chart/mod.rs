@@ -14,6 +14,10 @@ pub(in crate::workspace) mod market_state;
 pub(in crate::workspace) mod price;
 mod rest;
 #[cfg(test)]
+mod futures_view_tests;
+#[cfg(test)]
+mod reliability_tests;
+#[cfg(test)]
 mod roll_tests;
 mod scope;
 pub(in crate::workspace) mod session;
@@ -22,6 +26,7 @@ mod settled;
 pub(in crate::workspace) mod snapshot;
 pub(in crate::workspace) mod symbol_picker;
 mod symbol_sync;
+pub(in crate::workspace) mod timing;
 
 use super::PersistedChart;
 use crate::host::pine::chart::history::ChartBars;
@@ -95,6 +100,11 @@ pub(super) struct Chart {
     pub(super) id: u64,
     pub(super) symbol: String,
     pub(super) source: DataSource,
+    /// Cached `InstrumentId::new(source, &symbol).key()` along with `(source, symbol_hash)` so
+    /// hot per-frame paths avoid reallocating the canonical key string while staying safe even
+    /// if a test mutates `symbol` or `source` directly.
+    pub(super) market_key: String,
+    pub(super) market_key_stamp: (DataSource, u64),
     /// A timeframe of its own while the layout's are unlinked (see `workspace::timeframe`).
     pub(super) own_timeframe: Option<Timeframe>,
     pub(super) candles: ChartBars,
@@ -127,12 +137,20 @@ pub(super) struct Chart {
     pub(super) session: SessionMode,
     /// Whether candles of a day and longer are to hold the extended hours, kept the same way.
     pub(super) extended_days: bool,
+    /// Continuous futures adjustment preference (as-traded vs. back-adjusted), kept across markets.
+    pub(super) continuous_adjustment: local_charts_market_core::ContinuousAdjustment,
+    /// Futures daily close basis preference (last trade vs. settlement), kept across timeframes.
+    pub(super) close_basis: local_charts_market_core::CloseBasis,
     /// The market's newest dated regular close: the trading day it is the reference of, and the
     /// price ([`extended`]). Kept while the program names none.
     day_reference: Option<(local_charts_market_core::InstrumentId, i64, f64)>,
     /// The hours of the candles asked for: what [`Self::session`] and [`Self::extended_days`] choose
     /// where the market and timeframe have it, else the regular session ([`session`]).
     pub(super) shown_session: SessionMode,
+    /// Active continuous adjustment for the currently shown market.
+    pub(super) shown_continuous_adjustment: local_charts_market_core::ContinuousAdjustment,
+    /// Active daily close basis for the currently shown market and timeframe.
+    pub(super) shown_close_basis: local_charts_market_core::CloseBasis,
     /// Presentation and indicator basis. The native bars above remain the only inputs to
     /// quote publication, order entry, price alerts and historical replay.
     pub(super) adjustment: adjustment::Adjustment,
@@ -160,6 +178,14 @@ pub(super) struct Chart {
     gateway_range: Option<(i64, f64, f64)>,
     /// The candles held are a first look at the history (see [`Opening`]).
     partial: Option<Opening>,
+    /// The timeframe of kept disk candles while waiting for fresh data (`Opening::Kept`).
+    kept_timeframe: Option<Timeframe>,
+    /// Whether the last accepted fetch returned stale cached fallback candles.
+    pub(super) stale_answer: bool,
+    /// Whether any custom/own series backing this chart is currently stale (non-debounced).
+    pub(super) own_series_stale: bool,
+    /// Separate timing milestones for first visible bar vs current provider data.
+    pub(super) timing: timing::LoadTiming,
     /// Session restore creates every tab, but a hidden tab should not request
     /// its entire history before a frame or another consumer actually needs it.
     history_pending: bool,
@@ -281,10 +307,15 @@ impl Chart {
 
     /// A chart that has not fetched yet, for callers that set up its prediction choices first.
     fn blank(id: u64, symbol: impl Into<String>, source: DataSource) -> Self {
+        let symbol = symbol.into();
+        let market_key = local_charts_market_core::InstrumentId::new(source, &symbol).key();
+        let market_key_stamp = (source, drawing_sets::symbol_stamp(&symbol));
         Self {
             id,
-            symbol: symbol.into(),
+            symbol,
             source,
+            market_key,
+            market_key_stamp,
             own_timeframe: None,
             candles: ChartBars::default(),
             borrowed_candles: false,
@@ -304,8 +335,12 @@ impl Chart {
             scale_inverted: false,
             session: SessionMode::Regular,
             extended_days: false,
+            continuous_adjustment: local_charts_market_core::ContinuousAdjustment::AsTraded,
+            close_basis: local_charts_market_core::CloseBasis::LastTrade,
             day_reference: None,
             shown_session: SessionMode::Regular,
+            shown_continuous_adjustment: local_charts_market_core::ContinuousAdjustment::AsTraded,
+            shown_close_basis: local_charts_market_core::CloseBasis::LastTrade,
             adjustment: Default::default(),
             indicators: IndicatorConfig::default(),
             drawings: ChartDrawings::default(),
@@ -317,6 +352,10 @@ impl Chart {
             data_timeframe: None,
             gateway_range: None,
             partial: None,
+            kept_timeframe: None,
+            stale_answer: false,
+            own_series_stale: false,
+            timing: timing::LoadTiming::default(),
             history_pending: false,
             series_publisher: None,
             series_gap_since_ms: None,
@@ -458,6 +497,7 @@ impl Chart {
         let from = self.drawing_market();
         self.symbol = item.instrument.symbol.clone();
         self.source = item.instrument.source;
+        self.refresh_market_key();
         self.apply_watchlist_metadata(item);
         self.clear_market_data();
         self.file_drawings(&from);
@@ -485,6 +525,7 @@ impl Chart {
         let from = self.drawing_market();
         self.symbol = state.symbol;
         self.source = state.source;
+        self.refresh_market_key();
         self.chart.set_title(state.title);
         self.image_url = state.image_url;
         self.clear_market_data();
@@ -533,6 +574,10 @@ impl Chart {
         self.last_data_ms = None;
         self.data_timeframe = None;
         self.partial = None;
+        self.kept_timeframe = None;
+        self.stale_answer = false;
+        self.own_series_stale = false;
+        self.timing = timing::LoadTiming::default();
         self.forget_live();
         self.reset_history();
     }
@@ -558,6 +603,8 @@ impl Chart {
             session: self.session,
             dividend_adjusted: self.adjustment.requested,
             extended_days: self.extended_days,
+            continuous_adjustment: self.continuous_adjustment,
+            close_basis: self.close_basis,
             y_zoom: self.chart.y_zoom(),
             indicators: self.indicators.clone(),
             appearance: self.chart.appearance(),
@@ -603,6 +650,8 @@ impl Chart {
             || self.session != pane.session
             || self.extended_days != pane.extended_days
             || self.adjustment.requested != pane.dividend_adjusted
+            || self.continuous_adjustment != pane.continuous_adjustment
+            || self.close_basis != pane.close_basis
         {
             return None;
         }
@@ -623,6 +672,8 @@ impl Chart {
         // Before the fetch, which asks for its hours.
         chart.session = saved.session;
         chart.extended_days = saved.extended_days;
+        chart.continuous_adjustment = saved.continuous_adjustment;
+        chart.close_basis = saved.close_basis;
         chart.adjustment.requested = saved.dividend_adjusted;
         if chart.is_market() {
             let view = saved.timeframe.unwrap_or(timeframe);
@@ -654,13 +705,14 @@ impl Chart {
         }
         self.history_pending = false;
         let reload = self.reload.take();
-        self.wait_begins(Instant::now());
+        let now = Instant::now();
+        self.wait_begins(now);
         let (sender, receiver) = mpsc::channel();
         let symbol = self.symbol.clone();
         let source = self.source;
         self.show_session_of(timeframe);
         let market = self.venue_symbol();
-        self.publish_series(timeframe, Instant::now());
+        self.publish_series(timeframe, now);
         let count = market::history::refresh_count(
             source,
             &symbol,
@@ -673,6 +725,9 @@ impl Chart {
         let choices = self.pm_series.clone();
         let repaint = ctx.clone();
         let holds_none = self.candles.is_empty();
+        if holds_none || self.partial == Some(Opening::Kept) || self.series_gap_since_ms.is_some() {
+            self.timing.begin(now);
+        }
         let preview =
             if source == DataSource::Ibkr && choices.is_empty() && !self.adjustment.requested {
                 service::ibkr::preview::Ticket::new(&market, timeframe)
@@ -684,6 +739,19 @@ impl Chart {
             .as_ref()
             .filter(|_| holds_none)
             .and_then(|key| key.lookup(previous, ctx.into()));
+        if self
+            .chart
+            .opening_preview
+            .as_ref()
+            .and_then(|p| p.picture())
+            .is_some()
+        {
+            self.timing
+                .note_first_visible(timing::FirstVisibleKind::Preview, now);
+        }
+
+        // Recorded before spawning the worker so a fresh answer's `provided_ms` never predates it.
+        self.fetch_began_ms = crate::clock::now_ms();
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
@@ -775,8 +843,7 @@ impl Chart {
 
         self.inbox = Some(receiver);
         self.loading = true;
-        self.last_fetch = Instant::now();
-        self.fetch_began_ms = crate::clock::now_ms();
+        self.last_fetch = now;
     }
 
     /// Makes the chart's unconstructed bars available to alerts of the same live dataset.
@@ -798,13 +865,16 @@ impl Chart {
                 market, timeframe, now,
             ));
         }
-        // A live tick can arrive before the nights do. Alerts still wait for the whole series.
-        let ready =
-            self.data_timeframe == Some(timeframe) && self.partial != Some(Opening::DaySession);
+        // A live tick can arrive before the nights do, and disk-kept candles are not live.
+        // Alerts and shared Pine caches still wait for current provider data.
+        let ready = self.data_timeframe == Some(timeframe)
+            && !matches!(self.partial, Some(Opening::DaySession | Opening::Kept));
         if ready && !self.candles.is_empty() {
-            let ticker = crate::model::chart::session_choice::encode(
+            let ticker = crate::model::chart::session_choice::encode_all(
                 &format!("{}:{}", self.source.watchlist_slug(), self.symbol),
                 self.shown_session,
+                self.shown_continuous_adjustment,
+                self.shown_close_basis,
             );
             self.candles.publish(&ticker, timeframe, self.grid());
         }
@@ -901,7 +971,11 @@ impl Chart {
         replay: bool,
         now_ms: i64,
     ) -> Option<Countdown> {
-        if self.data_timeframe != Some(timeframe) {
+        if self.data_timeframe != Some(timeframe)
+            || self.series_gap_since_ms.is_some()
+            || self.feed_taken()
+            || matches!(self.partial, Some(Opening::Kept | Opening::DaySession))
+        {
             return None;
         }
         Countdown::resolve(&CountdownInput {
@@ -964,8 +1038,10 @@ impl Chart {
                 evaluate_freshness((series, DataSource::Custom), known, now_ms) == Freshness::Stale
             })
         });
+        self.own_series_stale = stale;
         let gap = self.shows_gap(Instant::now());
-        self.chart.set_stale(stale || gap);
+        let cached = self.partial == Some(Opening::Kept) || self.stale_answer;
+        self.chart.set_stale(stale || gap || cached);
     }
 
     /// Whether the user's series on the chart changed since it was last read.
@@ -1176,6 +1252,10 @@ impl Chart {
     fn receive_fetch_at(&mut self, timeframe: Timeframe, now: Instant) {
         if let Some(preview) = &mut self.chart.opening_preview {
             preview.poll();
+            if preview.picture().is_some() {
+                self.timing
+                    .note_first_visible(timing::FirstVisibleKind::Preview, now);
+            }
         }
         let Some(receiver) = &self.inbox else {
             return;
@@ -1235,19 +1315,40 @@ impl Chart {
                 }
                 self.error = None;
                 self.partial = fetched.opening;
+                if !self.candles.is_empty() {
+                    let kind = if fetched.stale || fetched.opening == Some(Opening::Kept) {
+                        timing::FirstVisibleKind::Cached
+                    } else if matches!(
+                        fetched.opening,
+                        Some(Opening::Newest | Opening::DaySession)
+                    ) {
+                        timing::FirstVisibleKind::OpeningSlice
+                    } else {
+                        timing::FirstVisibleKind::Current
+                    };
+                    self.timing.note_first_visible(kind, now);
+                }
                 // Candles from an earlier run, or without their nights, are shown and nothing
                 // more: no alert reads them and no countdown runs on them.
                 if matches!(fetched.opening, Some(Opening::Kept | Opening::DaySession)) {
                     return;
                 }
+                self.kept_timeframe = None;
                 // A REST snapshot accounts for the candles a reconnect missed only if it was
-                // asked for after the stream broke: an older request can still be answered with
-                // candles that stop short of the break. What a failed refresh left there is no newer
-                // than the provider gave it, and is a gap.
+                // asked for after the stream broke and was not served from a pre-gap cache:
+                // an older request or cached page can still hold candles that stop short of the
+                // break. What a failed refresh left there is no newer than the provider gave it,
+                // and is a gap.
                 let as_of_ms = if fetched.stale {
                     self.fetch_began_ms.min(fetched.provided_ms)
-                } else {
+                } else if self.source.bars_are_settled(
+                    &self.symbol,
+                    self.shown_session,
+                    self.fetch_began_ms,
+                ) {
                     self.fetch_began_ms
+                } else {
+                    self.fetch_began_ms.min(fetched.provided_ms)
                 };
                 if self
                     .series_gap_since_ms
@@ -1258,12 +1359,15 @@ impl Chart {
                 if fetched.stale {
                     self.series_gap_since_ms.get_or_insert(as_of_ms);
                 }
+                self.stale_answer = fetched.stale;
                 self.data_as_of_ms = self.data_as_of_ms.max(Some(as_of_ms));
                 let now_ms = crate::clock::now_ms();
                 self.note_arrival(timeframe, now_ms);
                 self.provided_ms = Some(fetched.provided_ms);
                 if fetched.stale {
                     self.last_data_ms = Some(as_of_ms);
+                } else if self.series_gap_since_ms.is_none() {
+                    self.timing.note_current(self.partial.is_none(), now);
                 }
             }
             Err(error) => {
@@ -2252,6 +2356,8 @@ mod tests {
             legend_collapsed: false,
             dividend_adjusted: false,
             extended_days: false,
+            continuous_adjustment: Default::default(),
+            close_basis: Default::default(),
         };
         let encoded = serde_json::to_value(&saved).expect("serialize");
         assert_eq!(encoded["pm_series"][0]["tokenID"], "111");

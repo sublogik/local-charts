@@ -421,7 +421,14 @@ impl ChartCard {
         let construction = self.construction_of(chart_type);
         Series {
             adjusted_history: self.adjusted_history.clone(),
-            symbol: body::symbol_info(symbol, source, chart_type, self.session),
+            symbol: body::symbol_info(
+                symbol,
+                source,
+                chart_type,
+                self.session,
+                self.continuous_adjustment,
+                self.close_basis,
+            ),
             timeframe,
             construction,
             bar_seconds: body::source_bar_seconds(candles, timeframe, construction.is_some()),

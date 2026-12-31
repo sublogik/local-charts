@@ -515,6 +515,52 @@ impl DataSource {
                 .is_some_and(|listing| listing.kind == IbkrKind::ContinuousFuture)
     }
 
+    /// Whether a continuous futures chart of `symbol` can switch between as-traded
+    /// and back-adjusted views.
+    pub fn supports_continuous_adjustment(self, symbol: &str) -> bool {
+        self.is_continuous_future(symbol)
+    }
+
+    /// The continuous adjustment active for `symbol` when `wanted` is requested.
+    pub fn continuous_adjustment_shown(
+        self,
+        symbol: &str,
+        wanted: super::futures::ContinuousAdjustment,
+    ) -> super::futures::ContinuousAdjustment {
+        if self.supports_continuous_adjustment(symbol) {
+            wanted
+        } else {
+            super::futures::ContinuousAdjustment::AsTraded
+        }
+    }
+
+    /// Whether the provider supplies both official exchange settlement closes and
+    /// last-trade closes on daily (and coarser) bars for `symbol`.
+    pub fn supports_settlement_close(self, symbol: &str) -> bool {
+        self == Self::Ibkr
+            && ibkr_listing::parse(symbol).is_some_and(|listing| {
+                matches!(
+                    listing.kind,
+                    IbkrKind::Future | IbkrKind::ContinuousFuture
+                )
+            })
+    }
+
+    /// The daily close basis active for `symbol` at `timeframe` when `wanted` is requested.
+    /// Intraday bars always follow traded prices; the daily close choice stays dormant there.
+    pub fn close_basis_shown(
+        self,
+        symbol: &str,
+        timeframe: Timeframe,
+        wanted: super::futures::CloseBasis,
+    ) -> super::futures::CloseBasis {
+        if !timeframe.is_intraday() && self.supports_settlement_close(symbol) {
+            wanted
+        } else {
+            super::futures::CloseBasis::LastTrade
+        }
+    }
+
     /// Whether the candles of `symbol` are `venue`'s, or a formula's that is made with some of them.
     pub fn draws_on(self, venue: Self, symbol: &str) -> bool {
         self == venue || self.legs(symbol).iter().any(|leg| leg.source == venue)

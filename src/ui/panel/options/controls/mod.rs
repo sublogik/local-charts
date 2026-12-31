@@ -1,6 +1,8 @@
 use super::*;
 mod filters;
 mod status;
+use crate::model::panel::options::math::is_weekly_expiry;
+
 #[derive(Default, Clone, Copy)]
 pub(super) enum Filter {
     #[default]
@@ -26,75 +28,102 @@ impl OptionChain {
         &mut self,
         ui: &mut Ui,
         s: &Snapshot,
+        ctx: &WorkspaceContext<'_>,
         area: &mut Rect,
         actions: &mut Vec<Action>,
+        events: &mut Vec<ChainEvent>,
     ) -> Rect {
         let small = area.width() < 420.;
+        let analysis = s.mode == PanelMode::Analysis;
         let busy = matches!(s.state, State::Loading) && !self.selection.paused;
+        let enabled = !self.selection.paused && !matches!(s.state, State::Asleep | State::Lost(_));
+
+        // Row 1: Ticker / Underlying switcher + Spot/Chg + Summary Metrics (or Broker expiry inline)
         let top = take(area, 30.).shrink2(vec2(5., 0.));
         let mut bar = strip(ui, top, "expiry");
-        let symbol = &s.underlying.symbol;
-        let spot = s
-            .spot_price()
-            .map_or_else(|| "—".to_owned(), |spot| price(spot.value));
-        let mut value = format!("{symbol}   {spot} {}", s.underlying.currency);
-        if !small && let Some(change) = s.change_pct {
-            value.push_str(&format!("  {:+.2}%", change.value));
-        }
-        let natural = kit::galley(
-            &bar,
-            &value,
-            size::CALLOUT,
-            kit::REGULAR,
-            theme::text_primary(),
-            f32::INFINITY,
-        )
-        .size()
-        .x;
-        let symbol_width = (natural + 8.).min(if small {
-            top.width() * 0.48
-        } else {
-            (top.width() * 0.48).min(300.)
-        });
-        let (rect, resp) = bar.allocate_exact_size(vec2(symbol_width, 26.), Sense::click());
-        if resp.clicked()
-            && !self.selection.paused
-            && !matches!(s.state, State::Asleep | State::Lost(_))
-        {
-            self.selection.first = None;
-        }
-        label(
-            &bar,
-            rect,
-            &value,
-            Align::Min,
-            size::CALLOUT,
-            theme::text_primary(),
-        );
-        resp.on_hover_ui(|ui| {
-            ui.label(&value);
-            ui.label(tr!("Center on spot (C)"));
-            ui.label(format!(
-                "{} · {}",
-                words::feed(s.spot_feed),
-                clock(s.spot_price().map(|p| p.at_ms))
-            ));
-            if let Some(change) = s.change_pct {
-                ui.label(format!(
-                    "{:+.2}% · {}",
-                    change.value,
-                    clock(Some(change.at_ms))
-                ));
+
+        if analysis {
+            self.analysis_header(&mut bar, s, ctx, small, busy, enabled, events);
+            if !small && s.unsupported_reason.is_none() {
+                let expiry_row = take(area, 28.).shrink2(vec2(5., 0.));
+                let mut ebar = strip(ui, expiry_row, "expiry-tabs");
+                analysis_expiry_tabs(&mut ebar, &mut self.selection, s, enabled);
+                ui.painter().hline(
+                    Rect::from_min_max(
+                        pos2(expiry_row.left() - 5., expiry_row.bottom()),
+                        pos2(expiry_row.right() + 5., expiry_row.bottom()),
+                    )
+                    .x_range(),
+                    expiry_row.bottom() - 0.5,
+                    (1., theme::separator()),
+                );
             }
-        });
-        if busy {
-            let (_, rect) = bar.allocate_space(vec2(12., 12.));
-            kit::loading::LoadingIndicator::new()
-                .size(12.)
-                .paint_at(&bar, rect);
+        } else {
+            let symbol = &s.underlying.symbol;
+            let spot = s
+                .spot_price()
+                .map_or_else(|| "—".to_owned(), |spot| price(spot.value));
+            let mut value = format!("{symbol}   {spot} {}", s.underlying.currency);
+            if !small && let Some(change) = s.change_pct {
+                value.push_str(&format!("  {:+.2}%", change.value));
+            }
+            let natural = kit::galley(
+                &bar,
+                &value,
+                size::CALLOUT,
+                kit::REGULAR,
+                theme::text_primary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x;
+            let symbol_width = (natural + 8.).min(if small {
+                top.width() * 0.48
+            } else {
+                (top.width() * 0.48).min(300.)
+            });
+            let (rect, resp) = bar.allocate_exact_size(vec2(symbol_width, 26.), Sense::click());
+            if resp.clicked() && enabled {
+                self.selection.first = None;
+            }
+            label(
+                &bar,
+                rect,
+                &value,
+                Align::Min,
+                size::CALLOUT,
+                theme::text_primary(),
+            );
+            resp.on_hover_ui(|ui| {
+                ui.label(&value);
+                ui.label(tr!("Center on spot (C)"));
+                ui.label(format!(
+                    "{} · {}",
+                    words::feed(s.spot_feed),
+                    clock(s.spot_price().map(|p| p.at_ms))
+                ));
+                if let Some(change) = s.change_pct {
+                    ui.label(format!(
+                        "{:+.2}% · {}",
+                        change.value,
+                        clock(Some(change.at_ms))
+                    ));
+                }
+            });
+            if busy {
+                let (_, rect) = bar.allocate_space(vec2(12., 12.));
+                kit::loading::LoadingIndicator::new()
+                    .size(12.)
+                    .paint_at(&bar, rect);
+            }
+            expiry_strip(&mut bar, &mut self.selection, s, enabled);
         }
-        let enabled = !self.selection.paused && !matches!(s.state, State::Asleep | State::Lost(_));
-        expiry_strip(&mut bar, &mut self.selection, s, enabled);
+
+        if s.unsupported_reason.is_some() {
+            return Rect::NOTHING;
+        }
+
+        // Row 2: Controls strip
         let line = take(area, 30.).shrink2(vec2(4., 0.));
         let mut bar = strip(ui, line, "filters");
         bar.spacing_mut().item_spacing.x = if small { 2. } else { 5. };
@@ -136,20 +165,61 @@ impl OptionChain {
                 enabled,
                 area.width(),
             );
+        } else if analysis && bar.available_width() > 640. {
+            // Compact segmented strike pills (`10 | 20 | 40 | All`) per #131.
+            let strike_opts = [
+                kit::Segment::new(Some(10usize), "10"),
+                kit::Segment::new(Some(20usize), "20"),
+                kit::Segment::new(Some(40usize), "40"),
+                kit::Segment::new(None, tr!("All")),
+            ];
+            let sid = bar.scope_id().with("strike-pills");
+            if let Some(picked) =
+                kit::segments(&mut bar, sid, &strike_opts, self.selection.strikes, enabled)
+            {
+                self.selection.strikes = picked;
+                self.selection.first = None;
+            }
         } else {
             filters::strikes(&mut bar, &mut self.selection, enabled, wide);
-            filters::route(&mut bar, &mut self.selection, s, enabled, wide);
+            if !analysis {
+                filters::route(&mut bar, &mut self.selection, s, enabled, wide);
+            }
         }
+
+        // Quick strike / contract jump filter in Analysis mode (e.g. `135`, `135C`, OCC symbol).
+        if analysis && !small && bar.available_width() > 260. {
+            self.strike_filter_field(&mut bar, s, enabled, events);
+        }
+
+        // Quick Greeks preset toggle in Analysis mode.
+        if analysis && !small && bar.available_width() > 210. {
+            let is_greeks = self.selection.columns == ColumnPreset::Greeks.columns();
+            if toggle_chip(&mut bar, tr!("Greeks"), is_greeks, enabled).clicked() {
+                if is_greeks {
+                    self.selection.columns.clear();
+                } else {
+                    self.selection.columns = ColumnPreset::Greeks.columns().to_vec();
+                }
+            }
+        }
+
         if !small && icon(&mut bar, Icon::Target, tr!("Center on spot (C)"), enabled).clicked() {
             self.selection.first = None;
         }
-        if (if wide {
+        let builder_btn = if analysis && !small && bar.available_width() > 140. {
+            toggle_chip(
+                &mut bar,
+                tr!("Strategy Builder"),
+                self.selection.builder,
+                enabled,
+            )
+        } else if wide {
             kit::push_button(&mut bar, Some(Icon::Layers), tr!("Strategy"), enabled)
         } else {
             icon(&mut bar, Icon::Layers, tr!("Strategy"), enabled)
-        })
-        .clicked()
-        {
+        };
+        if builder_btn.clicked() {
             self.selection.builder = !self.selection.builder;
         }
         let pause = if self.selection.paused {
@@ -167,11 +237,381 @@ impl OptionChain {
                 wide,
                 area.width(),
                 table::timed(s),
+                analysis,
             );
         }
         status::notice(ui, s, area, self.selection.paused, actions);
         bar.available_rect_before_wrap()
     }
+
+    #[allow(clippy::too_many_arguments)]
+    fn analysis_header(
+        &mut self,
+        bar: &mut Ui,
+        s: &Snapshot,
+        ctx: &WorkspaceContext<'_>,
+        small: bool,
+        busy: bool,
+        enabled: bool,
+        events: &mut Vec<ChainEvent>,
+    ) {
+        // Editable ticker box (`kit::TextEdit`, never bare egui::TextEdit).
+        let field_w = if small { 62. } else { 76. };
+        let frame = kit::input_frame(false);
+        let resp = frame
+            .show(bar, |ui| {
+                ui.set_width(field_w);
+                ui.set_height(20.);
+                ui.add(
+                    kit::TextEdit::singleline(&mut self.ticker_draft)
+                        .id(ui.scope_id().with("underlying-input"))
+                        .hint_text(tr!("Ticker"))
+                        .font(egui::FontId::proportional(size::CALLOUT))
+                        .frame(egui::Frame::NONE)
+                        .desired_width(field_w - 6.),
+                )
+            })
+            .inner;
+        let submitted = resp.lost_focus() && bar.input(|i| i.key_pressed(Key::Enter));
+        if submitted {
+            let trimmed = self.ticker_draft.trim().to_owned();
+            if !trimmed.is_empty() {
+                events.push(ChainEvent::SetUnderlying(trimmed));
+            }
+        }
+        resp.on_hover_text(tr!("Enter a ticker or OCC contract symbol (e.g. NVDA, AAPL)"));
+
+        // Follow-linked button when user overrode the linked chart's symbol.
+        if ctx.linked && ctx.manual_override {
+            let hint = ctx.linked_symbol.map_or_else(
+                || tr!("Follow linked chart").to_owned(),
+                |sym| tr!("Follow linked chart ({symbol})", symbol = sym),
+            );
+            if icon(bar, Icon::Link, &hint, true).clicked() {
+                events.push(ChainEvent::FollowLinked);
+            }
+        }
+
+        // Source selector pill (Yahoo / Alpaca / IBKR) when room permits.
+        if !small && let Some(current_source) = s.source {
+            let short_source = |src: DataSource| match src {
+                DataSource::Yahoo => "Yahoo",
+                DataSource::Alpaca => "Alpaca",
+                DataSource::Ibkr => "IBKR",
+                other => other.display_name(),
+            };
+            let src_label = short_source(current_source);
+            let sw = (kit::galley(
+                bar,
+                src_label,
+                size::CAPTION,
+                kit::REGULAR,
+                theme::text_secondary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x + 40.)
+                .clamp(72., 104.);
+            let sr = kit::picker_trigger(bar, sw, 22., Some(src_label), "", true);
+            if wants_menu(bar, &sr) {
+                let sources = [DataSource::Yahoo, DataSource::Alpaca, DataSource::Ibkr];
+                let labels: Vec<&str> = sources.iter().copied().map(short_source).collect();
+                kit::fitted_menu(bar, &sr, egui::RectAlign::BOTTOM_START, &labels, |ui| {
+                    for (src, label) in sources.into_iter().zip(&labels) {
+                        if marked(ui, label, src == current_source, true) {
+                            events.push(ChainEvent::SetSource(src));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+        }
+
+        // Spot + daily change %
+        if let Some(spot) = s.spot_price() {
+            let spot_str = format!("${}", price(spot.value));
+            let sw = kit::galley(
+                bar,
+                &spot_str,
+                size::CALLOUT,
+                kit::MEDIUM,
+                theme::text_primary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x + 6.;
+            let (rect, resp) = bar.allocate_exact_size(vec2(sw, 24.), Sense::click());
+            if resp.clicked() && enabled {
+                self.selection.first = None;
+            }
+            label(
+                bar,
+                rect,
+                &spot_str,
+                Align::Min,
+                size::CALLOUT,
+                theme::text_primary(),
+            );
+            resp.on_hover_text(tr!("Center on spot (C)"));
+
+            if !small && let Some(chg) = s.change_pct {
+                let chg_str = format!("{:+.2}%", chg.value);
+                let color = if chg.value >= 0.0 {
+                    theme::up()
+                } else {
+                    theme::down()
+                };
+                let cw = kit::galley(
+                    bar,
+                    &chg_str,
+                    size::SUBHEADLINE,
+                    kit::REGULAR,
+                    color,
+                    f32::INFINITY,
+                )
+                .size()
+                .x + 4.;
+                let (crect, _) = bar.allocate_exact_size(vec2(cw, 24.), Sense::hover());
+                label(bar, crect, &chg_str, Align::Min, size::SUBHEADLINE, color);
+            }
+        }
+
+        if busy {
+            let (_, rect) = bar.allocate_space(vec2(12., 12.));
+            kit::loading::LoadingIndicator::new()
+                .size(12.)
+                .paint_at(bar, rect);
+        }
+
+        // Compact Expiry picker on narrow slots (< 420 pt).
+        if small && s.unsupported_reason.is_none() {
+            expiry_strip(bar, &mut self.selection, s, enabled);
+            return;
+        }
+
+        // Width-adaptive top summary metrics: Expected Move, P/C OI, P/C Vol, Max Pain.
+        if let Some(exp) = &self.selection.expiry {
+            let mut metrics: Vec<String> = Vec::new();
+            if let Some(em) = s.expected_move(exp) {
+                metrics.push(tr!(
+                    "EM ±${dollars} (±{pct}%)",
+                    dollars = format!("{:.2}", em.dollars),
+                    pct = format!("{:.1}", em.percent)
+                ));
+            }
+            let ratios = s.ratios(exp);
+            if let Some(oi) = ratios.put_call_oi {
+                metrics.push(format!("P/C OI {oi:.2}"));
+            }
+            if let Some(vol) = ratios.put_call_vol {
+                metrics.push(format!("P/C Vol {vol:.2}"));
+            }
+            if let Some(mp) = s.max_pain(exp) {
+                metrics.push(tr!("Max Pain ${strike}", strike = price(mp)));
+            }
+            for metric in metrics {
+                let mw = kit::galley(
+                    bar,
+                    &metric,
+                    size::CAPTION,
+                    kit::REGULAR,
+                    theme::text_secondary(),
+                    f32::INFINITY,
+                )
+                .size()
+                .x + 10.;
+                if bar.available_width() < mw + 4. {
+                    break;
+                }
+                let (mrect, _) = bar.allocate_exact_size(vec2(mw, 22.), Sense::hover());
+                bar.painter()
+                    .rect_filled(mrect.shrink2(vec2(0., 2.)), 4., theme::ink(8));
+                label(
+                    bar,
+                    mrect,
+                    &metric,
+                    Align::Center,
+                    size::CAPTION,
+                    theme::text_secondary(),
+                );
+            }
+        }
+    }
+
+    fn strike_filter_field(
+        &mut self,
+        bar: &mut Ui,
+        s: &Snapshot,
+        enabled: bool,
+        events: &mut Vec<ChainEvent>,
+    ) {
+        let width = 88.;
+        let frame = kit::input_frame(false);
+        let resp = frame
+            .show(bar, |ui| {
+                ui.set_width(width);
+                ui.set_height(20.);
+                ui.add_enabled(
+                    enabled,
+                    kit::TextEdit::singleline(&mut self.selection.filter)
+                        .id(ui.scope_id().with("strike-filter"))
+                        .hint_text(tr!("Strike / 135C"))
+                        .font(egui::FontId::proportional(size::CAPTION))
+                        .frame(egui::Frame::NONE)
+                        .desired_width(width - 6.),
+                )
+            })
+            .inner;
+        if resp.changed() {
+            self.selection.first = None;
+        }
+        if resp.lost_focus() && bar.input(|i| i.key_pressed(Key::Enter)) {
+            let query = self.selection.filter.trim().to_owned();
+            match parse_contract_query(&query) {
+                ContractFilter::Occ(_) => {
+                    events.push(ChainEvent::SetUnderlying(query));
+                }
+                ContractFilter::StrikeRight { strike, right } => {
+                    if let Some(chain) = self.selection.expiry.as_ref().and_then(|e| s.chain(e))
+                        && let Some(row) = chain
+                            .rows
+                            .iter()
+                            .find(|r| (r.strike - strike).abs() < 1e-4)
+                        && let Some(contract) = row.contract(right)
+                    {
+                        events.push(ChainEvent::Open(contract.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !self.selection.filter.is_empty()
+            && icon(bar, Icon::Xmark, tr!("Clear filter"), enabled).clicked()
+        {
+            self.selection.filter.clear();
+            self.selection.first = None;
+        }
+    }
+}
+
+/// Flat monochrome toggle chip (`outline` look — never blue!).
+fn toggle_chip(ui: &mut Ui, text: &str, active: bool, enabled: bool) -> Response {
+    let w = kit::galley(
+        ui,
+        text,
+        size::SUBHEADLINE,
+        if active { kit::MEDIUM } else { kit::REGULAR },
+        theme::text_primary(),
+        f32::INFINITY,
+    )
+    .size()
+    .x + 14.;
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(w, 24.),
+        if enabled { Sense::click() } else { Sense::hover() },
+    );
+    let fill = if active {
+        theme::selected_plate()
+    } else if response.hovered() && enabled {
+        theme::ink(14)
+    } else {
+        theme::card_fill(false)
+    };
+    let ink = if !enabled {
+        theme::text_tertiary()
+    } else if active {
+        theme::on_selected_plate()
+    } else {
+        theme::text_secondary()
+    };
+    ui.painter().rect_filled(rect, 6., fill);
+    ui.painter().rect_stroke(
+        rect,
+        6.,
+        (1., theme::card_border(response.hovered() && enabled)),
+        egui::StrokeKind::Inside,
+    );
+    label(ui, rect, text, Align::Center, size::SUBHEADLINE, ink);
+    response
+}
+
+/// Horizontal scrollable Expiry tab strip for Analysis mode (monochrome underline, subtle `W` tag
+/// on weekly expiries, never blue!).
+fn analysis_expiry_tabs(ui: &mut Ui, sel: &mut Selection, s: &Snapshot, enabled: bool) {
+    let Some(selected) = sel.expiry.clone() else {
+        return;
+    };
+    let dates = s.dates(&selected.series);
+    if dates.is_empty() {
+        return;
+    }
+    egui::ScrollArea::horizontal()
+        .id_salt("analysis-expiry-tabs")
+        .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
+            for e in dates {
+                let is_active = e.day == selected.day;
+                let weekly = is_weekly_expiry(e.day);
+                let main_text = words::date_and_days(s, e);
+                let text_w = kit::galley(
+                    ui,
+                    &main_text,
+                    size::SUBHEADLINE,
+                    if is_active { kit::MEDIUM } else { kit::REGULAR },
+                    theme::text_primary(),
+                    f32::INFINITY,
+                )
+                .size()
+                .x;
+                let pill_w = text_w + if weekly { 28. } else { 14. };
+                let (rect, resp) = ui.allocate_exact_size(
+                    vec2(pill_w, 26.),
+                    if enabled { Sense::click() } else { Sense::hover() },
+                );
+                if resp.hovered() && !is_active && enabled {
+                    ui.painter().rect_filled(rect.shrink2(vec2(1., 2.)), 4., theme::ink(10));
+                }
+                let ink = if is_active {
+                    theme::text_primary()
+                } else {
+                    theme::text_secondary()
+                };
+                let text_rect = if weekly {
+                    Rect::from_min_max(rect.min, pos2(rect.right() - 18., rect.bottom()))
+                } else {
+                    rect
+                };
+                label(ui, text_rect, &main_text, Align::Center, size::SUBHEADLINE, ink);
+                if weekly {
+                    let badge = Rect::from_center_size(
+                        pos2(rect.right() - 10., rect.center().y),
+                        vec2(13., 13.),
+                    );
+                    ui.painter().rect_filled(badge, 3., theme::ink(16));
+                    label(
+                        ui,
+                        badge,
+                        "W",
+                        Align::Center,
+                        size::CAPTION - 1.0,
+                        theme::text_secondary(),
+                    );
+                }
+                if is_active {
+                    ui.painter().hline(
+                        rect.shrink2(vec2(4., 0.)).x_range(),
+                        rect.bottom() - 1.5,
+                        (2., theme::text_primary()),
+                    );
+                }
+                if resp.clicked() && enabled {
+                    sel.select(Some(e.clone()));
+                }
+                expiry_hint(resp, s, e);
+            }
+        });
 }
 
 pub(super) fn wants_menu(ui: &Ui, r: &Response) -> bool {
@@ -287,6 +727,9 @@ fn expiry_strip(ui: &mut Ui, sel: &mut Selection, s: &Snapshot, enabled: bool) {
 fn expiry_hint(r: Response, s: &Snapshot, e: &Expiry) {
     r.on_hover_ui(|ui| {
         ui.label(kit::time_text::date_text(e.day * 86_400_000));
+        if is_weekly_expiry(e.day) {
+            ui.label(tr!("Weekly expiration"));
+        }
         if let Some(iv) = s.atm_iv(e) {
             ui.label(format!(
                 "{} · {:.1}% · {}",
@@ -295,7 +738,15 @@ fn expiry_hint(r: Response, s: &Snapshot, e: &Expiry) {
                 clock(Some(iv.at_ms))
             ));
         }
-        ui.label(format!("IBKR · {}", clock(s.catalog_ms)));
+        if let Some(em) = s.expected_move(e) {
+            ui.label(tr!(
+                "Expected move ±${dollars} (±{pct}%)",
+                dollars = format!("{:.2}", em.dollars),
+                pct = format!("{:.1}", em.percent)
+            ));
+        }
+        let source_name = s.source.map_or("IBKR", DataSource::display_name);
+        ui.label(format!("{source_name} · {}", clock(s.catalog_ms)));
     });
 }
 

@@ -9,7 +9,10 @@ mod drop;
 mod preset;
 mod sizes;
 
-pub use column::{ChartColumn, move_chart, move_to_new_column, neighbour, place, remove, resolved};
+pub use column::{
+    ChartColumn, insert_column, insert_in_column, move_chart, move_to_new_column, neighbour, place,
+    remove, remove_column, resolved,
+};
 pub use drop::drop_row;
 pub use preset::{PRESET_GROUPS, PRESETS, Plan, Preset, reading_order};
 pub use sizes::{

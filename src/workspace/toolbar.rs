@@ -67,8 +67,9 @@ impl ChartWorkspace {
             watchlist_visible: self.watchlist_pane.is_visible(),
             market_flow_visible: self.market_flow.is_visible(),
             calendar_visible: self.calendar_panel.is_some(),
-            has_account: crate::host::account::is_offered(),
-            screener_visible: self.screener.docked_in(self.id),
+            has_account: self.has_account(),
+            has_doji: self.has_doji(),
+            screener_visible: false,
             open_layout_menu: std::mem::take(&mut self.layout_key),
             doji_visible: self
                 .doji
@@ -104,6 +105,7 @@ impl ChartWorkspace {
                 can_stack: self.resolved_focused_id().is_some(),
                 current: self.current_preset(),
                 most: self.most_preset_charts(),
+                right_slot: self.right_slot_menu(),
                 link: (self.market_charts() > 1).then(|| Linking {
                     sync: self.sync,
                     excluded: self
@@ -173,6 +175,9 @@ impl ChartWorkspace {
                         );
                     }
                 }
+                ToolbarAction::SetRightSlot(choice) => {
+                    self.set_right_slot(choice.map(|(k, s)| (k.clone(), s)), None, ctx);
+                }
                 ToolbarAction::SetSync(sync) => self.set_sync(sync, ctx),
                 ToolbarAction::OpenChartSettings => self.launch_tool(Tool::Settings, &mut actions),
                 ToolbarAction::ToggleReplay => self.launch_tool(Tool::Replay, &mut actions),
@@ -194,7 +199,7 @@ impl ChartWorkspace {
                 ToolbarAction::OpenStudyTemplates => {
                     self.launch_tool(Tool::Templates, &mut actions)
                 }
-                ToolbarAction::ToggleScreener => self.launch_tool(Tool::Screener, &mut actions),
+                ToolbarAction::ToggleScreener => self.open_screener_tab(),
                 ToolbarAction::ToggleCalendar => self.launch_tool(Tool::Calendar, &mut actions),
                 ToolbarAction::OpenHelp => self.launch_tool(Tool::Help, &mut actions),
                 ToolbarAction::StockHelp(source) => self.help.for_provider(source),

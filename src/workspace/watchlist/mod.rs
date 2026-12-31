@@ -41,11 +41,66 @@ fn report_watchlist(slot: &mut Option<WatchlistNotice>, result: Result<(), Watch
     }
 }
 
+/// A watchlist keyboard shortcut deferred across a detached-Watchlist reclaim so it always runs
+/// on the live reclaimed pane rather than a stale hidden shell.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum WatchlistShortcut {
+    ChangeList,
+    ChooseList(Option<WatchlistInstrument>),
+    AddFocused(Option<WatchlistInstrument>),
+}
+
+/// Minimum docked Watchlist sidebar width when the 2 `frame::controls` buttons (+42 pt) are
+/// mounted beside the 4 Watchlist header icons, preventing any selector/button overlap.
+pub(crate) const DOCKED_MIN_WIDTH: f32 = crate::ui::watchlist::style::MIN_WIDTH + 42.0;
 /// A new list seeded from a continuous chart is created with its first dated contract.
 /// Dismissing the picker can therefore leave both existing and new lists untouched.
-enum PickerTarget {
+pub(crate) enum PickerTarget {
     Existing(EntryId),
     New(String),
+}
+
+/// Host/workspace-level effects left over after `WatchlistPane::apply_store_actions` commits all
+/// `WatchlistStore` mutations and local UI transitions.
+pub(crate) enum WatchlistEffect {
+    Open(WatchlistInstrument),
+    AddChart(WatchlistInstrument),
+    OpenInNewTab(WatchlistInstrument),
+    OpenPicker {
+        target: PickerTarget,
+        contract: Option<String>,
+    },
+    CreateAlert(WatchlistInstrument),
+    EditAlert(crate::model::alert::AlertId),
+    SetAlertState {
+        id: crate::model::alert::AlertId,
+        state: crate::model::alert::AlertState,
+    },
+    OpenAlerts,
+    OpenPortfolio,
+    ReadNews(crate::model::news::StoryTarget),
+    OpenFinancials {
+        instrument: InstrumentId,
+        place: Place,
+    },
+    OpenSecSettings,
+}
+
+/// Everything a detached Watchlist tab reads while drawing.
+pub(crate) struct DetachedWatchlistInput<'a> {
+    pub(crate) watchlist: &'a Arc<std::sync::Mutex<crate::store::watchlist::WatchlistStore>>,
+    pub(crate) quotes: &'a crate::service::watchlist_quotes::WatchlistQuoteBook,
+    pub(crate) coordinator: &'a crate::service::watchlist_quotes::WatchlistQuoteCoordinator,
+    pub(crate) account: Option<&'a crate::host::account::AccountHost>,
+    pub(crate) alerts: &'a Arc<[crate::model::alert::PriceAlert]>,
+    pub(crate) rates: &'a crate::model::alert::FxRates,
+    pub(crate) news: Option<&'a crate::host::news::NewsHost>,
+    pub(crate) screener: &'a crate::workspace::screener::Screener,
+    pub(crate) fundamentals: Option<&'a crate::host::fundamentals::FundamentalsHost>,
+    pub(crate) cards: Option<&'a crate::host::portfolio::card::PortfolioCardEnv>,
+    pub(crate) store: &'a crate::store::SharedStore,
+    pub(crate) focused_market: Option<&'a InstrumentId>,
+    pub(crate) replaying: bool,
 }
 
 fn continuous_symbol(item: &WatchlistInstrument) -> Option<&str> {
@@ -96,7 +151,7 @@ pub(super) struct Drawn {
 /// to say, and the requests it hands to the rest of the tab (a list for the symbol picker to add
 /// to, a market to open in a new tab).
 #[derive(Default)]
-pub(super) struct WatchlistPane {
+pub(crate) struct WatchlistPane {
     /// Saved with the tab and its layouts.
     visible: bool,
     sidebar: WatchlistSidebarState,
@@ -573,11 +628,11 @@ impl WatchlistPane {
     }
 
     /// The previous owner has released its lease. A warm wake must send even unchanged rows.
-    pub(super) fn forget_demand(&self) {
+    pub(crate) fn forget_demand(&self) {
         self.sent.set(None);
     }
 
-    pub(super) fn is_visible(&self) -> bool {
+    pub(crate) fn is_visible(&self) -> bool {
         self.visible
     }
 
@@ -596,7 +651,7 @@ impl WatchlistPane {
     }
 
     /// The entry the person selected.
-    pub(super) fn selected_entry(&self) -> Option<EntryId> {
+    pub(crate) fn selected_entry(&self) -> Option<EntryId> {
         self.sidebar.selected_entry
     }
 
@@ -615,11 +670,11 @@ impl WatchlistPane {
         tab.open_sec_settings |= std::mem::take(&mut self.open_sec_settings);
     }
 
-    pub(super) fn allow_browsing(&mut self, browse: bool) {
+    pub(crate) fn allow_browsing(&mut self, browse: bool) {
         self.sidebar.browse = browse;
     }
 
-    pub(super) fn set_visible(&mut self, visible: bool) {
+    pub(crate) fn set_visible(&mut self, visible: bool) {
         if !visible {
             self.sidebar.disarm();
             self.sidebar.show_lists = false;
@@ -628,12 +683,258 @@ impl WatchlistPane {
         self.visible = visible;
     }
 
-    pub(super) fn selected_list_id(&self) -> Option<EntryId> {
+    pub(crate) fn selected_list_id(&self) -> Option<EntryId> {
         self.sidebar.selected_list_id()
     }
 
-    pub(super) fn restore_selected_list(&mut self, id: Option<EntryId>) {
+    pub(crate) fn restore_selected_list(&mut self, id: Option<EntryId>) {
         self.sidebar.restore_selected_list(id);
+    }
+
+    /// Moves the live pane out for a detached `TabWindow` while keeping `selected_list` and
+    /// `shows_detail` on the hidden shell left behind in `ChartWorkspace` for session persistence.
+    pub(crate) fn take_for_detach(&mut self) -> Self {
+        let selected_list = self.selected_list_id();
+        let shows_detail = self.shows_detail();
+        let mut detached = std::mem::take(self);
+        detached.visible = false;
+        detached.applied_width = None;
+        detached.last_width = None;
+        detached.width_drag = false;
+        detached.picker_target = None;
+        detached.forget_demand();
+        self.sidebar.restore_selected_list(selected_list);
+        self.sidebar.set_shows_detail(shows_detail);
+        self.visible = false;
+        detached
+    }
+
+    /// The list the open symbol picker adds to, if it was opened for an existing list.
+    pub(crate) fn picker_target(&self) -> Option<EntryId> {
+        match &self.picker_target {
+            Some(PickerTarget::Existing(id)) => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// Resolves the target name and pins `target` on this pane for an in-flight symbol picker.
+    pub(crate) fn begin_picker_target(
+        &mut self,
+        store: &Arc<std::sync::Mutex<crate::store::watchlist::WatchlistStore>>,
+        target: PickerTarget,
+    ) -> Option<String> {
+        let name = match &target {
+            PickerTarget::Existing(id) => lock(store)
+                .lists()
+                .iter()
+                .find(|list| list.id == *id)
+                .map(|list| list.name.clone()),
+            PickerTarget::New(name) => Some(name.clone()),
+        };
+        if name.is_some() {
+            self.picker_target = Some(target);
+        }
+        name
+    }
+
+    /// Adds a picked symbol to the exact list pinned in `picker_target` (never silently retargeted).
+    pub(crate) fn add_to_picker_target(
+        &mut self,
+        store: &Arc<std::sync::Mutex<crate::store::watchlist::WatchlistStore>>,
+        item: WatchlistInstrument,
+    ) -> Option<Result<(), WatchlistError>> {
+        let mut store = lock(store);
+        let result = match &self.picker_target {
+            Some(PickerTarget::Existing(id)) => store.add_to_list(*id, item).map(|_| ()),
+            Some(PickerTarget::New(name)) => store.create_list(name, Some(item)).map(|id| {
+                self.picker_target = Some(PickerTarget::Existing(id));
+            }),
+            None => return None,
+        };
+        self.report(result.clone());
+        Some(result)
+    }
+
+    /// The picker closed: a list is only its target while it is open.
+    pub(crate) fn clear_picker_target(&mut self) {
+        self.picker_target = None;
+    }
+
+    /// Applies every `WatchlistStore` mutation and local UI action in one place, returning only
+    /// host/workspace-level effects (opening charts, symbol picker, alerts, navigation).
+    pub(crate) fn apply_store_actions(
+        &mut self,
+        watchlist: &Arc<std::sync::Mutex<crate::store::watchlist::WatchlistStore>>,
+        actions: Vec<WatchlistAction>,
+        ctx: &egui::Context,
+    ) -> Vec<WatchlistEffect> {
+        let mut effects = Vec::new();
+        let mut store = lock(watchlist);
+        for action in actions {
+            match action {
+                WatchlistAction::Open(item) => effects.push(WatchlistEffect::Open(item)),
+                WatchlistAction::AddChart(item) => effects.push(WatchlistEffect::AddChart(item)),
+                WatchlistAction::OpenInNewTab(item) => {
+                    effects.push(WatchlistEffect::OpenInNewTab(item))
+                }
+                WatchlistAction::AddSymbol { list } => {
+                    if let Some(list_id) = list {
+                        effects.push(WatchlistEffect::OpenPicker {
+                            target: PickerTarget::Existing(list_id),
+                            contract: None,
+                        });
+                    }
+                }
+                WatchlistAction::OpenFinancials { instrument, place } => {
+                    effects.push(WatchlistEffect::OpenFinancials { instrument, place });
+                }
+                WatchlistAction::OpenSecSettings => effects.push(WatchlistEffect::OpenSecSettings),
+                WatchlistAction::OpenAlerts => effects.push(WatchlistEffect::OpenAlerts),
+                WatchlistAction::OpenPortfolio => effects.push(WatchlistEffect::OpenPortfolio),
+                WatchlistAction::ReadNews(target) => effects.push(WatchlistEffect::ReadNews(target)),
+                WatchlistAction::SetAlertState { id, state } => {
+                    effects.push(WatchlistEffect::SetAlertState { id, state })
+                }
+                WatchlistAction::EditAlert(id) => effects.push(WatchlistEffect::EditAlert(id)),
+                WatchlistAction::CreateAlert(item) => {
+                    effects.push(WatchlistEffect::CreateAlert(item))
+                }
+                WatchlistAction::CreateList { name, with } => {
+                    if let Some(root) = with.as_ref().and_then(continuous_symbol) {
+                        effects.push(WatchlistEffect::OpenPicker {
+                            target: PickerTarget::New(name),
+                            contract: Some(root.to_owned()),
+                        });
+                        continue;
+                    }
+                    let result = store.create_list(&name, with).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::RenameList { id, name } => {
+                    let result = store.rename_list(id, &name).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::DuplicateList { id, name } => {
+                    let result = store.duplicate_list(id, &name).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::DeleteList(id) => {
+                    let result = store.delete_list(id).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::AddToList { list, item } => {
+                    if let Some(root) = continuous_symbol(&item) {
+                        effects.push(WatchlistEffect::OpenPicker {
+                            target: PickerTarget::Existing(list),
+                            contract: Some(root.to_owned()),
+                        });
+                        continue;
+                    }
+                    let result = store.add_to_list(list, item).map(|_| ());
+                    if !matches!(result, Err(WatchlistError::Duplicate(_))) {
+                        report_watchlist(&mut self.notice, result);
+                    }
+                }
+                WatchlistAction::RemoveFromList { list, instrument } => {
+                    let result = store.remove_from_list(list, &instrument).map(|_| ());
+                    if !matches!(result, Err(WatchlistError::NotFound)) {
+                        report_watchlist(&mut self.notice, result);
+                    }
+                }
+                WatchlistAction::RemoveEntry { list, entry } => {
+                    let result = store.remove_entry(list, entry).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::MoveToSection {
+                    list,
+                    entry,
+                    section,
+                } => {
+                    let result = store.move_instruments(list, &[entry], section).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::Move { list, mv } => {
+                    let result = store.move_entries(list, &mv.ids, mv.before).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::MoveToSectionByDrop { list, mv } => {
+                    let result = store
+                        .move_instruments(list, &mv.ids, mv.section)
+                        .map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::AddSection { list, title } => {
+                    let result = store.add_section(list, &title).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::RenameSection {
+                    list,
+                    section,
+                    title,
+                } => {
+                    let result = store.rename_section(list, section, &title).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::DeleteSection { list, section } => {
+                    let result = store.delete_section(list, section).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::SetSectionCollapsed {
+                    list,
+                    section,
+                    collapsed,
+                } => {
+                    let result = store
+                        .set_section_collapsed(list, section, collapsed)
+                        .map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::SetPages { list, pages } => {
+                    let result = store.set_pages(list, pages).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                    ctx.request_repaint();
+                }
+                WatchlistAction::SetSort { list, sort } => {
+                    let result = store.set_sort(list, sort).map(|_| ());
+                    report_watchlist(&mut self.notice, result);
+                }
+                WatchlistAction::ToggleFlags(items) => store.toggle_flags(&items),
+                WatchlistAction::SetFlag { instrument, flag } => {
+                    store.set_flag(&instrument, flag);
+                }
+                WatchlistAction::Import { list, text } => {
+                    let stocks = crate::service::keychain::api_keys::stock_source();
+                    match store.import_into(list, &text, stocks) {
+                        Ok(report) => {
+                            self.import_report = Some(report);
+                            self.notice = None;
+                        }
+                        Err(error) => report_watchlist(&mut self.notice, Err(error)),
+                    }
+                }
+                WatchlistAction::BeginImport => self.import_report = None,
+                WatchlistAction::ChooseImportFile => {
+                    self.sidebar.read_import_file(read_import_file(ctx));
+                }
+                WatchlistAction::Export { list } => {
+                    if let Some(text) = store.export(list) {
+                        let name = store
+                            .lists()
+                            .iter()
+                            .find(|candidate| candidate.id == list)
+                            .map(|candidate| candidate.name.clone())
+                            .unwrap_or_else(|| tr!("Watchlist").to_owned());
+                        self.file_result = Some(export_to_file(ctx, &name, text));
+                    }
+                }
+                WatchlistAction::CopyText(text) => ctx.copy_text(text),
+                WatchlistAction::DismissError => {
+                    self.notice = None;
+                    store.clear_error();
+                }
+            }
+        }
+        effects
     }
 
     #[cfg(test)]
@@ -658,19 +959,6 @@ impl WatchlistPane {
         report_watchlist(&mut self.notice, result);
     }
 
-    /// The list the open symbol picker adds to, if it was opened for one.
-    pub(super) fn picker_target(&self) -> Option<EntryId> {
-        match &self.picker_target {
-            Some(PickerTarget::Existing(id)) => Some(*id),
-            _ => None,
-        }
-    }
-
-    /// The picker closed: a list is only its target while it is open.
-    pub(super) fn clear_picker_target(&mut self) {
-        self.picker_target = None;
-    }
-
     #[cfg(test)]
     pub(super) fn set_picker_target(&mut self, list: Option<EntryId>) {
         self.picker_target = list.map(PickerTarget::Existing);
@@ -692,17 +980,129 @@ impl WatchlistPane {
     }
 
     /// Whether the detail card under the watchlist rows is shown.
-    pub(super) fn shows_detail(&self) -> bool {
+    pub(crate) fn shows_detail(&self) -> bool {
         self.sidebar.shows_detail()
     }
 
     /// Sets whether the detail card under the watchlist rows is shown.
-    pub(super) fn set_shows_detail(&mut self, shows: bool) {
+    pub(crate) fn set_shows_detail(&mut self, shows: bool) {
         self.sidebar.set_shows_detail(shows);
     }
 }
 
+/// Renders a detached `WatchlistPane` inside its own `TabWindow` tab, reusing the exact same
+/// `WatchlistPane::draw` and `WatchlistPane::apply_store_actions` path as the docked sidebar.
+pub(crate) fn show_detached_watchlist_panel(
+    ui: &mut egui::Ui,
+    pane: &mut WatchlistPane,
+    owner: u64,
+    input: &DetachedWatchlistInput<'_>,
+) -> Vec<WatchlistEffect> {
+    let ctx = ui.ctx().clone();
+    let shots = Snapshots {
+        watchlist: input.watchlist,
+        quotes: input.quotes,
+        coordinator: input.coordinator,
+        account: input.account,
+        alerts: input.alerts,
+        rates: input.rates,
+        news: input.news,
+        news_prices: None,
+        replaying: input.replaying,
+        charts: &[],
+        shared_timeframe: local_charts_market_core::Timeframe::DAY_1,
+        screener: input.screener,
+        fundamentals: input.fundamentals,
+        cards: input.cards,
+        store: input.store,
+        market: input.focused_market,
+        linked: true,
+        keys: true,
+    };
+    let drawn = pane.draw(ui, &ctx, &shots, owner);
+    for (text, is_error) in drawn.messages {
+        if is_error {
+            pane.notice = Some(WatchlistNotice::new(tr!("Couldn\u{2019}t Save"), text));
+        }
+    }
+    pane.apply_store_actions(input.watchlist, drawn.actions, &ctx)
+}
+
 impl ChartWorkspace {
+    /// Installs a detached or reclaimed live `WatchlistPane` into this tab's sidebar.
+    pub(crate) fn dock_watchlist(&mut self, mut pane: WatchlistPane) {
+        pane.applied_width = None;
+        pane.last_width = None;
+        pane.width_drag = false;
+        pane.picker_target = None;
+        pane.forget_demand();
+        pane.visible = true;
+        self.watchlist_pane = pane;
+        self.watchlist_detached = false;
+    }
+
+    pub(crate) fn set_watchlist_detached(&mut self, detached: bool) {
+        self.watchlist_detached = detached;
+    }
+
+    /// Applies a watchlist keyboard shortcut to this tab's live `WatchlistPane`.
+    pub(crate) fn apply_watchlist_shortcut(
+        &mut self,
+        shortcut: WatchlistShortcut,
+        ctx: &egui::Context,
+    ) {
+        self.watchlist_pane.set_visible(true);
+        let sidebar = &mut self.watchlist_pane.sidebar;
+        sidebar.stock.list_folded = false;
+        match shortcut {
+            WatchlistShortcut::ChangeList => {
+                sidebar.show_lists = true;
+                sidebar.add_to = None;
+            }
+            WatchlistShortcut::ChooseList(item) => {
+                sidebar.show_lists = true;
+                sidebar.add_to = item;
+            }
+            WatchlistShortcut::AddFocused(Some(item)) => {
+                let list = sidebar
+                    .shown_list(lock(&self.watchlist).lists())
+                    .map(|list| list.id);
+                if let Some(list) = list {
+                    self.apply_watchlist_actions(
+                        vec![WatchlistAction::AddToList { list, item }],
+                        ctx,
+                    );
+                } else {
+                    sidebar.prompt_new_list_with(item);
+                }
+            }
+            WatchlistShortcut::AddFocused(None) => {}
+        }
+    }
+
+    /// Syncs the last selected list and detail-card state back onto an idle (hidden) sidebar when
+    /// a detached Watchlist window closes, so reopening on this tab resumes where the user left off.
+    pub(crate) fn note_closed_detached_watchlist(
+        &mut self,
+        selected_list: Option<EntryId>,
+        shows_detail: bool,
+    ) {
+        if !self.watchlist_pane.is_visible() {
+            self.watchlist_pane.restore_selected_list(selected_list);
+            self.watchlist_pane.set_shows_detail(shows_detail);
+        }
+    }
+
+    /// Opens the price-alert creator sheet for `item` on this tab.
+    pub(crate) fn request_price_alert(&mut self, item: &WatchlistInstrument) {
+        self.alerts.request(AlertRequest::market(AlertAsset::new(
+            item.instrument.clone(),
+            item.instrument
+                .short_name(&crate::ui::watchlist::rows::icon_base_symbol(item)),
+            item.shown_name().to_owned(),
+        )));
+    }
+
     /// The sidebar at the right while it is shown; hidden, its quote demand stops.
     pub(super) fn handle_watchlist_keys(&mut self, ui: &egui::Ui) -> bool {
         use crate::ui::shortcut::*;
@@ -715,23 +1115,26 @@ impl ChartWorkspace {
             .resolved_focused_id()
             .and_then(|id| self.charts.iter().find(|c| c.id == id))
             .map(|chart| self.favorite_item(chart));
-        self.watchlist_pane.set_visible(true);
-        let sidebar = &mut self.watchlist_pane.sidebar;
-        sidebar.stock.list_folded = false;
-        if change || choose {
-            sidebar.show_lists = true;
-            sidebar.add_to = if choose { item } else { None };
-        } else if let Some(item) = item {
-            let list = sidebar
-                .shown_list(lock(&self.watchlist).lists())
-                .map(|list| list.id);
-            if let Some(list) = list {
-                self.apply_watchlist_actions(
-                    vec![WatchlistAction::AddToList { list, item }],
-                    ui.ctx(),
-                );
-            } else {
-                sidebar.prompt_new_list_with(item);
+        let shortcut = if change {
+            WatchlistShortcut::ChangeList
+        } else if choose {
+            WatchlistShortcut::ChooseList(item)
+        } else {
+            WatchlistShortcut::AddFocused(item)
+        };
+        if !self.watchlist_pane.is_visible() && self.watchlist_detached {
+            // Reclaim the live detached Watchlist first so `ADD_TO_WATCHLIST`, continuous-future
+            // picker targeting, new-list prompts, and `list_folded = false` apply to the reclaimed
+            // pane rather than this tab's stale hidden shell.
+            self.reclaim_panels
+                .push(crate::workspace::ReclaimPanel::Watchlist {
+                    shortcut: Some(shortcut),
+                });
+        } else {
+            self.apply_watchlist_shortcut(shortcut, ui.ctx());
+            if self.watchlist_detached {
+                self.reclaim_panels
+                    .push(crate::workspace::ReclaimPanel::Watchlist { shortcut: None });
             }
         }
         true
@@ -754,36 +1157,52 @@ impl ChartWorkspace {
             .map(|list| list.id);
         let width = before.panel_width(list);
         let apply = pane.applied_width != Some(width);
-        let mut panel = egui::Panel::right(ui.scope_id().with(("watchlist", self.id)))
-            .default_size(f32::from(width))
-            .min_size(crate::ui::watchlist::style::MIN_WIDTH)
-            .max_size(640.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(crate::ui::theme::chrome())
-                    .inner_margin(egui::Margin::ZERO),
-            );
         if apply {
-            panel = panel.exact_size(f32::from(width));
             pane.applied_width = Some(width);
         }
-        let shown = panel.show(ui, |ui| self.show_watchlist(ui, ctx));
+        let preferred = f32::from(width).max(DOCKED_MIN_WIDTH);
+        let (outcome, measured_width) = crate::ui::watchlist::frame::panel_with_width(
+            ui,
+            ui.scope_id().with(("watchlist", self.id)),
+            [preferred, DOCKED_MIN_WIDTH, 640.0],
+            apply.then_some(preferred),
+            |ui| self.show_watchlist(ui, ctx),
+        );
         let pane = &mut self.watchlist_pane;
-        let measured = (shown.response.rect.width().round() as u16).clamp(158, 640);
-        if !apply
-            && pane.last_width != Some(measured)
-            && ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
-        {
-            pane.width_drag = true;
-        }
-        pane.last_width = Some(measured);
-        if pane.width_drag && !ctx.input(|i| i.pointer.primary_down()) {
-            pane.width_drag = false;
-            Arc::make_mut(&mut pane.sidebar.preferences).set_width(list, measured);
-            pane.applied_width = Some(measured);
+        if let Some(measured_width) = measured_width {
+            let measured =
+                (measured_width.round() as u16).clamp(DOCKED_MIN_WIDTH as u16, 640);
+            if !apply
+                && pane.last_width != Some(measured)
+                && ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
+            {
+                pane.width_drag = true;
+            }
+            pane.last_width = Some(measured);
+            if pane.width_drag && !ctx.input(|i| i.pointer.primary_down()) {
+                pane.width_drag = false;
+                Arc::make_mut(&mut pane.sidebar.preferences).set_width(list, measured);
+                pane.applied_width = Some(measured);
+            }
         }
         pane.save_preferences(&self.store, ctx, before);
-        shown.inner
+        match outcome {
+            crate::ui::watchlist::frame::Outcome::Shown(actions) => actions,
+            crate::ui::watchlist::frame::Outcome::Closed => {
+                self.watchlist_pane.set_visible(false);
+                self.suspend_watchlist_demand();
+                Vec::new()
+            }
+            crate::ui::watchlist::frame::Outcome::Detach(actions) => {
+                self.suspend_watchlist_demand();
+                let detached = self.watchlist_pane.take_for_detach();
+                self.detached_panels
+                    .push(super::DetachedPanel::Watchlist(Box::new(detached)));
+                ctx.request_repaint();
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+                actions
+            }
+        }
     }
 
     fn show_watchlist(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> Vec<WorkspaceAction> {
@@ -799,8 +1218,10 @@ impl ChartWorkspace {
             alerts: &self.context.alerts,
             rates: self.alerts.fx_rates(),
             news: self.news.as_ref(),
+            news_prices: None,
             replaying: self.replay.is_engaged(),
             charts: &self.charts,
+            shared_timeframe: self.shared_timeframe,
             screener: &self.screener,
             fundamentals: self.fundamentals.as_ref(),
             cards: self.card_env.as_ref(),
@@ -831,204 +1252,55 @@ impl ChartWorkspace {
         actions: Vec<WatchlistAction>,
         ctx: &egui::Context,
     ) -> Vec<WorkspaceAction> {
+        let effects = self
+            .watchlist_pane
+            .apply_store_actions(&self.watchlist, actions, ctx);
         let mut requests = Vec::new();
         let mut opens: Vec<(bool, WatchlistInstrument)> = Vec::new();
         let mut picker = None;
-        {
-            let mut store = lock(&self.watchlist);
-            for action in actions {
-                match action {
-                    WatchlistAction::Open(item) => opens.push((true, item)),
-                    WatchlistAction::AddChart(item) => opens.push((false, item)),
-                    WatchlistAction::OpenInNewTab(item) => {
-                        // Hand off after the store lock is released.
-                        self.watchlist_pane.open_in_new_tab = Some(item);
-                    }
-                    WatchlistAction::AddSymbol { list } => {
-                        if let Some(list_id) = list {
-                            picker = Some((PickerTarget::Existing(list_id), None));
-                        }
-                    }
-                    WatchlistAction::OpenFinancials { instrument, place } => {
-                        self.watchlist_pane.open_financials = Some((instrument, place));
-                    }
-                    WatchlistAction::OpenSecSettings => {
-                        self.watchlist_pane.open_sec_settings = true;
-                    }
-                    WatchlistAction::OpenAlerts => requests.push(WorkspaceAction::OpenAlerts),
-                    WatchlistAction::OpenPortfolio => requests.push(WorkspaceAction::OpenPortfolio),
-                    WatchlistAction::ReadNews(target) => {
-                        requests.push(WorkspaceAction::ReadNews(target))
-                    }
-                    WatchlistAction::SetAlertState { id, state } => {
-                        requests.push(WorkspaceAction::SetAlertState { id, state })
-                    }
-                    WatchlistAction::EditAlert(id) => {
-                        if let Some(alert) = self.context.alerts.iter().find(|a| a.id == id) {
-                            self.alerts.edit(alert);
-                        }
-                    }
-                    WatchlistAction::CreateAlert(item) => {
-                        self.alerts.request(AlertRequest::market(AlertAsset::new(
-                            item.instrument.clone(),
-                            item.instrument
-                                .short_name(&crate::ui::watchlist::rows::icon_base_symbol(&item)),
-                            item.shown_name().to_owned(),
-                        )));
-                    }
-                    WatchlistAction::CreateList { name, with } => {
-                        if let Some(root) = with.as_ref().and_then(continuous_symbol) {
-                            picker = Some((PickerTarget::New(name), Some(root.to_owned())));
-                            continue;
-                        }
-                        let result = store.create_list(&name, with).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::RenameList { id, name } => {
-                        let result = store.rename_list(id, &name).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::DuplicateList { id, name } => {
-                        let result = store.duplicate_list(id, &name).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::DeleteList(id) => {
-                        let result = store.delete_list(id).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::AddToList { list, item } => {
-                        if let Some(root) = continuous_symbol(&item) {
-                            picker = Some((PickerTarget::Existing(list), Some(root.to_owned())));
-                            continue;
-                        }
-                        let result = store.add_to_list(list, item).map(|_| ());
-                        if !matches!(result, Err(WatchlistError::Duplicate(_))) {
-                            report_watchlist(&mut self.watchlist_pane.notice, result);
-                        }
-                    }
-                    WatchlistAction::RemoveFromList { list, instrument } => {
-                        let result = store.remove_from_list(list, &instrument).map(|_| ());
-                        if !matches!(result, Err(WatchlistError::NotFound)) {
-                            report_watchlist(&mut self.watchlist_pane.notice, result);
-                        }
-                    }
-                    WatchlistAction::RemoveEntry { list, entry } => {
-                        let result = store.remove_entry(list, entry).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::MoveToSection {
-                        list,
-                        entry,
-                        section,
-                    } => {
-                        let result = store.move_instruments(list, &[entry], section).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::Move { list, mv } => {
-                        let result = store.move_entries(list, &mv.ids, mv.before).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::MoveToSectionByDrop { list, mv } => {
-                        let result = store
-                            .move_instruments(list, &mv.ids, mv.section)
-                            .map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::AddSection { list, title } => {
-                        let result = store.add_section(list, &title).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::RenameSection {
-                        list,
-                        section,
-                        title,
-                    } => {
-                        let result = store.rename_section(list, section, &title).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::DeleteSection { list, section } => {
-                        let result = store.delete_section(list, section).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::SetSectionCollapsed {
-                        list,
-                        section,
-                        collapsed,
-                    } => {
-                        let result = store
-                            .set_section_collapsed(list, section, collapsed)
-                            .map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::SetPages { list, pages } => {
-                        let result = store.set_pages(list, pages).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                        ctx.request_repaint();
-                    }
-                    WatchlistAction::SetSort { list, sort } => {
-                        let result = store.set_sort(list, sort).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
-                    }
-                    WatchlistAction::ToggleFlags(items) => store.toggle_flags(&items),
-                    WatchlistAction::SetFlag { instrument, flag } => {
-                        store.set_flag(&instrument, flag);
-                    }
-                    WatchlistAction::Import { list, text } => {
-                        let stocks = crate::service::keychain::api_keys::stock_source();
-                        match store.import_into(list, &text, stocks) {
-                            Ok(report) => {
-                                self.watchlist_pane.import_report = Some(report);
-                                self.watchlist_pane.notice = None;
-                            }
-                            Err(error) => {
-                                report_watchlist(&mut self.watchlist_pane.notice, Err(error))
-                            }
-                        }
-                    }
-                    WatchlistAction::BeginImport => self.watchlist_pane.import_report = None,
-                    WatchlistAction::ChooseImportFile => {
-                        self.watchlist_pane
-                            .sidebar
-                            .read_import_file(read_import_file(ctx));
-                    }
-                    WatchlistAction::Export { list } => {
-                        if let Some(text) = store.export(list) {
-                            let name = store
-                                .lists()
-                                .iter()
-                                .find(|candidate| candidate.id == list)
-                                .map(|candidate| candidate.name.clone())
-                                .unwrap_or_else(|| tr!("Watchlist").to_owned());
-                            self.watchlist_pane.file_result =
-                                Some(export_to_file(ctx, &name, text));
-                        }
-                    }
-                    WatchlistAction::CopyText(text) => ctx.copy_text(text),
-                    WatchlistAction::DismissError => {
-                        self.watchlist_pane.notice = None;
-                        store.clear_error();
+        for effect in effects {
+            match effect {
+                WatchlistEffect::Open(item) => opens.push((true, item)),
+                WatchlistEffect::AddChart(item) => opens.push((false, item)),
+                WatchlistEffect::OpenInNewTab(item) => {
+                    self.watchlist_pane.open_in_new_tab = Some(item);
+                }
+                WatchlistEffect::OpenPicker { target, contract } => {
+                    picker = Some((target, contract));
+                }
+                WatchlistEffect::OpenFinancials { instrument, place } => {
+                    self.watchlist_pane.open_financials = Some((instrument, place));
+                }
+                WatchlistEffect::OpenSecSettings => {
+                    self.watchlist_pane.open_sec_settings = true;
+                }
+                WatchlistEffect::OpenAlerts => requests.push(WorkspaceAction::OpenAlerts),
+                WatchlistEffect::OpenPortfolio => requests.push(WorkspaceAction::OpenPortfolio),
+                WatchlistEffect::ReadNews(target) => {
+                    requests.push(WorkspaceAction::ReadNews(target))
+                }
+                WatchlistEffect::SetAlertState { id, state } => {
+                    requests.push(WorkspaceAction::SetAlertState { id, state })
+                }
+                WatchlistEffect::EditAlert(id) => {
+                    if let Some(alert) = self.context.alerts.iter().find(|a| a.id == id) {
+                        self.alerts.edit(alert);
                     }
                 }
+                WatchlistEffect::CreateAlert(item) => self.request_price_alert(&item),
             }
         }
         // Opening the picker reads settings. Release the watchlist lock first.
-        if let Some((target, contract)) = picker {
-            let name = match &target {
-                PickerTarget::Existing(id) => lock(&self.watchlist)
-                    .lists()
-                    .iter()
-                    .find(|list| list.id == *id)
-                    .map(|list| list.name.clone()),
-                PickerTarget::New(name) => Some(name.clone()),
-            };
-            if let Some(name) = name {
-                self.watchlist_pane.picker_target = Some(target);
-                if let Some(contract) = contract {
-                    self.symbol_picker
-                        .open_watchlist_contracts(ctx, &name, &contract);
-                } else {
-                    self.symbol_picker.open_for_watchlist(&name);
-                }
+        if let Some((target, contract)) = picker
+            && let Some(name) = self
+                .watchlist_pane
+                .begin_picker_target(&self.watchlist, target)
+        {
+            if let Some(contract) = contract {
+                self.symbol_picker
+                    .open_watchlist_contracts(ctx, &name, &contract);
+            } else {
+                self.symbol_picker.open_for_watchlist(&name);
             }
         }
         for (open, item) in opens {
@@ -1042,20 +1314,17 @@ impl ChartWorkspace {
     }
 
     pub(super) fn add_to_picker_watchlist(&mut self, item: WatchlistInstrument) {
-        let mut store = lock(&self.watchlist);
-        let result = match &self.watchlist_pane.picker_target {
-            Some(PickerTarget::Existing(id)) => store.add_to_list(*id, item).map(|_| ()),
-            Some(PickerTarget::New(name)) => store.create_list(name, Some(item)).map(|id| {
-                self.watchlist_pane.picker_target = Some(PickerTarget::Existing(id));
-            }),
-            None => return,
+        let Some(result) = self
+            .watchlist_pane
+            .add_to_picker_target(&self.watchlist, item)
+        else {
+            return;
         };
         if result.is_err() {
             // Do not leave an "Added" acknowledgement over a refused write.
             self.symbol_picker.close();
             self.watchlist_pane.set_visible(true);
         }
-        self.watchlist_pane.report(result);
     }
 
     pub(super) fn open_watchlist_instrument(
@@ -1095,7 +1364,7 @@ impl ChartWorkspace {
         }
     }
 
-    pub(super) fn add_chart_from_instrument(
+    pub(crate) fn add_chart_from_instrument(
         &mut self,
         item: &WatchlistInstrument,
         ctx: &egui::Context,
@@ -1412,5 +1681,69 @@ mod tests {
             ..live
         };
         assert_eq!(reprice_regular_session(base, &next_day), None);
+    }
+
+    #[test]
+    fn watchlist_overlay_and_per_list_width_survive_frame_panel_integration() {
+        use crate::host::sidebar;
+        use crate::ui::render_tests::Clicker;
+        use crate::ui::watchlist::appearance::{Density, Look};
+        use local_charts_market_core::lock::lock;
+
+        let mut workspace = empty_workspace(1);
+        let list = lock(&workspace.watchlist).lists()[0].id;
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        lock(&workspace.watchlist)
+            .add_to_list(
+                list,
+                WatchlistInstrument::from_market(DataSource::Binance, "BTCUSDT", "BTCUSDT"),
+            )
+            .unwrap();
+        {
+            let db = lock(&workspace.store);
+            let before = sidebar::load(&db).unwrap();
+            sidebar::apply(&db, &before, list, Look::preset(Density::Comfortable)).unwrap();
+        }
+        workspace.watchlist_pane.set_visible(true);
+        let mut screen = Clicker::new(egui::vec2(1200., 760.));
+        screen.frame(vec![], &mut |_| {});
+        let draw = |workspace: &mut ChartWorkspace, ui: &mut egui::Ui| {
+            let ctx = ui.ctx().clone();
+            workspace.show_watchlist_panel(ui, &ctx);
+        };
+        for _ in 0..2 {
+            screen.frame(vec![], &mut |ui| draw(&mut workspace, ui));
+        }
+        assert_eq!(
+            workspace.watchlist_pane.applied_width,
+            Some(Density::Comfortable.width())
+        );
+        assert!(workspace.quote_coordinator.has_subscriptions());
+        assert_eq!(workspace.quote_coordinator.subscriber_count(&btc), 1);
+
+        // Switch to Show over chart (overlay), then Escape closes and stops quote demand.
+        screen.click("Show over chart", &mut |ui| draw(&mut workspace, ui));
+        screen.frame(vec![], &mut |ui| draw(&mut workspace, ui));
+        screen.press_key(egui::Key::Escape, &mut |ui| draw(&mut workspace, ui));
+        assert!(!workspace.watchlist_pane.is_visible());
+        assert!(!workspace.quote_coordinator.has_subscriptions());
+
+        // Reopen (must start docked with preserved Comfortable width), overlay, then Open in a window.
+        workspace.watchlist_pane.set_visible(true);
+        for _ in 0..2 {
+            screen.frame(vec![], &mut |ui| draw(&mut workspace, ui));
+        }
+        assert_eq!(
+            sidebar::load(&lock(&workspace.store))
+                .unwrap()
+                .panel_width(Some(list)),
+            Density::Comfortable.width()
+        );
+        screen.click("Show over chart", &mut |ui| draw(&mut workspace, ui));
+        screen.frame(vec![], &mut |ui| draw(&mut workspace, ui));
+        screen.click("Open in a window", &mut |ui| draw(&mut workspace, ui));
+        assert!(!workspace.watchlist_pane.is_visible());
+        assert!(!workspace.quote_coordinator.has_subscriptions());
+        assert_eq!(workspace.take_detached_panels().len(), 1);
     }
 }

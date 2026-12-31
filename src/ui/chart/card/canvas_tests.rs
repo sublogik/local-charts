@@ -4240,7 +4240,7 @@ fn a_point_placed_on_a_trade_or_alert_line_is_the_drawings() {
                 .unwrap_or_else(|| panic!("{target}: no {has:?} in the plot"))
         };
         let at = match target {
-            "position close" => Pos2::new(plot.right() - 17.0, written("@ 240").center().y),
+            "position close" => written("+12.50 USD").center(),
             "live order cancel" => Pos2::new(plot.right() - 17.0, written("@ 220").center().y),
             "alert bin" => {
                 let price = written("230");

@@ -14,7 +14,6 @@ pub mod portion_overlay;
 pub(crate) mod quick_access;
 pub mod screener;
 pub mod snapshot_menu;
-pub mod stock_start;
 pub mod studies;
 pub mod tool_sidebar;
 pub mod toolbar;

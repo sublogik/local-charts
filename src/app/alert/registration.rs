@@ -322,6 +322,15 @@ impl AlertRegistration {
     pub(super) fn service_state(&self) -> AlertServiceState {
         lock(&self.runtime_control).service_state
     }
+
+    #[cfg(test)]
+    pub(in crate::app) fn dummy() -> Self {
+        Self::new(
+            Arc::new(crate::service::alert::macos_notifications::NullNotifier),
+            Default::default(),
+            AlertRuntimeControl::new(AlertServiceState::Disabled, 0),
+        )
+    }
 }
 
 /// The MCP server's alert commands save a new alert the way the sheet does.

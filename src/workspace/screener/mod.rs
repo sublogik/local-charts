@@ -580,6 +580,11 @@ pub enum Request {
     Toggle {
         keys: bool,
     },
+    /// The toolbar Screener button beside Templates: open or focus a Screener tab from `source`
+    /// without mutating docked placement mid-frame.
+    OpenTab {
+        source: u64,
+    },
     Move(Destination),
     Connect(Target),
     Open(Pick),
@@ -666,6 +671,39 @@ impl Screener {
         let mut choices = lock(&self.panel).prefs.clone();
         choices.saved = Default::default();
         choices
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_edit_prefs(&self, edit: impl FnOnce(&mut Preferences)) {
+        let mut panel = lock(&self.panel);
+        panel.loaded = true;
+        edit(&mut panel.prefs);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_prefs(&self) -> Preferences {
+        lock(&self.panel).prefs.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_seed_rows(&self, rows: Vec<local_charts_market_core::screener::Row>) {
+        let mut panel = lock(&self.panel);
+        panel.loaded = true;
+        panel.progress.checked = rows.len();
+        panel.progress.total = rows.len();
+        panel.progress.rows = rows;
+        panel.progress.completed = true;
+        panel.progress.stamp = 1_797_987_600_000;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_row_tickers(&self) -> Vec<String> {
+        lock(&self.panel)
+            .progress
+            .rows
+            .iter()
+            .map(|r| r.stock.ticker.clone())
+            .collect()
     }
 
     /// Ends whatever it is fetching.
@@ -773,8 +811,14 @@ impl Screener {
     }
 
     /// Notes that a tab of its own has it, sharing a window with other tabs or not.
+    #[cfg(test)]
     pub fn undock(&self, place: Place) {
-        self.arrive(None);
+        self.undock_from(place, None);
+    }
+
+    /// Like [`Self::undock`], supplying a source chart's feed if choices have not loaded yet.
+    pub fn undock_from(&self, place: Place, feed: Option<DataSource>) {
+        self.arrive(feed);
         self.place(|now| {
             now.open = true;
             now.last = place;

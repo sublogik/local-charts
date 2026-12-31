@@ -62,7 +62,7 @@ fn first_run_uses_only_the_selected_feed_and_the_recipients_preferred_studies() 
 fn single_price_only_and_one_step_bulk_apply_leave_markets_and_intervals_untouched() {
     let ctx = egui::Context::default();
     let mut single = empty_workspace(2);
-    single.studies.start.single = true;
+    single.studies.single = true;
     single.start_stock_desk(DataSource::Yahoo, "BRK.B", &ctx);
     assert_eq!(single.charts.len(), 1);
     assert_eq!(single.charts[0].symbol, "BRK-B");

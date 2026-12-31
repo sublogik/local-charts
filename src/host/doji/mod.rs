@@ -225,6 +225,8 @@ impl DojiHost {
     ) -> Self {
         let model_store = store.clone();
         let check_store = store.clone();
+        let setup_cache = Arc::new(CachedAiPrefs::default());
+        let setup_wake = wake.clone();
         Self::new(
             store,
             Box::new(move |mode| {
@@ -250,7 +252,7 @@ impl DojiHost {
                 Ok(tools)
             }),
             Box::new(move |chat| api_model(&model_store, chat)),
-            Box::new(move || api_problem(&check_store)),
+            Box::new(move || api_problem_nonblocking(&check_store, &setup_cache, &setup_wake)),
             wake,
         )
         .with_claude(ClaudeLink::for_app())
@@ -577,6 +579,14 @@ impl DojiHost {
             (Source::ClaudeCode, Some(link)) => claude_problem(&(link.status)()),
             _ => (self.check_setup)(),
         }
+    }
+
+    /// Whether the active AI backend is configured and ready to answer requests. Strictly agrees
+    /// with [`Self::problem`] (`self.problem().is_none()`) so toolbar/rail visibility, header
+    /// engine label, and sending can never contradict each other. Frame-safe: never blocks on OS
+    /// credential storage.
+    pub fn is_configured(&self) -> bool {
+        self.problem().is_none()
     }
 
     /// Ask (look only) or Act (also change). Takes effect for the next tool the model is offered and
@@ -1049,8 +1059,53 @@ fn system_prompt(mode: Mode) -> String {
     text
 }
 
+#[derive(Default)]
+struct CachedAiPrefs(Mutex<Option<(crate::store::frame_cache::ChangeStamp, Arc<AiPrefs>)>>);
+
+impl CachedAiPrefs {
+    fn load(&self, store: &SharedStore) -> Result<Arc<AiPrefs>, Problem> {
+        let Ok(db) = store.try_lock() else {
+            if let Ok(slot) = self.0.lock()
+                && let Some((_, prefs)) = slot.as_ref()
+            {
+                return Ok(Arc::clone(prefs));
+            }
+            return Err(Problem::Other("The settings are unavailable.".to_owned()));
+        };
+        let stamp = db.change_stamp();
+        if let Some(stamp) = stamp
+            && let Ok(slot) = self.0.lock()
+            && let Some((seen, prefs)) = slot.as_ref()
+            && *seen == stamp
+        {
+            return Ok(Arc::clone(prefs));
+        }
+        let prefs = Arc::new(AiPrefs::load(&db));
+        if let Some(stamp) = stamp
+            && let Ok(mut slot) = self.0.lock()
+        {
+            *slot = Some((stamp, Arc::clone(&prefs)));
+        }
+        Ok(prefs)
+    }
+}
+
 fn key_available(kind: ProviderKind) -> bool {
     AiKeyStore::shared().is_configured(kind) || kind.env_key_present()
+}
+
+fn key_available_nonblocking(kind: ProviderKind, wake: &Wake) -> bool {
+    if kind.env_key_present() {
+        return true;
+    }
+    match AiKeyStore::shared().stamp(kind).configured {
+        Some(configured) => configured,
+        None => {
+            let wake = wake.clone();
+            ai_keys::ensure_sampled(Some(Notify::new(move || wake())));
+            false
+        }
+    }
 }
 
 fn api_prefs(store: &SharedStore) -> Result<AiPrefs, Problem> {
@@ -1060,18 +1115,26 @@ fn api_prefs(store: &SharedStore) -> Result<AiPrefs, Problem> {
         .map_err(|_| Problem::Other("The settings are unavailable.".to_owned()))
 }
 
-fn missing(prefs: &AiPrefs) -> Option<Problem> {
-    prefs.problem(&key_available).map(|missing| match missing {
+fn missing_with(prefs: &AiPrefs, available: &dyn Fn(ProviderKind) -> bool) -> Option<Problem> {
+    prefs.problem(available).map(|missing| match missing {
         AiMissing::Key => Problem::Key(prefs.provider),
         AiMissing::Server => Problem::Server,
         AiMissing::Model => Problem::Model,
     })
 }
 
-/// What is missing from Settings ▸ AI, read without touching the key.
-fn api_problem(store: &SharedStore) -> Option<Problem> {
-    match api_prefs(store) {
-        Ok(prefs) => missing(&prefs),
+fn missing(prefs: &AiPrefs) -> Option<Problem> {
+    missing_with(prefs, &key_available)
+}
+
+/// What is missing from Settings ▸ AI, read without touching OS credential storage on a frame.
+fn api_problem_nonblocking(
+    store: &SharedStore,
+    cache: &CachedAiPrefs,
+    wake: &Wake,
+) -> Option<Problem> {
+    match cache.load(store) {
+        Ok(prefs) => missing_with(&prefs, &|kind| key_available_nonblocking(kind, wake)),
         Err(problem) => Some(problem),
     }
 }

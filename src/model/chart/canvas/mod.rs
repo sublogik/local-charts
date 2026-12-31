@@ -19,6 +19,7 @@
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::events::EventMarkers;
 use crate::model::chart::kind::{LineDash, Rgba};
+use crate::model::chart::position::PositionDisplayMode;
 use crate::model::chart::viewport::BarWidths;
 use crate::model::pine::instance::PaneLayout;
 use serde::{Deserialize, Serialize};
@@ -366,6 +367,15 @@ pub struct ChartCanvas {
     /// left. Written only when off: an older build shows the lines and reads the rest.
     #[serde(skip_serializing_if = "is_on")]
     pub alert_lines: bool,
+    /// How open positions are drawn on this chart. `None` follows the grid default (Compact on a
+    /// single chart or the active chart of a linked grid, Marker only on the other charts of a
+    /// linked grid). An explicit choice persists with the layout and survives focus changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_display: Option<PositionDisplayMode>,
+    /// Whether Compact position labels draw a subtle horizontal entry guide across the plot.
+    /// Written only when off so older layouts keep their serialized form.
+    #[serde(skip_serializing_if = "is_on")]
+    pub position_entry_guide: bool,
     /// TradingView's "Scale price chart only": the automatic price range fits the main series
     /// (and the markets compared with it) and no indicator or script, which are drawn off the
     /// scale where they fall outside it. Written only when set, so a build that predates it
@@ -597,6 +607,7 @@ impl ChartCanvas {
 pub(crate) enum MenuPreference {
     Status(StatusLine, bool),
     Axis(axis::AxisOption, bool),
+    PositionDisplay(Option<PositionDisplayMode>),
 }
 
 impl MenuPreference {
@@ -614,6 +625,9 @@ impl MenuPreference {
             }
             Self::Axis(option, enabled) => {
                 Self::Axis(option, std::mem::replace(option.edit(canvas), enabled))
+            }
+            Self::PositionDisplay(mode) => {
+                Self::PositionDisplay(std::mem::replace(&mut canvas.position_display, mode))
             }
         }
     }
@@ -665,6 +679,8 @@ impl Default for ChartCanvas {
             extended_price_label: true,
             extended_price_line: true,
             alert_lines: true,
+            position_display: None,
+            position_entry_guide: true,
             scale_chart_only: false,
             always_free_pan: false,
             events: EventMarkers::default(),

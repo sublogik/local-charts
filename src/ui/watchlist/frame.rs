@@ -21,6 +21,32 @@ enum Place {
     Window,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Transition {
+    Detach,
+    Dock,
+}
+
+/// Result of drawing a panel inside a tab's sidebar or overlay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Outcome<R> {
+    /// Kept in the tab (docked or overlay) and ran its body.
+    Shown(R),
+    /// User clicked "Open in a window". The sidebar placement has been reset to Docked.
+    Detach(R),
+    /// Overlay was dismissed outside its content (Escape or replaced by another overlay).
+    Closed,
+}
+
+/// Result of drawing a panel inside its own detached tab/window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WindowOutcome<R> {
+    /// Remained open in its detached tab/window.
+    Shown(R),
+    /// User clicked "Dock in sidebar" in the detached panel header.
+    Dock(R),
+}
+
 /// One overlay at a time per parent viewport. A later overlay dismisses its
 /// predecessor. Docked panels and detached windows can be open together.
 #[derive(Clone, Copy)]
@@ -32,17 +58,45 @@ struct Host {
 }
 
 impl Host {
+    fn transition_key(self) -> Id {
+        self.key.with("transition")
+    }
+
     fn select(self, ctx: &egui::Context, place: Place) {
+        let stored = match place {
+            Place::Overlay => Place::Overlay,
+            Place::Docked | Place::Window => Place::Docked,
+        };
         ctx.data_mut(|data| {
-            if place == Place::Overlay {
+            if stored == Place::Overlay {
                 data.insert_temp(self.overlay, self.key);
             } else if data.get_temp::<Id>(self.overlay) == Some(self.key) {
                 data.remove::<Id>(self.overlay);
             }
-            data.insert_temp(self.key, place);
+            data.insert_temp(self.key, stored);
         });
         ctx.request_repaint_of(self.parent);
     }
+
+    fn request(self, ctx: &egui::Context, transition: Transition) {
+        ctx.data_mut(|data| data.insert_temp(self.transition_key(), transition));
+        ctx.request_repaint_of(self.parent);
+    }
+
+    fn clear_transition(self, ctx: &egui::Context) {
+        ctx.data_mut(|data| data.remove::<Transition>(self.transition_key()));
+    }
+
+    fn take_transition(self, ctx: &egui::Context) -> Option<Transition> {
+        ctx.data_mut(|data| {
+            let transition = data.get_temp::<Transition>(self.transition_key());
+            if transition.is_some() {
+                data.remove::<Transition>(self.transition_key());
+            }
+            transition
+        })
+    }
+
     fn open(self, ctx: &egui::Context) -> bool {
         self.place != Place::Overlay
             || ctx.data(|d| d.get_temp::<Id>(self.overlay)) == Some(self.key)
@@ -65,28 +119,78 @@ pub(crate) fn dock(id: Id, [preferred, min, max]: [f32; 3]) -> egui::Panel {
         .frame(chrome())
 }
 
-/// `None` means the overlay or detached window was closed outside its content.
-/// A panel action in `Some` goes back to its existing owner unchanged.
+/// Renders a panel inside its own detached `TabWindow` tab (below the tab strip).
+pub(crate) fn window<R>(
+    ui: &mut Ui,
+    id: Id,
+    mut body: impl FnMut(&mut Ui) -> R,
+) -> WindowOutcome<R> {
+    let ctx = ui.ctx().clone();
+    let parent = ctx.viewport_id();
+    let host = Host {
+        key: id.with(("window-placement", parent)),
+        overlay: Id::NULL,
+        place: Place::Window,
+        parent,
+    };
+    host.clear_transition(&ctx);
+    let inner = egui::CentralPanel::default()
+        .frame(chrome())
+        .show(ui, |ui| {
+            let info = egui::UiStackInfo::default().with_tag_value(TAG, host);
+            let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).ui_stack_info(info));
+            child.set_clip_rect(child.clip_rect().intersect(child.max_rect()));
+            child.set_min_size(child.available_size());
+            body(&mut child)
+        })
+        .inner;
+    if host.take_transition(&ctx) == Some(Transition::Dock) {
+        WindowOutcome::Dock(inner)
+    } else {
+        WindowOutcome::Shown(inner)
+    }
+}
+
+/// Draws a panel docked in the sidebar or floating as an overlay in the tab.
+/// `Outcome::Detach` means the user clicked "Open in a window"; the caller
+/// hands the panel off to the root-synced deferred viewport host and clears its
+/// docked state. `Outcome::Closed` means an overlay was dismissed externally.
 pub(crate) fn panel<R>(
     ui: &mut Ui,
     id: Id,
-    title: &str,
     sizes: [f32; 3],
+    body: impl FnMut(&mut Ui) -> R,
+) -> Outcome<R> {
+    panel_with_width(ui, id, sizes, None, body).0
+}
+
+/// Like [`panel`], optionally forcing `exact_width` while docked (for per-list remembered widths)
+/// and returning the docked panel's measured width (`None` while floating as an overlay).
+pub(crate) fn panel_with_width<R>(
+    ui: &mut Ui,
+    id: Id,
+    sizes: [f32; 3],
+    exact_width: Option<f32>,
     mut body: impl FnMut(&mut Ui) -> R,
-) -> Option<R> {
+) -> (Outcome<R>, Option<f32>) {
     let ctx = ui.ctx().clone();
     let parent = ctx.viewport_id();
     let key = id.with(("placement", parent));
+    let place = match ctx.data(|d| d.get_temp::<Place>(key)).unwrap_or_default() {
+        Place::Overlay => Place::Overlay,
+        Place::Docked | Place::Window => Place::Docked,
+    };
     let host = Host {
         key,
         parent,
         overlay: Id::unique((TAG, "overlay", parent)),
-        place: ctx.data(|d| d.get_temp(key)).unwrap_or_default(),
+        place,
     };
     if !host.open(&ctx) {
         host.select(&ctx, Place::Docked);
-        return None;
+        return (Outcome::Closed, None);
     }
+    host.clear_transition(&ctx);
     let mut draw = |ui: &mut Ui| {
         let info = egui::UiStackInfo::default().with_tag_value(TAG, host);
         let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).ui_stack_info(info));
@@ -94,17 +198,20 @@ pub(crate) fn panel<R>(
         child.set_min_size(child.available_size());
         body(&mut child)
     };
-    match host.place {
-        Place::Docked => Some(
-            dock(id, sizes)
-                .show(ui, |ui| {
-                    // The tagged child does not allocate in its parent. Claim
-                    // the resized width here so egui remembers it next frame.
-                    ui.take_available_width();
-                    draw(ui)
-                })
-                .inner,
-        ),
+    let (inner, escaped, measured_width) = match host.place {
+        Place::Docked | Place::Window => {
+            let mut panel = dock(id, sizes);
+            if let Some(width) = exact_width {
+                panel = panel.exact_size(width);
+            }
+            let out = panel.show(ui, |ui| {
+                // The tagged child does not allocate in its parent. Claim
+                // the resized width here so egui remembers it next frame.
+                ui.take_available_width();
+                draw(ui)
+            });
+            (out.inner, false, Some(out.response.rect.width()))
+        }
         Place::Overlay => {
             let bounds = ui.available_rect_before_wrap();
             let size = vec2(
@@ -143,34 +250,19 @@ pub(crate) fn panel<R>(
             ctx.data_mut(|d| d.insert_temp(focus, busy));
             let escaped = can_escape
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-            if escaped {
-                host.select(&ctx, Place::Docked);
-                None
-            } else {
-                Some(out.inner)
-            }
+            (out.inner, escaped, None)
         }
-        Place::Window => {
-            let viewport = egui::ViewportId::from_hash_of((id, "side-window", parent));
-            let builder = crate::ui::window::chrome::branded(
-                egui::ViewportBuilder::default()
-                    .with_title(title)
-                    .with_inner_size(vec2(sizes[0].max(340.), 650.))
-                    .with_min_inner_size(vec2(sizes[1], 220.)),
-            );
-            ctx.show_viewport_immediate(viewport, builder, |ui, _| {
-                if ui.input(|i| i.viewport().close_requested()) {
-                    host.select(&ctx, Place::Docked);
-                    return None;
-                }
-                Some(
-                    egui::CentralPanel::default()
-                        .frame(chrome())
-                        .show(ui, |ui| draw(ui))
-                        .inner,
-                )
-            })
-        }
+    };
+    if host.take_transition(&ctx) == Some(Transition::Detach) {
+        // Reset sidebar placement so reopening in the sidebar always docks cleanly.
+        host.select(&ctx, Place::Docked);
+        return (Outcome::Detach(inner), measured_width);
+    }
+    if escaped {
+        host.select(&ctx, Place::Docked);
+        (Outcome::Closed, None)
+    } else {
+        (Outcome::Shown(inner), measured_width)
     }
 }
 
@@ -189,6 +281,12 @@ fn placement_buttons(ui: &Ui) -> usize {
     }
 }
 
+/// Number of placement controls mounted for this view (0 when unmounted, 1 in a detached window,
+/// 2 when docked or floating as an overlay).
+pub(crate) fn controls_count(ui: &Ui) -> usize {
+    placement_buttons(ui)
+}
+
 /// Extra room for the placement controls alongside an existing button.
 pub(crate) fn controls_width(ui: &Ui) -> f32 {
     placement_buttons(ui) as f32 * (BUTTON + ui.spacing().item_spacing.x)
@@ -197,6 +295,11 @@ pub(crate) fn controls_width(ui: &Ui) -> f32 {
 /// Draw just the placement controls alongside an existing mode selector.
 /// A standalone view has no host and therefore no unavailable buttons.
 pub(crate) fn controls(ui: &mut Ui) {
+    controls_sized(ui, BUTTON);
+}
+
+/// Like [`controls`], sizing each icon button to `size` (for compact headers such as Watchlist).
+pub(crate) fn controls_sized(ui: &mut Ui, size: f32) {
     let Some(host) = mounted(ui) else {
         return;
     };
@@ -204,13 +307,13 @@ pub(crate) fn controls(ui: &mut Ui) {
         && icons::button(
             ui,
             Icon::ArrowUpRightSquare,
-            BUTTON,
+            size,
             theme::text_secondary(),
             tr!("Open in a window"),
         )
         .clicked()
     {
-        host.select(ui.ctx(), Place::Window);
+        host.request(ui.ctx(), Transition::Detach);
     }
     let pinned = host.place == Place::Docked;
     let label = if pinned {
@@ -221,7 +324,7 @@ pub(crate) fn controls(ui: &mut Ui) {
     if icons::button(
         ui,
         Icon::Pin,
-        BUTTON,
+        size,
         if pinned {
             theme::text_primary()
         } else {
@@ -231,14 +334,18 @@ pub(crate) fn controls(ui: &mut Ui) {
     )
     .clicked()
     {
-        host.select(
-            ui.ctx(),
-            if pinned {
-                Place::Overlay
-            } else {
-                Place::Docked
-            },
-        );
+        if host.place == Place::Window {
+            host.request(ui.ctx(), Transition::Dock);
+        } else {
+            host.select(
+                ui.ctx(),
+                if pinned {
+                    Place::Overlay
+                } else {
+                    Place::Docked
+                },
+            );
+        }
     }
 }
 
@@ -328,20 +435,35 @@ mod tests {
         let mut screen = Clicker::new(vec2(780., 620.));
         let place = Cell::new(Place::Docked);
         let closed = Cell::new(false);
+        let detached = Cell::new(false);
         let mut text = String::from("filter this panel");
         let mut view = |ui: &mut Ui| {
             if closed.get() {
                 return;
             }
-            let present = panel(ui, Id::unique("first"), "First", [320., 220., 480.], |ui| {
+            if detached.get() {
+                match window(ui, Id::unique("first"), |ui| {
+                    place.set(mounted(ui).unwrap().place);
+                    head(ui, Icon::List, "First", "Dismiss", "", 0., |_| {});
+                    ui.text_edit_singleline(&mut text);
+                }) {
+                    WindowOutcome::Shown(()) => {}
+                    WindowOutcome::Dock(()) => detached.set(false),
+                }
+                return;
+            }
+            match panel(ui, Id::unique("first"), [320., 220., 480.], |ui| {
                 place.set(mounted(ui).unwrap().place);
                 head(ui, Icon::List, "First", "Dismiss", "", 0., |_| {});
                 ui.text_edit_singleline(&mut text);
                 ui.menu_button("Options", |ui| {
                     ui.label("Choice");
                 });
-            });
-            closed.set(present.is_none());
+            }) {
+                Outcome::Shown(()) => {}
+                Outcome::Detach(()) => detached.set(true),
+                Outcome::Closed => closed.set(true),
+            }
         };
         // Let the screen settle before opening the dock. A repaint between
         // seeing the first frame and pressing its menu must not lose the hit.
@@ -369,13 +491,47 @@ mod tests {
         screen.click("Dock in sidebar", &mut view);
         assert_eq!(place.get(), Place::Docked);
         screen.click("Open in a window", &mut view);
+        assert!(detached.get());
+        screen.frame(vec![], &mut view);
         assert_eq!(place.get(), Place::Window);
         screen.click("Dock in sidebar", &mut view);
+        assert!(!detached.get());
+        screen.frame(vec![], &mut view);
         assert_eq!(place.get(), Place::Docked);
         screen.click("Show over chart", &mut view);
         screen.press_key(egui::Key::Escape, &mut view);
         assert!(closed.get());
         closed.set(false);
+        screen.frame(vec![], &mut view);
+        assert_eq!(place.get(), Place::Docked);
+    }
+
+    #[test]
+    fn detaching_from_overlay_resets_sidebar_placement_to_docked() {
+        let mut screen = Clicker::new(vec2(780., 620.));
+        let place = Cell::new(Place::Docked);
+        let detached = Cell::new(false);
+        let mut view = |ui: &mut Ui| {
+            if detached.get() {
+                return;
+            }
+            match panel(ui, Id::unique("reset-test"), [320., 220., 480.], |ui| {
+                place.set(mounted(ui).unwrap().place);
+                head(ui, Icon::List, "First", "Dismiss", "", 0., |_| {});
+            }) {
+                Outcome::Detach(()) => detached.set(true),
+                Outcome::Shown(()) | Outcome::Closed => {}
+            }
+        };
+        screen.frame(vec![], &mut |_| {});
+        screen.frame(vec![], &mut view);
+        screen.click("Show over chart", &mut view);
+        screen.frame(vec![], &mut view);
+        assert_eq!(place.get(), Place::Overlay);
+        screen.click("Open in a window", &mut view);
+        assert!(detached.get());
+        // Reopening in the sidebar must start docked, never stuck in overlay or window.
+        detached.set(false);
         screen.frame(vec![], &mut view);
         assert_eq!(place.get(), Place::Docked);
     }

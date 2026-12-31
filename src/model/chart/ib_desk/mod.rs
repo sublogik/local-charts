@@ -162,5 +162,7 @@ pub fn chart(id: u64, symbol: String, timeframe: Timeframe, candle_count: i64) -
         legend_collapsed: false,
         dividend_adjusted: false,
         extended_days: false,
+        continuous_adjustment: Default::default(),
+        close_basis: Default::default(),
     }
 }

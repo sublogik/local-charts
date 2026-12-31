@@ -3416,7 +3416,6 @@ msgstr "क्लेम और लाभ"
 
 #: src/ui/chart/picker_kit/widgets.rs src/ui/chart/session_stats_view/mod.rs
 #: src/ui/portfolio/transactions.rs src/ui/settings/brokers.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Clear"
 msgstr "साफ़ करें"
 
@@ -6797,7 +6796,6 @@ msgid "Favorite {name}"
 msgstr "{name} को पसंदीदा बनाएँ"
 
 #: src/pine_studio/library/picker.rs src/ui/chart/indicator_picker/sections.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Favorites"
 msgstr "पसंदीदा"
 
@@ -7503,19 +7501,6 @@ msgstr "14 अवधि के RSI, ATR और ADX से मोमेंटम,
 msgid "The channel marks the previous 20 bars’ high and low. The current bar is excluded."
 msgstr "चैनल पिछली 20 बार का उच्चतम और न्यूनतम भाव दिखाता है। मौजूदा बार शामिल नहीं है।"
 
-#: src/ui/workspace/stock_start.rs
-msgid "Open a stock chart"
-msgstr "स्टॉक चार्ट खोलें"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Enter one stock symbol, such as SPY or BRK.B."
-msgstr "एक स्टॉक का टिकर लिखें, जैसे SPY या BRK.B।"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Choose a stock feed"
-msgstr "स्टॉक का डेटा स्रोत चुनें"
-
-#: src/ui/workspace/stock_start.rs
 msgid "All markets"
 msgstr "सभी बाज़ार"
 
@@ -7570,10 +7555,6 @@ msgstr "Local Charts हमें कोई डेटा नहीं भेज�
 #: src/ui/settings/equity_access.rs
 msgid "App key + secret + sign-in"
 msgstr "ऐप कुंजी + सीक्रेट + साइन इन"
-
-#: src/ui/settings/equity_access.rs
-msgid "Key ID + secret"
-msgstr "कुंजी आईडी + सीक्रेट"
 
 #: src/ui/settings/equity_access.rs
 msgid "Register as an Individual Developer and request access to Trader API – Individual."
@@ -10007,7 +9988,7 @@ msgid "Layout: {name}"
 msgstr "लेआउट: {name}"
 
 #: src/ui/tradingview/choose/cards.rs src/ui/tradingview/done.rs
-#: src/ui/tradingview/preview/mod.rs src/ui/workspace/empty_state/tabs.rs
+#: src/ui/tradingview/preview/mod.rs
 #: src/ui/workspace/toolbar.rs
 msgid "Layouts"
 msgstr "लेआउट"
@@ -10864,10 +10845,6 @@ msgstr "मार्केट वैल्यू उपलब्ध नहीं
 #: src/ui/chart/settings/compare.rs
 msgid "Markets on the chart's scale are drawn from where the chart starts, so their prices only line up as a change. Read them on a relative axis:"
 msgstr "चार्ट के स्केल वाले मार्केट वहीं से बनाए जाते हैं जहाँ से चार्ट शुरू होता है, इसलिए उनकी कीमतें केवल बदलाव के रूप में मेल खाती हैं। उन्हें सापेक्ष अक्ष पर पढ़ें:"
-
-#: src/ui/workspace/empty_state/tabs.rs
-msgid "Markets you open will show up here."
-msgstr "आपके खोले हुए मार्केट यहाँ दिखेंगे।"
 
 #: src/model/pine/bundled/mod.rs
 msgid "Marks swing highs and lows confirmed by the bars on each side."
@@ -13368,10 +13345,6 @@ msgstr "पॉज़ करें (Shift–Down Arrow)"
 msgid "Pause a price alert"
 msgstr "कीमत अलर्ट रोकें"
 
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Pause animation"
-msgstr "एनिमेशन रोकें"
-
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr "अगले स्टेटमेंट पर रोकें"
@@ -13679,10 +13652,6 @@ msgstr "पेपर ऑर्डर फ़िल होने पर ध्व�
 #: src/ui/settings/window.rs
 msgid "Play an alert sound when a notification is delivered."
 msgstr "सूचना आने पर अलर्ट ध्वनि बजाएँ।"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Play animation"
-msgstr "एनिमेशन चलाएँ"
 
 #: src/ui/replay/bar.rs
 msgid "Playback speed"
@@ -14571,7 +14540,6 @@ msgstr "प्राप्य राशियाँ"
 
 #: src/pine_studio/preview/market_picker.rs src/ui/chart/picker_kit/widgets.rs
 #: src/ui/chart/symbol_picker/mod.rs src/ui/kit/color_picker/mod.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Recent"
 msgstr "हालिया"
 
@@ -14852,7 +14820,7 @@ msgstr "चार्ट से हटाएँ"
 msgid "Remove from Favorites"
 msgstr "पसंदीदा से हटाएँ"
 
-#: src/ui/chart/picker_kit/widgets.rs src/ui/workspace/empty_state/tabs.rs
+#: src/ui/chart/picker_kit/widgets.rs
 msgid "Remove from Recent"
 msgstr "हालिया सूची से हटाएँ"
 
@@ -15768,7 +15736,6 @@ msgstr "बदलाव सहेजें"
 msgid "Save Layout"
 msgstr "लेआउट सहेजें"
 
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Save a layout from the layout menu and it will show up here."
 msgstr "लेआउट मेनू से कोई लेआउट सहेजें, वह यहाँ दिखेगा।"
 
@@ -16026,10 +15993,6 @@ msgstr "फिर खोजें"
 msgid "Search Failed"
 msgstr "खोज विफल"
 
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search a market, or pick up where you left off."
-msgstr "कोई मार्केट खोजें, या वहीं से शुरू करें जहाँ छोड़ा था।"
-
 #: src/ui/portfolio/empty.rs
 msgid "Search and filter by asset, type or date."
 msgstr "एसेट, प्रकार या तारीख से खोजें और फ़िल्टर करें।"
@@ -16053,14 +16016,6 @@ msgstr "चार्ट प्रकार खोजें"
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Search colors"
 msgstr "रंग खोजें"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search crypto, stocks and prediction markets."
-msgstr "क्रिप्टो, शेयर और प्रेडिक्शन मार्केट खोजें।"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search crypto, stocks, prediction markets…"
-msgstr "क्रिप्टो, शेयर, प्रेडिक्शन मार्केट खोजें…"
 
 #: src/ui/settings/pine_studio/font_picker/mod.rs
 msgid "Search fonts"
@@ -16684,10 +16639,6 @@ msgstr "विवरण दिखाएँ, {caption}"
 msgid "Show earlier themes"
 msgstr "पिछली थीम दिखाएँ"
 
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "Show every favorite in the watchlist"
-msgstr "वॉचलिस्ट में सभी पसंदीदा दिखाएँ"
-
 #: src/platform.rs
 msgid "Show in Explorer"
 msgstr "Explorer में दिखाएँ"
@@ -17297,10 +17248,6 @@ msgstr "लाइन से मानक विचलन, नीचे के �
 msgid "Star"
 msgstr "तारा"
 
-#: src/ui/workspace/empty_state/tabs.rs
-msgid "Star a market in the watchlist and it will show up here."
-msgstr "वॉचलिस्ट में किसी मार्केट पर स्टार लगाएँ, वह यहाँ दिखेगा।"
-
 #: src/ui/drawing/properties/coordinates.rs src/ui/drawing/properties/style.rs
 #: src/ui/replay/bar.rs
 msgid "Start"
@@ -17322,10 +17269,6 @@ msgstr "सिंक शुरू करें"
 #: src/ui/settings/brokers.rs
 msgid "Start a market buy as an amount to spend"
 msgstr "मार्केट खरीद को खर्च की रकम के रूप में शुरू करें"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Start a new chart"
-msgstr "नया चार्ट शुरू करें"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Start bar"
@@ -17698,7 +17641,6 @@ msgid "Suggestion list"
 msgstr "सुझाव सूची"
 
 #: src/model/editor_theme/roles.rs src/ui/portfolio/asset_picker.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Suggestions"
 msgstr "सुझाव"
 
@@ -22884,12 +22826,6 @@ msgstr[1] "{count} महीने पहले"
 msgid "{count} more"
 msgstr "{count} अन्य"
 
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "{count} more favorite"
-msgid_plural "{count} more favorites"
-msgstr[0] "{count} और पसंदीदा"
-msgstr[1] "{count} और पसंदीदा"
-
 #: src/ui/trade/order_sheet/open_orders.rs
 msgid "{count} more in the orders panel"
 msgid_plural "{count} more in the orders panel"
@@ -23420,10 +23356,6 @@ msgstr "{total} में से {from}–{to}"
 #: src/ui/settings/data_sources/sheet.rs
 msgid "{good} of {total} sample rows read"
 msgstr "{total} में से {good} नमूना पंक्तियाँ पढ़ी गईं"
-
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "{hidden} more"
-msgstr "{hidden} और"
 
 #: src/ui/settings/snapshots.rs
 msgid "{host} needs setting up"
@@ -28983,14 +28915,6 @@ msgstr "इसमें रूप-रंग, चार्ट सेटिंग,
 msgid "Open calendar"
 msgstr "कैलेंडर खोलें"
 
-#: src/ui/workspace/stock_start.rs
-msgid "Broker or API key"
-msgstr "ब्रोकर या API कुंजी"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Email only"
-msgstr "केवल ईमेल"
-
 #: src/ui/workspace/screener/screens.rs
 msgid "Export screen"
 msgstr "स्क्रीन निर्यात करें"
@@ -31068,11 +30992,6 @@ msgstr "चुनें कि नतीजा किस चार्ट टै�
 msgid "Copy ticker"
 msgstr "टिकर कॉपी करें"
 
-#: src/ui/workspace/screener/controls/place.rs
-#: src/ui/workspace/screener/controls/place_tests.rs
-msgid "Dock the screener at the right of a chart tab"
-msgstr "स्क्रीनर को चार्ट टैब के दाईं ओर डॉक करें"
-
 #: src/workspace/screener/dock.rs
 msgid "Drag to resize. Double-click for the usual width."
 msgstr "चौड़ाई बदलने के लिए खींचें। सामान्य चौड़ाई के लिए डबल-क्लिक करें।"
@@ -31105,11 +31024,6 @@ msgstr "नया चार्ट टैब"
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Open in a separate window"
 msgstr "अलग विंडो में खोलें"
-
-#: src/ui/workspace/screener/controls/place.rs
-#: src/ui/workspace/screener/controls/place_tests.rs
-msgid "Open in chart tab"
-msgstr "चार्ट टैब में खोलें"
 
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Open in its own tab"
@@ -36277,3 +36191,541 @@ msgstr "क्या सभी सूचियों का कंपनी ह�
 #: src/ui/watchlist/sidebar/editor.rs
 msgid "Company header"
 msgstr "कंपनी का हेडर"
+
+msgid "Available tools"
+msgstr "उपलब्ध टूल"
+
+msgid "Enter a symbol, company name, or provider prefix."
+msgstr "सिंबल, कंपनी का नाम या प्रदाता उपसर्ग दर्ज करें।"
+
+msgid "Both right-hand slots"
+msgstr "दोनों दाएँ स्लॉट"
+
+msgid "Close and restore original charts"
+msgstr "बंद करें और मूल चार्ट बहाल करें"
+
+msgid "Combine slots"
+msgstr "स्लॉट जोड़ें"
+
+msgid "Combine with column to the left"
+msgstr "बाएँ कॉलम के साथ जोड़ें"
+
+msgid "Combine with column to the right"
+msgstr "दाएँ कॉलम के साथ जोड़ें"
+
+msgid "Combine with row above"
+msgstr "ऊपर की पंक्ति के साथ जोड़ें"
+
+msgid "Combine with row below"
+msgstr "नीचे की पंक्ति के साथ जोड़ें"
+
+msgid "Combine with slot above"
+msgstr "ऊपर के स्लॉट के साथ जोड़ें"
+
+msgid "Combine with slot below"
+msgstr "नीचे के स्लॉट के साथ जोड़ें"
+
+msgid "Combine with slot to the left"
+msgstr "बाएँ स्लॉट के साथ जोड़ें"
+
+msgid "Combine with slot to the right"
+msgstr "दाएँ स्लॉट के साथ जोड़ें"
+
+msgid "News is unavailable here."
+msgstr "यहाँ समाचार उपलब्ध नहीं है।"
+
+msgid "Open News in grid"
+msgstr "ग्रिड में समाचार खोलें"
+
+msgid "Open panel in this slot"
+msgstr "इस स्लॉट में पैनल खोलें"
+
+msgid "Restore original charts"
+msgstr "मूल चार्ट बहाल करें"
+
+msgid "Right-hand slots"
+msgstr "दाएँ स्लॉट"
+
+msgid "Slot options"
+msgstr "स्लॉट विकल्प"
+
+msgid "Slot options: {symbol}"
+msgstr "स्लॉट विकल्प: {symbol}"
+
+msgid "Split back into original slots"
+msgstr "मूल स्लॉट में वापस विभाजित करें"
+
+msgid "Switch to Chart"
+msgstr "चार्ट पर स्विच करें"
+
+msgid "Top-right slot"
+msgstr "ऊपर-दायाँ स्लॉट"
+
+msgid "12m"
+msgstr "12म"
+
+msgid "All items (headline)"
+msgstr "सभी मदें (मुख्य)"
+
+msgid "Average hourly earnings"
+msgstr "औसत प्रति घंटा आय"
+
+msgid "Average weekly hours"
+msgstr "औसत साप्ताहिक घंटे"
+
+msgid "BLS public API daily limit reached. Try again later."
+msgstr "BLS सार्वजनिक API की दैनिक सीमा पूरी हो गई है। बाद में पुनः प्रयास करें।"
+
+msgid "Back to calendar"
+msgstr "कैलेंडर पर वापस जाएँ"
+
+msgid "CPI"
+msgstr "CPI"
+
+msgid "CPI breakdown"
+msgstr "CPI विवरण"
+
+msgid "Click to view BLS breakdown"
+msgstr "BLS विवरण देखने के लिए क्लिक करें"
+
+msgid "Core (ex food & energy)"
+msgstr "कोर (खाद्य व ऊर्जा छोड़कर)"
+
+msgid "Core (ex food, energy & trade)"
+msgstr "कोर (खाद्य, ऊर्जा व व्यापार छोड़कर)"
+
+msgid "Could not load BLS breakdown."
+msgstr "BLS विवरण लोड नहीं किया जा सका।"
+
+msgid "Daily limit reached"
+msgstr "दैनिक सीमा पूरी हुई"
+
+msgid "Employment breakdown"
+msgstr "रोज़गार विवरण"
+
+msgid "Final demand"
+msgstr "अंतिम मांग"
+
+msgid "Final demand energy"
+msgstr "अंतिम मांग ऊर्जा"
+
+msgid "Final demand goods"
+msgstr "अंतिम मांग वस्तुएँ"
+
+msgid "Final demand services"
+msgstr "अंतिम मांग सेवाएँ"
+
+msgid "Food"
+msgstr "खाद्य"
+
+msgid "Hires"
+msgstr "भर्तियाँ"
+
+msgid "JOLTS"
+msgstr "JOLTS"
+
+msgid "JOLTS breakdown"
+msgstr "JOLTS विवरण"
+
+msgid "Job openings"
+msgstr "रिक्त पद"
+
+msgid "Job openings rate"
+msgstr "रिक्त पद दर"
+
+msgid "Labor force participation"
+msgstr "श्रम बल भागीदारी"
+
+msgid "Latest: {latest} · MoM: {mom} · YoY: {yoy}"
+msgstr "नवीनतम: {latest} · मासिक: {mom} · वार्षिक: {yoy}"
+
+msgid "Layoffs & discharges"
+msgstr "छंटनी व बर्खास्तगी"
+
+msgid "Leisure & hospitality"
+msgstr "अवकाश व आतिथ्य"
+
+msgid "Loading BLS breakdown…"
+msgstr "BLS विवरण लोड हो रहा है…"
+
+msgid "Manufacturing"
+msgstr "विनिर्माण"
+
+msgid "Medical care"
+msgstr "चिकित्सा सेवा"
+
+msgid "MoM"
+msgstr "मासिक"
+
+msgid "Monthly U.S. release"
+msgstr "मासिक अमेरिकी रिलीज़"
+
+msgid "New vehicles"
+msgstr "नए वाहन"
+
+msgid "No BLS data available for this replay date."
+msgstr "इस रीप्ले तिथि के लिए कोई BLS डेटा उपलब्ध नहीं है।"
+
+msgid "Owners' equivalent rent"
+msgstr "मालिक समतुल्य किराया"
+
+msgid "PPI"
+msgstr "PPI"
+
+msgid "PPI breakdown"
+msgstr "PPI विवरण"
+
+msgid "Quits rate"
+msgstr "त्यागपत्र दर"
+
+msgid "Refresh breakdown"
+msgstr "विवरण रीफ़्रेश करें"
+
+msgid "Refresh failed"
+msgstr "रीफ़्रेश विफल रहा"
+
+msgid "Rent of primary residence"
+msgstr "प्राथमिक आवास किराया"
+
+msgid "Services (ex energy)"
+msgstr "सेवाएँ (ऊर्जा छोड़कर)"
+
+msgid "Shelter"
+msgstr "आवास"
+
+msgid "Source: U.S. Bureau of Labor Statistics (public domain)"
+msgstr "स्रोत: U.S. Bureau of Labor Statistics (सार्वजनिक डोमेन)"
+
+msgid "Total nonfarm payrolls"
+msgstr "कुल गैर-कृषि पेरोल"
+
+msgid "Total private"
+msgstr "कुल निजी क्षेत्र"
+
+msgid "Trade services"
+msgstr "व्यापार सेवाएँ"
+
+msgid "Underemployment (U-6)"
+msgstr "अल्प-रोज़गार (U-6)"
+
+msgid "Unemployment rate (U-3)"
+msgstr "बेरोज़गारी दर (U-3)"
+
+msgid "Used cars & trucks"
+msgstr "पुराने वाहन व ट्रक"
+
+msgid "YoY"
+msgstr "वार्षिक"
+
+msgid "{period} · Replay"
+msgstr "{period} · रीप्ले"
+
+msgid "Government"
+msgstr "सरकारी"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "A subtle horizontal line at the average entry price in Compact mode."
+msgstr "कॉम्पैक्ट मोड में औसत एंट्री मूल्य पर एक हल्की क्षैतिज रेखा।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply position display"
+msgstr "पोजीशन प्रदर्शन लागू करें"
+
+#: src/ui/chart/positions/layout.rs
+msgid "Avg"
+msgstr "औसत"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Choose charts in this layout to use this position display mode."
+msgstr "इस लेआउट में वे चार्ट चुनें जिन पर यह पोजीशन प्रदर्शन मोड उपयोग करना है।"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "How open positions appear on this chart. Saved with the layout."
+msgstr "इस चार्ट पर खुली पोजीशन कैसे दिखाई देंगी। लेआउट के साथ सहेजा जाता है।"
+
+#: src/ui/chart/positions/layout.rs
+msgid "IBKR Paper · Read-only"
+msgstr "IBKR Paper · केवल पढ़ने योग्य"
+
+#: src/ui/chart/positions/layout.rs
+msgid "IBKR · Read-only"
+msgstr "IBKR · केवल पढ़ने योग्य"
+
+#: src/model/chart/position/mod.rs
+msgid "Marker only"
+msgstr "केवल मार्कर"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position at {price}"
+msgstr "{price} पर पोजीशन"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Position entry guide"
+msgstr "पोजीशन एंट्री गाइड"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position marker at {price}"
+msgstr "{price} पर पोजीशन मार्कर"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position marker {size} at {price}"
+msgstr "{price} पर पोजीशन मार्कर {size}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position {size} at {price}, {pnl}"
+msgstr "{price} पर पोजीशन {size}, {pnl}"
+
+#: src/model/chart/position/mod.rs
+msgid "Stale quote"
+msgstr "पुराना भाव"
+
+#: src/model/chart/position/mod.rs
+msgid "{count} tick"
+msgid_plural "{count} ticks"
+msgstr[0] "{count} टिक"
+msgstr[1] "{count} टिक"
+
+#: src/ui/chart/positions/mod.rs
+msgid "{role} at {price}"
+msgstr "{price} पर {role}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "{role} {size} at {price}, {pnl}"
+msgstr "{price} पर {role} {size}, {pnl}"
+
+#: src/model/chart/position/mod.rs
+msgid "{ticks} ticks"
+msgstr "{ticks} टिक"
+
+#: src/model/chart/position/mod.rs
+msgctxt "position display"
+msgid "Compact"
+msgstr "कॉम्पैक्ट"
+
+msgid "Back-adjusted"
+msgstr "बैक-एडजस्टेड"
+
+msgctxt "as-traded futures badge"
+msgid "RAW"
+msgstr "RAW"
+
+msgctxt "back-adjusted futures badge"
+msgid "B-ADJ"
+msgstr "B-ADJ"
+
+msgid "Last trade"
+msgstr "अंतिम ट्रेड"
+
+msgctxt "last-trade daily close badge"
+msgid "LAST"
+msgstr "LAST"
+
+msgctxt "settlement daily close badge"
+msgid "SET"
+msgstr "SET"
+
+msgid "Continuous contract"
+msgstr "निरंतर कॉन्ट्रैक्ट"
+
+msgid "Daily close"
+msgstr "दैनिक क्लोज़"
+
+msgid "Back-adjusted across contract rolls"
+msgstr "कॉन्ट्रैक्ट रोल पर बैक-एडजस्टेड"
+
+msgid "Daily bars closed on official exchange settlement"
+msgstr "दैनिक बार आधिकारिक एक्सचेंज सेटलमेंट पर बंद होते हैं"
+
+msgid "Use unadjusted front-contract prices with rollover gaps visible."
+msgstr "रोलओवर अंतराल दिखाते हुए फ़्रंट कॉन्ट्रैक्ट के बिना बदले भाव उपयोग करें।"
+
+msgid "Adjust historical contracts by the roll spread so prices and indicators stay continuous across rolls."
+msgstr "पिछले कॉन्ट्रैक्ट को रोल अंतर से समायोजित करें ताकि भाव और इंडिकेटर रोल के पार निरंतर रहें।"
+
+msgid "Close daily bars on the last trade of the session."
+msgstr "दैनिक बार को सत्र के अंतिम ट्रेड पर बंद करें।"
+
+msgid "Close daily bars on the official exchange settlement price."
+msgstr "दैनिक बार को आधिकारिक एक्सचेंज सेटलमेंट मूल्य पर बंद करें।"
+
+msgid "Ask minus bid"
+msgstr "Ask घटा Bid"
+
+msgid "Butterfly"
+msgstr "बटरफ्लाई"
+
+msgid "Buy (+1) in Strategy Builder"
+msgstr "Strategy Builder में खरीद (+1)"
+
+msgid "Calendar"
+msgstr "कैलेंडर"
+
+msgid "Click to add Buy (+1) leg · Right-click for chart options"
+msgstr "खरीद (+1) लेग जोड़ने के लिए क्लिक करें · चार्ट विकल्पों के लिए राइट-क्लिक करें"
+
+msgid "Click to add Sell (−1) leg · Right-click for chart options"
+msgstr "बिक्री (−1) लेग जोड़ने के लिए क्लिक करें · चार्ट विकल्पों के लिए राइट-क्लिक करें"
+
+msgid "Click to chart · Drag onto any chart · Right-click for menu"
+msgstr "चार्ट खोलने के लिए क्लिक करें · किसी भी चार्ट पर खींचें · मेनू के लिए राइट-क्लिक करें"
+
+msgid "Click to flip Buy / Sell"
+msgstr "खरीद / बिक्री बदलने के लिए क्लिक करें"
+
+msgid "Decrease quantity"
+msgstr "मात्रा घटाएँ"
+
+msgid "EM ±${dollars} (±{pct}%)"
+msgstr "EM ±${dollars} (±{pct}%)"
+
+msgid "Enter a ticker or OCC contract symbol (e.g. NVDA, AAPL)"
+msgstr "टिकर या OCC कॉन्ट्रैक्ट प्रतीक दर्ज करें (जैसे NVDA, AAPL)"
+
+msgid "Estimated OTM probability (1 − |Delta|)"
+msgstr "अनुमानित OTM संभावना (1 − |Delta|)"
+
+msgid "Expected move ±${dollars} (±{pct}%)"
+msgstr "अपेक्षित चाल ±${dollars} (±{pct}%)"
+
+msgid "Expiry & T+0 P&L"
+msgstr "एक्सपायरी और T+0 P&L"
+
+msgid "Flip Buy / Sell"
+msgstr "खरीद / बिक्री उलटें"
+
+msgid "Follow linked chart"
+msgstr "लिंक किए गए चार्ट का अनुसरण करें"
+
+msgid "Follow linked chart ({symbol})"
+msgstr "लिंक किए गए चार्ट का अनुसरण करें ({symbol})"
+
+msgid "Greeks"
+msgstr "ग्रीक्स"
+
+msgid "In-the-money intrinsic value"
+msgstr "इन-द-मनी आंतरिक मूल्य"
+
+msgid "Income / Theta"
+msgstr "आय / Theta"
+
+msgid "Increase quantity"
+msgstr "मात्रा बढ़ाएँ"
+
+msgid "Intrinsic"
+msgstr "आंतरिक"
+
+msgid "Max Pain ${strike}"
+msgstr "Max Pain ${strike}"
+
+msgid "Max loss"
+msgstr "अधिकतम हानि"
+
+msgid "Max profit"
+msgstr "अधिकतम लाभ"
+
+msgid "Move column down"
+msgstr "कॉलम नीचे ले जाएँ"
+
+msgid "Move column up"
+msgstr "कॉलम ऊपर ले जाएँ"
+
+msgid "Narrow"
+msgstr "संकीर्ण"
+
+msgid "Net credit ${amount}"
+msgstr "शुद्ध क्रेडिट ${amount}"
+
+msgid "Net debit ${amount}"
+msgstr "शुद्ध डेबिट ${amount}"
+
+msgid "No option chain for {symbol}"
+msgstr "{symbol} के लिए कोई ऑप्शन चेन नहीं है"
+
+msgid "No strikes match this filter"
+msgstr "इस फ़िल्टर से कोई स्ट्राइक मेल नहीं खाती"
+
+msgid "Open Option chain in grid"
+msgstr "ग्रिड में ऑप्शन चेन खोलें"
+
+msgid "Open in active chart"
+msgstr "सक्रिय चार्ट में खोलें"
+
+msgid "Open in chart"
+msgstr "चार्ट में खोलें"
+
+msgid "Open in linked chart"
+msgstr "लिंक किए गए चार्ट में खोलें"
+
+msgid "Options are not listed for {symbol}. Enter a US stock or ETF such as AAPL, NVDA, or SPY."
+msgstr "{symbol} के लिए विकल्प सूचीबद्ध नहीं हैं। AAPL, NVDA या SPY जैसा कोई अमेरिकी स्टॉक या ETF दर्ज करें।"
+
+msgid "Pick a preset above or click Ask (Buy) / Bid (Sell) to build a strategy."
+msgstr "रणनीति बनाने के लिए ऊपर कोई प्रीसेट चुनें या Ask (खरीद) / Bid (बिक्री) पर क्लिक करें।"
+
+msgid "Read-only analysis"
+msgstr "केवल-पठन विश्लेषण"
+
+msgid "Read-only payoff estimate · before commissions"
+msgstr "केवल-पठन पेऑफ़ अनुमान · कमीशन से पहले"
+
+msgid "Risk rev."
+msgstr "रिस्क रेव."
+
+msgid "Sell (−1) in Strategy Builder"
+msgstr "Strategy Builder में बिक्री (−1)"
+
+msgid "Shift strikes down"
+msgstr "स्ट्राइक नीचे खिसकाएँ"
+
+msgid "Shift strikes up"
+msgstr "स्ट्राइक ऊपर खिसकाएँ"
+
+msgid "Spot {price} · IV {iv}%"
+msgstr "स्पॉट {price} · IV {iv}%"
+
+msgid "Strategy Builder"
+msgstr "Strategy Builder"
+
+msgid "Strike / 135C"
+msgstr "Strike / 135C"
+
+msgid "Strike down"
+msgstr "स्ट्राइक नीचे"
+
+msgid "Strike up"
+msgstr "स्ट्राइक ऊपर"
+
+msgid "T+0 estimate · {pnl} {currency}"
+msgstr "T+0 अनुमान · {pnl} {currency}"
+
+msgid "Ticker"
+msgstr "टिकर"
+
+msgid "Unlimited"
+msgstr "असीमित"
+
+msgid "Volume divided by open interest"
+msgstr "वॉल्यूम को ओपन इंटरेस्ट से विभाजित"
+
+msgid "Waiting for option quotes"
+msgstr "ऑप्शन भाव की प्रतीक्षा"
+
+msgid "Weekly expiration"
+msgstr "साप्ताहिक एक्सपायरी"
+
+msgid "Wide spread ({pct}% of mid)"
+msgstr "बड़ा स्प्रेड (मध्य का {pct}%)"
+
+msgid "Widen"
+msgstr "चौड़ा"
+
+msgid "{pct}% of mid"
+msgstr "मध्य का {pct}%"
+
+msgctxt "option chain column"
+msgid "Mid"
+msgstr "मध्य"
+
+msgctxt "option chain column"
+msgid "Spread"
+msgstr "स्प्रेड"

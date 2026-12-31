@@ -616,3 +616,359 @@ fn invalid_spot_or_dates_cannot_steer_selection_or_create_estimates() {
         assert_eq!(s.available().count(), 3);
     }
 }
+
+#[test]
+fn payoff_summary_computes_exact_max_profit_max_loss_and_breakevens() {
+    use math::{PayoffLeg, payoff_summary};
+
+    // Bull call vertical: +1 100C / -1 105C for net debit $2.00 (mult 100).
+    let vertical = [
+        PayoffLeg {
+            strike: 100.0,
+            right: Call,
+            quantity: 1,
+            remaining: None,
+        },
+        PayoffLeg {
+            strike: 105.0,
+            right: Call,
+            quantity: -1,
+            remaining: None,
+        },
+    ];
+    let v = payoff_summary(&vertical, 2.0, 100.0, 101.0).unwrap();
+    assert!((v.max_profit.unwrap() - 300.0).abs() < 1e-6);
+    assert!((v.max_loss.unwrap() - (-200.0)).abs() < 1e-6);
+    assert_eq!(v.breakevens.len(), 1);
+    assert!((v.breakevens[0] - 102.0).abs() < 1e-6);
+
+    // Long straddle: +1 100C / +1 100P for net debit $6.00 -> unbounded profit, max loss -$600, B/E 94 & 106.
+    let straddle = [
+        PayoffLeg {
+            strike: 100.0,
+            right: Call,
+            quantity: 1,
+            remaining: None,
+        },
+        PayoffLeg {
+            strike: 100.0,
+            right: Put,
+            quantity: 1,
+            remaining: None,
+        },
+    ];
+    let st = payoff_summary(&straddle, 6.0, 100.0, 100.0).unwrap();
+    assert!(st.max_profit.is_none());
+    assert!((st.max_loss.unwrap() - (-600.0)).abs() < 1e-6);
+    assert_eq!(st.breakevens.len(), 2);
+    assert!((st.breakevens[0] - 94.0).abs() < 1e-6);
+    assert!((st.breakevens[1] - 106.0).abs() < 1e-6);
+
+    // Short straddle: max profit +$600, unbounded max loss.
+    let short_straddle = [
+        PayoffLeg {
+            strike: 100.0,
+            right: Call,
+            quantity: -1,
+            remaining: None,
+        },
+        PayoffLeg {
+            strike: 100.0,
+            right: Put,
+            quantity: -1,
+            remaining: None,
+        },
+    ];
+    let sh = payoff_summary(&short_straddle, -6.0, 100.0, 100.0).unwrap();
+    assert!((sh.max_profit.unwrap() - 600.0).abs() < 1e-6);
+    assert!(sh.max_loss.is_none());
+
+    // Long call butterfly: +1 95C / -2 100C / +1 105C for net debit $1.50 -> max profit $350, max loss -$150, B/E 96.5 & 103.5.
+    let bfly = [
+        PayoffLeg {
+            strike: 95.0,
+            right: Call,
+            quantity: 1,
+            remaining: None,
+        },
+        PayoffLeg {
+            strike: 100.0,
+            right: Call,
+            quantity: -2,
+            remaining: None,
+        },
+        PayoffLeg {
+            strike: 105.0,
+            right: Call,
+            quantity: 1,
+            remaining: None,
+        },
+    ];
+    let bf = payoff_summary(&bfly, 1.5, 100.0, 100.0).unwrap();
+    assert!((bf.max_profit.unwrap() - 350.0).abs() < 1e-6);
+    assert!((bf.max_loss.unwrap() - (-150.0)).abs() < 1e-6);
+    assert_eq!(bf.breakevens.len(), 2);
+    assert!((bf.breakevens[0] - 96.5).abs() < 1e-6);
+    assert!((bf.breakevens[1] - 103.5).abs() < 1e-6);
+}
+
+#[test]
+fn expected_move_ratios_max_pain_weekly_and_presets_work() {
+    let s = sample(11);
+    let exp = &s.expiries[0];
+    let em = s.expected_move(exp).unwrap();
+    assert!(em.dollars > 0.0 && em.percent > 0.0);
+    let ratios = s.ratios(exp);
+    assert!(ratios.put_call_oi.unwrap() > 0.5);
+    assert!(ratios.put_call_vol.unwrap() > 0.5);
+    let mp = s.max_pain(exp).unwrap();
+    assert!(mp >= 95.0 && mp <= 105.0);
+    assert!(s.peak_open_interest(exp) > 0.0);
+
+    // 2026-12-18 is the 3rd Friday of December 2026 -> monthly (not weekly).
+    let dec_18_2026 = local_charts_market_core::calendar::days_from_civil(2026, 12, 18);
+    assert!(!math::is_weekly_expiry(dec_18_2026));
+    // 2026-12-11 is the 2nd Friday -> weekly.
+    let dec_11_2026 = local_charts_market_core::calendar::days_from_civil(2026, 12, 11);
+    assert!(math::is_weekly_expiry(dec_11_2026));
+
+    // Presets and column JSON round-trip.
+    for preset in ColumnPreset::ALL {
+        let cols = preset.columns().to_vec();
+        let json = serde_json::to_string(&cols).unwrap();
+        let back: Vec<Column> = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cols);
+    }
+}
+
+#[test]
+fn strategy_adjusters_and_undo_redo_modify_legs_cleanly() {
+    let s = sample(15);
+    let mut sel = Selection::default();
+    sel.sync(&s);
+    sel.builder = true;
+    sel.basket = Basket::preset(Strategy::Vertical, &s.chains[0], s.spot.unwrap(), None).unwrap();
+    let initial_strikes: Vec<f64> = sel.basket.legs().iter().map(|l| l.contract.strike).collect();
+
+    // Shift strikes up by 1, then undo/redo.
+    sel.record_basket();
+    assert!(sel.basket.shift_strikes(&s, 1));
+    let shifted: Vec<f64> = sel.basket.legs().iter().map(|l| l.contract.strike).collect();
+    assert_eq!(shifted, [initial_strikes[0] + 1.0, initial_strikes[1] + 1.0]);
+    assert!(sel.undo_basket());
+    assert_eq!(
+        sel.basket.legs().iter().map(|l| l.contract.strike).collect::<Vec<_>>(),
+        initial_strikes
+    );
+    assert!(sel.redo_basket());
+    assert_eq!(
+        sel.basket.legs().iter().map(|l| l.contract.strike).collect::<Vec<_>>(),
+        shifted
+    );
+
+    // Widen & narrow spread.
+    assert!(sel.basket.widen_spread(&s, 1));
+    let widened: Vec<f64> = sel.basket.legs().iter().map(|l| l.contract.strike).collect();
+    assert!((widened[1] - widened[0]) > (shifted[1] - shifted[0]));
+    assert!(sel.basket.widen_spread(&s, -1));
+
+    // Scale quantity up & down, and invert Buy <-> Sell.
+    assert!(sel.basket.scale_qty(1));
+    assert_eq!(sel.basket.legs()[0].quantity, 2);
+    assert_eq!(sel.basket.legs()[1].quantity, -2);
+    assert!(sel.basket.invert());
+    assert_eq!(sel.basket.legs()[0].quantity, -2);
+    assert_eq!(sel.basket.legs()[1].quantity, 2);
+    assert!(sel.basket.scale_qty(-1));
+    assert_eq!(sel.basket.legs()[0].quantity, -1);
+
+    // Extrinsic, PoP, and T+0 payoff work for multi-leg baskets.
+    let (net, _) = sel.basket.analysis_net(&s).unwrap();
+    let pop = sel.basket.pop(&s, net).unwrap();
+    assert!((0.0..=1.0).contains(&pop));
+    assert!(sel.basket.extrinsic(&s).is_some());
+    let t0 = sel.basket.t0_legs(&s).unwrap();
+    assert!(math::payoff_t0(&t0, net, 100.0, s.spot.unwrap().value).is_some());
+}
+
+#[test]
+fn contract_query_parser_and_strike_filter_work() {
+    assert_eq!(parse_contract_query(""), ContractFilter::None);
+    assert_eq!(
+        parse_contract_query("135"),
+        ContractFilter::Strike("135".into())
+    );
+    assert_eq!(
+        parse_contract_query("135.5c"),
+        ContractFilter::StrikeRight {
+            strike: 135.5,
+            right: Call,
+        }
+    );
+    assert_eq!(
+        parse_contract_query("200 P"),
+        ContractFilter::StrikeRight {
+            strike: 200.0,
+            right: Put,
+        }
+    );
+    assert!(matches!(
+        parse_contract_query("AAPL261218C00200000"),
+        ContractFilter::Occ(_)
+    ));
+
+    let s = sample(11);
+    let mut sel = Selection::default();
+    sel.sync(&s);
+    assert!(sel.filtered_indices(&s.chains[0]).is_none());
+    sel.filter = "100C".into();
+    let indices = sel.filtered_indices(&s.chains[0]).unwrap();
+    assert_eq!(indices.len(), 1);
+    assert_eq!(s.chains[0].rows[indices[0]].strike, 100.0);
+}
+
+#[test]
+fn butterfly_adjusters_exact_pop_occ_sync_series_undo_and_deferred_summary() {
+    // 1. Butterfly widen/narrow keeps center body anchored and scale_qty preserves 1:-2:1 ratio.
+    let s = sample(15);
+    let mut butterfly =
+        Basket::preset(Strategy::Butterfly, &s.chains[0], s.spot.unwrap(), None).unwrap();
+    let strikes0: Vec<f64> = butterfly.legs().iter().map(|l| l.contract.strike).collect();
+    let qtys0: Vec<i32> = butterfly.legs().iter().map(|l| l.quantity).collect();
+    assert_eq!(qtys0, [1, -2, 1]);
+
+    assert!(butterfly.widen_spread(&s, 1));
+    let strikes_wide: Vec<f64> = butterfly.legs().iter().map(|l| l.contract.strike).collect();
+    assert_eq!(strikes_wide, [strikes0[0] - 1.0, strikes0[1], strikes0[2] + 1.0]);
+    assert!(butterfly.widen_spread(&s, -1));
+    assert_eq!(
+        butterfly
+            .legs()
+            .iter()
+            .map(|l| l.contract.strike)
+            .collect::<Vec<_>>(),
+        strikes0
+    );
+
+    assert!(butterfly.scale_qty(1));
+    assert_eq!(
+        butterfly.legs().iter().map(|l| l.quantity).collect::<Vec<_>>(),
+        [2, -4, 2]
+    );
+    assert!(butterfly.scale_qty(-1));
+    assert_eq!(
+        butterfly.legs().iter().map(|l| l.quantity).collect::<Vec<_>>(),
+        [1, -2, 1]
+    );
+    assert!(!butterfly.scale_qty(-1));
+
+    // 2. Exact closed-form normal_cdf PoP for single-expiry Iron Condor & Butterfly.
+    assert!((math::normal_cdf(0.0) - 0.5).abs() < 1e-6);
+    assert!((math::normal_cdf(1.96) - 0.975_002).abs() < 1e-4);
+    assert!((math::normal_cdf(-1.96) - 0.024_998).abs() < 1e-4);
+    let ic = Basket::preset(Strategy::IronCondor, &s.chains[0], s.spot.unwrap(), None).unwrap();
+    let (ic_net, _) = ic.analysis_net(&s).unwrap();
+    let ic_pop = ic.pop(&s, ic_net).unwrap();
+    let ic_summary = math::payoff_summary(
+        &ic.payoff_legs(&s).unwrap(),
+        ic_net,
+        100.0,
+        s.spot.unwrap().value,
+    )
+    .unwrap();
+    assert_eq!(ic_summary.breakevens.len(), 2);
+    let iv = s.atm_iv(&s.expiries[0]).unwrap().value;
+    let years = local_charts_market_core::market::option_price::years_to_expiry(
+        s.expiries[0].day,
+        s.now_ms,
+    )
+    .max(1.0 / 365.0);
+    let sigma = iv * years.sqrt();
+    let drift = (local_charts_market_core::market::option_price::RISK_FREE_RATE - 0.5 * iv * iv)
+        * years;
+    let spot = s.spot.unwrap().value;
+    let z_lo = ((ic_summary.breakevens[0] / spot).ln() - drift) / sigma;
+    let z_hi = ((ic_summary.breakevens[1] / spot).ln() - drift) / sigma;
+    let expected_pop = (1.0 - (math::normal_cdf(z_hi) - math::normal_cdf(z_lo))).clamp(0.0, 1.0);
+    let expected_inside = (math::normal_cdf(z_hi) - math::normal_cdf(z_lo)).clamp(0.0, 1.0);
+    let mid_pnl = math::payoff(
+        &ic.payoff_legs(&s).unwrap(),
+        ic_net,
+        100.0,
+        (ic_summary.breakevens[0] + ic_summary.breakevens[1]) * 0.5,
+    )
+    .unwrap();
+    let analytical = if mid_pnl > 0.0 {
+        expected_inside
+    } else {
+        expected_pop
+    };
+    assert!(
+        (ic_pop - analytical).abs() < 1e-5,
+        "exact closed-form PoP {ic_pop} vs {analytical}"
+    );
+
+    // 3. Deferred / ratio calendar payoff_summary detects unbounded slope_inf and sorts breakevens.
+    let deferred_model = math::Model {
+        spot: 100.0,
+        strike: 100.0,
+        right: Call,
+        years: 30.0 / 365.0,
+        rate: 0.04,
+        yield_rate: 0.0,
+    };
+    let ratio_cal = [
+        math::PayoffLeg {
+            strike: 100.0,
+            right: Call,
+            quantity: -1,
+            remaining: None,
+        },
+        math::PayoffLeg {
+            strike: 100.0,
+            right: Call,
+            quantity: 2,
+            remaining: Some((deferred_model, 0.30)),
+        },
+    ];
+    let cal_sum = math::payoff_summary(&ratio_cal, 4.0, 100.0, 100.0).unwrap();
+    assert_eq!(cal_sum.max_profit, None, "net +1 call calendar has uncapped upside");
+    assert!(cal_sum.max_loss.is_some());
+    assert!(cal_sum.breakevens.windows(2).all(|w| w[0] < w[1]));
+
+    // 4. OCC jump to a non-front expiry prefers the single loaded chain instead of resetting to front.
+    let mut occ_snap = sample(11);
+    let second_exp = occ_snap.expiries[1].clone();
+    occ_snap.chains.retain(|c| c.expiry == second_exp);
+    assert_eq!(occ_snap.chains.len(), 1);
+    let mut occ_sel = Selection::default();
+    occ_sel.sync(&occ_snap);
+    assert_eq!(occ_sel.expiry.as_ref(), Some(&second_exp));
+
+    // 5. Switching series clears basket_undo / basket_redo so Undo cannot resurrect old-series legs.
+    let mut sel = Selection::default();
+    sel.sync(&s);
+    sel.record_basket();
+    sel.basket = Basket::preset(Strategy::Vertical, &s.chains[0], s.spot.unwrap(), None).unwrap();
+    sel.record_basket();
+    let other_expiry = Expiry {
+        series: Series {
+            underlying: Underlying {
+                id: 999,
+                symbol: "SPY".into(),
+                currency: "USD".into(),
+                asset: Asset::Stock,
+            }
+            .into(),
+            exchange: "SMART".into(),
+            class: "SPY".into(),
+            multiplier: 100.0,
+        }
+        .into(),
+        day: s.expiries[0].day,
+    };
+    sel.select(Some(other_expiry));
+    assert!(sel.basket.legs().is_empty());
+    assert!(!sel.undo_basket());
+    assert!(!sel.redo_basket());
+}

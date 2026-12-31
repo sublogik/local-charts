@@ -32,6 +32,10 @@ pub(super) struct LiveOverlays<'a> {
     pub alert_edited: Option<crate::model::alert::AlertId>,
     /// The pointer is on an open alert's label or pill.
     pub on_alert: bool,
+    /// The pointer is on an active position marker, label, or revealed control.
+    pub on_position: bool,
+    /// Escape was spent collapsing an active position inspection or drag.
+    pub position_escape: bool,
     pub paper: (Vec<PaperOverlayAction>, Option<MarkerMenu>),
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
@@ -289,14 +293,37 @@ impl Overlays for LiveOverlays<'_> {
         let (plot, scale) = (layout.plot, &view.scale);
         let symbol = data.source.display_symbol(data.symbol);
         let alerts = self.card.alert_chart(self.chart_id, &symbol, layout, scale);
+        let below = self.card.below_header(plot);
+        let include_broker = !self.replay.active;
+        let (positions, consumed_paper_orders) = self.card.chart_positions(include_broker);
+        let position_mode = self.card.effective_position_mode();
         // While a drawing waits for its next point, the lines and their tags only show: a click
         // on one is the drawing's, not a cancel or a delete.
         if self.placing {
             let text = self.ui.visuals().text_color();
-            lines::paint_open(self.ui.painter(), &alerts);
-            let below = self.card.below_header(plot);
+            let open_alert_rects = lines::paint_open(self.ui.painter(), &alerts);
             let painter = self.ui.painter().with_clip_rect(below);
-            self.card.paper.paint_markers(&painter, below, scale, text);
+            let pos_input = crate::ui::chart::positions::Input {
+                chart_id: self.chart_id,
+                plot: below,
+                rect: layout.rect,
+                scale,
+                style: &layout.style,
+                format: self.card.price_format(),
+                mode: position_mode,
+                privacy: self.card.privacy_mode(),
+                positions: &positions,
+                latest_bar_span: written.latest_bar_span,
+                open_alert_rects: &open_alert_rects,
+            };
+            crate::ui::chart::positions::paint_resting(&painter, &pos_input);
+            self.card.paper.paint_orders_only(
+                &painter,
+                below,
+                scale,
+                text,
+                &consumed_paper_orders,
+            );
             self.card.live.paint_markers(&painter, below, scale, text);
         } else {
             let alerts = lines::show(self.ui, &alerts);
@@ -308,16 +335,38 @@ impl Overlays for LiveOverlays<'_> {
             self.alert_deleted.extend(alerts.deleted);
             self.alert_edited = alerts.edited;
             self.on_alert = alerts.has_pointer;
-            self.paper = self.card.paper.show_markers(
+            let pos_input = crate::ui::chart::positions::Input {
+                chart_id: self.chart_id,
+                plot: below,
+                rect: layout.rect,
+                scale,
+                style: &layout.style,
+                format: self.card.price_format(),
+                mode: position_mode,
+                privacy: self.card.privacy_mode(),
+                positions: &positions,
+                latest_bar_span: written.latest_bar_span,
+                open_alert_rects: &alerts.open_rects,
+            };
+            let pos_shown = crate::ui::chart::positions::show(self.ui, &pos_input);
+            self.on_position = pos_shown.has_pointer;
+            self.position_escape = pos_shown.escape_consumed;
+            let (mut paper_actions, mut paper_menu) = self.card.paper.show_orders_only(
                 self.ui,
                 self.chart_id,
-                self.card.below_header(plot),
+                below,
                 scale,
+                &consumed_paper_orders,
             );
+            paper_actions.extend(pos_shown.paper_actions);
+            if pos_shown.menu.is_some() {
+                paper_menu = pos_shown.menu;
+            }
+            self.paper = (paper_actions, paper_menu);
             self.live = self.card.live.show_markers(
                 self.ui,
                 self.chart_id,
-                self.card.below_header(plot),
+                below,
                 scale,
             );
         }

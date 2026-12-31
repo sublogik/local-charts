@@ -7,7 +7,7 @@ use crate::model::watchlist::layout::Flags;
 use crate::model::watchlist::quote::WatchlistQuote;
 use crate::model::watchlist::{EntryId, Watchlist, WatchlistInstrument};
 use crate::ui::kit;
-use eframe::egui::{self, Id, Pos2, Rect};
+use eframe::egui::{self, Pos2, Rect};
 use local_charts_market_core::market::trend::DayVolume;
 use local_charts_market_core::{DataSource, InstrumentId};
 
@@ -129,7 +129,7 @@ fn import_sheet_height(text: String) -> f32 {
     }
     ctx.memory(|memory| {
         memory
-            .area_rect(Id::unique("watchlist-import"))
+            .area_rect(super::modals::import_sheet_id(&ctx))
             .map_or(0.0, |rect| rect.height())
     })
 }
@@ -193,7 +193,7 @@ fn the_import_box_takes_a_click_below_its_text_and_typing() {
         frame(&mut state, Vec::new());
     }
     let sheet = ctx
-        .memory(|memory| memory.area_rect(Id::unique("watchlist-import")))
+        .memory(|memory| memory.area_rect(super::modals::import_sheet_id(&ctx)))
         .unwrap();
     // Well under the one line of text, inside the 155 pt box (it spans about 140 to 280).
     let at = Pos2::new(sheet.center().x, sheet.top() + 250.0);

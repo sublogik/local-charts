@@ -13,6 +13,7 @@ pub mod deriv;
 pub mod emblem;
 pub mod feed;
 pub mod formula;
+pub mod futures;
 pub mod grammar;
 pub mod history;
 pub mod ibkr_listing;

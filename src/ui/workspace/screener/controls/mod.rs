@@ -408,7 +408,7 @@ pub(super) fn header(
     let (tools, asked) = place::buttons(ui, bar, &data.spot, files, hours);
     action = asked.or(action);
     // The icon alone says it where the screen's name would have no room left.
-    let bare = bar.width() < 440.0;
+    let bare = bar.width() < if data.spot.moves() { 480.0 } else { 440.0 };
     let button_width = if bare {
         36.0
     } else {

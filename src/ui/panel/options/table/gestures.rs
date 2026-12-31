@@ -10,6 +10,8 @@ pub(super) struct Hit {
 
 enum Target {
     Link(Arc<Contract>),
+    OpenSingleClick(Arc<Contract>),
+    AnalysisLeg(Arc<Contract>, i32),
     Price(Seen, bool),
 }
 
@@ -17,6 +19,8 @@ impl Target {
     fn same(&self, next: &Self) -> bool {
         match (self, next) {
             (Self::Link(a), Self::Link(b)) => a == b,
+            (Self::OpenSingleClick(a), Self::OpenSingleClick(b)) => a == b,
+            (Self::AnalysisLeg(a, qa), Self::AnalysisLeg(b, qb)) => a == b && qa == qb,
             (Self::Price(a, builder), Self::Price(b, mode)) => builder == mode && a.unchanged(b),
             _ => false,
         }
@@ -30,6 +34,7 @@ pub(super) struct Gesture {
 }
 
 impl Gesture {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn interact(
         &mut self,
         response: Response,
@@ -38,6 +43,7 @@ impl Gesture {
         sel: &mut Selection,
         chain: &Chain,
         actions: &mut Vec<Action>,
+        events: &mut Vec<ChainEvent>,
     ) {
         let Some(Hit {
             contract: ref c,
@@ -52,10 +58,79 @@ impl Gesture {
             }
             return;
         };
+        let analysis = s.mode == PanelMode::Analysis;
         let qty = if col == Some(Column::Bid) { -1 } else { 1 };
         let active = !sel.paused && !matches!(s.state, State::Lost(_) | State::Asleep);
-        let linked = active && col.is_none() && s.listed(c);
         let bid_ask = matches!(col, Some(Column::Bid | Column::Ask));
+
+        if analysis {
+            let fits = !sel.builder || sel.basket.allows(c, qty);
+            let target = if !active {
+                None
+            } else if sel.builder && bid_ask && fits {
+                Some(Target::AnalysisLeg(c.clone(), qty))
+            } else {
+                Some(Target::OpenSingleClick(c.clone()))
+            };
+            self.update(&response, target, sel, s.revision, actions, events);
+            let response = if active {
+                response.on_hover_cursor(egui::CursorIcon::PointingHand)
+            } else {
+                response
+            };
+            response.on_hover_ui(|ui| {
+                ui.label(format!(
+                    "{} · {}",
+                    c.local_symbol,
+                    words::side(c.right),
+                ));
+                if let Some(col) = col {
+                    let text = figure.map_or_else(
+                        || "—".to_owned(),
+                        |f| {
+                            if matches!(col, Column::Volume | Column::OpenInterest) {
+                                format!("{:.0}", f.value)
+                            } else {
+                                number(col, f.value)
+                            }
+                        },
+                    );
+                    ui.label(format!("{}  {text}", words::column(col)));
+                    if col == Column::Spread
+                        && let Some(q) = s.quote(c)
+                        && let (Some(spr), Some(mid)) = (figure, q.mid())
+                        && mid.value > 0.0
+                    {
+                        let pct = (spr.value / mid.value) * 100.0;
+                        if pct > 5.0 {
+                            ui.colored_label(
+                                kit::ORANGE,
+                                tr!("Wide spread ({pct}% of mid)", pct = format!("{pct:.1}")),
+                            );
+                        } else {
+                            ui.label(tr!("{pct}% of mid", pct = format!("{pct:.1}")));
+                        }
+                    }
+                    if figure.is_some_and(|f| f.estimated) {
+                        ui.label(tr!("European estimate · 4% rate · no dividends"));
+                    }
+                }
+                if sel.builder && bid_ask {
+                    if !fits {
+                        ui.label(tr!("Leg limit reached"));
+                    } else if qty > 0 {
+                        ui.label(tr!("Click to add Buy (+1) leg · Right-click for chart options"));
+                    } else {
+                        ui.label(tr!("Click to add Sell (−1) leg · Right-click for chart options"));
+                    }
+                } else {
+                    ui.label(tr!("Click to chart · Drag onto any chart · Right-click for menu"));
+                }
+            });
+            return;
+        }
+
+        let linked = active && col.is_none() && s.listed(c);
         let candidate = if bid_ask {
             s.seen(&Leg {
                 contract: c.clone(),
@@ -76,7 +151,7 @@ impl Gesture {
         } else {
             None
         };
-        self.update(&response, target, sel, s.revision, actions);
+        self.update(&response, target, sel, s.revision, actions, events);
         let response = if linked || enabled {
             response.on_hover_cursor(egui::CursorIcon::PointingHand)
         } else {
@@ -172,6 +247,7 @@ impl Gesture {
         sel: &mut Selection,
         revision: u64,
         actions: &mut Vec<Action>,
+        events: &mut Vec<ChainEvent>,
     ) {
         let (down, up) = r
             .ctx
@@ -197,7 +273,16 @@ impl Gesture {
                     }
                     self.last = Some(c);
                 }
+                Some(Target::OpenSingleClick(c)) => {
+                    events.push(ChainEvent::Open(c));
+                }
+                Some(Target::AnalysisLeg(c, qty)) => {
+                    sel.record_basket();
+                    sel.basket.adjust(&c, qty);
+                    sel.edited_legs();
+                }
                 Some(Target::Price(seen, true)) => {
+                    sel.record_basket();
                     sel.basket.adjust(&seen.leg.contract, seen.leg.quantity);
                     sel.edited_legs();
                 }

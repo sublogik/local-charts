@@ -10,12 +10,23 @@ use crate::service::calendar;
 use crate::service::notify::Notify;
 use crate::service::work_queue::{self, Pending};
 use eframe::egui;
+use local_charts_calendar::bls::{BlsBreakdown, BlsError, BlsReport};
 use local_charts_calendar::refresh::{COUNTRIES_FRESH_MS, Held, next_due};
 use local_charts_calendar::{Country, EconomicEvent, Error};
 use local_charts_market_core::lock::lock;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// What is known of one BLS release breakdown.
+#[derive(Clone, Default)]
+pub struct BlsView {
+    pub data: Option<Arc<BlsBreakdown>>,
+    /// Why the last fetch failed; `data` still holds the last good breakdown if any.
+    pub error: Option<BlsError>,
+    pub loading: bool,
+    pub answered: bool,
+}
 
 /// What is known of the calendar.
 #[derive(Clone, Default)]
@@ -47,12 +58,41 @@ impl<T: Send + 'static> Asked<T> {
 }
 
 #[derive(Default)]
+struct AskedBls {
+    cache: calendar::bls::CacheEntry,
+    pending: Option<Pending<Result<BlsBreakdown, BlsError>>>,
+}
+
+impl AskedBls {
+    fn poll(&mut self, now: i64) {
+        let Some(pending) = &mut self.pending else {
+            return;
+        };
+        if let Some(answer) = pending.poll_or(|| Err(BlsError::Unreadable)) {
+            self.pending = None;
+            self.cache.record(answer, now);
+        }
+    }
+
+    fn view(&self) -> BlsView {
+        BlsView {
+            data: self.cache.data.as_ref().map(Arc::clone),
+            error: self.cache.error.clone(),
+            loading: self.pending.is_some(),
+            answered: self.cache.answered,
+        }
+    }
+}
+
+#[derive(Default)]
 struct State {
     /// The important releases of the whole window, for charts.
     marks: Asked<Vec<EconomicEvent>>,
     /// Every release of the weeks the panel has shown, by their Mondays.
     weeks: BTreeMap<i64, Asked<Vec<EconomicEvent>>>,
     countries: Asked<Vec<Country>>,
+    /// Cached BLS release breakdowns, fetched lazily on drill-down.
+    bls: BTreeMap<BlsReport, AskedBls>,
 }
 
 /// A cheap handle: clones share what is held.
@@ -121,6 +161,61 @@ impl CalendarHost {
         let mut state = lock(&self.state);
         state.marks.poll(now_ms(), releases_due);
         calendar_of(&state.marks.held)
+    }
+
+    /// Cached BLS breakdown for `report`, fetched lazily on a background worker when stale.
+    pub fn bls(&self, ctx: &egui::Context, report: BlsReport, post_release: bool) -> BlsView {
+        let now = now_ms();
+        self.ask_bls_with(ctx, now, report, post_release, false, move || {
+            calendar::bls::fetch(report, now)
+        })
+    }
+
+    /// User-triggered refresh for a BLS breakdown, respecting the 10-second manual throttle.
+    pub fn refresh_bls(&self, ctx: &egui::Context, report: BlsReport) {
+        let now = now_ms();
+        let _ = self.ask_bls_with(ctx, now, report, false, true, move || {
+            calendar::bls::fetch(report, now)
+        });
+    }
+
+    fn ask_bls_with(
+        &self,
+        ctx: &egui::Context,
+        now: i64,
+        report: BlsReport,
+        post_release: bool,
+        force: bool,
+        fetch: impl FnOnce() -> Result<BlsBreakdown, BlsError> + Send + 'static,
+    ) -> BlsView {
+        lock(&self.viewers).insert(ctx.viewport_id());
+        let mut state = lock(&self.state);
+        let asked = state.bls.entry(report).or_default();
+        asked.poll(now);
+        let should_fetch = if force {
+            asked.pending.is_none() && asked.cache.can_manual_refresh(now)
+        } else {
+            asked.pending.is_none() && asked.cache.is_due(now, post_release)
+        };
+        if should_fetch {
+            if force {
+                asked.cache.last_attempt_ms = Some(now);
+            }
+            let viewers = Arc::clone(&self.viewers);
+            let repaint = ctx.clone();
+            let notify = Notify::new(move || {
+                for viewport in lock(&viewers).drain() {
+                    crate::host::repaint_live(&repaint, viewport);
+                }
+            });
+            asked.pending = Some(work_queue::start(Some(notify), fetch));
+        }
+        if asked.pending.is_none()
+            && let Some(wait) = asked.cache.wait_ms(now, post_release)
+        {
+            ctx.request_repaint_after(Duration::from_millis(wait));
+        }
+        asked.view()
     }
 
     fn ask(

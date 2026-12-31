@@ -97,7 +97,15 @@ fn held() -> &'static Mutex<Held> {
 fn key(symbol: &VenueSymbol, timeframe: Timeframe) -> String {
     let source = symbol.source();
     let id = source.id_key(symbol.as_str());
-    let key = format!("{source:?}:{id}:{:?}:{timeframe}", symbol.session());
+    let mut key = format!("{source:?}:{id}:{:?}:{timeframe}", symbol.session());
+    if !symbol.continuous_adjustment().is_as_traded() {
+        key.push_str(":adj=");
+        key.push_str(symbol.continuous_adjustment().cache_tag());
+    }
+    if !symbol.close_basis().is_last_trade() {
+        key.push_str(":close=");
+        key.push_str(symbol.close_basis().cache_tag());
+    }
     // A test desk owns its own TWS connection. Switching the shared router between
     // Desktop and TWS must only invalidate candles fetched through that router.
     #[cfg(test)]
@@ -445,6 +453,64 @@ mod tests {
     const LONG: Policy = Policy {
         fresh: Duration::from_secs(3_600),
     };
+
+    #[test]
+    fn futures_adjustment_and_close_basis_never_poison_each_other_in_cache() {
+        use local_charts_market_core::{CloseBasis, ContinuousAdjustment};
+        let cont = "MES@CME.USD.CONTFUT.711280073";
+        let day = Timeframe::DAY_1;
+        let as_traded_last = VenueSymbol::new(DataSource::Ibkr, cont);
+        let back_adj_last = as_traded_last
+            .clone()
+            .with_continuous_adjustment(ContinuousAdjustment::BackAdjusted);
+        let as_traded_settle = as_traded_last
+            .clone()
+            .with_close_basis(CloseBasis::Settlement);
+        let back_adj_settle = back_adj_last
+            .clone()
+            .with_close_basis(CloseBasis::Settlement);
+
+        let keys = [
+            key(&as_traded_last, day),
+            key(&back_adj_last, day),
+            key(&as_traded_settle, day),
+            key(&back_adj_settle, day),
+        ];
+        // All four keys are deterministic and pairwise distinct.
+        for i in 0..keys.len() {
+            for j in (i + 1)..keys.len() {
+                assert_ne!(keys[i], keys[j], "keys {i} and {j} collided: {:?}", keys);
+            }
+        }
+        // Populate each under distinct close values and verify zero cross-bleed.
+        for (idx, sym) in [
+            &as_traded_last,
+            &back_adj_last,
+            &as_traded_settle,
+            &back_adj_settle,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let base = (idx as i64 + 1) * 100;
+            let (bars, _) = fetch(sym, day, 5, LONG, |_| Ok(series(base..base + 5))).unwrap();
+            assert_eq!(bars[0].close, base as f64);
+        }
+        for (idx, sym) in [
+            &as_traded_last,
+            &back_adj_last,
+            &as_traded_settle,
+            &back_adj_settle,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let base = (idx as i64 + 1) * 100;
+            let (bars, _) = fetch(sym, day, 5, LONG, |_| panic!("expected cache hit")).unwrap();
+            assert_eq!(bars[0].close, base as f64);
+        }
+        forget_where(|k| k.contains("MES@CME.USD.CONTFUT.711280073"));
+    }
 
     #[test]
     fn adjusted_daily_is_shared_but_separate_from_regular_bars_and_historical_bounds() {

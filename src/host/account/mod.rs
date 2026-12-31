@@ -101,6 +101,23 @@ pub fn is_offered() -> bool {
     OFFERED.load(Ordering::Relaxed)
 }
 
+/// Whether the user has configured or used IBKR in `store` (custom connection, IBKR Desktop,
+/// confirmed IBKR accounts, or explicitly enabled account pages).
+pub fn is_ibkr_configured_in(store: &Store) -> bool {
+    if crate::service::ibkr::is_connection_configured_in(store) {
+        return true;
+    }
+    if store
+        .account_standings()
+        .is_ok_and(|standings| standings.known().next().is_some())
+    {
+        return true;
+    }
+    store
+        .setting::<Choices>(KEY)
+        .is_some_and(|choices| choices.is_on)
+}
+
 fn note_offered(presence: Presence, is_on: bool) {
     // One for the whole process, so tests that run side by side leave it alone.
     #[cfg(not(test))]
@@ -231,6 +248,13 @@ impl AccountHost {
     }
 
     /// What [`is_offered`] says in the running app, for one host.
+    pub fn is_offered_now(&self) -> bool {
+        let Ok(held) = self.0.held.try_lock() else {
+            return false;
+        };
+        held.choices.is_on && self.0.reader.snapshot().presence == Presence::Found
+    }
+
     #[cfg(test)]
     fn is_offered(&self) -> bool {
         lock(&self.0.held).choices.is_on && self.0.reader.snapshot().presence == Presence::Found

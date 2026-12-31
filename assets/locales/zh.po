@@ -3497,7 +3497,6 @@ msgstr "圆形"
 
 #: src/ui/chart/picker_kit/widgets.rs src/ui/chart/session_stats_view/mod.rs
 #: src/ui/portfolio/transactions.rs src/ui/settings/brokers.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Clear"
 msgstr "清除"
 
@@ -6561,7 +6560,6 @@ msgid "Favorite {name}"
 msgstr "收藏 {name}"
 
 #: src/pine_studio/library/picker.rs src/ui/chart/indicator_picker/sections.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Favorites"
 msgstr "收藏"
 
@@ -7206,19 +7204,6 @@ msgstr "以 14 期 RSI、ATR 和 ADX 比较动量、区间与趋势强度。"
 msgid "The channel marks the previous 20 bars’ high and low. The current bar is excluded."
 msgstr "通道显示前 20 根 K 线的最高与最低点，不含当前 K 线。"
 
-#: src/ui/workspace/stock_start.rs
-msgid "Open a stock chart"
-msgstr "打开股票图表"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Enter one stock symbol, such as SPY or BRK.B."
-msgstr "输入一个代码，例如 SPY 或 BRK.B。"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Choose a stock feed"
-msgstr "选择股票行情来源"
-
-#: src/ui/workspace/stock_start.rs
 msgid "All markets"
 msgstr "所有市场"
 
@@ -7273,10 +7258,6 @@ msgstr "Local Charts 不会向我们发送任何数据。密钥保存在此设�
 #: src/ui/settings/equity_access.rs
 msgid "App key + secret + sign-in"
 msgstr "应用密钥、密文和登录"
-
-#: src/ui/settings/equity_access.rs
-msgid "Key ID + secret"
-msgstr "密钥 ID 和密钥"
 
 #: src/ui/settings/equity_access.rs
 msgid "Register as an Individual Developer and request access to Trader API – Individual."
@@ -9463,7 +9444,7 @@ msgstr "布局：{help}"
 msgid "Layout: {name}"
 msgstr "布局：{name}"
 
-#: src/ui/workspace/empty_state/tabs.rs src/ui/workspace/toolbar.rs
+#: src/ui/workspace/toolbar.rs
 msgid "Layouts"
 msgstr "布局"
 
@@ -10282,10 +10263,6 @@ msgstr "市值不可用 · {error}"
 #: src/ui/chart/settings/compare.rs
 msgid "Markets on the chart's scale are drawn from where the chart starts, so their prices only line up as a change. Read them on a relative axis:"
 msgstr "使用图表刻度的市场从图表起点开始绘制，因此价格只能按涨跌幅对齐。在相对刻度上查看："
-
-#: src/ui/workspace/empty_state/tabs.rs
-msgid "Markets you open will show up here."
-msgstr "你打开过的市场会显示在这里。"
 
 #: src/model/pine/bundled/mod.rs
 msgid "Marks swing highs and lows confirmed by the bars on each side."
@@ -12593,14 +12570,6 @@ msgstr "暂停（Shift–下箭头）"
 msgid "Pause a price alert"
 msgstr "暂停价格提醒"
 
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Pause animation"
-msgstr "暂停动画"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Play animation"
-msgstr "播放动画"
-
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr "在下一条语句处暂停"
@@ -13667,7 +13636,6 @@ msgstr "根据绘图重建"
 
 #: src/pine_studio/preview/market_picker.rs src/ui/chart/picker_kit/widgets.rs
 #: src/ui/chart/symbol_picker/mod.rs src/ui/kit/color_picker/mod.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Recent"
 msgstr "最近"
 
@@ -13928,7 +13896,7 @@ msgstr "从图表中移除"
 msgid "Remove from Favorites"
 msgstr "从收藏中移除"
 
-#: src/ui/chart/picker_kit/widgets.rs src/ui/workspace/empty_state/tabs.rs
+#: src/ui/chart/picker_kit/widgets.rs
 msgid "Remove from Recent"
 msgstr "从最近记录中移除"
 
@@ -14778,7 +14746,6 @@ msgstr "保存更改"
 msgid "Save Layout"
 msgstr "保存布局"
 
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Save a layout from the layout menu and it will show up here."
 msgstr "在布局菜单中保存布局后，会显示在这里。"
 
@@ -15028,10 +14995,6 @@ msgstr "搜索"
 msgid "Search Failed"
 msgstr "搜索失败"
 
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search a market, or pick up where you left off."
-msgstr "搜索市场，或从上次离开的地方继续。"
-
 #: src/ui/portfolio/empty.rs
 msgid "Search and filter by asset, type or date."
 msgstr "按资产、类型或日期搜索和筛选。"
@@ -15055,14 +15018,6 @@ msgstr "搜索图表类型"
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Search colors"
 msgstr "搜索颜色"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search crypto, stocks and prediction markets."
-msgstr "搜索加密货币、股票和预测市场。"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Search crypto, stocks, prediction markets…"
-msgstr "搜索加密货币、股票、预测市场…"
 
 #: src/ui/settings/pine_studio/font_picker/mod.rs
 msgid "Search fonts"
@@ -15610,10 +15565,6 @@ msgstr "显示详情，{caption}"
 msgid "Show earlier themes"
 msgstr "显示更早的主题"
 
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "Show every favorite in the watchlist"
-msgstr "在自选列表中显示所有收藏"
-
 #: src/platform.rs
 msgid "Show in Explorer"
 msgstr "在资源管理器中显示"
@@ -16100,10 +16051,6 @@ msgstr "距该线的标准差倍数，负数表示在线下方。"
 msgid "Star"
 msgstr "星形"
 
-#: src/ui/workspace/empty_state/tabs.rs
-msgid "Star a market in the watchlist and it will show up here."
-msgstr "在自选列表中为市场加星标后，会显示在这里。"
-
 #: src/ui/drawing/properties/coordinates.rs src/ui/drawing/properties/style.rs
 #: src/ui/replay/bar.rs
 msgid "Start"
@@ -16125,10 +16072,6 @@ msgstr "开始同步"
 #: src/ui/settings/brokers.rs
 msgid "Start a market buy as an amount to spend"
 msgstr "市价买入默认按金额下单"
-
-#: src/ui/workspace/empty_state/mod.rs
-msgid "Start a new chart"
-msgstr "开始新图表"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Start bar"
@@ -16487,7 +16430,6 @@ msgid "Suggestion list"
 msgstr "建议列表"
 
 #: src/model/editor_theme/roles.rs src/ui/portfolio/asset_picker.rs
-#: src/ui/workspace/empty_state/tabs.rs
 msgid "Suggestions"
 msgstr "建议"
 
@@ -21166,11 +21108,6 @@ msgstr[0] "{count} 个月前"
 msgid "{count} more"
 msgstr "另外 {count} 项"
 
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "{count} more favorite"
-msgid_plural "{count} more favorites"
-msgstr[0] "另有 {count} 个收藏"
-
 #: src/ui/trade/order_sheet/open_orders.rs
 msgid "{count} more in the orders panel"
 msgid_plural "{count} more in the orders panel"
@@ -21570,10 +21507,6 @@ msgstr "{from}–{to} / {total}"
 #: src/ui/settings/data_sources/sheet.rs
 msgid "{good} of {total} sample rows read"
 msgstr "已读取 {total} 个样本行中的 {good} 行"
-
-#: src/ui/workspace/empty_state/tiles.rs
-msgid "{hidden} more"
-msgstr "另有 {hidden} 个"
 
 #: src/ui/settings/snapshots.rs
 msgid "{host} needs setting up"
@@ -28671,14 +28604,6 @@ msgstr "包含外观、图表设置、快捷键、日历和筛选器的筛选条
 msgid "Open calendar"
 msgstr "打开日历"
 
-#: src/ui/workspace/stock_start.rs
-msgid "Broker or API key"
-msgstr "券商或 API 密钥"
-
-#: src/ui/workspace/stock_start.rs
-msgid "Email only"
-msgstr "仅需邮箱"
-
 #: src/ui/workspace/screener/screens.rs
 msgid "Export screen"
 msgstr "导出筛选"
@@ -30744,11 +30669,6 @@ msgstr "选择在哪个图表标签页中打开结果"
 msgid "Copy ticker"
 msgstr "复制代码"
 
-#: src/ui/workspace/screener/controls/place.rs
-#: src/ui/workspace/screener/controls/place_tests.rs
-msgid "Dock the screener at the right of a chart tab"
-msgstr "将筛选器停靠在图表标签页右侧"
-
 #: src/workspace/screener/dock.rs
 msgid "Drag to resize. Double-click for the usual width."
 msgstr "拖动可调整宽度，双击恢复常用宽度。"
@@ -30781,11 +30701,6 @@ msgstr "新图表标签页"
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Open in a separate window"
 msgstr "在单独窗口中打开"
-
-#: src/ui/workspace/screener/controls/place.rs
-#: src/ui/workspace/screener/controls/place_tests.rs
-msgid "Open in chart tab"
-msgstr "在图表标签页中打开"
 
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Open in its own tab"
@@ -35943,3 +35858,540 @@ msgstr "替换所有列表中的公司标题？"
 #: src/ui/watchlist/sidebar/editor.rs
 msgid "Company header"
 msgstr "公司标题"
+
+msgid "Available tools"
+msgstr "可用工具"
+
+msgid "Enter a symbol, company name, or provider prefix."
+msgstr "输入标的、公司名称或服务商前缀。"
+
+msgid "Both right-hand slots"
+msgstr "右侧两个位置"
+
+msgid "Close and restore original charts"
+msgstr "关闭并恢复原有图表"
+
+msgid "Combine slots"
+msgstr "合并位置"
+
+msgid "Combine with column to the left"
+msgstr "与左侧列合并"
+
+msgid "Combine with column to the right"
+msgstr "与右侧列合并"
+
+msgid "Combine with row above"
+msgstr "与上方行合并"
+
+msgid "Combine with row below"
+msgstr "与下方行合并"
+
+msgid "Combine with slot above"
+msgstr "与上方位置合并"
+
+msgid "Combine with slot below"
+msgstr "与下方位置合并"
+
+msgid "Combine with slot to the left"
+msgstr "与左侧位置合并"
+
+msgid "Combine with slot to the right"
+msgstr "与右侧位置合并"
+
+msgid "News is unavailable here."
+msgstr "此处无法使用新闻。"
+
+msgid "Open News in grid"
+msgstr "在网格中打开新闻"
+
+msgid "Open panel in this slot"
+msgstr "在此位置打开面板"
+
+msgid "Restore original charts"
+msgstr "恢复原有图表"
+
+msgid "Right-hand slots"
+msgstr "右侧位置"
+
+msgid "Slot options"
+msgstr "位置选项"
+
+msgid "Slot options: {symbol}"
+msgstr "位置选项：{symbol}"
+
+msgid "Split back into original slots"
+msgstr "拆分回原有位置"
+
+msgid "Switch to Chart"
+msgstr "切换为图表"
+
+msgid "Top-right slot"
+msgstr "右上角位置"
+
+msgid "12m"
+msgstr "12个月"
+
+msgid "All items (headline)"
+msgstr "全部项目（总体）"
+
+msgid "Average hourly earnings"
+msgstr "平均每小时工资"
+
+msgid "Average weekly hours"
+msgstr "平均每周工时"
+
+msgid "BLS public API daily limit reached. Try again later."
+msgstr "已达到 BLS 公开 API 每日限额，请稍后再试。"
+
+msgid "Back to calendar"
+msgstr "返回日历"
+
+msgid "CPI"
+msgstr "CPI"
+
+msgid "CPI breakdown"
+msgstr "CPI 明细"
+
+msgid "Click to view BLS breakdown"
+msgstr "点击查看 BLS 明细"
+
+msgid "Core (ex food & energy)"
+msgstr "核心（不含民生消费与能源）"
+
+msgid "Core (ex food, energy & trade)"
+msgstr "核心（不含民生消费、能源与贸易）"
+
+msgid "Could not load BLS breakdown."
+msgstr "无法加载 BLS 明细。"
+
+msgid "Daily limit reached"
+msgstr "已达每日限额"
+
+msgid "Employment breakdown"
+msgstr "就业明细"
+
+msgid "Final demand"
+msgstr "最终需求"
+
+msgid "Final demand energy"
+msgstr "最终需求能源"
+
+msgid "Final demand goods"
+msgstr "最终需求商品"
+
+msgid "Final demand services"
+msgstr "最终需求服务"
+
+msgid "Food"
+msgstr "民生消费"
+
+msgid "Hires"
+msgstr "新增入职"
+
+msgid "JOLTS"
+msgstr "JOLTS"
+
+msgid "JOLTS breakdown"
+msgstr "JOLTS 明细"
+
+msgid "Job openings"
+msgstr "职位空缺"
+
+msgid "Job openings rate"
+msgstr "职位空缺率"
+
+msgid "Labor force participation"
+msgstr "就业参与率"
+
+msgid "Latest: {latest} · MoM: {mom} · YoY: {yoy}"
+msgstr "最新：{latest} · 环比：{mom} · 同比：{yoy}"
+
+msgid "Layoffs & discharges"
+msgstr "缩减与解约"
+
+msgid "Leisure & hospitality"
+msgstr "休闲与接待服务"
+
+msgid "Loading BLS breakdown…"
+msgstr "正在加载 BLS 明细…"
+
+msgid "Manufacturing"
+msgstr "制造业"
+
+msgid "Medical care"
+msgstr "医疗保健"
+
+msgid "MoM"
+msgstr "环比"
+
+msgid "Monthly U.S. release"
+msgstr "美国月度发布"
+
+msgid "New vehicles"
+msgstr "新车"
+
+msgid "No BLS data available for this replay date."
+msgstr "此回放日期暂无可用的 BLS 数据。"
+
+msgid "Owners' equivalent rent"
+msgstr "业主等价房费"
+
+msgid "PPI"
+msgstr "PPI"
+
+msgid "PPI breakdown"
+msgstr "PPI 明细"
+
+msgid "Quits rate"
+msgstr "自主离职率"
+
+msgid "Refresh breakdown"
+msgstr "刷新明细"
+
+msgid "Refresh failed"
+msgstr "刷新失败"
+
+msgid "Rent of primary residence"
+msgstr "主要住房费用"
+
+msgid "Services (ex energy)"
+msgstr "服务（不含能源）"
+
+msgid "Shelter"
+msgstr "住房"
+
+msgid "Source: U.S. Bureau of Labor Statistics (public domain)"
+msgstr "来源：美国 BLS 统计局（公共领域）"
+
+msgid "Total nonfarm payrolls"
+msgstr "非农就业总人数"
+
+msgid "Total private"
+msgstr "私营部门总计"
+
+msgid "Trade services"
+msgstr "贸易服务"
+
+msgid "Underemployment (U-6)"
+msgstr "广义失业率 (U-6)"
+
+msgid "Unemployment rate (U-3)"
+msgstr "失业率 (U-3)"
+
+msgid "Used cars & trucks"
+msgstr "二手车与卡车"
+
+msgid "YoY"
+msgstr "同比"
+
+msgid "{period} · Replay"
+msgstr "{period} · 回放"
+
+msgid "Government"
+msgstr "政府部门"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "A subtle horizontal line at the average entry price in Compact mode."
+msgstr "紧凑模式下在平均开仓价处显示淡色水平参考线。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply position display"
+msgstr "应用持仓显示方式"
+
+#: src/ui/chart/positions/layout.rs
+msgid "Avg"
+msgstr "均价"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Choose charts in this layout to use this position display mode."
+msgstr "选择此布局中要应用该持仓显示模式的图表。"
+
+#: src/ui/chart/settings/canvas.rs
+msgid "How open positions appear on this chart. Saved with the layout."
+msgstr "持仓在此图表上的显示方式，随布局一并保存。"
+
+#: src/ui/chart/positions/layout.rs
+msgid "IBKR Paper · Read-only"
+msgstr "IBKR 模拟 · 只读"
+
+#: src/ui/chart/positions/layout.rs
+msgid "IBKR · Read-only"
+msgstr "IBKR · 只读"
+
+#: src/model/chart/position/mod.rs
+msgid "Marker only"
+msgstr "仅标记"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position at {price}"
+msgstr "持仓于 {price}"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Position entry guide"
+msgstr "持仓入场参考线"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position marker at {price}"
+msgstr "持仓标记于 {price}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position marker {size} at {price}"
+msgstr "持仓标记 {size} 于 {price}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "Position {size} at {price}, {pnl}"
+msgstr "持仓 {size} 于 {price}，{pnl}"
+
+#: src/model/chart/position/mod.rs
+msgid "Stale quote"
+msgstr "行情已过期"
+
+#: src/model/chart/position/mod.rs
+msgid "{count} tick"
+msgid_plural "{count} ticks"
+msgstr[0] "{count} 跳"
+
+#: src/ui/chart/positions/mod.rs
+msgid "{role} at {price}"
+msgstr "{role} 于 {price}"
+
+#: src/ui/chart/positions/mod.rs
+msgid "{role} {size} at {price}, {pnl}"
+msgstr "{role} {size} 于 {price}，{pnl}"
+
+#: src/model/chart/position/mod.rs
+msgid "{ticks} ticks"
+msgstr "{ticks} 跳"
+
+#: src/model/chart/position/mod.rs
+msgctxt "position display"
+msgid "Compact"
+msgstr "紧凑"
+
+msgid "Back-adjusted"
+msgstr "向后调整"
+
+msgctxt "as-traded futures badge"
+msgid "RAW"
+msgstr "RAW"
+
+msgctxt "back-adjusted futures badge"
+msgid "B-ADJ"
+msgstr "B-ADJ"
+
+msgid "Last trade"
+msgstr "最后成交价"
+
+msgctxt "last-trade daily close badge"
+msgid "LAST"
+msgstr "LAST"
+
+msgctxt "settlement daily close badge"
+msgid "SET"
+msgstr "SET"
+
+msgid "Continuous contract"
+msgstr "连续合约"
+
+msgid "Daily close"
+msgstr "日线收盘"
+
+msgid "Back-adjusted across contract rolls"
+msgstr "换月时向后调整价格"
+
+msgid "Daily bars closed on official exchange settlement"
+msgstr "日线按交易所官方结算价收盘"
+
+msgid "Use unadjusted front-contract prices with rollover gaps visible."
+msgstr "使用未调整的近月合约价格，保留换月跳空。"
+
+msgid "Adjust historical contracts by the roll spread so prices and indicators stay continuous across rolls."
+msgstr "按换月价差调整历史合约价格，使价格与指标在换月时保持连续。"
+
+msgid "Close daily bars on the last trade of the session."
+msgstr "按时段内最后一笔成交价计算日线收盘。"
+
+msgid "Close daily bars on the official exchange settlement price."
+msgstr "按交易所官方结算价计算日线收盘。"
+
+msgid "Ask minus bid"
+msgstr "卖价减去买价"
+
+msgid "Butterfly"
+msgstr "对称价差"
+
+msgid "Buy (+1) in Strategy Builder"
+msgstr "在策略构建器中买入 (+1)"
+
+msgid "Calendar"
+msgstr "日历"
+
+msgid "Click to add Buy (+1) leg · Right-click for chart options"
+msgstr "点击添加买入 (+1) 腿 · 右键查看图表选项"
+
+msgid "Click to add Sell (−1) leg · Right-click for chart options"
+msgstr "点击添加卖出 (−1) 腿 · 右键查看图表选项"
+
+msgid "Click to chart · Drag onto any chart · Right-click for menu"
+msgstr "点击打开图表 · 拖到任意图表 · 右键打开菜单"
+
+msgid "Click to flip Buy / Sell"
+msgstr "点击切换买入 / 卖出"
+
+msgid "Decrease quantity"
+msgstr "减少数量"
+
+msgid "EM ±${dollars} (±{pct}%)"
+msgstr "预期波动 ±${dollars} (±{pct}%)"
+
+msgid "Enter a ticker or OCC contract symbol (e.g. NVDA, AAPL)"
+msgstr "输入代码或 OCC 期权合约代码（例如 NVDA、AAPL）"
+
+msgid "Estimated OTM probability (1 − |Delta|)"
+msgstr "估算虚值概率 (1 − |Delta|)"
+
+msgid "Expected move ±${dollars} (±{pct}%)"
+msgstr "预期波动 ±${dollars} (±{pct}%)"
+
+msgid "Expiry & T+0 P&L"
+msgstr "到期与 T+0 盈亏"
+
+msgid "Flip Buy / Sell"
+msgstr "反转买入 / 卖出"
+
+msgid "Follow linked chart"
+msgstr "跟随关联图表"
+
+msgid "Follow linked chart ({symbol})"
+msgstr "跟随关联图表 ({symbol})"
+
+msgid "Greeks"
+msgstr "希腊字母"
+
+msgid "In-the-money intrinsic value"
+msgstr "实值内在价值"
+
+msgid "Income / Theta"
+msgstr "收益 / Theta"
+
+msgid "Increase quantity"
+msgstr "增加数量"
+
+msgid "Intrinsic"
+msgstr "内在价值"
+
+msgid "Max Pain ${strike}"
+msgstr "最大亏损点 ${strike}"
+
+msgid "Max loss"
+msgstr "最大亏损"
+
+msgid "Max profit"
+msgstr "最大收益"
+
+msgid "Move column down"
+msgstr "下移列"
+
+msgid "Move column up"
+msgstr "上移列"
+
+msgid "Narrow"
+msgstr "收窄"
+
+msgid "Net credit ${amount}"
+msgstr "净收入 ${amount}"
+
+msgid "Net debit ${amount}"
+msgstr "净支出 ${amount}"
+
+msgid "No option chain for {symbol}"
+msgstr "{symbol} 没有期权链"
+
+msgid "No strikes match this filter"
+msgstr "没有匹配该筛选条件的行权价"
+
+msgid "Open Option chain in grid"
+msgstr "在网格中打开期权链"
+
+msgid "Open in active chart"
+msgstr "在当前图表中打开"
+
+msgid "Open in chart"
+msgstr "在图表中打开"
+
+msgid "Open in linked chart"
+msgstr "在关联图表中打开"
+
+msgid "Options are not listed for {symbol}. Enter a US stock or ETF such as AAPL, NVDA, or SPY."
+msgstr "{symbol} 没有挂牌期权。请输入美股或 ETF 代码，例如 AAPL、NVDA 或 SPY。"
+
+msgid "Pick a preset above or click Ask (Buy) / Bid (Sell) to build a strategy."
+msgstr "在上方选择预设，或点击卖价（买入）/ 买价（卖出）来构建策略。"
+
+msgid "Read-only analysis"
+msgstr "只读分析"
+
+msgid "Read-only payoff estimate · before commissions"
+msgstr "只读盈亏估算 · 未计手续费"
+
+msgid "Risk rev."
+msgstr "风险逆转"
+
+msgid "Sell (−1) in Strategy Builder"
+msgstr "在策略构建器中卖出 (−1)"
+
+msgid "Shift strikes down"
+msgstr "行权价下移"
+
+msgid "Shift strikes up"
+msgstr "行权价上移"
+
+msgid "Spot {price} · IV {iv}%"
+msgstr "现货 {price} · IV {iv}%"
+
+msgid "Strategy Builder"
+msgstr "策略构建器"
+
+msgid "Strike / 135C"
+msgstr "行权价 / 135C"
+
+msgid "Strike down"
+msgstr "降低行权价"
+
+msgid "Strike up"
+msgstr "提高行权价"
+
+msgid "T+0 estimate · {pnl} {currency}"
+msgstr "T+0 估算 · {pnl} {currency}"
+
+msgid "Ticker"
+msgstr "代码"
+
+msgid "Unlimited"
+msgstr "无限"
+
+msgid "Volume divided by open interest"
+msgstr "成交量除以未平仓量"
+
+msgid "Waiting for option quotes"
+msgstr "等待期权报价"
+
+msgid "Weekly expiration"
+msgstr "周度到期"
+
+msgid "Wide spread ({pct}% of mid)"
+msgstr "宽价差（中间价的 {pct}%）"
+
+msgid "Widen"
+msgstr "加宽"
+
+msgid "{pct}% of mid"
+msgstr "中间价的 {pct}%"
+
+msgctxt "option chain column"
+msgid "Mid"
+msgstr "中间价"
+
+msgctxt "option chain column"
+msgid "Spread"
+msgstr "价差"

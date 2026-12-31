@@ -12,6 +12,7 @@ mod personal;
 mod pine;
 mod screener;
 mod session;
+mod side_panel;
 mod tabs;
 mod window;
 
@@ -26,7 +27,6 @@ use crate::app::session::{keep_one_screener, next_tab_id};
 use crate::app::tabs::TabContent;
 use crate::app::tabs::TabSlot;
 use crate::app::tabs::TabState;
-use crate::app::window::settings_viewport_id;
 use crate::clock::now_ms;
 use crate::host::alert::AlertHost;
 use crate::host::app_theme::AppThemeHost;
@@ -84,6 +84,19 @@ enum AppAction {
     OpenNews {
         window: bool,
     },
+    /// Toggle the right-rail News sidebar on `tab` in place.
+    ToggleNewsDock {
+        tab: u64,
+    },
+    /// Dock an existing News tab (`page`) into `chart`'s sidebar in one click.
+    DockNews {
+        page: u64,
+        chart: u64,
+    },
+    /// Promote the sidebar-backed News panel into a News tab in `chart`'s window.
+    OpenNewsTab {
+        chart: u64,
+    },
     ReadNews(crate::model::news::StoryTarget),
     /// The card for Finnhub's key in Settings.
     OpenFinnhubSettings,
@@ -105,6 +118,8 @@ enum AppAction {
     ChooseTradingViewImport,
     /// Open the Setup Assistant (Settings ▸ About), in the window the person last worked in.
     OpenSetupAssistant,
+    /// Open Settings in the focused tab window.
+    OpenSettings,
     /// Open Settings on the Alpaca page.
     OpenAlpacaSettings,
     OpenStockSettings(local_charts_market_core::DataSource),
@@ -162,6 +177,19 @@ enum AppAction {
         baseline: Option<f64>,
     },
     OpenWatchlistInNewTab(WatchlistInstrument),
+    /// A detached Watchlist tab asked to open a market in a chart tab.
+    WatchlistOpen {
+        panel_tab: u64,
+        source_tab: u64,
+        item: WatchlistInstrument,
+        how: side_panel::WatchlistOpenHow,
+    },
+    /// A detached Watchlist tab asked to create a price alert for a market.
+    CreateWatchlistAlert {
+        panel_tab: u64,
+        source_tab: u64,
+        item: WatchlistInstrument,
+    },
     /// Add a Pine script to the focused chart (the Pine Studio's "Add to Chart").
     AddPineScript {
         update: bool,
@@ -202,6 +230,8 @@ pub struct LocalChartsApp {
     liquidations: crate::host::liquidation::LiquidationHost,
     /// The Financials window.
     financials: financials::FinancialsWindow,
+    /// Pending detach/reclaim/dock/close transitions for detached side-panel tabs.
+    side_panels: side_panel::SidePanelQueue,
     /// Corporate events for every window's stock charts; absent without a cache folder.
     fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
     /// Economic releases for every window's charts.
@@ -430,6 +460,7 @@ impl LocalChartsApp {
         }));
         let sync = {
             let ctx = creation.egui_ctx.clone();
+            let sync_settings = Arc::clone(&settings_host);
             let backups = crate::paths::data_dir()
                 .map(|dir| dir.join("SyncBackups"))
                 .unwrap_or_else(|| std::env::temp_dir().join("DegenViewSyncBackups"));
@@ -438,11 +469,13 @@ impl LocalChartsApp {
                 sync_factory,
                 crate::store::scripts::ScriptStore::default_location(),
                 backups,
-                // The sync page lives in the Settings window, a viewport of its own: waking only the
-                // root one leaves that page showing stale state until the mouse moves.
+                // The sync page lives in the Settings overlay inside its owning tab window:
+                // waking only the root leaves that page showing stale state until the mouse moves.
                 Arc::new(move || {
                     ctx.request_repaint();
-                    crate::host::repaint_live(&ctx, settings_viewport_id());
+                    if let Some(owner) = sync_settings.lock().ok().and_then(|host| host.owner()) {
+                        crate::host::repaint_live(&ctx, TabWindowHost::viewport_id(owner));
+                    }
                 }),
             )
         };
@@ -627,6 +660,7 @@ impl LocalChartsApp {
             news,
             news_seen: Default::default(),
             financials: Default::default(),
+            side_panels: Default::default(),
             taker_flow: crate::host::taker_flow::TakerFlowHost::new(
                 crate::service::taker_flow::euro_rate(fx_rates),
             ),
@@ -670,7 +704,6 @@ impl eframe::App for LocalChartsApp {
         self.process_commands(ctx);
         crate::graphics::apply_surface(frame, self.graphics_prefs);
         self.sync_viewports(ctx);
-        self.sync_settings_viewport(ctx);
         self.sync_doji_viewport(ctx);
         self.sync_alerts_viewport(ctx);
         if self.financials.sync_viewport(
@@ -726,6 +759,7 @@ impl eframe::App for LocalChartsApp {
         let now = std::time::Instant::now();
         self.tabs.tick_layouts(ctx, now);
         self.tabs.rest_hidden(ctx, &self.larder, now);
+        self.sync_frame_excluded();
         self.tabs.windows().restore_frames(
             ctx,
             native_bridge::screen_layout(),
@@ -745,7 +779,6 @@ impl eframe::App for LocalChartsApp {
         let ctx = ui.ctx().clone();
         self.process_commands(&ctx);
         self.sync_viewports(&ctx);
-        self.sync_settings_viewport(&ctx);
         self.sync_doji_viewport(&ctx);
         self.sync_alerts_viewport(&ctx);
         self.tick_alerts(&ctx);
@@ -799,10 +832,23 @@ impl LocalChartsApp {
             Ok(())
         }
     }
+    /// Keeps lone page / detached side-panel windows from overwriting `window.frame`.
+    fn sync_frame_excluded(&self) {
+        let excluded: Vec<_> = self
+            .tabs
+            .windows()
+            .snapshot()
+            .into_iter()
+            .filter_map(|(w, _)| self.tabs.shared().is_page_window(w.id).then_some(w.id))
+            .collect();
+        self.tabs.windows().set_frame_excluded(excluded);
+    }
+
     /// Writes the window's frame for the next launch once it has held still for `settle_ms`; a
     /// failed write is offered again on the next tick.
     fn save_window_frame(&self, settle_ms: u64) {
         let now = now_ms().max(0) as u64;
+        self.sync_frame_excluded();
         // The windows draw between ticks: read them again, so a change just before Quit is kept.
         self.tabs
             .windows()

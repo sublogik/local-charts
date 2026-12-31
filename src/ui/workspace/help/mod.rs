@@ -75,11 +75,6 @@ impl Help {
         self.visit(Topic::provider(source));
     }
 
-    pub fn privacy(&mut self) {
-        self.open();
-        self.visit(Topic::Privacy);
-    }
-
     pub fn show(&mut self, ctx: &egui::Context, current: Option<DataSource>) -> Option<Action> {
         if ctx.memory(|m| m.top_modal_layer().is_none())
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F1))

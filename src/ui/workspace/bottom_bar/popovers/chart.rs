@@ -324,6 +324,81 @@ pub(super) fn session(ui: &mut Ui, f: &Focus, now: i64) -> Option<Action> {
             }
         }
     }
+    if let Some(current) = f.continuous_adjustment {
+        use local_charts_market_core::ContinuousAdjustment;
+        kit::menu_heading(ui, tr!("Continuous contract"));
+        for (mode, label, tag, description) in [
+            (
+                ContinuousAdjustment::AsTraded,
+                crate::model::labels::continuous_adjustment_name(ContinuousAdjustment::AsTraded),
+                crate::model::labels::continuous_adjustment_tag(ContinuousAdjustment::AsTraded),
+                tr!("Use unadjusted front-contract prices with rollover gaps visible."),
+            ),
+            (
+                ContinuousAdjustment::BackAdjusted,
+                crate::model::labels::continuous_adjustment_name(
+                    ContinuousAdjustment::BackAdjusted,
+                ),
+                crate::model::labels::continuous_adjustment_tag(ContinuousAdjustment::BackAdjusted),
+                tr!(
+                    "Adjust historical contracts by the roll spread so prices and indicators stay continuous across rolls."
+                ),
+            ),
+        ] {
+            if kit::menu_row(
+                ui,
+                kit::MenuRow {
+                    checked: current == mode,
+                    focused: current == mode,
+                    shortcut: Some(tag),
+                    ..kit::MenuRow::new(label)
+                },
+            )
+            .on_hover_text(description)
+            .clicked()
+                && mode != current
+            {
+                result = Some(Action::ContinuousAdjustment(mode));
+            }
+        }
+    }
+    if let Some(current) = f.close_basis {
+        use local_charts_market_core::CloseBasis;
+        if f.continuous_adjustment.is_some() {
+            kit::menu_separator(ui);
+        }
+        kit::menu_heading(ui, tr!("Daily close"));
+        for (basis, label, tag, description) in [
+            (
+                CloseBasis::LastTrade,
+                crate::model::labels::close_basis_name(CloseBasis::LastTrade),
+                crate::model::labels::close_basis_tag(CloseBasis::LastTrade),
+                tr!("Close daily bars on the last trade of the session."),
+            ),
+            (
+                CloseBasis::Settlement,
+                crate::model::labels::close_basis_name(CloseBasis::Settlement),
+                crate::model::labels::close_basis_tag(CloseBasis::Settlement),
+                tr!("Close daily bars on the official exchange settlement price."),
+            ),
+        ] {
+            if kit::menu_row(
+                ui,
+                kit::MenuRow {
+                    checked: current == basis,
+                    focused: current == basis,
+                    shortcut: Some(tag),
+                    ..kit::MenuRow::new(label)
+                },
+            )
+            .on_hover_text(description)
+            .clicked()
+                && basis != current
+            {
+                result = Some(Action::CloseBasis(basis));
+            }
+        }
+    }
     if f.events && link(ui, tr!("Event settings")) {
         result = Some(Action::Events);
     }

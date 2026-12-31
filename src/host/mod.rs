@@ -15,6 +15,7 @@ pub mod liquidation;
 pub mod mcp;
 pub mod memo;
 pub mod news;
+pub mod options;
 pub mod paper;
 pub mod pine;
 pub mod portfolio;

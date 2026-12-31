@@ -9,7 +9,7 @@
 use super::{How, Outcome, Pick, Request, Screener, Seat};
 use crate::i18n::tr;
 use crate::model::screener::SOURCES;
-use crate::model::screener::place::{self, Docked, Fit, Place};
+use crate::model::screener::place::{self, Destination, Docked, Fit, Place};
 use crate::model::tab::choice::ChartTab;
 use crate::ui::kit::{focus, split};
 use crate::ui::theme;
@@ -100,10 +100,48 @@ impl ChartWorkspace {
     }
 
     /// The feed a first screen starts on: the focused chart's.
-    fn screener_feed(&self) -> Option<DataSource> {
+    pub(crate) fn screener_feed(&self) -> Option<DataSource> {
         self.focused_market_chart()
             .map(|chart| chart.source)
             .filter(|source| SOURCES.contains(source))
+    }
+
+    /// Right-rail icon: toggles this tab's Screener sidebar in place, reclaiming it from any
+    /// other tab, Screener tab, or detached Screener window in one click.
+    pub(in crate::workspace) fn dock_or_hide_screener(&mut self) {
+        if self.screener.docked_in(self.id) {
+            self.screener.hide();
+        } else {
+            let before = self.screener.placement();
+            self.dock_screener(false);
+            if before.last != Place::Docked
+                || (before.open && before.dock_tab != Some(self.id))
+            {
+                self.ask_app_for_screener(Request::Move(Destination::Dock(Some(self.id))));
+            }
+        }
+    }
+
+    /// Toolbar Screener button beside Templates: opens (or focuses) a Screener tab, preserving
+    /// this tab as the source chart without mutating docked placement mid-frame.
+    pub(in crate::workspace) fn open_screener_tab(&mut self) {
+        self.ask_app_for_screener(Request::OpenTab { source: self.id });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn launch_tool_for_test(&mut self, tool: crate::ui::workspace::quick_access::Tool) {
+        let mut actions = Vec::new();
+        self.launch_tool(tool, &mut actions);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_screener_tab_for_test(&mut self) -> Option<Request> {
+        self.error_outbox.clear();
+        self.open_screener_tab();
+        self.error_outbox.drain(..).find_map(|action| match action {
+            WorkspaceAction::Screener(req) => Some(req),
+            _ => None,
+        })
     }
 
     /// Docks it here. `keys` gives it the keyboard.
@@ -112,7 +150,7 @@ impl ChartWorkspace {
         self.screener_dock.keys = keys;
     }
 
-    /// The toolbar, Quick Access and the keyboard shortcut share the last placement.
+    /// The keyboard shortcut and Help action share the last placement.
     pub fn toggle_screener(&mut self, keys: bool) {
         if self.screener.placement().last != Place::Docked {
             self.ask_app_for_screener(Request::Toggle { keys });

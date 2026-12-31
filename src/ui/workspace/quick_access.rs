@@ -19,6 +19,7 @@ pub(crate) enum Tool {
     Assistant,
     Screener,
     Calendar,
+    OptionChain,
     Portfolio,
     Account(Page),
     News,
@@ -39,10 +40,11 @@ impl Tool {
     /// it emits a launch, carrying the page the person chose.
     pub(crate) const ACCOUNT: Self = Account(Page::Positions);
 
-    pub(crate) const ALL: [Self; 18] = [
+    pub(crate) const ALL: [Self; 19] = [
         Watchlist,
         Alerts,
         News,
+        OptionChain,
         Tree,
         Data,
         Assistant,
@@ -69,6 +71,7 @@ impl Tool {
             Assistant => "Doji",
             Screener => tr!("Stock screener"),
             Calendar => tr!("Economic calendar"),
+            OptionChain => tr!("Option chain"),
             Portfolio => tr!("Portfolio Tracker"),
             Account(_) => tr!("IBKR account"),
             News => tr!("News"),
@@ -92,6 +95,7 @@ impl Tool {
             Assistant => Icon::Doji,
             Screener => Icon::Screener,
             Calendar => Icon::Calendar,
+            OptionChain => Icon::ChainLinked,
             Portfolio => Icon::Briefcase,
             Account(_) => Icon::IbkrMark,
             News => Icon::News,
@@ -115,6 +119,7 @@ impl Tool {
             Assistant => "doji",
             Screener => "screener",
             Calendar => "calendar",
+            OptionChain => "option_chain",
             Portfolio => "portfolio",
             Account(_) => "account",
             News => "news",
@@ -130,7 +135,10 @@ impl Tool {
     }
 
     fn top(self) -> bool {
-        matches!(self, Watchlist | Alerts | News | Tree | Data | Calendar)
+        matches!(
+            self,
+            Watchlist | Alerts | News | OptionChain | Tree | Data | Calendar
+        )
     }
 
     fn shortcut(self) -> Option<String> {
@@ -165,6 +173,7 @@ impl Default for Preferences {
                 Watchlist,
                 Alerts,
                 News,
+                OptionChain,
                 Tree,
                 Data,
                 Calendar,

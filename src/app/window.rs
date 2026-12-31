@@ -40,21 +40,16 @@ use eframe::egui;
 use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 
-/// The Settings window's viewport (the same id `sync_settings_viewport` opens it under).
 /// The viewport of the assistant's own window.
 pub(super) fn doji_viewport_id() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("local-charts-doji")
 }
 
-pub(super) fn settings_viewport_id() -> egui::ViewportId {
-    egui::ViewportId::from_hash_of("degenview-settings")
-}
-
 /// Take a bounded copy while the chart is unlocked by the other viewports.
 /// The chart has already applied adjustments and the replay cut. A current quote
 /// must never leak into a replay, even if it is already in the quote book.
-fn settings_preview(tabs: &SharedTabs, quotes: &WatchlistQuoteBook) -> Option<Preview> {
-    let content = tabs.content(tabs.focused_tab())?;
+fn tab_preview(tabs: &SharedTabs, quotes: &WatchlistQuoteBook, tab_id: u64) -> Option<Preview> {
+    let content = tabs.content(tab_id)?;
     let (mut preview, instrument) = {
         let tab = lock(&content);
         let TabContent::Chart(chart) = &*tab else {
@@ -70,6 +65,26 @@ fn settings_preview(tabs: &SharedTabs, quotes: &WatchlistQuoteBook) -> Option<Pr
     };
     preview.quote = instrument.and_then(|market| quotes.get(&market));
     Some(preview)
+}
+
+/// Prefers the owning window's active chart so focusing another (non-chart) window keeps
+/// Settings ▸ Appearance's live theme preview intact, falling back to the focused tab.
+pub(super) fn settings_preview(
+    tabs: &SharedTabs,
+    quotes: &WatchlistQuoteBook,
+    window_id: WindowId,
+) -> Option<Preview> {
+    let own = tabs.windows().window(window_id).map(|window| window.active);
+    if let Some(tab) = own
+        && let Some(preview) = tab_preview(tabs, quotes, tab)
+    {
+        return Some(preview);
+    }
+    let focused = tabs.focused_tab();
+    if Some(focused) != own {
+        return tab_preview(tabs, quotes, focused);
+    }
+    None
 }
 
 /// Brings an already-open Settings or Alerts window in front of the tab windows. Asking to open
@@ -92,6 +107,17 @@ pub(super) fn set_window_title(ctx: &egui::Context, title: String) {
     }
 }
 
+/// What the in-window Settings overlay needs beyond the fields already on `WindowEnv`.
+#[derive(Clone)]
+pub(super) struct SettingsEnv {
+    pub(super) host: Arc<Mutex<SettingsHost>>,
+    pub(super) mcp_host: Arc<Mutex<crate::host::mcp::McpHost>>,
+    pub(super) registration: super::alert::AlertRegistration,
+    pub(super) sync: crate::host::sync::SyncHost,
+    pub(super) link: crate::host::link::LinkHost,
+    pub(super) watchlist: Arc<Mutex<crate::store::watchlist::WatchlistStore>>,
+}
+
 /// What every window callback needs; cloned into each deferred viewport.
 #[derive(Clone)]
 pub(super) struct WindowEnv {
@@ -107,6 +133,7 @@ pub(super) struct WindowEnv {
     pub(super) session_save_error: SessionSaveError,
     pub(super) updates: UpdateHost,
     pub(super) setup: SetupAssistant,
+    pub(super) settings: SettingsEnv,
     pub(super) snapshots: SnapshotHost,
     pub(super) liquidations: crate::host::liquidation::LiquidationHost,
     pub(super) fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
@@ -124,6 +151,8 @@ pub(super) struct WindowEnv {
     pub(super) alert_banner: SharedAlertBanner,
     /// The shared quotes the tab strip reads its prices from.
     pub(super) quote_book: WatchlistQuoteBook,
+    pub(super) store: crate::store::SharedStore,
+    pub(super) side_panels: super::side_panel::SidePanelQueue,
 }
 
 /// One window: the tab strip, then the tab showing.
@@ -178,6 +207,7 @@ fn show_window(
             && let Ok(mut pending) = env.app_actions.lock()
         {
             pending.push(AppAction::OpenAiSettings);
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
         doji.open
     } else {
@@ -338,6 +368,10 @@ fn show_window(
     if crate::paths::PERSONAL && env.tabs.windows().focused_window() == Some(window_id) {
         show_desktop_update(&ctx, env);
     }
+    // Drawn before Setup Assistant and app-critical dialogs so those stack above Settings,
+    // and outside `if focused` so Settings stays visible in its window when another window
+    // or app takes focus. Runs before `show_tab` locks the tab so `settings_preview` is safe.
+    let settings_open = show_settings_overlay(&ctx, env, window_id);
     if focused {
         // First, so what the app has to say (a restart, a failed save, a question from a client)
         // is drawn above it.
@@ -377,7 +411,7 @@ fn show_window(
                 }
             }
         }
-        let modal = ctx.memory(|memory| memory.top_modal_layer().is_some());
+        let modal = settings_open || ctx.memory(|memory| memory.top_modal_layer().is_some());
         if !modal
             && ui.input_mut(|input| shortcut::OPEN_SCREENER.consume_once(input))
             && let Ok(mut pending) = env.app_actions.lock()
@@ -387,34 +421,7 @@ fn show_window(
             ));
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
-        let mut toggle_doji = false;
-        let cycle = ui.input_mut(|input| {
-            // macOS reaches these two through File ▸ New Tab / Close Tab.
-            if !shortcut::is_mac() && shortcut::NEW_TAB.consume(input) {
-                events.push(tab_bar::TabBarEvent::New);
-            }
-            if !shortcut::is_mac() && shortcut::CLOSE_TAB.consume(input) {
-                events.push(tab_bar::TabBarEvent::Close(window.active));
-            }
-            if crate::build_info::WINDOW_CLOSE_EXITS && shortcut::EXIT_DESKTOP.consume(input) {
-                events.push(tab_bar::TabBarEvent::Exit);
-            }
-            // And Settings through the app menu's Settings…
-            if !shortcut::is_mac() && shortcut::OPEN_SETTINGS.consume(input) {
-                events.push(tab_bar::TabBarEvent::OpenSettings);
-            }
-            // The assistant's window over whichever tab is in front; macOS has View ▸ Doji.
-            if !shortcut::is_mac() && shortcut::TOGGLE_DOJI.consume(input) {
-                toggle_doji = true;
-            }
-            if shortcut::NEXT_TAB.consume(input) {
-                Some(true)
-            } else if shortcut::PREVIOUS_TAB.consume(input) {
-                Some(false)
-            } else {
-                None
-            }
-        });
+        let (toggle_doji, cycle) = take_window_shortcuts(ui, window.active, modal, &mut events);
         if let Some(forward) = cycle {
             env.tabs.windows().cycle_window(window_id, forward);
         }
@@ -443,6 +450,7 @@ fn show_window(
         && let Ok(mut pending) = env.app_actions.lock()
     {
         pending.push(AppAction::OpenAiSettings);
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
     let own_screener = content
         .lock()
@@ -624,6 +632,14 @@ impl LocalChartsApp {
             session_save_error: self.session.error().clone(),
             updates: self.updates.clone(),
             setup: self.setup.clone(),
+            settings: SettingsEnv {
+                host: Arc::clone(&self.settings_host),
+                mcp_host: Arc::clone(self.mcp.host()),
+                registration: self.alerts.registration().clone(),
+                sync: self.sync.clone(),
+                link: self.link.clone(),
+                watchlist: Arc::clone(&self.watchlist),
+            },
             snapshots: self.snapshots.clone(),
             liquidations: self.liquidations.clone(),
             fundamentals: self.fundamentals.clone(),
@@ -641,8 +657,11 @@ impl LocalChartsApp {
             screener: self.screener.clone(),
             alert_banner: self.alerts.banner().clone(),
             quote_book: self.quote_book.clone(),
+            store: Arc::clone(&self.store),
+            side_panels: Arc::clone(&self.side_panels),
         };
         let windows = self.tabs.windows().snapshot();
+        clear_settings_if_owner_closed(&windows, &self.settings_host);
         let mut live_viewports: std::collections::HashSet<egui::ViewportId> = windows
             .iter()
             .map(|(window, _)| TabWindowHost::viewport_id(window.id))
@@ -650,9 +669,6 @@ impl LocalChartsApp {
             .collect();
         if self.mcp.doji().wants_window() {
             live_viewports.insert(doji_viewport_id());
-        }
-        if self.settings_host.lock().is_ok_and(|host| host.is_open()) {
-            live_viewports.insert(settings_viewport_id());
         }
         if self.alerts.window_is_open() {
             live_viewports.insert(crate::app::alert::alerts_viewport_id());
@@ -676,7 +692,7 @@ impl LocalChartsApp {
                     let min = match &*content {
                         TabContent::Pine(_) => Some([620.0, symbol_picker::MIN_HOST_SIZE[1]]),
                         TabContent::Screener(_) => Some([480.0, 480.0]),
-                        TabContent::News(_) => Some([360.0, 360.0]),
+                        TabContent::News(_) | TabContent::SidePanel(_) => Some([360.0, 360.0]),
                         _ => None,
                     };
                     Some((content.title(), min))
@@ -752,286 +768,14 @@ impl LocalChartsApp {
         });
     }
 
-    pub(super) fn sync_settings_viewport(&self, ctx: &egui::Context) {
-        if !self
-            .settings_host
-            .lock()
-            .map(|host| host.is_open())
-            .unwrap_or(false)
-        {
-            self.updates
-                .desktop
-                .note_viewport_focus(settings_viewport_id(), false);
-            return;
-        }
-        let host = Arc::clone(&self.settings_host);
-        let mcp_host = Arc::clone(self.mcp.host());
-        let alert_host = Arc::clone(self.alerts.host());
-        let pine_host = Arc::clone(&self.pine_host);
-        let store = Arc::clone(&self.store);
-        let registration = self.alerts.registration().clone();
-        let app_actions = Arc::clone(&self.actions);
-        let updates = self.updates.clone();
-        let sync = self.sync.clone();
-        let link = self.link.clone();
-        let mcp_questions = self.mcp.questions().clone();
-        let doji = self.mcp.doji().clone();
-        let trading_hub = Arc::clone(&self.trading_hub);
-        let watchlist = Arc::clone(&self.watchlist);
-        let portfolio = Arc::clone(&self.portfolio);
-        let builder = crate::ui::window::chrome::branded(
-            egui::ViewportBuilder::default()
-                .with_title(tr!("Settings"))
-                .with_inner_size(window::WINDOW_SIZE)
-                .with_min_inner_size(window::MIN_SIZE),
-        );
-        let tabs = self.tabs.shared().clone();
-        let quotes = self.quote_book.clone();
-        ctx.show_viewport_deferred(settings_viewport_id(), builder, move |ui, _class| {
-            // Never hold the Settings host or store while acquiring a chart.
-            let preview = if host.lock().is_ok_and(|host| host.wants_chart_preview()) {
-                settings_preview(&tabs, &quotes)
-            } else {
-                None
-            };
-            let closing = ui.input(|input| input.viewport().close_requested());
-            // Read before the store is locked, and told of a switch after it is let go: the
-            // assistant keeps its source in the store.
-            let engine = doji.engine();
-            // The same goes for the lists, whose owners keep their view in the store.
-            let list_pages = ListPages {
-                watchlists: lock(&watchlist)
-                    .lists()
-                    .iter()
-                    .map(|list| (list.id, list.name.clone(), list.display.pages))
-                    .collect(),
-                positions: lock(&portfolio).position_pages(),
-            };
-            let mut paged = Vec::new();
-            if let Ok(mut host) = host.lock() {
-                let store = lock(&store);
-                let (notifications, health, alerts) = {
-                    let alert = lock(&alert_host);
-                    (
-                        alert.settings().clone(),
-                        alert.health().clone(),
-                        alert.snapshot().alerts.clone(),
-                    )
-                };
-                let subscriptions = store.pine_subscriptions_cached();
-                // How many price and script alerts post to an endpoint, for the delete
-                // confirmation.
-                let reference_count = |id| {
-                    alerts
-                        .iter()
-                        .filter(|alert| alert.webhook_endpoint_ids.contains(&id))
-                        .count()
-                        + subscriptions
-                            .iter()
-                            .filter(|subscription| subscription.webhook_endpoint_ids.contains(&id))
-                            .count()
-                };
-                let now = now_ms();
-                // The MCP host is only read here (no store access), so holding the store
-                // lock above cannot deadlock; its changes are queued and applied per frame.
-                let mcp = {
-                    let mcp = lock(&mcp_host);
-                    (
-                        mcp.status(),
-                        mcp.settings().clone(),
-                        mcp.clients(),
-                        mcp.global_permissions(),
-                        mcp.fresh_token().cloned(),
-                        mcp.load_error().map(str::to_owned),
-                        mcp.notice().map(str::to_owned),
-                        mcp.can_reset(),
-                        mcp.activity(),
-                        mcp.activity_unreadable(),
-                        mcp.tls_fingerprint().map(str::to_owned),
-                    )
-                };
-                let mcp_input = McpSettingsInput {
-                    status: &mcp.0,
-                    settings: &mcp.1,
-                    clients: &mcp.2,
-                    global: &mcp.3,
-                    fresh_token: mcp
-                        .4
-                        .as_ref()
-                        .map(|fresh| (fresh.client_name.as_str(), fresh.token.as_str())),
-                    load_error: mcp.5.as_deref(),
-                    can_reset: mcp.7,
-                    notice: mcp.6.as_deref(),
-                    activity: &mcp.8,
-                    activity_unreadable: mcp.9,
-                    tls_fingerprint: mcp.10.as_deref(),
-                    now_ms: now,
-                    utc_offset_secs: crate::service::system::timezone::local_utc_offset_secs(now),
-                };
-                let ctx = ui.ctx().clone();
-                let actions = host.show(
-                    &ctx,
-                    |state, forms, input, form_inputs| {
-                        let mut page = || window::show(ui, state, forms, input, form_inputs);
-                        if closing {
-                            // Keeps what was typed and not saved yet.
-                            crate::ui::kit::last_look(&ctx, page)
-                        } else {
-                            page()
-                        }
-                    },
-                    &store,
-                    &notifications,
-                    &health,
-                    mcp_input,
-                    engine,
-                    &updates,
-                    &sync,
-                    &link,
-                    &trading_hub,
-                    &list_pages,
-                    preview.as_ref(),
-                    now,
-                    &reference_count,
-                );
-                // A question from an MCP client is answered where the user is looking.
-                let focused = !closing
-                    && ui.input(|input| {
-                        input.viewport().focused == Some(true)
-                            && input.viewport().minimized != Some(true)
-                    });
-                updates
-                    .desktop
-                    .note_viewport_focus(settings_viewport_id(), focused);
-                if focused {
-                    mcp_questions.show(ui.ctx(), false);
-                }
-                for action in actions {
-                    match action {
-                        SettingsHostAction::SetPages(list, pages) => paged.push((list, pages)),
-                        SettingsHostAction::Mcp(action) => {
-                            if let Ok(mut mcp) = mcp_host.lock() {
-                                mcp.queue(action);
-                            }
-                            ui.ctx().request_repaint();
-                        }
-                        SettingsHostAction::UpdateNotifications(settings) => {
-                            let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
-                                AlertRuntimeCommandPayload::UpdateSettings(settings),
-                                now,
-                            ));
-                        }
-                        SettingsHostAction::QuitForUpdate => {
-                            // Through the same question as ⌘Q: edited scripts are asked
-                            // about before the app goes.
-                            if let Ok(mut pending) = app_actions.lock() {
-                                pending.push(AppAction::Quit);
-                            }
-                            ui.ctx().request_repaint();
-                        }
-                        SettingsHostAction::OpenSetupAssistant => {
-                            if let Ok(mut pending) = app_actions.lock() {
-                                pending.push(AppAction::OpenSetupAssistant);
-                            }
-                            ui.ctx().request_repaint();
-                        }
-                        SettingsHostAction::Restart => {
-                            if let Ok(mut pending) = app_actions.lock() {
-                                pending.push(AppAction::Restart);
-                            }
-                            ui.ctx().request_repaint();
-                        }
-                        SettingsHostAction::ApplyGraphics(prefs) => {
-                            if let Ok(mut pending) = app_actions.lock() {
-                                pending.push(AppAction::ApplyGraphics(prefs));
-                            }
-                            // The surface is applied in the root's `logic`, which Settings'
-                            // own repaint does not run.
-                            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
-                        }
-                        SettingsHostAction::OpenLoginItems => {
-                            BackgroundAlertService::open_login_items();
-                        }
-                        SettingsHostAction::OpenNotificationSettings => {
-                            crate::platform::open_notification_settings();
-                        }
-                        SettingsHostAction::RetryRegistration => {
-                            registration.retry(now);
-                        }
-                        SettingsHostAction::EndpointDeleted(id) => {
-                            // Alerts stop pointing at a webhook that no longer exists.
-                            for alert in alerts
-                                .iter()
-                                .filter(|alert| alert.webhook_endpoint_ids.contains(&id))
-                            {
-                                let mut updated = alert.clone();
-                                updated
-                                    .webhook_endpoint_ids
-                                    .retain(|endpoint| *endpoint != id);
-                                let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
-                                    AlertRuntimeCommandPayload::Save {
-                                        alert: Box::new(updated),
-                                        baseline: None,
-                                    },
-                                    now,
-                                ));
-                            }
-                            if subscriptions
-                                .iter()
-                                .any(|subscription| subscription.webhook_endpoint_ids.contains(&id))
-                            {
-                                for mut subscription in store.pine_subscriptions() {
-                                    if subscription.webhook_endpoint_ids.contains(&id)
-                                        && let Some(revision) =
-                                            subscription.snapshot.as_ref().map(|s| s.revision)
-                                    {
-                                        subscription
-                                            .webhook_endpoint_ids
-                                            .retain(|endpoint| *endpoint != id);
-                                        let _ = store.update_pine_alert(&subscription, revision);
-                                    }
-                                }
-                                if let Ok(mut pine) = pine_host.lock() {
-                                    pine.reload(&store);
-                                }
-                            }
-                        }
-                    }
-                }
-                if closing {
-                    host.set_open(false);
-                }
-            }
-            if closing {
-                // The viewport id is reused when Settings opens again.
-                updates
-                    .desktop
-                    .note_viewport_focus(settings_viewport_id(), false);
-                updates.close_review_in(settings_viewport_id());
-            }
-            for (list, pages) in paged {
-                match list {
-                    PagedList::Watchlist(id) => {
-                        // A list deleted meanwhile has nothing to change; a failed save is kept
-                        // by the store, and the sidebar says it.
-                        let _ = lock(&watchlist).set_pages(id, pages);
-                    }
-                    PagedList::Positions => lock(&portfolio).set_position_pages(pages),
-                }
-                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
-            }
-        });
+    /// Shows Settings in the focused (or first) tab window: from the macOS menu or secondary windows.
+    pub(super) fn open_settings(&mut self, ctx: &egui::Context) {
+        self.open_settings_in(ctx, None, |host| host.set_open(true));
     }
 
-    /// Shows the Settings window: from the macOS menu, or the strip's button and Ctrl+, elsewhere.
-    pub(super) fn open_settings(&self, ctx: &egui::Context) {
-        self.open_settings_page(ctx, |host| host.set_open(true));
-    }
-
-    /// Opens the Setup Assistant over the window the person last worked in, which comes forward:
-    /// from Settings ▸ About it would otherwise open behind the Settings window. The assistant is
-    /// drawn in a tab window, so with none open (macOS keeps running after the last one closes)
-    /// a new tab opens one for it.
+    /// Opens the Setup Assistant over the window the person last worked in, which comes forward.
+    /// The assistant is drawn in a tab window, so with none open (macOS keeps running after the
+    /// last one closes) a new tab opens one for it.
     pub(super) fn open_setup_assistant(&mut self, ctx: &egui::Context) {
         self.setup.open(ctx);
         if self.tabs.windows().focused_window().is_none() {
@@ -1043,19 +787,450 @@ impl LocalChartsApp {
         }
     }
 
-    /// Opens Settings through `open` (which may pick a page). A window that is already open is
-    /// raised, since it may be hidden behind the tab windows.
+    /// Opens Settings through `open` (which may pick a page) in the focused tab window.
     pub(super) fn open_settings_page(
-        &self,
+        &mut self,
         ctx: &egui::Context,
         open: impl FnOnce(&mut SettingsHost),
     ) {
-        if let Ok(mut host) = self.settings_host.lock() {
-            let was_open = host.is_open();
-            open(&mut host);
-            if was_open {
-                raise_viewport(ctx, settings_viewport_id());
+        self.open_settings_in(ctx, None, open);
+    }
+
+    /// Picks the tab window that will host the Settings overlay: an explicit live window if given,
+    /// else the focused window, else the first open window, creating a blank tab window if none exist.
+    fn settings_target_window(&mut self, requested: Option<WindowId>) -> Option<WindowId> {
+        if let Some(target) = resolve_settings_owner(self.tabs.windows(), requested) {
+            return Some(target);
+        }
+        self.add_tab(None);
+        resolve_settings_owner(self.tabs.windows(), None)
+    }
+
+    /// Opens Settings through `open` as an in-window modal overlay over `window` (or the focused
+    /// tab window). Moving Settings from another window repaints the previous owner so the overlay
+    /// disappears there immediately, and raises the target window.
+    pub(super) fn open_settings_in(
+        &mut self,
+        ctx: &egui::Context,
+        window: Option<WindowId>,
+        open: impl FnOnce(&mut SettingsHost),
+    ) {
+        let Some(target) = self.settings_target_window(window) else {
+            return;
+        };
+        assign_settings_owner(ctx, &self.settings_host, target, open);
+    }
+}
+
+fn resolve_settings_owner(
+    windows: &TabWindowHost,
+    requested: Option<WindowId>,
+) -> Option<WindowId> {
+    if let Some(id) = requested
+        && windows.window(id).is_some()
+    {
+        return Some(id);
+    }
+    if let Some(id) = windows.focused_window()
+        && windows.window(id).is_some()
+    {
+        return Some(id);
+    }
+    windows.snapshot().into_iter().next().map(|(w, _)| w.id)
+}
+
+fn assign_settings_owner(
+    ctx: &egui::Context,
+    settings_host: &Mutex<SettingsHost>,
+    target: WindowId,
+    open: impl FnOnce(&mut SettingsHost),
+) {
+    let previous = if let Ok(mut host) = settings_host.lock() {
+        let previous = host.owner();
+        open(&mut host);
+        host.set_owner(Some(target));
+        previous
+    } else {
+        return;
+    };
+    if let Some(old) = previous
+        && old != target
+    {
+        crate::host::repaint_live(ctx, TabWindowHost::viewport_id(old));
+    }
+    raise_viewport(ctx, TabWindowHost::viewport_id(target));
+}
+
+fn clear_settings_if_owner_closed(
+    windows: &[(
+        crate::model::tab::windows::TabWindow,
+        crate::host::tab::window::Placement,
+    )],
+    settings_host: &Mutex<SettingsHost>,
+) {
+    if let Ok(mut host) = settings_host.lock()
+        && let Some(owner) = host.owner()
+        && !windows.iter().any(|(window, _)| window.id == owner)
+    {
+        host.set_open(false);
+    }
+}
+
+/// Consumes window-level tab/Doji shortcuts. While a modal overlay (such as Settings) is up,
+/// tab mutation and Doji toggle shortcuts stay suppressed so they cannot close or switch tabs
+/// behind the modal.
+fn take_window_shortcuts(
+    ui: &mut egui::Ui,
+    active: crate::model::tab::windows::TabId,
+    modal: bool,
+    events: &mut Vec<tab_bar::TabBarEvent>,
+) -> (bool, Option<bool>) {
+    let mut toggle_doji = false;
+    let cycle = ui.input_mut(|input| {
+        if crate::build_info::WINDOW_CLOSE_EXITS && shortcut::EXIT_DESKTOP.consume(input) {
+            events.push(tab_bar::TabBarEvent::Exit);
+        }
+        // And Settings through the app menu's Settings…
+        if !shortcut::is_mac() && shortcut::OPEN_SETTINGS.consume(input) {
+            events.push(tab_bar::TabBarEvent::OpenSettings);
+        }
+        if modal {
+            return None;
+        }
+        // macOS reaches these two through File ▸ New Tab / Close Tab.
+        if !shortcut::is_mac() && shortcut::NEW_TAB.consume(input) {
+            events.push(tab_bar::TabBarEvent::New);
+        }
+        if !shortcut::is_mac() && shortcut::CLOSE_TAB.consume(input) {
+            events.push(tab_bar::TabBarEvent::Close(active));
+        }
+        // The assistant's window over whichever tab is in front; macOS has View ▸ Doji.
+        if !shortcut::is_mac() && shortcut::TOGGLE_DOJI.consume(input) {
+            toggle_doji = true;
+        }
+        if shortcut::NEXT_TAB.consume(input) {
+            Some(true)
+        } else if shortcut::PREVIOUS_TAB.consume(input) {
+            Some(false)
+        } else {
+            None
+        }
+    });
+    (toggle_doji, cycle)
+}
+
+/// Draws Settings as an in-window modal overlay inside the tab window that owns it.
+/// Returns `true` when this window currently owns an open Settings overlay.
+fn show_settings_overlay(ctx: &egui::Context, env: &WindowEnv, window_id: WindowId) -> bool {
+    let (is_owner, wants_preview) = env
+        .settings
+        .host
+        .lock()
+        .map(|host| {
+            let is_owner = host.is_open() && host.owner() == Some(window_id);
+            (is_owner, is_owner && host.wants_chart_preview())
+        })
+        .unwrap_or((false, false));
+    if !is_owner {
+        return false;
+    }
+    // Never hold the Settings host or store while acquiring a chart.
+    let preview = if wants_preview {
+        settings_preview(&env.tabs, &env.quote_book, window_id)
+    } else {
+        None
+    };
+    // Read before the store is locked, and told of a switch after it is let go: the
+    // assistant keeps its source in the store.
+    let engine = env.doji.engine();
+    // The same goes for the lists, whose owners keep their view in the store.
+    let list_pages = ListPages {
+        watchlists: lock(&env.settings.watchlist)
+            .lists()
+            .iter()
+            .map(|list| (list.id, list.name.clone(), list.display.pages))
+            .collect(),
+        positions: lock(&env.portfolio_host).position_pages(),
+    };
+    let mut paged = Vec::new();
+    let mut closed = false;
+    if let Ok(mut host) = env.settings.host.lock() {
+        let store = lock(&env.store);
+        let (notifications, health, alerts) = {
+            let alert = lock(&env.alert_host);
+            (
+                alert.settings().clone(),
+                alert.health().clone(),
+                alert.snapshot().alerts.clone(),
+            )
+        };
+        let subscriptions = store.pine_subscriptions_cached();
+        // How many price and script alerts post to an endpoint, for the delete confirmation.
+        let reference_count = |id| {
+            alerts
+                .iter()
+                .filter(|alert| alert.webhook_endpoint_ids.contains(&id))
+                .count()
+                + subscriptions
+                    .iter()
+                    .filter(|subscription| subscription.webhook_endpoint_ids.contains(&id))
+                    .count()
+        };
+        let now = now_ms();
+        // The MCP host is only read here (no store access), so holding the store lock above
+        // cannot deadlock; its changes are queued and applied per frame.
+        let mcp = {
+            let mcp = lock(&env.settings.mcp_host);
+            (
+                mcp.status(),
+                mcp.settings().clone(),
+                mcp.clients(),
+                mcp.global_permissions(),
+                mcp.fresh_token().cloned(),
+                mcp.load_error().map(str::to_owned),
+                mcp.notice().map(str::to_owned),
+                mcp.can_reset(),
+                mcp.activity(),
+                mcp.activity_unreadable(),
+                mcp.tls_fingerprint().map(str::to_owned),
+            )
+        };
+        let mcp_input = McpSettingsInput {
+            status: &mcp.0,
+            settings: &mcp.1,
+            clients: &mcp.2,
+            global: &mcp.3,
+            fresh_token: mcp
+                .4
+                .as_ref()
+                .map(|fresh| (fresh.client_name.as_str(), fresh.token.as_str())),
+            load_error: mcp.5.as_deref(),
+            can_reset: mcp.7,
+            notice: mcp.6.as_deref(),
+            activity: &mcp.8,
+            activity_unreadable: mcp.9,
+            tls_fingerprint: mcp.10.as_deref(),
+            now_ms: now,
+            utc_offset_secs: crate::service::system::timezone::local_utc_offset_secs(now),
+        };
+        let actions = host.show(
+            ctx,
+            |state, forms, input, form_inputs| {
+                let (actions, close) = window::show_overlay(ctx, state, forms, input, form_inputs);
+                closed = close;
+                actions
+            },
+            &store,
+            &notifications,
+            &health,
+            mcp_input,
+            engine,
+            &env.updates,
+            &env.settings.sync,
+            &env.settings.link,
+            &env.trading_hub,
+            &list_pages,
+            preview.as_ref(),
+            now,
+            &reference_count,
+        );
+        for action in actions {
+            match action {
+                SettingsHostAction::SetPages(list, pages) => paged.push((list, pages)),
+                SettingsHostAction::Mcp(action) => {
+                    if let Ok(mut mcp) = env.settings.mcp_host.lock() {
+                        mcp.queue(action);
+                    }
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                    ctx.request_repaint();
+                }
+                SettingsHostAction::UpdateNotifications(settings) => {
+                    let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
+                        AlertRuntimeCommandPayload::UpdateSettings(settings),
+                        now,
+                    ));
+                }
+                SettingsHostAction::QuitForUpdate => {
+                    // Through the same question as ⌘Q: edited scripts are asked
+                    // about before the app goes.
+                    if let Ok(mut pending) = env.app_actions.lock() {
+                        pending.push(AppAction::Quit);
+                    }
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
+                SettingsHostAction::OpenSetupAssistant => {
+                    if let Ok(mut pending) = env.app_actions.lock() {
+                        pending.push(AppAction::OpenSetupAssistant);
+                    }
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
+                SettingsHostAction::Restart => {
+                    if let Ok(mut pending) = env.app_actions.lock() {
+                        pending.push(AppAction::Restart);
+                    }
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
+                SettingsHostAction::ApplyGraphics(prefs) => {
+                    if let Ok(mut pending) = env.app_actions.lock() {
+                        pending.push(AppAction::ApplyGraphics(prefs));
+                    }
+                    // The surface is applied in the root's `logic`, which this window's
+                    // own repaint does not run.
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
+                SettingsHostAction::OpenLoginItems => {
+                    BackgroundAlertService::open_login_items();
+                }
+                SettingsHostAction::OpenNotificationSettings => {
+                    crate::platform::open_notification_settings();
+                }
+                SettingsHostAction::RetryRegistration => {
+                    env.settings.registration.retry(now);
+                }
+                SettingsHostAction::EndpointDeleted(id) => {
+                    // Alerts stop pointing at a webhook that no longer exists.
+                    for alert in alerts
+                        .iter()
+                        .filter(|alert| alert.webhook_endpoint_ids.contains(&id))
+                    {
+                        let mut updated = alert.clone();
+                        updated
+                            .webhook_endpoint_ids
+                            .retain(|endpoint| *endpoint != id);
+                        let _ = store.enqueue_alert_command(&AlertRuntimeCommand::new(
+                            AlertRuntimeCommandPayload::Save {
+                                alert: Box::new(updated),
+                                baseline: None,
+                            },
+                            now,
+                        ));
+                    }
+                    if subscriptions
+                        .iter()
+                        .any(|subscription| subscription.webhook_endpoint_ids.contains(&id))
+                    {
+                        for mut subscription in store.pine_subscriptions() {
+                            if subscription.webhook_endpoint_ids.contains(&id)
+                                && let Some(revision) =
+                                    subscription.snapshot.as_ref().map(|s| s.revision)
+                            {
+                                subscription
+                                    .webhook_endpoint_ids
+                                    .retain(|endpoint| *endpoint != id);
+                                let _ = store.update_pine_alert(&subscription, revision);
+                            }
+                        }
+                        if let Ok(mut pine) = env.alert_scripts.lock() {
+                            pine.reload(&store);
+                        }
+                    }
+                }
             }
         }
+        if closed {
+            host.set_open(false);
+            ctx.request_repaint();
+        }
+    }
+    for (list, pages) in paged {
+        match list {
+            PagedList::Watchlist(id) => {
+                // A list deleted meanwhile has nothing to change; a failed save is kept
+                // by the store, and the sidebar says it.
+                let _ = lock(&env.settings.watchlist).set_pages(id, pages);
+            }
+            PagedList::Positions => lock(&env.portfolio_host).set_position_pages(pages),
+        }
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+    !closed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::tab::window::Placement;
+
+    #[test]
+    fn modal_overlay_blocks_tab_mutation_and_doji_shortcuts() {
+        let ctx = egui::Context::default();
+        let press = |key: egui::Key, modifiers: egui::Modifiers, modal: bool| {
+            let mut events = Vec::new();
+            let mut result = (false, None);
+            let mut raw = egui::RawInput::default();
+            raw.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            });
+            let mut output = ctx.run_ui(raw, |ui| {
+                result = take_window_shortcuts(ui, 7, modal, &mut events);
+            });
+            output.textures_delta.clear();
+            (events, result.0, result.1)
+        };
+
+        // Ctrl+W, Ctrl+T, Ctrl+Tab, and Toggle Doji must not fire while a modal (Settings) is open.
+        let (events, doji, cycle) = press(egui::Key::W, egui::Modifiers::CTRL, true);
+        assert!(events.is_empty() && !doji && cycle.is_none());
+        let (events, doji, cycle) = press(egui::Key::T, egui::Modifiers::CTRL, true);
+        assert!(events.is_empty() && !doji && cycle.is_none());
+        let (events, doji, cycle) = press(egui::Key::Tab, egui::Modifiers::CTRL, true);
+        assert!(events.is_empty() && !doji && cycle.is_none());
+        let (events, doji, cycle) = press(egui::Key::J, egui::Modifiers::CTRL, true);
+        assert!(events.is_empty() && !doji && cycle.is_none());
+
+        // Without a modal, the same shortcuts reach the tab window normally.
+        if !shortcut::is_mac() {
+            let (events, _, _) = press(egui::Key::W, egui::Modifiers::CTRL, false);
+            assert_eq!(events, vec![tab_bar::TabBarEvent::Close(7)]);
+            let (events, _, _) = press(egui::Key::T, egui::Modifiers::CTRL, false);
+            assert_eq!(events, vec![tab_bar::TabBarEvent::New]);
+            let (_, doji, _) = press(egui::Key::J, egui::Modifiers::CTRL, false);
+            assert!(doji);
+            let (_, _, cycle) = press(egui::Key::Tab, egui::Modifiers::CTRL, false);
+            assert_eq!(cycle, Some(true));
+        }
+    }
+
+    #[test]
+    fn settings_owner_targets_request_moves_between_windows_and_clears_on_owner_close() {
+        let ctx = egui::Context::default();
+        let windows = TabWindowHost::restore([1, 2], Placement::default());
+        let win_a = windows.focused_window().unwrap();
+        windows.apply(win_a, vec![tab_bar::TabBarEvent::MoveToNewWindow(2)]);
+        let win_b = windows
+            .snapshot()
+            .into_iter()
+            .find(|(w, _)| w.id != win_a)
+            .unwrap()
+            .0
+            .id;
+        windows.note_focused(win_a);
+        let settings = Mutex::new(SettingsHost::default());
+
+        // Explicit open from Window B targets Window B even while Window A is focused.
+        let target = resolve_settings_owner(&windows, Some(win_b)).unwrap();
+        assert_eq!(target, win_b);
+        assign_settings_owner(&ctx, &settings, target, |host| host.set_open(true));
+        assert!(lock(&settings).is_open());
+        assert_eq!(lock(&settings).owner(), Some(win_b));
+
+        // Secondary-window trigger (requested = None) falls back to focused_window (Window A)
+        // and hands Settings cleanly from Window B to Window A.
+        let target = resolve_settings_owner(&windows, None).unwrap();
+        assert_eq!(target, win_a);
+        assign_settings_owner(&ctx, &settings, target, SettingsHost::open_webhooks);
+        assert!(lock(&settings).is_open());
+        assert_eq!(lock(&settings).owner(), Some(win_a));
+
+        // Closing Window A clears Settings instead of leaving it stranded on a gone window.
+        windows.close_tab(1);
+        assert!(windows.window(win_a).is_none());
+        clear_settings_if_owner_closed(&windows.snapshot(), &settings);
+        assert!(!lock(&settings).is_open());
+        assert_eq!(lock(&settings).owner(), None);
     }
 }

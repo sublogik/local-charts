@@ -251,7 +251,7 @@ fn news_reaction_gallery() {
                             });
                             let mut draw = |ui: &mut Ui| {
                                 if mode == "dock" {
-                                    tab::panel_frame(ui, 10, |ui| {
+                                    tab::panel_frame(ui, 10, None, |ui| {
                                         view.show_with_prices(ui, &snap, Some(&prices));
                                         None
                                     });

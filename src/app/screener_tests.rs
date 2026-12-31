@@ -363,3 +363,217 @@ fn scripts_go_to_the_chart_tab_used_last_that_takes_them() {
     }
     assert!(rig.tabs.pine_target().is_none());
 }
+
+#[test]
+fn detaching_to_window_uses_dedicated_size_preserves_window_frame_and_source_chart() {
+    use crate::model::tab::saved_window::{SavedWindow, WindowMode, WindowState};
+    use local_charts_market_core::screener::Preset;
+
+    let mut rig = Rig::new();
+    let main_win = rig.tabs.windows().snapshot()[0].0.id;
+    let initial_frame = SavedWindow {
+        position: Some([100.0, 80.0]),
+        size: [1440.0, 900.0],
+        mode: WindowMode::Normal,
+        screens: Default::default(),
+    };
+    rig.tabs.windows().seed_saved(initial_frame.clone());
+    rig.tabs.windows().publish_view(
+        main_win,
+        Some(egui::pos2(100.0, 80.0)),
+        egui::vec2(1440.0, 900.0),
+        WindowState::Normal,
+    );
+
+    // Edit preset and custom filter while docked in Tab 3.
+    rig.focus(3);
+    rig.move_to(Destination::Dock(Some(3)));
+    rig.screener.test_edit_prefs(|prefs| {
+        prefs.preset = Preset::Breakout;
+        let mut filters = prefs.filters();
+        filters.price = 25.0;
+        prefs.set_filters(filters);
+    });
+    let expected_prefs = rig.screener.test_prefs();
+
+    // Detach into its own dedicated TabWindow.
+    rig.move_to(Destination::Window);
+    let own = rig.own().expect("detached screener tab");
+    let windows = rig.tabs.windows().snapshot();
+    assert_eq!(windows.len(), 2);
+    let (win, placement) = &windows[1];
+    assert_eq!(win.tabs, vec![own], "no extra blank tab");
+    assert_eq!(placement.size, crate::app::screener::SCREENER_WINDOW_SIZE);
+    assert!(rig.tabs.shared().is_page_window(win.id));
+    assert!(!rig.screener.docked_in(3), "dock highlight cleared");
+
+    // Focusing and publishing the detached Screener window must NOT overwrite window.frame.
+    rig.tabs.windows().note_focused(win.id);
+    rig.tabs.windows().publish_view(
+        win.id,
+        Some(egui::pos2(400.0, 200.0)),
+        crate::app::screener::SCREENER_WINDOW_SIZE,
+        WindowState::Normal,
+    );
+    rig.tabs.windows().note_views(&Default::default(), 5_000);
+    assert_eq!(
+        rig.tabs.windows().unsaved_frame(5_000, 0),
+        None,
+        "detached Screener window must not clobber saved window.frame"
+    );
+
+    // Source chart (Tab 3) and filters survived detach.
+    assert_eq!(rig.screener.test_prefs(), expected_prefs);
+    assert!(rig.pick("PLTR", How::Show).is_none());
+    assert_eq!(rig.symbol(3), "PLTR");
+
+    // One-click Dock in sidebar (Destination::Dock(None)) returns to Tab 3 with filters intact.
+    rig.move_to(Destination::Dock(None));
+    assert_eq!(rig.own(), None);
+    assert!(rig.screener.docked_in(3));
+    assert_eq!(rig.screener.test_prefs(), expected_prefs);
+}
+
+#[test]
+fn toolbar_screener_tab_is_distinct_from_right_rail_and_preserves_source_chart_and_filters() {
+    use crate::ui::workspace::quick_access::Tool;
+    use local_charts_market_core::screener::Preset;
+
+    let mut rig = Rig::new();
+    rig.focus(2);
+    rig.screener.test_edit_prefs(|prefs| {
+        prefs.preset = Preset::Gap;
+    });
+
+    // Right rail docks in place on Tab 2.
+    {
+        let content = rig.tabs.content(2).unwrap();
+        let mut guard = content.lock().unwrap();
+        let TabContent::Chart(ws) = &mut *guard else {
+            unreachable!()
+        };
+        ws.set_screener(&rig.screener);
+        ws.launch_tool_for_test(Tool::Screener);
+    }
+    assert!(rig.screener.docked_in(2));
+    assert_eq!(rig.own(), None);
+
+    // Toolbar Screener button beside Templates opens a Screener tab (distinct from right rail).
+    let req = {
+        let content = rig.tabs.content(2).unwrap();
+        let mut guard = content.lock().unwrap();
+        let TabContent::Chart(ws) = &mut *guard else {
+            unreachable!()
+        };
+        ws.open_screener_tab_for_test()
+    };
+    assert_eq!(
+        req,
+        Some(crate::workspace::screener::Request::OpenTab { source: 2 })
+    );
+    let store = rig.store.clone();
+    rig.tabs.move_screener_from(
+        &rig.ctx,
+        &rig.screener,
+        Destination::Tab,
+        Some(2),
+        |tabs| blank(tabs, &store),
+    );
+    rig.tabs.drop_closed(&rig.ctx);
+    let own = rig.own().expect("Screener tab opened");
+    assert_eq!(rig.window_of(own), 0, "opened in the same chart window");
+    assert!(!rig.screener.docked_in(2), "sidebar dock highlight cleared");
+    assert_eq!(rig.screener.test_prefs().preset, Preset::Gap);
+
+    // Result opens in source chart Tab 2.
+    assert!(rig.pick("AMD", How::Show).is_none());
+    assert_eq!(rig.symbol(2), "AMD");
+}
+
+#[test]
+fn tab_to_window_and_shortcut_do_not_rewind_to_stale_dock_tab() {
+    let mut rig = Rig::new();
+    // Repro A: Dock in Tab 1, move to Tab, focus Tab 2, focus Screener tab, then Open in window.
+    // Last used chart must stay Tab 2 (never rewound to stale dock_tab 1).
+    rig.focus(1);
+    rig.move_to(Destination::Dock(Some(1)));
+    rig.move_to(Destination::Tab);
+    let own = rig.own().expect("screener tab");
+    rig.focus(2);
+    rig.focus(own);
+    rig.move_to(Destination::Window);
+    assert!(rig.pick("PLTR", How::Show).is_none());
+    assert_eq!(rig.symbol(2), "PLTR", "Last used chart must stay Tab 2");
+
+    // Repro B: Window A holds Tab 1 (stale dock_tab), Window B holds Tab 2.
+    // Close Screener while in Tab mode, focus Tab 2 in Window B, press Ctrl+Shift+F ->
+    // Screener tab must open in Window B (not stale Window A).
+    rig.move_to(Destination::Tab);
+    let own = rig.own().expect("screener tab");
+    let win_a = rig.tabs.window_of(1).unwrap();
+    rig.tabs
+        .windows()
+        .apply(win_a, vec![TabBarEvent::MoveToNewWindow(2)]);
+    let win_b = rig.tabs.window_of(2).unwrap();
+    assert_ne!(win_a, win_b);
+    rig.close(own);
+    assert_eq!(rig.own(), None);
+    assert_eq!(rig.screener.placement().last, Place::Tab);
+    assert_eq!(rig.screener.placement().dock_tab, Some(1));
+
+    rig.tabs.windows().note_focused(win_b);
+    rig.focus(2);
+    rig.toggle();
+    let reopened = rig.own().expect("reopened screener tab");
+    assert_eq!(
+        rig.tabs.window_of(reopened),
+        Some(win_b),
+        "Ctrl+Shift+F from Window B must open Screener tab in Window B, not stale Window A"
+    );
+}
+
+#[test]
+fn toolbar_open_screener_tab_from_other_tab_never_flashes_docked_sidebar_mid_frame() {
+    let mut rig = Rig::new();
+    // Screener is docked open in Tab 1.
+    rig.focus(1);
+    rig.move_to(Destination::Dock(Some(1)));
+    assert!(rig.screener.docked_in(1));
+
+    // Switch to Tab 2 and click toolbar Screener beside Templates.
+    let req = {
+        let content = rig.tabs.content(2).unwrap();
+        let mut guard = content.lock().unwrap();
+        let TabContent::Chart(ws) = &mut *guard else {
+            unreachable!()
+        };
+        ws.set_screener(&rig.screener);
+        ws.open_screener_tab_for_test()
+    };
+    assert_eq!(
+        req,
+        Some(crate::workspace::screener::Request::OpenTab { source: 2 })
+    );
+    // Before root dispatch runs, Tab 2 must NOT claim the docked sidebar (no 1-frame flash).
+    assert!(
+        !rig.screener.docked_in(2),
+        "open_screener_tab must not mutate dock_tab to Tab 2 mid-frame"
+    );
+    assert!(rig.screener.docked_in(1));
+
+    // Root dispatch opens Screener tab targeting Tab 2 cleanly.
+    let store = rig.store.clone();
+    rig.tabs.move_screener_from(
+        &rig.ctx,
+        &rig.screener,
+        Destination::Tab,
+        Some(2),
+        |tabs| blank(tabs, &store),
+    );
+    rig.tabs.drop_closed(&rig.ctx);
+    assert!(!rig.screener.docked_in(1));
+    assert!(!rig.screener.docked_in(2));
+    assert!(rig.own().is_some());
+    assert!(rig.pick("NVDA", How::Show).is_none());
+    assert_eq!(rig.symbol(2), "NVDA");
+}

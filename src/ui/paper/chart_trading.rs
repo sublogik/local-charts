@@ -695,6 +695,10 @@ pub struct PaperCardState {
     pub positions: Vec<(PaperPosition, f64)>,
     /// In: this card's working orders.
     pub orders: Vec<PaperOrder>,
+    /// In: instrument keys whose pricing quote is stale or unavailable.
+    pub quote_stale: std::collections::HashSet<String>,
+    /// In: fresh mark/last price per instrument key, for entry inspection distance.
+    pub last_prices: std::collections::HashMap<String, f64>,
     pub currency: PaperCurrency,
     /// Out: marker actions from the last frame.
     pub actions: Vec<PaperOverlayAction>,
@@ -703,8 +707,70 @@ pub struct PaperCardState {
 }
 
 impl PaperCardState {
+    /// Draws only non-protective working orders (skipping indices already rendered as confirmed
+    /// stop/target levels inside the unified position column).
+    pub(in crate::ui) fn show_orders_only(
+        &self,
+        ui: &mut egui::Ui,
+        chart_id: u64,
+        plot: Rect,
+        scale: &PriceScale,
+        skip_indices: &[usize],
+    ) -> (Vec<PaperOverlayAction>, Option<MarkerMenu>) {
+        if !self.show_markers || self.orders.is_empty() {
+            return (Vec::new(), None);
+        }
+        let orders: Vec<PaperOrder> = self
+            .orders
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| !skip_indices.contains(idx))
+            .map(|(_, order)| order.clone())
+            .collect();
+        if orders.is_empty() {
+            return (Vec::new(), None);
+        }
+        let input = PaperOverlayInput {
+            positions: &[],
+            orders: &orders,
+            currency: self.currency,
+        };
+        show(ui, chart_id, plot, scale, &input)
+    }
+
+    /// Snapshot / resting painter for non-protective working orders.
+    pub(in crate::ui) fn paint_orders_only(
+        &self,
+        painter: &egui::Painter,
+        plot: Rect,
+        scale: &PriceScale,
+        text_color: Color32,
+        skip_indices: &[usize],
+    ) {
+        if !self.show_markers || self.orders.is_empty() {
+            return;
+        }
+        let orders: Vec<PaperOrder> = self
+            .orders
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| !skip_indices.contains(idx))
+            .map(|(_, order)| order.clone())
+            .collect();
+        if orders.is_empty() {
+            return;
+        }
+        let input = PaperOverlayInput {
+            positions: &[],
+            orders: &orders,
+            currency: self.currency,
+        };
+        paint_markers(painter, plot, scale, &input, text_color);
+    }
+
     /// Draws the markers when they are on and there is something to mark, and returns what the
     /// user did to them and the marker they right-clicked, if any.
+    #[cfg(test)]
     pub(in crate::ui) fn show_markers(
         &self,
         ui: &mut egui::Ui,
@@ -729,33 +795,6 @@ impl PaperCardState {
             currency: self.currency,
         };
         show(ui, chart_id, plot, scale, &input)
-    }
-
-    /// What a snapshot of the chart shows of the account: the markers, when the chart shows them.
-    pub(in crate::ui) fn paint_markers(
-        &self,
-        painter: &egui::Painter,
-        plot: Rect,
-        scale: &PriceScale,
-        text_color: Color32,
-    ) {
-        if !self.show_markers || (self.positions.is_empty() && self.orders.is_empty()) {
-            return;
-        }
-        let positions: Vec<OverlayPosition> = self
-            .positions
-            .iter()
-            .map(|(position, unrealized_pnl)| OverlayPosition {
-                position,
-                unrealized_pnl: *unrealized_pnl,
-            })
-            .collect();
-        let input = PaperOverlayInput {
-            positions: &positions,
-            orders: &self.orders,
-            currency: self.currency,
-        };
-        paint_markers(painter, plot, scale, &input, text_color);
     }
 }
 

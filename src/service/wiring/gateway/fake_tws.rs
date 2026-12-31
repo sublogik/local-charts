@@ -1368,6 +1368,155 @@ fn bar_message(daily: bool, candle: Candle) -> wire::HistoricalDataBar {
 
 // ---- The server ----
 
+/// One synthetic daily bar for a dated futures leg in [`FakeFutureLeg`].
+#[derive(Clone, Debug)]
+pub struct FakeFutureDay {
+    /// Days since 1970-01-01.
+    pub day: i64,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    /// Extended-session last-trade close (`use_rth = false`).
+    pub last_close: f64,
+    /// Official exchange settlement close (`use_rth = true`).
+    pub settlement_close: f64,
+    pub volume: i64,
+}
+
+/// One synthetic dated futures contract served by [`FakeTws`] when registered in
+/// [`Options::futures_legs`].
+#[derive(Clone, Debug)]
+pub struct FakeFutureLeg {
+    pub root: String,
+    pub local_symbol: String,
+    pub exchange: String,
+    pub currency: String,
+    pub con_id: i32,
+    pub month: String,
+    pub expiry: String,
+    pub days: Vec<FakeFutureDay>,
+}
+
+fn fake_futures_history(
+    contract: &wire::Contract,
+    size_text: &str,
+    duration_text: &str,
+    end: Option<i64>,
+    now: i64,
+    use_rth: bool,
+    options: &Options,
+) -> Option<Vec<(bool, Candle)>> {
+    if options.futures_legs.is_empty() || parse_bar_size(size_text) != Some(0) {
+        return None;
+    }
+    let cutoff = end.unwrap_or(now);
+    let earliest = parse_duration(duration_text).map(|window| match window {
+        Window::Seconds(secs) => cutoff.saturating_sub(secs),
+        Window::Days(days) => cutoff.saturating_sub(days * 86_400),
+    });
+    let in_window = |day: i64| {
+        let open = open_of(day);
+        open <= cutoff && earliest.is_none_or(|start| open >= start)
+    };
+    let to_candle = |day: &FakeFutureDay| {
+        let close = if use_rth {
+            day.settlement_close
+        } else {
+            day.last_close
+        };
+        (
+            true,
+            Candle {
+                start: open_of(day.day),
+                open: day.open,
+                high: day.high.max(close),
+                low: day.low.min(close),
+                close,
+                volume: day.volume,
+            },
+        )
+    };
+    let sec_type = contract.sec_type.as_deref().unwrap_or_default();
+    if sec_type == "FUT" {
+        let wanted_id = contract.con_id.unwrap_or(0);
+        let wanted_local = contract.local_symbol.as_deref().unwrap_or_default();
+        let leg = options.futures_legs.values().flatten().find(|leg| {
+            (wanted_id > 0 && leg.con_id == wanted_id)
+                || (!wanted_local.is_empty() && leg.local_symbol.eq_ignore_ascii_case(wanted_local))
+        })?;
+        return Some(
+            leg.days
+                .iter()
+                .filter(|d| in_window(d.day))
+                .map(to_candle)
+                .collect(),
+        );
+    }
+    if sec_type == "CONTFUT" {
+        let sym = contract.symbol.as_deref().unwrap_or_default();
+        let legs = options
+            .futures_legs
+            .iter()
+            .find(|(root, _)| root.eq_ignore_ascii_case(sym))
+            .map(|(_, legs)| legs)?;
+        use local_charts_market_core::Kline;
+        use local_charts_market_core::market::futures::{
+            ContinuousAdjustment, ContractLeg, RollRule, stitch_continuous,
+        };
+        const DAY_MS: i64 = 86_400_000;
+        let core_legs: Vec<ContractLeg> = legs
+            .iter()
+            .map(|leg| ContractLeg {
+                symbol: leg.local_symbol.clone(),
+                expiry: leg.expiry.parse().unwrap_or(0),
+                bars: leg
+                    .days
+                    .iter()
+                    .filter(|d| in_window(d.day))
+                    .map(|d| {
+                        let close = if use_rth {
+                            d.settlement_close
+                        } else {
+                            d.last_close
+                        };
+                        Kline {
+                            open_time: d.day * DAY_MS,
+                            close_time: (d.day + 1) * DAY_MS - 1,
+                            open: d.open,
+                            high: d.high.max(close),
+                            low: d.low.min(close),
+                            close,
+                            volume: d.volume as f64,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect();
+        let stitched = stitch_continuous(&core_legs, RollRule::Volume, ContinuousAdjustment::AsTraded);
+        return Some(
+            stitched
+                .bars
+                .into_iter()
+                .map(|k| {
+                    let day = k.open_time.div_euclid(DAY_MS);
+                    (
+                        true,
+                        Candle {
+                            start: open_of(day),
+                            open: k.open,
+                            high: k.high,
+                            low: k.low,
+                            close: k.close,
+                            volume: k.volume.round() as i64,
+                        },
+                    )
+                })
+                .collect(),
+        );
+    }
+    None
+}
+
 /// What a test or the example changes about the program's behaviour.
 #[derive(Clone)]
 pub struct Options {
@@ -1430,6 +1579,8 @@ pub struct Options {
     pub held_ids: HashSet<i32>,
     /// The program closes the connection after this many requests.
     pub drop_after: Option<usize>,
+    /// Synthetic dated futures legs keyed by root symbol (e.g. `"MES"`).
+    pub futures_legs: HashMap<String, Vec<FakeFutureLeg>>,
 }
 
 impl Default for Options {
@@ -1462,6 +1613,7 @@ impl Default for Options {
             update_every: Duration::from_millis(300),
             held_ids: HashSet::new(),
             drop_after: None,
+            futures_legs: HashMap::new(),
         }
     }
 }
@@ -2007,6 +2159,41 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     send_error(&writer, &shared, req_id, code, words)?;
                     continue;
                 }
+                let options = shared.options.lock().unwrap().clone();
+                if let Some(custom_bars) = fake_futures_history(
+                    &contract,
+                    &size_text,
+                    &duration_text,
+                    request.end_date_time.as_deref().and_then(parse_end),
+                    shared.now(),
+                    request.use_rth.unwrap_or(false),
+                    &options,
+                ) {
+                    shared.note("sent-bars", custom_bars.len().to_string());
+                    let start = custom_bars.first().map_or(shared.now(), |(_, c)| c.start);
+                    let sent = custom_bars.last().map_or(0, |(_, c)| c.start);
+                    send(
+                        &writer,
+                        HISTORICAL_DATA,
+                        &wire::HistoricalData {
+                            req_id: Some(req_id),
+                            historical_data_bars: custom_bars
+                                .iter()
+                                .map(|(daily, candle)| bar_message(*daily, *candle))
+                                .collect(),
+                        },
+                    )?;
+                    send(
+                        &writer,
+                        HISTORICAL_DATA_END,
+                        &wire::HistoricalDataEnd {
+                            req_id: Some(req_id),
+                            start_date_str: Some(start.to_string()),
+                            end_date_str: Some(sent.to_string()),
+                        },
+                    )?;
+                    continue;
+                }
                 let found = find(&contract);
                 let (Some(stock), Some(size), Some(window)) = (
                     found.first().copied(),
@@ -2039,7 +2226,6 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     .and_then(parse_end)
                     .unwrap_or(now);
                 let extended = stock.sec_type == "STK" && !request.use_rth.unwrap_or(false);
-                let options = shared.options.lock().unwrap().clone();
                 let early = matches!(contract.exchange.as_deref(), Some("EARLY" | "OVERNIGHT"));
                 let mut latency = if early {
                     options.night_latency.unwrap_or(options.history_latency)
@@ -2696,8 +2882,62 @@ pub mod trading {
     }
 
     impl Peer {
-        fn contract(&self, request: wire::ContractDataRequest) {
+        fn contract(&self, request: wire::ContractDataRequest, options: &Options) {
             let req_id = request.req_id.unwrap_or_default();
+            let asked = request.contract.clone().unwrap_or_default();
+            if matches!(asked.sec_type.as_deref(), Some("FUT" | "CONTFUT"))
+                && let Some(sym) = asked.symbol.as_deref()
+                && let Some(legs) = options
+                    .futures_legs
+                    .iter()
+                    .find(|(root, _)| root.eq_ignore_ascii_case(sym))
+                    .map(|(_, legs)| legs)
+            {
+                let send_leg = |leg: &FakeFutureLeg, continuous: bool| {
+                    self.send(
+                        CONTRACT_DATA,
+                        &wire::ContractData {
+                            req_id: Some(req_id),
+                            contract: Some(wire::Contract {
+                                con_id: Some(leg.con_id),
+                                symbol: Some(leg.root.clone()),
+                                sec_type: Some(if continuous { "CONTFUT" } else { "FUT" }.into()),
+                                last_trade_date: Some(leg.expiry.clone()),
+                                exchange: Some(leg.exchange.clone()),
+                                primary_exch: Some(leg.exchange.clone()),
+                                currency: Some(leg.currency.clone()),
+                                local_symbol: Some(leg.local_symbol.clone()),
+                                ..Default::default()
+                            }),
+                            contract_details: Some(wire::ContractDetails {
+                                market_name: Some(leg.root.clone()),
+                                min_tick: Some("0.25".to_owned()),
+                                valid_exchanges: Some(leg.exchange.clone()),
+                                long_name: Some(format!("{} Future", leg.root)),
+                                time_zone_id: Some("US/Central".to_owned()),
+                                market_rule_ids: Some("26".to_owned()),
+                                stock_type: Some("FUT".to_owned()),
+                            }),
+                        },
+                    );
+                };
+                if asked.sec_type.as_deref() == Some("CONTFUT") {
+                    if let Some(front) = legs.last() {
+                        send_leg(front, true);
+                    }
+                } else {
+                    for leg in legs {
+                        send_leg(leg, false);
+                    }
+                }
+                self.send(
+                    CONTRACT_DATA_END,
+                    &wire::ContractDataEnd {
+                        req_id: Some(req_id),
+                    },
+                );
+                return;
+            }
             let found = request.contract.as_ref().map(find).unwrap_or_default();
             if found.is_empty() {
                 self.error(
@@ -3005,10 +3245,11 @@ pub mod trading {
                 }
             }
             if matches!(code, 1101 | 1102) {
+                let empty = Options::default();
                 for peer in self.peers.values_mut() {
                     for req in std::mem::take(&mut peer.held_contracts) {
                         if !self.settings.behavior.drop_held_replies {
-                            peer.contract(req)
+                            peer.contract(req, &empty)
                         }
                     }
                 }
@@ -3216,7 +3457,8 @@ pub mod trading {
                     if self.outage {
                         self.peers.get_mut(&c).unwrap().held_contracts.push(request)
                     } else {
-                        peer.contract(request)
+                        let options = shared.options.lock().unwrap().clone();
+                        peer.contract(request, &options)
                     }
                 }
                 15 => {} // orders.md, auto_open_orders draws no reply.

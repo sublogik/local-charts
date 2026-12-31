@@ -219,7 +219,7 @@ impl ChartWorkspace {
 
     /// Has every chart hold its interval where its link says: a chart with a link of its own
     /// itself, any other the tab's while the layout links them.
-    pub(super) fn settle_intervals(&mut self, ctx: &egui::Context) {
+    pub(in crate::workspace) fn settle_intervals(&mut self, ctx: &egui::Context) {
         let shared = self.shared_timeframe;
         let mut back = Vec::new();
         for chart in self.charts.iter_mut().filter(|chart| chart.is_market()) {

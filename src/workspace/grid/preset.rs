@@ -57,7 +57,7 @@ impl ChartWorkspace {
 
     /// Takes a preset picked in the toolbar. One that closes charts asks first: a closed chart
     /// cannot be undone.
-    pub(in crate::workspace) fn pick_preset(&mut self, preset: Preset, ctx: &egui::Context) {
+    pub(crate) fn pick_preset(&mut self, preset: Preset, ctx: &egui::Context) {
         if preset.matches(&self.columns) || preset.charts() > self.most_preset_charts() {
             return;
         }

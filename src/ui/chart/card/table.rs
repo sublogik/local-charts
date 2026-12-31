@@ -25,6 +25,11 @@ impl ChartCard {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_table_wanted(&self) -> bool {
+        self.table_wanted
+    }
+
     /// Do not expose columns from the last interval while the next chart
     /// is waiting for bars or until a hidden script's next frame.
     pub(super) fn invalidate_table(&mut self) {

@@ -366,7 +366,58 @@ fn a_filtered_list_follows_the_shared_panel_controls_back_to_its_chart() {
     egui_extras::install_image_loaders(&screen.context());
     let mut actions = Vec::new();
     let mut paper = crate::host::paper::PaperHost::load(tab.store.clone());
-    let mut draw = |ui: &mut egui::Ui| draw_with_chart(ui, &mut tab, &mut paper, &mut actions);
+    let mut detached: Option<dock::State> = None;
+    let is_detached = std::cell::Cell::new(false);
+    let is_dock_open = std::cell::Cell::new(true);
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(state) = detached.as_mut() {
+            theme::sync(ui.ctx());
+            let sources = tab.alert_dock.sources.as_ref().unwrap();
+            let outcome = frame::window(ui, egui::Id::unique("alerts-detached"), |ui| {
+                show_detached_alert_dock(
+                    ui,
+                    state,
+                    &sources.prices,
+                    &sources.scripts,
+                    &tab.store,
+                    &tab.quote_book,
+                    tab.alerts.fx_rates(),
+                    Some(&tab),
+                )
+            });
+            let (action, dock_back) = match outcome {
+                frame::WindowOutcome::Shown(action) => (action, false),
+                frame::WindowOutcome::Dock(action) => (action, true),
+            };
+            match action {
+                Some(Action::Close) => detached = None,
+                Some(Action::Create) => tab.open_alert_creator(),
+                Some(Action::Edit(id)) => {
+                    if let Some(alert) = tab.context.alerts.iter().find(|a| a.id == id).cloned() {
+                        tab.edit_price_alert(&alert);
+                    }
+                }
+                Some(Action::Open(target)) => {
+                    actions.push(WorkspaceAction::ShowAlertCenter(target))
+                }
+                None => {}
+            }
+            if dock_back && let Some(state) = detached.take() {
+                tab.dock_alerts(state);
+            }
+            is_detached.set(detached.is_some());
+            is_dock_open.set(tab.alert_dock.is_open());
+            return;
+        }
+        draw_with_chart(ui, &mut tab, &mut paper, &mut actions);
+        for panel in tab.take_detached_panels() {
+            if let crate::workspace::DetachedPanel::Alerts(state) = panel {
+                detached = Some(*state);
+            }
+        }
+        is_detached.set(detached.is_some());
+        is_dock_open.set(tab.alert_dock.is_open());
+    };
     for _ in 0..3 {
         screen.frame(vec![], &mut draw);
     }
@@ -374,6 +425,7 @@ fn a_filtered_list_follows_the_shared_panel_controls_back_to_its_chart() {
     screen.click_top_text("Paused", &mut draw);
     for placement in ["Show over chart", "Open in a window", "Dock in sidebar"] {
         screen.click(placement, &mut draw);
+        screen.frame(vec![], &mut draw);
         let words = screen.words();
         assert!(
             words.iter().any(|word| word == "LYNX"),
@@ -387,11 +439,14 @@ fn a_filtered_list_follows_the_shared_panel_controls_back_to_its_chart() {
             screen.save("alerts-dock-overlay", &mut draw);
         }
         if placement == "Open in a window" {
+            assert!(!is_dock_open.get(), "detaching clears the sidebar state");
+            assert!(is_detached.get());
             screen.save("alerts-dock-window", &mut draw);
             screen.click_text("History", &mut draw);
             screen.click_text("LYNX", &mut draw);
         }
     }
+    assert!(detached.is_none());
     assert_eq!(
         actions,
         [WorkspaceAction::ShowAlertCenter(Destination::History)]

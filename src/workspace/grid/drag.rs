@@ -1,13 +1,65 @@
 //! A card being dragged over the grid: what is under it, the cue for that, and the move on release.
 
 use super::ChartCommand;
+use crate::model::watchlist::WatchlistInstrument;
+use crate::ui::panel::options::DraggedOptionContract;
 use crate::ui::workspace::grid::drop::{self, DropTarget};
 use crate::workspace::ChartWorkspace;
 use crate::workspace::panel::SlotAsk;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::market::option;
 use std::time::Instant;
 
 impl ChartWorkspace {
+    /// While a Call or Put contract row from an Option Chain is dragged over the grid: highlights
+    /// the hovered market chart cell with a flat monochrome border + floating pill and loads the
+    /// exact option contract into that chart cell on drop.
+    pub(in crate::workspace) fn drive_option_contract_drop(
+        &mut self,
+        ctx: &egui::Context,
+        chart_rects: &[(u64, egui::Rect)],
+    ) -> bool {
+        let Some(payload) = egui::DragAndDrop::payload::<DraggedOptionContract>(ctx) else {
+            return false;
+        };
+        if crate::ui::kit::focus::take_escape(ctx) {
+            egui::DragAndDrop::clear_payload(ctx);
+            return true;
+        }
+        drop::drag_label(ctx, &payload.label);
+        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        let hovered = ctx
+            .pointer_latest_pos()
+            .and_then(|pos| chart_rects.iter().find(|(_, r)| r.contains(pos)).copied());
+        if let Some((chart_id, rect)) = hovered {
+            let layer = egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("option-contract-drop-cue"),
+            );
+            let painter = ctx.layer_painter(layer);
+            painter.rect_filled(rect, 0.0, crate::ui::theme::ink(14));
+            painter.rect_stroke(
+                rect.shrink(1.0),
+                0.0,
+                egui::Stroke::new(1.5, crate::ui::theme::text_primary()),
+                egui::StrokeKind::Inside,
+            );
+            if ctx.input(|input| input.pointer.any_released()) {
+                let instrument = InstrumentId::new(payload.source, &payload.symbol);
+                let label = option::parse(&payload.symbol)
+                    .map(|occ| occ.name())
+                    .unwrap_or_else(|| payload.label.clone());
+                let item = WatchlistInstrument::new(instrument, payload.symbol.clone(), label);
+                egui::DragAndDrop::clear_payload(ctx);
+                if self.replace_chart_market(chart_id, &item, None, ctx) {
+                    self.focus_chart(chart_id);
+                }
+                ctx.request_repaint();
+            }
+        }
+        true
+    }
     /// While a content is dragged over the bar of another slot: marks the bar and, on release,
     /// stacks the content there. Returns whether the pointer is over one.
     pub(super) fn drive_drag_onto_bar(
@@ -21,10 +73,9 @@ impl ChartWorkspace {
             return false;
         };
         let from = self.panels.slots.place_of(content);
-        let Some((place, bar)) = bars
-            .iter()
-            .find(|(place, bar)| *place != from && bar.contains(pointer))
-        else {
+        let Some((place, bar)) = bars.iter().find(|(place, bar)| {
+            *place != from && self.slot_span_at(*place).is_none() && bar.contains(pointer)
+        }) else {
             return false;
         };
         self.grid_drag.reset();

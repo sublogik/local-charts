@@ -446,39 +446,43 @@ impl SessionState {
 /// What the open tabs save as: each tab's content in window order, then strip order, so a restore
 /// lays them out in the order they were in.
 fn persisted_session(tabs: &TabState) -> Result<PersistedSession, String> {
-    let tabs_in_order = tabs
-        .in_window_order()
-        .into_iter()
-        .map(|tab| {
-            let content = tab.content.lock().map_err(|error| error.to_string())?;
-            Ok(match &*content {
-                TabContent::Chart(workspace) => PersistedTab::of(workspace.persisted()),
-                TabContent::Portfolio(portfolio) => PersistedTab::Special(
-                    PersistedSpecialTab::new(portfolio.id(), PersistedSpecialTabKind::Portfolio),
-                ),
-                TabContent::Screener(tab) => PersistedTab::Special(PersistedSpecialTab::new(
-                    tab.id(),
-                    PersistedSpecialTabKind::Screener,
-                )),
-                TabContent::Account(tab) => PersistedTab::Special(PersistedSpecialTab::new(
-                    tab.id(),
-                    PersistedSpecialTabKind::of(tab.page()),
-                )),
-                TabContent::News(tab) => PersistedTab::Special(PersistedSpecialTab {
-                    news: Some(tab.saved()),
-                    ..PersistedSpecialTab::new(tab.id(), PersistedSpecialTabKind::News)
-                }),
-                TabContent::Pine(pine) => PersistedTab::Special(PersistedSpecialTab {
-                    editor: Some(pine.document()),
-                    ..PersistedSpecialTab::new(pine.id(), PersistedSpecialTabKind::Pine)
-                }),
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    let mut tabs_in_order = Vec::new();
+    for tab in tabs.in_window_order() {
+        let content = tab.content.lock().map_err(|error| error.to_string())?;
+        let persisted = match &*content {
+            TabContent::Chart(workspace) => Some(PersistedTab::of(workspace.persisted())),
+            TabContent::Portfolio(portfolio) => Some(PersistedTab::Special(
+                PersistedSpecialTab::new(portfolio.id(), PersistedSpecialTabKind::Portfolio),
+            )),
+            TabContent::Screener(tab) => Some(PersistedTab::Special(PersistedSpecialTab::new(
+                tab.id(),
+                PersistedSpecialTabKind::Screener,
+            ))),
+            TabContent::Account(tab) => Some(PersistedTab::Special(PersistedSpecialTab::new(
+                tab.id(),
+                PersistedSpecialTabKind::of(tab.page()),
+            ))),
+            TabContent::News(tab) => Some(PersistedTab::Special(PersistedSpecialTab {
+                news: Some(tab.saved()),
+                ..PersistedSpecialTab::new(tab.id(), PersistedSpecialTabKind::News)
+            })),
+            TabContent::Pine(pine) => Some(PersistedTab::Special(PersistedSpecialTab {
+                editor: Some(pine.document()),
+                ..PersistedSpecialTab::new(pine.id(), PersistedSpecialTabKind::Pine)
+            })),
+            // Detached side panels are transient like their docked sidebar state.
+            TabContent::SidePanel(_) => None,
+        };
+        if let Some(persisted) = persisted {
+            tabs_in_order.push(persisted);
+        }
+    }
+    let mut desktop = tabs.windows().desktop();
+    desktop.reconcile(tabs_in_order.iter().map(PersistedTab::id));
     Ok(PersistedSession {
         next_id: tabs.next_id(),
         tabs: tabs_in_order,
-        desktop: tabs.windows().desktop(),
+        desktop,
     })
 }
 

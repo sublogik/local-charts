@@ -166,12 +166,27 @@ impl Overlays for SnapshotOverlays<'_> {
     ) {
         let painter = self.painter.with_clip_rect(layout.plot);
         let symbol = data.source.display_symbol(data.symbol);
-        lines::paint_open(
+        let open_alert_rects = lines::paint_open(
             &self.painter,
             &self.card.alert_chart(0, &symbol, layout, &view.scale),
         );
         if self.include_trading {
-            self.card.paper.paint_markers(
+            let (positions, consumed_orders) = self.card.chart_positions(false);
+            let pos_input = crate::ui::chart::positions::Input {
+                chart_id: 0,
+                plot: layout.plot,
+                rect: layout.rect,
+                scale: &view.scale,
+                style: &layout.style,
+                format: self.card.price_format(),
+                mode: self.card.effective_position_mode(),
+                privacy: self.card.privacy_mode(),
+                positions: &positions,
+                latest_bar_span: _written.latest_bar_span,
+                open_alert_rects: &open_alert_rects,
+            };
+            crate::ui::chart::positions::paint_resting(&painter, &pos_input);
+            self.card.paper.paint_orders_only(
                 &painter,
                 layout.plot,
                 &view.scale,
@@ -180,6 +195,7 @@ impl Overlays for SnapshotOverlays<'_> {
                     .style_of(painter.ctx().theme())
                     .visuals
                     .text_color(),
+                &consumed_orders,
             );
         }
     }

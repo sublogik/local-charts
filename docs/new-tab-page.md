@@ -1,74 +1,58 @@
 # New-tab page
 
-## Local Charts desktop
-
-On an empty desktop tab, type a ticker to search or use the stock start page's field and
-press Enter. Both paths use the same symbol picker, including its saved feed order, fallback
-choices and pending selection. A prefix such as `IBKR:MESH7` keeps that provider. An explicit
-stock feed row still opens an ordinary ticker directly. Futures and numeric listings go through
-provider search so each chart receives the resolved contract ID and venue.
-
-The shared installer and private desktop both offer single-day or linked three-pane charts.
-Picking a stock feed from this search honors the current choice. Cancelling releases that
-choice for unrelated pickers. A blank page does not choose a broker or request data. Only
-the private build can start with a predefined IBKR desk. The All markets button opens the
-general page described below.
-
 What a chart tab shows before it has a chart: `ui/workspace/empty_state/` draws it,
 `workspace/empty_page/` feeds it. Read this before changing either.
 
 ## Layout
 
-A title, a pill search launcher (a button: it opens the [symbol picker](symbol-picker.md) in Add mode, where typing happens), a tab bar and
-the selected tab's content. No picture at the top. Title and search are at most 760 pt wide, the tab
-content at most 1000 pt in up to five columns.
+A compact, flat launcher centred in the tab (`CONTENT_WIDTH` 760 pt max, adapting cleanly down to
+narrow windows) with no decorative images, no animated backdrop, and no provider-first chooser:
 
-| Tab | Content |
-| --- | --- |
-| Recent | A list card of every remembered market (`RECENT_LIMIT`, 24): artwork with its data-source badge, symbol, source, week sparkline and, when the row is wide enough, the week's change (share over amount, coloured by direction; share only for prediction markets). The card takes the room left under it less four rows (at least three) and scrolls; only rows in view are drawn and read. "Clear" link under the card, "Remove from Recent" context menu. Not filtered against favorites (they are separate tabs now). |
-| Favorites | Market tiles in sidebar order, at most `ITEM_LIMIT`; when more exist, a last "N more" tile opens the watchlist sidebar. |
-| Suggestions | Ten crypto tiles (Binance, quoted in USDT) and, under a hairline, ten stocks and ETFs (Alpaca), always. Tiles look like favorites: artwork with the source's logo on its corner and the week's sparkline at the right. Without an Alpaca key a stock tile has no sparkline, and still adds the chart, which then shows the chart's own no-data state. |
-| Layouts | One card per saved layout: name, "N charts · TF", first three tickers. No thumbnail: layouts store no image. |
+1. **Header & symbol search.** A plain `New tab` title, a compact `1D` / `1m · 15m · 1W` chart
+   layout selector on the right, and a full-width symbol search field (`kit::TextEdit`) paired with
+   a neutral **Search** button.
+   - Pressing Enter or clicking **Search** with an empty box opens the
+     [symbol picker](symbol-picker.md) in Add mode.
+   - Typing directly on an empty tab, or typing a ticker, company name, numeric listing, or provider
+     prefix (such as `IBKR:MESH7` or `BINANCE:BTCUSDT`) into the search box and pressing Enter or
+     clicking **Search**, opens the symbol picker with that query submitted, preserving the saved
+     feed order, fallback choices, and contract resolution.
+   - Picking a stock from a launcher search honours the selected `1D` or linked three-pane
+     (`1m · 15m · 1W`) desk layout. Cancelling the picker releases that choice for unrelated
+     pickers.
+   - A blank tab makes no market or sparkline network requests and runs no background animation
+     timer (idle CPU stays at zero).
+2. **Recent** *(shown only when recent markets exist)*. Up to six compact flat chips (`RECENT_LIMIT`)
+   showing symbol and source as plain text, with a **Remove from Recent** context menu and a
+   **Clear** link.
+3. **Saved layouts.** A responsive grid of compact flat cards (`Icon::ChartGrid`, layout name,
+   `N charts · TF` with up to three preview symbols as plain text, no thumbnails). Clicking a card
+   opens that saved layout. When no layouts are saved yet, a single compact note explains how to
+   save one.
+4. **Available tools.** A responsive grid of flat neutral buttons using small bare native icons
+   (`icons::Icon`) and plain labels. Every visible tool works end-to-end on a blank tab via the
+   shared `ChartWorkspace::launch_tool` path (including reclaiming detached panels):
+   - **Watchlists** — opens, closes, or reclaims the Watchlist sidebar.
+   - **Stock screener** — opens, closes, or reclaims the Screener sidebar in place.
+   - **News** — opens, closes, or reclaims the News sidebar in place.
+   - **Alerts** — opens, closes, or reclaims the Alerts sidebar.
+   - **Economic calendar** — opens, closes, or reclaims the Calendar sidebar.
+   - **Portfolio Tracker** — opens or focuses the Portfolio tab.
+   - **Pine Studio** — opens or focuses the Pine Studio tab.
+   - **Indicator templates** — opens the Indicator templates editor.
+5. **Secondary setup & settings footer.** Under a hairline divider: quiet neutral actions for
+   **Settings** (in-window Settings overlay), **Market Data** (Market Data section in Settings),
+   **Setup Assistant**, **Import from TradingView…**, and **Help & FAQ**. Setup stays one click
+   away without making providers the first decision.
 
-The tab bar is `kit::icon_tabs`, the same pill track as the asset picker. The page opens
-on the first of Recent, Favorites, Layouts that has something in it, and on Suggestions for someone
-with nothing. The person's pick lasts until a chart replaces the page (`EmptyPageCache::reset`).
-An empty tab says why, in a note card.
+## Caching
 
-Tiles and the search box are opaque (page colour under the card fill) so the backdrop never shows
-through them. The title is `TITLE2 + 11`, larger than the `TITLE2 + 3` page title of settings pages: it is a landing page.
-
-## Sparklines
-
-Each market tile and row shows the daily closes of its last seven calendar days (a stock's five
-sessions), green when the week ended at or above where it began, red otherwise (`kit::sparkline::paint`).
-`empty_state::show` reports the markets it drew (`EmptyStateOutput::wanted`); the page's own
-`service::discovery::trend::TrendLoader` (7 days) reads each through `service::fetch_klines` (`1d`, 8
-candles, on the provider's work-queue lane) and keeps the closes that fall in the week
-(`degenview_market_core::market::trend::closes_within`): fresh for 10 minutes, a market with no history retried
-after 5. A failed refresh keeps the week already shown. States: not read yet = faint flat line, no history = nothing,
-else the week. Only markets of the shown tab are read. Keyed by `InstrumentId::key()`; the
-provider id is `InstrumentId::api_symbol()`.
-
-## Backdrop
-
-`backdrop.rs`: a trend line over the top of the page, behind the title, in the colour of a rising market. It is a pure
-function of the clock (straight segments between hashed vertices, alternating peak and dip around a slowly drifting
-trend, so it zigzags like a price), scrolling left with the
-newest price at the right, over a faint chart grid (five horizontal lines across the strip, vertical ones every 96 pt scrolling with the line, built as vertex-coloured strips so they fade into the page), so it keeps no state and never repeats. The page starts `PAGE_TOP` (48 pt) down; the line wanders in the 122 pt under that and the page content
-starts below it; the fade fill reaches 340 pt down. The fill is a vertex-coloured mesh, the one gradient on
-this page, asked for as decoration; cards stay flat. It asks for a frame every
-33 ms for as long as the page is drawn, focused or not (a window behind another still shows it, and a frame
-every 250 ms made it crawl); the system does not draw a hidden or minimised window, so that costs nothing.
-
-Playing is not free: with a software renderer (a virtual machine, a missing graphics driver) these frames
-take several cores. A bare pause icon in the page's top right corner stops it: the picture holds
-(`backdrop::Clock`, which carries on from there when played) and asks for no frames. The choice is the
-`newTab.animationPaused` setting (`store/new_tab.rs`), shared by every blank tab, kept on this computer
-(not synced). The click applies at once; the write follows off the UI thread (`store/deferred.rs`).
-It plays by default. There is no reduced-motion setting in the app yet.
+`EmptyPageCache` (`workspace/empty_page/mod.rs`) loads recent markets and saved layouts when the
+page first draws, when the window regains focus, or when a hidden tab returns to the front
+(`EMPTY_PAGE_REVEAL_GAP`), avoiding per-frame SQLite reads. `EmptyPageCache::reset` clears the
+cache and transient query once a chart replaces the page.
 
 ## Checking it
 
-`DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib empty_state -- --ignored` writes every tab, with and without data, dark
-and light, wide and narrow. Headless pictures show fallback artwork for tickers (icons load from the network).
+`DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib empty_state::tests::gallery_of_the_page -- --ignored`
+writes dark and light, normal (`1200×760`) and narrow (`680×640`), empty and populated pictures.

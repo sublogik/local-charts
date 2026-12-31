@@ -1,19 +1,17 @@
 //! Per-user indicator templates. Opening the editor takes a snapshot. Edits are
 //! local to the editor until the user explicitly saves or applies them.
 use super::pine::presets;
+#[cfg(test)]
 use super::screener::stock_ticker;
 use super::undo::Snapshot;
-use super::{Chart, ChartColumn, ChartWorkspace, WorkspaceAction};
+use super::{Chart, ChartColumn, ChartWorkspace};
 use crate::i18n::tr;
 use crate::model::chart::ib_desk::{self, CandlePreset};
 use crate::model::pine::presets::IndicatorPresets;
 use crate::model::study_templates::{Book, Choice, Studies};
 use crate::model::{ChartSyncSettings, PersistedChart};
 use crate::store::Store;
-use crate::ui::workspace::{
-    stock_start,
-    studies::{Action, Editor, Target},
-};
+use crate::ui::workspace::studies::{Action, Editor, Target};
 use eframe::egui;
 use local_charts_market_core::{DataSource, Timeframe, lock::lock};
 use std::collections::HashSet;
@@ -31,11 +29,10 @@ pub(in crate::workspace) fn stock_candles(store: &Store) -> CandlePreset {
 
 #[derive(Default)]
 pub(super) struct Panel {
-    pub(super) start: stock_start::Start,
-    /// Only a typed launch from the stock page takes its one- or three-pane layout.
+    /// Single-day (`1D`) vs linked three-pane (`1m · 15m · 1W`) launch for a fresh stock chart.
+    pub(super) single: bool,
+    /// Only a launch from the New tab launcher takes its one- or three-pane stock layout.
     pub(super) pick_desk: bool,
-    caption: Option<String>,
-    candles: Option<CandlePreset>,
     pub(super) editor: Option<Box<Editor>>,
 }
 
@@ -136,73 +133,7 @@ impl ChartWorkspace {
         )
     }
 
-    pub(super) fn show_stock_start(&mut self, ui: &mut egui::Ui) {
-        if self.studies.caption.is_none() {
-            let store = lock(&self.store);
-            let book = read(&store).unwrap_or_default();
-            // A user-selected full chart template owns the appearance instead.
-            self.studies.candles = store
-                .default_chart_template_cached()
-                .look
-                .is_none()
-                .then(|| stock_candles(&store));
-            self.studies.caption = book
-                .name(book.choice(crate::paths::IBKR_START))
-                .map(str::to_owned);
-        }
-        let action = self.studies.start.show(
-            ui,
-            self.studies.caption.as_deref().unwrap_or(""),
-            self.studies.candles,
-            crate::service::equity_access::configured,
-        );
-        match action {
-            Some(stock_start::Action::Candles(preset)) => {
-                match lock(&self.store).set_setting(CANDLE_KEY, &preset) {
-                    Ok(()) => {
-                        self.studies.candles = Some(preset);
-                        self.studies.start.candle_error = None;
-                    }
-                    Err(error) => self.studies.start.candle_error = Some(error.to_string()),
-                }
-            }
-            Some(stock_start::Action::Templates) => self.open_study_templates(),
-            Some(stock_start::Action::Help) => self.help.open(),
-            Some(stock_start::Action::Privacy) => self.help.privacy(),
-            Some(stock_start::Action::Configure(feed)) => self
-                .error_outbox
-                .push(WorkspaceAction::OpenStockSettings(feed)),
-            Some(stock_start::Action::SecEdgar) => {
-                self.error_outbox.push(WorkspaceAction::OpenSecSettings);
-            }
-            Some(stock_start::Action::Calendar) => {
-                if self.calendar_panel.is_none() {
-                    self.toggle_calendar();
-                }
-            }
-            Some(stock_start::Action::OpenScope(scope)) => self.symbol_picker.open_on_scope(scope),
-            Some(stock_start::Action::Submit(query)) => {
-                // The start field has already handled any paste or final character.
-                // Do not feed the same characters to the modal's new TextEdit.
-                ui.input_mut(|input| {
-                    input.events.retain(|event| {
-                        !matches!(
-                            event,
-                            egui::Event::Text(_)
-                                | egui::Event::Paste(_)
-                                | egui::Event::Ime(egui::ImeEvent::Commit(_))
-                        )
-                    });
-                });
-                self.open_typed_picker(&query, true);
-            }
-            Some(stock_start::Action::Open(feed, ticker)) => {
-                self.start_stock_desk(feed, &ticker, ui.ctx())
-            }
-            None => {}
-        }
-    }
-
+    #[cfg(test)]
     fn start_stock_desk(&mut self, feed: DataSource, ticker: &str, ctx: &egui::Context) {
         let from = if ticker.contains('-') {
             DataSource::Yahoo
@@ -225,7 +156,7 @@ impl ChartWorkspace {
             return;
         }
         let (book, presets) = self.study_defaults();
-        let layout: &[(Timeframe, i64)] = if self.studies.start.single {
+        let layout: &[(Timeframe, i64)] = if self.studies.single {
             &[(Timeframe::DAY_1, 260)]
         } else {
             &ib_desk::THREE_PANES
@@ -240,10 +171,7 @@ impl ChartWorkspace {
         };
         let mut ids = vec![];
         let appearance = lock(&self.store).default_chart_template_cached();
-        let candles = self
-            .studies
-            .candles
-            .unwrap_or_else(|| stock_candles(&lock(&self.store)));
+        let candles = stock_candles(&lock(&self.store));
         for &(tf, count) in layout {
             let id = self.fresh_id();
             let mut saved = ib_desk::stock_chart(id, feed, ticker, tf, count, candles);
@@ -269,7 +197,6 @@ impl ChartWorkspace {
             .collect();
         self.focused = ids.first().copied();
         self.watchlist_pane.set_visible(false);
-        self.studies.caption = None;
         self.set_baseline();
         ctx.request_repaint();
     }
@@ -284,7 +211,7 @@ impl ChartWorkspace {
             Chart::takes_indicators,
         );
         let destinations = (!selected.choices().is_empty()).then_some(selected);
-        let tf = if self.charts.is_empty() && !self.studies.start.single {
+        let tf = if self.charts.is_empty() && !self.studies.single {
             Timeframe::MINUTE_1
         } else {
             self.timeframe()
@@ -336,7 +263,6 @@ impl ChartWorkspace {
                 match result {
                     Err(message) => editor.error = Some(message),
                     Ok(()) => {
-                        self.studies.caption = None;
                         if close {
                             self.studies.editor = None
                         } else {

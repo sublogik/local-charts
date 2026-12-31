@@ -17,6 +17,7 @@ pub enum AxisOption {
     HighLowLine,
     BidAskLine,
     AlertLines,
+    PositionEntryGuide,
     Plus,
     ScaleLeft,
     FreePan,
@@ -32,12 +33,13 @@ impl AxisOption {
         Self::IndicatorValues,
         Self::Separate,
     ];
-    pub const LINES: [Self; 5] = [
+    pub const LINES: [Self; 6] = [
         Self::PreviousCloseLine,
         Self::ExtendedPriceLine,
         Self::HighLowLine,
         Self::BidAskLine,
         Self::AlertLines,
+        Self::PositionEntryGuide,
     ];
     pub const CONTROLS: [Self; 3] = [Self::FreePan, Self::Plus, Self::ScaleLeft];
 
@@ -56,6 +58,7 @@ impl AxisOption {
             Self::HighLowLine => tr!("High and low lines"),
             Self::BidAskLine => tr!("Bid and ask lines"),
             Self::AlertLines => tr!("Alert lines"),
+            Self::PositionEntryGuide => tr!("Position entry guide"),
             Self::FreePan => tr!("Always allow free panning"),
             Self::Plus => tr!("Plus button"),
             Self::ScaleLeft => tr!("Price scale on the left"),
@@ -76,6 +79,7 @@ impl AxisOption {
             Self::HighLowLine => canvas.high_low_line,
             Self::BidAskLine => canvas.bid_ask_line,
             Self::AlertLines => canvas.alert_lines,
+            Self::PositionEntryGuide => canvas.position_entry_guide,
             Self::FreePan => canvas.always_free_pan,
             Self::Plus => canvas.axis_plus,
             Self::ScaleLeft => canvas.scale_left,
@@ -96,6 +100,7 @@ impl AxisOption {
             Self::HighLowLine => &mut canvas.high_low_line,
             Self::BidAskLine => &mut canvas.bid_ask_line,
             Self::AlertLines => &mut canvas.alert_lines,
+            Self::PositionEntryGuide => &mut canvas.position_entry_guide,
             Self::FreePan => &mut canvas.always_free_pan,
             Self::Plus => &mut canvas.axis_plus,
             Self::ScaleLeft => &mut canvas.scale_left,

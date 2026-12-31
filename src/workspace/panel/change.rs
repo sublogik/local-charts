@@ -7,9 +7,10 @@
 
 use super::{ChartWorkspace, Parcel};
 use crate::clock::now_ms;
+use crate::host::news::Saved as SavedNews;
 use crate::i18n::tr;
-use crate::model::panel::slot::{Arrangement, Content, Slot, SlotLink};
-use crate::model::panel::{Panel, PanelKind};
+use crate::model::panel::slot::{Arrangement, Content, Slot, SlotLink, SpanDirection};
+use crate::model::panel::{Panel, PanelKind, RightSlotSpan};
 use crate::model::watchlist::new_id;
 use crate::ui::panel::question::{self, Answer};
 use crate::ui::workspace::layout_prompts::NamePrompt;
@@ -50,6 +51,23 @@ pub(in crate::workspace) enum SlotChange {
         content: u64,
         /// A chart linked as its tab is: it takes a place as any chart does.
         plain: bool,
+    },
+    /// Switch any grid cell to display `kind`, preserving its displaced chart(s) and span.
+    SetPlacePanel {
+        place: u64,
+        kind: PanelKind,
+        news_saved: Option<SavedNews>,
+    },
+    /// Combine any grid cell with an adjacent cell or adjacent column.
+    ExpandPlace {
+        place: u64,
+        direction: SpanDirection,
+    },
+    /// Quick right-hand placement for a multi-row grid (top-right or both right-hand slots).
+    SetRightSlot {
+        kind: PanelKind,
+        span: RightSlotSpan,
+        news_saved: Option<SavedNews>,
     },
 }
 
@@ -141,6 +159,26 @@ impl ChartWorkspace {
             SlotChange::Receive { from, content, .. } => {
                 self.request_transfer(from, content);
             }
+            SlotChange::SetPlacePanel {
+                place,
+                kind,
+                news_saved,
+            } => {
+                self.apply_set_place_panel(place, kind, news_saved, ctx);
+                return;
+            }
+            SlotChange::ExpandPlace { place, direction } => {
+                self.apply_expand_place(place, direction, ctx);
+                return;
+            }
+            SlotChange::SetRightSlot {
+                kind,
+                span,
+                news_saved,
+            } => {
+                self.apply_set_right_slot(kind, span, news_saved, ctx);
+                return;
+            }
         }
         self.settle_slots();
         self.settle_intervals(ctx);
@@ -153,6 +191,9 @@ impl ChartWorkspace {
     pub(super) fn stack(&mut self, place: u64, content: Content) {
         let id = content.id();
         let place = self.panels.slots.place_of(place);
+        if self.slot_span_at(place).is_some() {
+            return;
+        }
         if !self.columns.iter().any(|c| c.chart_ids().contains(&place)) {
             let slot = self.fresh_id();
             self.panels.slots.slots.push(Slot::new(slot, content));
@@ -170,14 +211,31 @@ impl ChartWorkspace {
 
     /// Moves a content of this tab onto what stands at `place`.
     fn join(&mut self, content: u64, place: u64) {
-        let slots = &self.panels.slots;
-        if slots.place_of(content) == slots.place_of(place) {
+        let target_place = self.panels.slots.place_of(place);
+        if self.panels.slots.place_of(content) == target_place {
             return;
         }
+        if self.slot_span_at(target_place).is_some() {
+            return;
+        }
+        if let Some((panel, _link)) = self.detach_managed_panel(content) {
+            self.stack(target_place, Content::Panel(panel));
+            return;
+        }
+        let before = self
+            .panels
+            .slots
+            .slot_of(content)
+            .is_some_and(|slot| slot.span.is_some())
+            .then(|| self.grid_snapshot());
+        self.unwind_managed_for_chart_leave(content);
         if let Some(taken) = self.lift(content) {
-            self.stack(place, taken);
+            self.stack(target_place, taken);
             if self.chart_index(content).is_some() {
                 self.focused = Some(content);
+            }
+            if let Some(before) = before {
+                self.history.record_grid(before);
             }
         }
     }
@@ -200,10 +258,11 @@ impl ChartWorkspace {
     }
 
     /// Closes a content: a chart asks first, as its own button does, a panel goes at once.
+    /// Closing a covering panel on a managed/combined slot restores the original charts and sizes.
     pub(super) fn close_content(&mut self, content: u64) {
         if self.chart_index(content).is_some() {
             self.removing_chart = Some(content);
-        } else {
+        } else if !self.restore_if_managed_panel(content, None) {
             self.lift(content);
             self.after_leaving();
         }

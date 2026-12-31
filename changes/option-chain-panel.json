@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 9,
+    "text": {
+      "en": "Option Chain panel across Yahoo, Alpaca and Interactive Brokers opens in any grid cell, combined slot, right sidebar, detached window or New tab, with a mirrored Calls/Strike/Puts table, Expected Move, Max Pain, OI bars, customizable columns, Pause, drag-to-chart routing, and a read-only multi-leg Strategy Builder with T+0 payoff curves.",
+      "de": "Das Optionsketten-Panel für Yahoo, Alpaca und Interactive Brokers lässt sich in jedem Rasterplatz, kombinierten Slot, der rechten Seitenleiste, einem eigenen Fenster oder über Neuer Tab öffnen — mit gespiegelter Calls/Strike/Puts-Tabelle, Expected Move, Max Pain, OI-Balken, anpassbaren Spalten, Pause, Ziehen in Charts und einem schreibgeschützten Multi-Leg-Strategy-Builder mit T+0-Auszahlungskurven.",
+      "es": "El panel de Cadena de opciones para Yahoo, Alpaca e Interactive Brokers se abre en cualquier celda de la cuadrícula, espacio combinado, barra lateral derecha, ventana independiente o Nueva pestaña, con tabla simétrica Calls/Strike/Puts, Movimiento esperado, Max Pain, barras de OI, columnas personalizables, Pausa, arrastre a gráficos y un Strategy Builder de solo lectura con curvas de pago T+0.",
+      "hi": "Yahoo, Alpaca और Interactive Brokers के लिए ऑप्शन चेन पैनल किसी भी ग्रिड स्लॉट, संयुक्त स्लॉट, दाएँ साइडबार, अलग विंडो या नए टैब में खुलता है; इसमें मिरर की गई Calls/Strike/Puts तालिका, Expected Move, Max Pain, OI बार, कस्टमाइज़ करने योग्य कॉलम, Pause, चार्ट पर ड्रैग रूटिंग और T+0 पेऑफ़ कर्व के साथ रीड-ओनली मल्टी-लेग Strategy Builder शामिल है।",
+      "pl": "Panel Łańcucha opcji dla Yahoo, Alpaca i Interactive Brokers otwiera się w dowolnej komórce siatki, połączonym slocie, na prawym pasku bocznym, w osobnym oknie lub w Nowej karcie — z lustrzaną tabelą Calls/Strike/Puts, Expected Move, Max Pain, paskami OI, konfigurowalnymi kolumnami, Pauzą, przeciąganiem na wykresy i trybem analizy Strategy Builder tylko do odczytu z krzywymi wypłaty T+0.",
+      "ru": "Панель цепочки опционов для Yahoo, Alpaca и Interactive Brokers открывается в любой ячейке сетки, объединённом слоте, правой боковой панели, отдельном окне или новой вкладке — с зеркальной таблицей Calls/Strike/Puts, ожидаемым движением, Max Pain, полосами OI, настраиваемыми столбцами, паузой, перетаскиванием на графики и многоногим Strategy Builder только для чтения с кривыми доходности T+0.",
+      "zh": "适用于 Yahoo、Alpaca 和 Interactive Brokers 的期权链面板可在任意网格槽位、合并槽位、右侧边栏、独立窗口或新建标签页中打开，内置对称 Calls/Strike/Puts 表格、预期波动、最大痛点、未平仓量条、自定义列、暂停、拖拽到图表以及带 T+0 收益曲线的只读多腿策略构建器。",
+      "zh-Hant": "適用於 Yahoo、Alpaca 與 Interactive Brokers 的選擇權鏈面板可在任意網格槽位、合併槽位、右側邊欄、獨立視窗或新分頁中開啟，內建對稱 Calls/Strike/Puts 表格、預期波動、最大痛點、未平倉量條、自訂欄位、暫停、拖曳至圖表以及附帶 T+0 損益曲線的唯讀多腳策略建構器。"
+    }
+  }
+]

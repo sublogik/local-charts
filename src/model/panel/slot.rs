@@ -47,6 +47,124 @@ impl SlotLink {
     }
 }
 
+fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
+/// Direction in which a slot absorbed an adjacent grid cell or adjacent column/band.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpanDirection {
+    /// Absorbed the next cell in the same column (below in vertical grids, right in horizontal bands).
+    NextInColumn,
+    /// Absorbed the previous cell in the same column (above in vertical grids, left in horizontal bands).
+    PrevInColumn,
+    /// Absorbed the next column/band (right in vertical grids, below in horizontal bands).
+    NextColumn,
+    /// Absorbed the previous column/band (left in vertical grids, above in horizontal bands).
+    PrevColumn,
+}
+
+/// Restoration descriptor for one displaced place whose `Content`s are parked in the spanning slot.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AbsorbedPlace {
+    /// Number of consecutive `Content` entries parked in `Slot.tabs` for this place.
+    pub count: usize,
+    /// Active content index within those entries.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub active: usize,
+    /// Original link of that place.
+    #[serde(default, skip_serializing_if = "SlotLink::is_as_tab")]
+    pub link: SlotLink,
+    /// Nested reversible span of that place if it was itself managed/combined when absorbed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Box<SlotSpan>>,
+}
+
+/// One LIFO combine/span step stored on a [`Slot`] so splitting, closing, saved layouts and
+/// restarts restore every displaced chart and exact split ratio cleanly.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Absorbed {
+    pub direction: SpanDirection,
+    pub places: Vec<AbsorbedPlace>,
+    /// Row height shares of the host column immediately before this combine (empty if even).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub column_heights: Vec<u32>,
+    /// Row height shares of the absorbed column for `NextColumn`/`PrevColumn` (empty if even).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub absorbed_column_heights: Vec<u32>,
+    /// Original column id of the absorbed column for `NextColumn`/`PrevColumn` (0 if unset).
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub absorbed_column_id: u64,
+    /// Column width shares of the whole grid immediately before this combine (empty if even).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub column_widths: Vec<u32>,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
+/// Reversible replacement and/or multi-cell span state of any grid slot.
+///
+/// `Slot.tabs` layout while `span` is `Some`:
+/// - `[0 .. original_count]`: original content(s) of this slot's home cell.
+/// - `[original_count .. parked]`: parked content(s) of each frame in `absorbed` in order.
+/// - `[parked]` (only when `panel_covering == true`): the covering `Content::Panel(...)` in front.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SlotSpan {
+    pub original_count: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub original_active: usize,
+    #[serde(default, skip_serializing_if = "SlotLink::is_as_tab")]
+    pub original_link: SlotLink,
+    /// Whether the final entry in `Slot.tabs` is a panel covering the parked chart(s).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub panel_covering: bool,
+    /// Original column width shares before this cell was converted/spanned (empty if even).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_widths: Vec<u32>,
+    /// Original row height shares of this cell's column before conversion/spanning (empty if even).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_heights: Vec<u32>,
+    /// Original column count when `saved_widths` was captured (0 if not recorded).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub saved_column_count: usize,
+    /// Original row count of this cell's column when `saved_heights` was captured (0 if not recorded).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub saved_row_count: usize,
+    /// Stack of absorbed neighbor cells / columns, unwound LIFO on split or restore.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub absorbed: Vec<Absorbed>,
+}
+
+impl SlotSpan {
+    /// Total parked content entries before any covering panel.
+    pub fn parked_count(&self) -> usize {
+        self.original_count
+            + self
+                .absorbed
+                .iter()
+                .flat_map(|step| &step.places)
+                .map(|place| place.count)
+                .sum::<usize>()
+    }
+
+    pub fn is_combined(&self) -> bool {
+        !self.absorbed.is_empty()
+    }
+
+    /// Whether `tabs` still matches `parked_count() + panel_covering` (and ends with a panel when
+    /// `panel_covering` is set). Any external pruning that violates this invalidates the span.
+    pub fn is_consistent(&self, tabs: &[Content]) -> bool {
+        let expected = self.parked_count() + usize::from(self.panel_covering);
+        if expected != tabs.len() {
+            return false;
+        }
+        !self.panel_covering || matches!(tabs.last(), Some(Content::Panel(_)))
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Slot {
     pub id: u64,
@@ -55,6 +173,10 @@ pub struct Slot {
     pub active: u64,
     #[serde(default, skip_serializing_if = "SlotLink::is_as_tab")]
     pub link: SlotLink,
+    /// Present while this slot is temporarily hosting a panel over a chart and/or spanning
+    /// adjacent grid cells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<SlotSpan>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -66,6 +188,7 @@ impl Slot {
             active: content.id(),
             tabs: vec![content],
             link: SlotLink::AsTab,
+            span: None,
             rest: Map::new(),
         }
     }
@@ -99,7 +222,11 @@ impl Slot {
     /// The one chart of a slot that is nothing more than it.
     fn plain_chart(&self) -> Option<u64> {
         match self.tabs.as_slice() {
-            [Content::Chart(id)] if self.link.is_as_tab() && self.rest.is_empty() => Some(*id),
+            [Content::Chart(id)]
+                if self.link.is_as_tab() && self.span.is_none() && self.rest.is_empty() =>
+            {
+                Some(*id)
+            }
             _ => None,
         }
     }
@@ -279,6 +406,13 @@ impl Arrangement {
                 Content::Chart(id) => charts.contains(id) && seen.insert(*id),
                 Content::Panel(_) => true,
             });
+            if slot
+                .span
+                .as_ref()
+                .is_some_and(|span| !span.is_consistent(&slot.tabs))
+            {
+                slot.span = None;
+            }
             if !slot.holds(slot.active)
                 && let Some(first) = slot.tabs.first()
             {

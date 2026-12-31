@@ -88,6 +88,8 @@ pub(in crate::ui) struct Shown {
     pub edited: Option<AlertId>,
     /// The pointer is on an open pill or label, so nothing else marks its level.
     pub has_pointer: bool,
+    /// Bounding rects of open alert pills this frame, so adjacent position labels avoid them.
+    pub open_rects: Vec<Rect>,
 }
 
 /// The chart the alerts are drawn on.
@@ -588,10 +590,11 @@ fn opened(
 }
 
 /// Draws the alerts that are pinned open and nothing that answers a pointer: what a snapshot
-/// shows, and the chart while a drawing is being placed.
-pub(in crate::ui) fn paint_open(painter: &egui::Painter, chart: &Chart) {
+/// shows, and the chart while a drawing is being placed. Returns the bounding rects of painted
+/// open alert pills so adjacent position labels stay clear of them identically to live frames.
+pub(in crate::ui) fn paint_open(painter: &egui::Painter, chart: &Chart) -> Vec<Rect> {
     if chart.open.is_empty() {
-        return;
+        return Vec::new();
     }
     let all = placed(painter.ctx(), chart);
     let pinned: Vec<&Placed> = all
@@ -599,9 +602,12 @@ pub(in crate::ui) fn paint_open(painter: &egui::Painter, chart: &Chart) {
         .filter(|alert| chart.open.contains(&alert.line.id))
         .collect();
     let painter = painter.with_clip_rect(chart.rect.intersect(painter.clip_rect()));
+    let mut rects = Vec::with_capacity(pinned.len());
     for (alert, (y, label, pill, text)) in pinned.iter().zip(opened(&painter, chart, &pinned)) {
+        rects.push(pill.body);
         paint_one(&painter, chart, alert, (y, label, &pill), &text, false);
     }
+    rects
 }
 
 // MARK: The pointer
@@ -750,6 +756,7 @@ pub(in crate::ui) fn show(ui: &mut egui::Ui, chart: &Chart) -> Shown {
     order.sort_by_key(|&index| open[index].dragged || on(&parts[index]));
     for index in order {
         let (y, label, pill, text) = &places[index];
+        shown.open_rects.push(pill.body);
         paint_one(
             &painter,
             chart,

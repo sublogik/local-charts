@@ -15,6 +15,7 @@ use crate::model::chart::canvas::{
     WatermarkMode,
 };
 use crate::model::chart::kind::{LineDash, Rgba};
+use crate::model::chart::position::PositionDisplayMode;
 use crate::ui::chart::canvas::{self, CanvasStyle, Fill};
 use crate::ui::chart::card::ChartCard;
 use crate::ui::chart::settings::rows as card;
@@ -439,6 +440,7 @@ pub(super) fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas) {
 pub(super) fn decoration_rows(ui: &mut Ui, canvas: &mut ChartCanvas, labels: bool) {
     use crate::model::chart::canvas::axis::AxisOption;
     let group = if labels {
+        position_display_row(ui, &mut canvas.position_display);
         last_price_row(ui, canvas, true);
         countdown_row(ui, &mut canvas.bar_countdown);
         AxisOption::LABELS.as_slice()
@@ -452,7 +454,35 @@ pub(super) fn decoration_rows(ui: &mut Ui, canvas: &mut ChartCanvas, labels: boo
             row.on_hover_text(tr!(
                 "A dashed line across the chart at each alert's price. Off, only its triangle on the price axis shows."
             ));
+        } else if *option == AxisOption::PositionEntryGuide {
+            row.on_hover_text(tr!(
+                "A subtle horizontal line at the average entry price in Compact mode."
+            ));
         }
+    }
+}
+
+fn position_display_row(ui: &mut Ui, mode: &mut Option<PositionDisplayMode>) {
+    let current = mode.unwrap_or_default();
+    let labels: Vec<String> = PositionDisplayMode::ALL
+        .iter()
+        .map(|choice| choice.label().to_owned())
+        .collect();
+    let selected = PositionDisplayMode::ALL
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0);
+    if let Some(index) = card::card_reserving(
+        ui,
+        Icon::Tag,
+        tr!("Positions"),
+        Some(tr!(
+            "How open positions appear on this chart. Saved with the layout."
+        )),
+        170.0,
+        |ui| kit::menu_picker_fitted(ui, 150.0, &labels, selected, true),
+    ) {
+        *mode = Some(PositionDisplayMode::ALL[index]);
     }
 }
 

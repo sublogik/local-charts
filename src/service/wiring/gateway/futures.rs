@@ -71,22 +71,30 @@ impl Family {
         self.exchange.is_empty()
     }
 
-    fn request(&self, continuous: bool) -> Contract {
+    fn request(&self, continuous: bool, include_expired: bool) -> Contract {
         if continuous {
             Contract::continuous_futures(self.root.as_str())
                 .on_exchange(self.exchange.as_str())
                 .in_currency(self.currency.as_str())
                 .build()
         } else {
-            Contract::futures(self.root.as_str())
+            let mut contract = Contract::futures(self.root.as_str())
                 .on_exchange(self.exchange.as_str())
                 .in_currency(self.currency.as_str())
                 .any_month()
-                .build()
+                .build();
+            contract.include_expired = include_expired;
+            contract
         }
     }
 
-    fn listing(&self, details: ContractDetails, continuous: bool, today: u32) -> Option<Share> {
+    fn listing(
+        &self,
+        details: ContractDetails,
+        continuous: bool,
+        today: u32,
+        include_expired: bool,
+    ) -> Option<Share> {
         let c = details.contract;
         let kind = match (continuous, c.security_type.as_ref()?) {
             (true, SecurityType::ContinuousFuture) => Kind::ContinuousFuture,
@@ -133,9 +141,10 @@ impl Family {
             .and_then(|e| e.date())
             .map(|d| u32::from(d.year()) * 10000 + u32::from(d.month()) * 100 + u32::from(d.day()))
             .or(last_trading_day);
-        // include_expired is false. Also exclude stale rows the broker might
-        // still return after the last trading day or from an old front month.
+        // include_expired is false for active picker lookups. Also exclude stale rows
+        // the broker might still return after the last trading day or from an old front month.
         if !continuous
+            && !include_expired
             && (last_trading_day.is_some_and(|d| d < today)
                 || expiry.is_some_and(|d| d < today)
                 || (expiry.is_none() && month.is_some_and(|m| m < today / 100)))
@@ -183,10 +192,12 @@ struct Entry {
 }
 
 /// The search lane serializes lookups on this connection. Keep the two
-/// products separate so a failed continuous request never hides dated months.
+/// products separate so a failed continuous request never hides dated months,
+/// and keep expired-inclusive chains separate from active-only picker searches.
 pub(super) struct Cache {
     pool: Budget,
     entries: HashMap<(Family, bool), Entry>,
+    expired: HashMap<Family, Entry>,
 }
 
 impl Default for Cache {
@@ -194,6 +205,7 @@ impl Default for Cache {
         Self {
             pool: memory().clone(),
             entries: HashMap::new(),
+            expired: HashMap::new(),
         }
     }
 }
@@ -212,6 +224,71 @@ impl Cache {
         }
         found.sort_by(|a, b| (&a.exchange, &a.currency).cmp(&(&b.exchange, &b.currency)));
         found
+    }
+
+    pub(super) fn dated_with_expired(
+        &mut self,
+        gateway: &TwsGateway,
+        family: &Family,
+    ) -> Result<Vec<Share>, Error> {
+        let now_ms = (gateway.patience.now_ms)();
+        let (y, m, d) = civil_from_days(session::local_day(now_ms));
+        let day = (y * 10000 + m * 100 + d) as u32;
+        let now = Instant::now();
+        if let Some(held) = self
+            .expired
+            .get(family)
+            .filter(|held| held.day == day && now.saturating_duration_since(held.at) < FRESH)
+            .and_then(|held| held.rows.get())
+        {
+            return Ok((*held).clone());
+        }
+        let details = gateway.call(|client| {
+            client
+                .contract_details(&family.request(false, true))
+                .fetch()
+        })?;
+        let mut ids = HashSet::new();
+        let mut rows: Vec<_> = details
+            .into_iter()
+            .filter_map(|detail| family.listing(detail, false, day, true))
+            .filter(|share| ids.insert(share.con_id))
+            .collect();
+        rows.sort_by_key(|share| {
+            let expiry = share
+                .future
+                .as_ref()
+                .and_then(|f| f.expiry.or_else(|| f.month.map(|m| m * 100 + 31)));
+            (expiry.unwrap_or(u32::MAX), share.con_id)
+        });
+        if !rows.is_empty() {
+            if self.expired.len() >= MAX_FAMILIES
+                && !self.expired.contains_key(family)
+                && let Some(old) = self
+                    .expired
+                    .iter()
+                    .filter(|(_, e)| !e.rows.is_pinned())
+                    .min_by_key(|(_, e)| (e.rows.is_resident(), e.at))
+                    .map(|(k, _)| k.clone())
+            {
+                self.expired.remove(&old);
+            }
+            let arc = Arc::new(rows.clone());
+            let bytes = size_of::<(Family, Entry)>()
+                + family.root.capacity()
+                + family.exchange.capacity()
+                + family.currency.capacity();
+            let held = keep_rows(&self.pool, bytes, arc);
+            self.expired.insert(
+                family.clone(),
+                Entry {
+                    at: now,
+                    day,
+                    rows: held,
+                },
+            );
+        }
+        Ok(rows)
     }
 
     pub(super) fn family(
@@ -255,10 +332,10 @@ impl Cache {
                 held
             } else {
                 let mut ids = HashSet::new();
-                let mut rows: Vec<_> = match fetch(&family.request(continuous)) {
+                let mut rows: Vec<_> = match fetch(&family.request(continuous, false)) {
                     Ok(details) => details
                         .into_iter()
-                        .filter_map(|d| family.listing(d, continuous, day))
+                        .filter_map(|d| family.listing(d, continuous, day, false))
                         .filter(|s| ids.insert(s.con_id))
                         .collect(),
                     Err(error) => {
@@ -350,7 +427,7 @@ mod tests {
         continuous: bool,
     ) -> ContractDetails {
         let family = Family::from(future_query(root).unwrap());
-        let mut contract = family.request(continuous);
+        let mut contract = family.request(continuous, false);
         contract.contract_id = id;
         contract.local_symbol = ticker.to_owned();
         contract.last_trade_date_or_contract_month = expiry.parse().ok();
@@ -370,7 +447,7 @@ mod tests {
         let root = ibkr_listing::dated_root(text).unwrap();
         assert_eq!(root, "FDXS");
         let family = Family::new(root, "EUREX", "EUR");
-        let mut broker = family.request(false);
+        let mut broker = family.request(false, false);
         assert_eq!(Family::from_listing(&broker, root), Some(family.clone()));
         assert_eq!(Family::from_listing(&broker, "DAX"), None);
         broker.security_type = Some(SecurityType::Stock);

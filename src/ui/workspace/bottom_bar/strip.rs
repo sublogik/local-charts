@@ -600,6 +600,25 @@ fn cells<'a>(b: &Block, data: &'a Snapshot, small: bool, at: usize) -> Vec<Cell<
             } else if f.session.offered.is_empty() {
                 cell = Cell::new(tr!("Events")).icon(Icon::Calendar);
             }
+            let mut tags = Vec::new();
+            if let Some(adj) = f.continuous_adjustment
+                && adj.is_back_adjusted()
+            {
+                tags.push(crate::model::labels::continuous_adjustment_tag(adj));
+            }
+            if let Some(basis) = f.close_basis
+                && basis.is_settlement()
+            {
+                tags.push(crate::model::labels::close_basis_tag(basis));
+            }
+            if !tags.is_empty() {
+                let badge = tags.join(" · ");
+                if cell.detail.is_empty() {
+                    cell.detail = badge;
+                } else {
+                    cell.detail = format!("{badge} · {}", cell.detail);
+                }
+            }
             cell
         }
         Replay => Cell::new(name(Replay)).icon(Icon::PlayCircle).detail(

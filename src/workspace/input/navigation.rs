@@ -70,6 +70,10 @@ impl ChartWorkspace {
         }
         if once(DATA_WINDOW) {
             self.data_window = !self.data_window;
+            if self.data_window {
+                self.reclaim_panels
+                    .push(crate::workspace::ReclaimPanel::DataWindow);
+            }
             return true;
         }
         if once(GO_TO_DATE) {

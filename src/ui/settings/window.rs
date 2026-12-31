@@ -28,10 +28,14 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use local_charts_market_core::Listing;
 
 pub const SIDEBAR_WIDTH: f32 = 224.0;
-/// The Settings window: the sidebar and a 616-point page.
+/// The Settings overlay: the sidebar and a 616-point page.
 pub const WINDOW_SIZE: Vec2 = Vec2::new(840.0, 660.0);
 /// Navigation shares the page area and keeps search visible at this size.
+#[cfg(test)]
 pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 400.0);
+const OVERLAY_MARGIN: f32 = 32.0;
+const OVERLAY_MIN: f32 = 240.0;
+const OVERLAY_RADIUS: u8 = 12;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum SettingsSection {
@@ -253,6 +257,8 @@ pub struct SettingsState {
     pub(super) search: search::Search,
     /// The page on screen in the last frame, if the window was open.
     pub(crate) drawn: Option<SettingsSection>,
+    /// True for one frame after dismissal so the active page can flush autosave in `kit::last_look`.
+    pub(crate) closing: bool,
     pub shortcuts: super::shortcuts::State,
     pub webhooks: WebhookSettingsState,
     pub market_data: market_data::MarketDataState,
@@ -473,15 +479,16 @@ pub(in crate::ui) fn status_message_height(ui: &egui::Ui, text: &str, width: f32
         .max(STATUS_ICON)
 }
 
-pub fn show(
-    ui: &mut egui::Ui,
+/// Draws Settings as an in-window modal overlay over the owning tab window.
+/// Returns the actions emitted this frame and whether the overlay finished closing.
+pub fn show_overlay(
+    ctx: &egui::Context,
     state: &mut SettingsState,
     forms: &mut KeyForms,
     input: &SettingsInput,
     form_inputs: &FormInputs,
-) -> Vec<SettingsAction> {
-    let mut actions = Vec::new();
-    settings_frame(ui, state, |page, section, state| {
+) -> (Vec<SettingsAction>, bool) {
+    show_overlay_with(ctx, state, |page, section, state, actions| {
         draw_page(
             page,
             section,
@@ -489,29 +496,149 @@ pub fn show(
             forms,
             input,
             form_inputs,
-            &mut actions,
+            actions,
         );
-    });
-    ask_to_restart(ui.ctx(), state, &mut actions);
-    actions
+    })
 }
 
-/// The navigation uses its own scroll area. At small widths the same list can take
-/// the place of the page, leaving the entire width available for editing forms.
+fn show_overlay_with(
+    ctx: &egui::Context,
+    state: &mut SettingsState,
+    mut draw_section: impl FnMut(&mut egui::Ui, SettingsSection, &mut SettingsState, &mut Vec<SettingsAction>),
+) -> (Vec<SettingsAction>, bool) {
+    let id = egui::Id::unique("settings-overlay");
+    let modal_id = kit::sheet::window_id(ctx, id);
+    let leaving = std::mem::take(&mut state.closing);
+
+    let screen = ctx.content_rect().size();
+    let min = Vec2::splat(OVERLAY_MIN).min(screen);
+    let size = (screen - Vec2::splat(OVERLAY_MARGIN)).clamp(min, WINDOW_SIZE);
+    let inner = (size - Vec2::splat(2.0)).max(Vec2::splat(1.0));
+
+    let escape = kit::sheet::Escape::before(ctx, id);
+    let capturing_before = state.shortcuts.capturing();
+    let menu_before = kit::popover::is_open(ctx) || kit::focus::any_menu_open(ctx);
+
+    let mut actions = Vec::new();
+    let mut draw = || {
+        egui::Modal::new(modal_id)
+            .backdrop_color(Color32::from_black_alpha(110))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::floating())
+                    .corner_radius(f32::from(OVERLAY_RADIUS))
+                    .stroke(Stroke::new(1.0, theme::ink(22)))
+                    .inner_margin(egui::Margin::same(1))
+                    .shadow(egui::Shadow {
+                        offset: [0, 12],
+                        blur: 40,
+                        spread: 0,
+                        color: Color32::from_black_alpha(130),
+                    }),
+            )
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(inner, Sense::hover());
+                kit::sheet::per_window(ui, |ui| {
+                    let mut body = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                    settings_frame_in(&mut body, rect, state, true, |page, section, state| {
+                        draw_section(page, section, state, &mut actions);
+                    })
+                })
+            })
+    };
+
+    let shown = if leaving {
+        kit::last_look(ctx, draw)
+    } else {
+        draw()
+    };
+    if leaving {
+        return (actions, true);
+    }
+
+    ask_to_restart(ctx, state, &mut actions);
+
+    let close_clicked = shown.inner && shown.is_top_modal;
+    let escaped = escape.pressed(ctx, &shown) && !capturing_before;
+    let backdrop = shown.is_top_modal
+        && !capturing_before
+        && !menu_before
+        && !shown.any_popup_open
+        && shown.backdrop_response.clicked();
+
+    if close_clicked || escaped || backdrop {
+        state.closing = true;
+        ctx.request_repaint();
+    }
+    (actions, false)
+}
+
+#[cfg(test)]
 fn settings_frame(
     ui: &mut egui::Ui,
     state: &mut SettingsState,
     draw: impl FnOnce(&mut egui::Ui, SettingsSection, &mut SettingsState),
 ) {
+    settings_frame_in(ui, ui.ctx().content_rect(), state, false, draw);
+}
+
+/// The navigation uses its own scroll area. At small widths the same list can take
+/// the place of the page, leaving the entire width available for editing forms.
+fn settings_frame_in(
+    ui: &mut egui::Ui,
+    full: Rect,
+    state: &mut SettingsState,
+    overlay: bool,
+    draw: impl FnOnce(&mut egui::Ui, SettingsSection, &mut SettingsState),
+) -> bool {
     let input_section = state.section;
-    let full = ui.ctx().content_rect();
-    ui.painter().rect_filled(full, 0., kit::window());
-    let content = if full.width() < SIDEBAR_WIDTH + 504. {
+    let inner_radius = OVERLAY_RADIUS.saturating_sub(1);
+    if !overlay {
+        ui.painter().rect_filled(full, 0., theme::floating());
+    }
+    let mut close_clicked = false;
+    let compact = full.width() < SIDEBAR_WIDTH + 504.;
+    let mut content = if compact {
         let header = full.with_max_y(full.top() + 48.);
-        ui.painter().rect_filled(header, 0., theme::background());
+        let rounding = if overlay {
+            egui::CornerRadius {
+                nw: inner_radius,
+                ne: inner_radius,
+                sw: 0,
+                se: 0,
+            }
+        } else {
+            egui::CornerRadius::ZERO
+        };
+        ui.painter()
+            .rect_filled(header, rounding, theme::background());
+        let bar_rect = header.shrink2(egui::vec2(12., 4.));
+        let left_rect = if overlay {
+            let close_rect = Rect::from_min_max(
+                Pos2::new(bar_rect.right() - 26., bar_rect.top()),
+                bar_rect.max,
+            );
+            let mut close_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(close_rect)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            close_clicked = icons::button(
+                &mut close_ui,
+                Icon::Xmark,
+                26.,
+                theme::text_secondary(),
+                tr!("Close"),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked();
+            bar_rect.with_max_x((bar_rect.right() - 34.).max(bar_rect.left()))
+        } else {
+            bar_rect
+        };
         let mut bar = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(header.shrink2(egui::vec2(12., 4.)))
+                .max_rect(left_rect)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         if icons::button(
@@ -536,7 +663,18 @@ fn settings_frame(
     } else {
         state.search.menu = false;
         let rail = full.with_max_x(full.left() + SIDEBAR_WIDTH);
-        ui.painter().rect_filled(rail, 0., theme::background());
+        let rounding = if overlay {
+            egui::CornerRadius {
+                nw: inner_radius,
+                sw: inner_radius,
+                ne: 0,
+                se: 0,
+            }
+        } else {
+            egui::CornerRadius::ZERO
+        };
+        ui.painter()
+            .rect_filled(rail, rounding, theme::background());
         ui.painter().vline(
             rail.right(),
             full.y_range(),
@@ -547,6 +685,25 @@ fn settings_frame(
         full.with_min_x(rail.right() + 1.)
     };
 
+    if overlay && !compact {
+        let strip = content.with_max_y(content.top() + 36.);
+        let mut close_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(strip.shrink2(egui::vec2(10., 5.)))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        close_clicked = icons::button(
+            &mut close_ui,
+            Icon::Xmark,
+            26.,
+            theme::text_secondary(),
+            tr!("Close"),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked();
+        content = content.with_min_y(strip.bottom());
+    }
+
     // Search, the compact menu, and direct links all leave through the same autosave
     // path. A field can still flush its draft before its widgets disappear.
     let to = (!state.search.active() && !state.search.menu).then_some(state.section);
@@ -556,7 +713,7 @@ fn settings_frame(
     if from.is_none() && to.is_some_and(|section| section != input_section) {
         ui.ctx().request_discard("settings destination changed");
         ui.ctx().request_repaint();
-        return;
+        return close_clicked;
     }
     let mut builder = egui::UiBuilder::new().max_rect(content);
     if to.is_some()
@@ -570,7 +727,7 @@ fn settings_frame(
     let ctx = ui.ctx().clone();
     if from.is_none() && to.is_none() {
         if state.search.menu {
-            navigation(&mut page, state);
+            navigation(&mut page, state, theme::floating());
         } else {
             search::results(&mut page, state);
         }
@@ -578,6 +735,7 @@ fn settings_frame(
         turn_page(&ctx, from, to, |section| draw(&mut page, section, state));
     }
     state.drawn = to;
+    close_clicked
 }
 
 /// Give the outgoing page exactly one final draw, including when search replaces it.
@@ -958,10 +1116,10 @@ fn sidebar(ui: &mut egui::Ui, state: &mut SettingsState) {
         .show(ui, |ui| {
             search::field(ui, state);
         });
-    navigation(ui, state);
+    navigation(ui, state, theme::background());
 }
 
-fn navigation(ui: &mut egui::Ui, state: &mut SettingsState) {
+fn navigation(ui: &mut egui::Ui, state: &mut SettingsState, fade: Color32) {
     kit::scroll::keep_bars_visible(ui);
     ui.spacing_mut().item_spacing.y = 0.;
     let scroll = egui::ScrollArea::vertical()
@@ -1018,7 +1176,7 @@ fn navigation(ui: &mut egui::Ui, state: &mut SettingsState) {
                     }
                 });
         });
-    kit::scroll::fade_page(ui, &scroll, theme::background());
+    kit::scroll::fade_page(ui, &scroll, fade);
 }
 
 fn nav_row(ui: &mut egui::Ui, section: SettingsSection, selected: bool) -> bool {
@@ -1127,7 +1285,7 @@ pub(super) fn page_contents(ui: &mut egui::Ui, key: &str, body: impl FnOnce(&mut
                 ui.add_space(inset);
             });
         });
-    kit::scroll::fade_page(&page, &scroll, kit::window());
+    kit::scroll::fade_page(&page, &scroll, theme::floating());
 }
 
 pub(in crate::ui) fn page_header(ui: &mut egui::Ui, section: SettingsSection, subtitle: &str) {
@@ -2197,5 +2355,239 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn overlay_closes_via_close_button_in_wide_and_narrow_windows() {
+        use crate::ui::render_tests::Clicker;
+        use std::cell::Cell;
+        for size in [Vec2::new(1280.0, 800.0), Vec2::new(460.0, 680.0)] {
+            let mut state = SettingsState::default();
+            let closed = Cell::new(false);
+            let mut clicker = Clicker::new(size);
+            let mut frame = |ui: &mut egui::Ui| {
+                let (_, done) = show_overlay_with(ui.ctx(), &mut state, |page, section, _, _| {
+                    page_shell(page, section, "Subtitle", |_| {});
+                });
+                if done {
+                    closed.set(true);
+                }
+            };
+            // Let DPI scale and modal layout settle before clicking.
+            for _ in 0..3 {
+                clicker.frame(vec![], &mut frame);
+            }
+            assert!(!closed.get(), "overlay starts open at {size:?}");
+            clicker.click("Close", &mut frame);
+            clicker.frame(vec![], &mut frame);
+            assert!(
+                closed.get(),
+                "clicking Close dismisses Settings overlay at {size:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn overlay_flushes_autosave_secret_before_closing() {
+        use crate::ui::render_tests::Clicker;
+        use std::cell::Cell;
+        let mut state = SettingsState::default();
+        let mut autosave = kit::Autosave::typed_secret();
+        let flushed = Cell::new(false);
+        let closed = Cell::new(false);
+        let mut clicker = Clicker::new(Vec2::new(1280.0, 800.0));
+        let mut frame = |ui: &mut egui::Ui| {
+            if closed.get() {
+                return;
+            }
+            let (_, done) = show_overlay_with(ui.ctx(), &mut state, |page, section, _, _| {
+                page_shell(page, section, "Subtitle", |ui| {
+                    if autosave.due(ui.ctx()) {
+                        flushed.set(true);
+                    }
+                });
+            });
+            if done {
+                assert!(
+                    flushed.get(),
+                    "autosave must flush during the kit::last_look leaving frame"
+                );
+                closed.set(true);
+            }
+        };
+        for _ in 0..3 {
+            clicker.frame(vec![], &mut frame);
+        }
+        assert!(!flushed.get() && !closed.get());
+        clicker.click("Close", &mut frame);
+        clicker.frame(vec![], &mut frame);
+        assert!(flushed.get(), "closing Settings flushes pending secret edits");
+        assert!(closed.get());
+    }
+
+    #[test]
+    fn overlay_escape_dismisses_in_layers_before_closing_settings() {
+        use crate::ui::render_tests::Clicker;
+        let mut state = SettingsState::default();
+        state.section = SettingsSection::Shortcuts;
+        state.shortcuts.start_reset_prompt();
+        let mut closed = false;
+        let mut clicker = Clicker::new(Vec2::new(1280.0, 800.0));
+        let run = |clicker: &mut Clicker,
+                   state: &mut SettingsState,
+                   closed: &mut bool,
+                   events: Vec<egui::Event>| {
+            clicker.frame(events, &mut |ui| {
+                if *closed {
+                    return;
+                }
+                let (_, done) = show_overlay_with(ui.ctx(), state, |page, section, state, out| {
+                    if section == SettingsSection::Shortcuts {
+                        super::super::shortcuts::page(page, &mut state.shortcuts, out);
+                    } else {
+                        page_shell(page, section, "Subtitle", |_| {});
+                    }
+                });
+                *closed |= done;
+            });
+        };
+        let press_esc = |clicker: &mut Clicker, state: &mut SettingsState, closed: &mut bool| {
+            clicker.press_key(egui::Key::Escape, &mut |ui| {
+                if *closed {
+                    return;
+                }
+                let (_, done) = show_overlay_with(ui.ctx(), state, |page, section, state, out| {
+                    if section == SettingsSection::Shortcuts {
+                        super::super::shortcuts::page(page, &mut state.shortcuts, out);
+                    } else {
+                        page_shell(page, section, "Subtitle", |_| {});
+                    }
+                });
+                *closed |= done;
+            });
+        };
+
+        for _ in 0..3 {
+            run(&mut clicker, &mut state, &mut closed, vec![]);
+        }
+        // Layer 1: shortcut capture consumes Esc and keeps Settings open.
+        assert!(state.shortcuts.capturing());
+        press_esc(&mut clicker, &mut state, &mut closed);
+        assert!(!state.shortcuts.capturing());
+        assert!(!closed, "Esc during shortcut capture must not close Settings");
+
+        // Layer 2: active search consumes Esc and keeps Settings open.
+        state.search.set_query("Appearance");
+        run(&mut clicker, &mut state, &mut closed, vec![]);
+        assert!(state.search.active());
+        press_esc(&mut clicker, &mut state, &mut closed);
+        assert!(!state.search.active());
+        assert!(!closed, "Esc while search is active must not close Settings");
+
+        // Layer 3: sub-modal (restart prompt) consumes Esc and keeps Settings open.
+        state.restart_prompt = true;
+        run(&mut clicker, &mut state, &mut closed, vec![]);
+        run(&mut clicker, &mut state, &mut closed, vec![]);
+        press_esc(&mut clicker, &mut state, &mut closed);
+        assert!(!state.restart_prompt);
+        assert!(!closed, "Esc on a sub-modal must not close Settings");
+
+        // Layer 4: with nothing else on top, Esc closes Settings after its flush frame.
+        press_esc(&mut clicker, &mut state, &mut closed);
+        run(&mut clicker, &mut state, &mut closed, vec![]);
+        assert!(closed, "Esc now closes Settings itself");
+    }
+
+    #[test]
+    fn overlay_backdrop_click_waits_for_sub_modals_and_popups() {
+        use crate::ui::render_tests::Clicker;
+        let mut state = SettingsState::default();
+        let mut closed = false;
+        let mut clicker = Clicker::new(Vec2::new(1280.0, 800.0));
+        let draw_step = |ui: &mut egui::Ui, state: &mut SettingsState, closed: &mut bool| {
+            if *closed {
+                return;
+            }
+            let (_, done) = show_overlay_with(ui.ctx(), state, |page, section, _, _| {
+                page_shell(page, section, "Subtitle", |ui| {
+                    let trigger = ui.button("Menu");
+                    let popup = egui::Popup::menu(&trigger)
+                        .open_memory(trigger.clicked().then_some(egui::SetOpenCommand::Toggle));
+                    let _ = kit::show_popup(&trigger, popup, |ui| {
+                        ui.label("Choice");
+                    });
+                });
+            });
+            *closed |= done;
+        };
+
+        for _ in 0..3 {
+            clicker.frame(vec![], &mut |ui| draw_step(ui, &mut state, &mut closed));
+        }
+
+        // Sub-modal on top: backdrop click must not dismiss Settings.
+        state.restart_prompt = true;
+        clicker.frame(vec![], &mut |ui| draw_step(ui, &mut state, &mut closed));
+        clicker.frame(vec![], &mut |ui| draw_step(ui, &mut state, &mut closed));
+        clicker.click_at(Pos2::new(8.0, 8.0), &mut |ui| {
+            draw_step(ui, &mut state, &mut closed);
+        });
+        assert!(
+            !closed,
+            "backdrop click under a sub-modal must not close Settings"
+        );
+        state.restart_prompt = false;
+        clicker.frame(vec![], &mut |ui| draw_step(ui, &mut state, &mut closed));
+
+        // Open popup inside Settings: backdrop click closes the popup, not Settings.
+        clicker.click("Menu", &mut |ui| draw_step(ui, &mut state, &mut closed));
+        clicker.click_at(Pos2::new(8.0, 8.0), &mut |ui| {
+            draw_step(ui, &mut state, &mut closed);
+        });
+        assert!(
+            !closed,
+            "backdrop click while a popup is open must not close Settings"
+        );
+
+        // Now Settings is the sole top modal with no popup: backdrop click closes it.
+        clicker.click_at(Pos2::new(8.0, 8.0), &mut |ui| {
+            draw_step(ui, &mut state, &mut closed);
+        });
+        clicker.frame(vec![], &mut |ui| draw_step(ui, &mut state, &mut closed));
+        assert!(
+            closed,
+            "backdrop click closes Settings when nothing sits above it"
+        );
+    }
+
+    #[test]
+    fn overlay_reopening_after_interrupted_close_does_not_auto_close() {
+        use crate::ui::render_tests::Clicker;
+        let mut state = SettingsState::default();
+        let mut clicker = Clicker::new(Vec2::new(1280.0, 800.0));
+        let draw = |ui: &mut egui::Ui, state: &mut SettingsState| {
+            show_overlay_with(ui.ctx(), state, |page, section, _, _| {
+                page_shell(page, section, "Subtitle", |_| {});
+            })
+            .1
+        };
+        let mut closed = false;
+        for _ in 0..3 {
+            clicker.frame(vec![], &mut |ui| {
+                closed |= draw(ui, &mut state);
+            });
+        }
+        assert!(!closed);
+        // Simulate starting a close on Window A, then reopening/moving before the next frame.
+        state.closing = true;
+        state.open_section(SettingsSection::Webhooks);
+        assert!(!state.closing, "opening a section clears any pending close");
+        clicker.frame(vec![], &mut |ui| {
+            closed |= draw(ui, &mut state);
+        });
+        assert!(
+            !closed,
+            "reopened Settings must stay open instead of closing on frame 1"
+        );
     }
 }

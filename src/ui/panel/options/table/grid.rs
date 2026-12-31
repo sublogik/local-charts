@@ -1,7 +1,8 @@
 use super::*;
 
 pub(in crate::ui::panel::options) fn timed(s: &Snapshot) -> bool {
-    !matches!(s.state, State::Asleep | State::Lost(_))
+    s.mode == PanelMode::Broker
+        && !matches!(s.state, State::Asleep | State::Lost(_))
         && (s.lines.rotating_since_ms.is_some() || !s.lines.streaming() && !s.quotes.is_empty())
 }
 
@@ -102,10 +103,29 @@ impl Grid {
         Self { strike, columns }
     }
 
-    pub(super) fn header(&self, ui: &mut Ui, area: Rect, wings: Option<Rect>) {
+    pub(super) fn header(
+        &self,
+        ui: &mut Ui,
+        area: Rect,
+        wings: Option<Rect>,
+        atm_iv_label: Option<&str>,
+    ) {
         if let Some(bar) = wings {
             let (left, right) = bar.split_left_right_at_x(self.strike.center().x);
-            for (rect, side) in [(left, Right::Call), (right, Right::Put)] {
+            let center_w = if atm_iv_label.is_some() {
+                self.strike.width().max(118.)
+            } else {
+                0.
+            };
+            let call_rect = Rect::from_min_max(
+                left.min,
+                pos2((self.strike.center().x - center_w * 0.5).max(left.left()), left.bottom()),
+            );
+            let put_rect = Rect::from_min_max(
+                pos2((self.strike.center().x + center_w * 0.5).min(right.right()), right.top()),
+                right.max,
+            );
+            for (rect, side) in [(call_rect, Right::Call), (put_rect, Right::Put)] {
                 label(
                     ui,
                     rect,
@@ -113,6 +133,20 @@ impl Grid {
                     Align::Center,
                     size::SUBHEADLINE,
                     theme::text_primary(),
+                );
+            }
+            if let Some(iv_text) = atm_iv_label {
+                let center_rect = Rect::from_center_size(
+                    pos2(self.strike.center().x, bar.center().y),
+                    vec2(center_w, bar.height()),
+                );
+                label(
+                    ui,
+                    center_rect,
+                    iv_text,
+                    Align::Center,
+                    size::CAPTION,
+                    theme::text_secondary(),
                 );
             }
         }
@@ -156,6 +190,11 @@ impl Grid {
                 Column::Theta => "Θ",
                 Column::Gamma => "Γ",
                 Column::Vega => "ν",
+                Column::Mid => tr_c!("option chain column", "Mid"),
+                Column::Spread => "Spr",
+                Column::VolOi => "V/OI",
+                Column::Intrinsic => "Intr",
+                Column::Pop => "PoP",
                 _ => text,
             };
             let natural = kit::galley(
@@ -191,6 +230,18 @@ impl Grid {
                     }
                     Column::Vega => {
                         ui.label(tr!("Per percentage point of volatility"));
+                    }
+                    Column::Spread => {
+                        ui.label(tr!("Ask minus bid"));
+                    }
+                    Column::VolOi => {
+                        ui.label(tr!("Volume divided by open interest"));
+                    }
+                    Column::Intrinsic => {
+                        ui.label(tr!("In-the-money intrinsic value"));
+                    }
+                    Column::Pop => {
+                        ui.label(tr!("Estimated OTM probability (1 − |Delta|)"));
                     }
                     _ => {}
                 }

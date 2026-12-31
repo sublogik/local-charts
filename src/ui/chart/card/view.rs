@@ -318,6 +318,13 @@ impl ChartCard {
         self.beside_others = beside_others;
     }
 
+    pub fn set_slot_menu(
+        &mut self,
+        menu: Option<(bool, Vec<crate::model::panel::slot::SpanDirection>)>,
+    ) {
+        self.slot_menu = menu;
+    }
+
     /// Tells the card how much of the plot's top the header covers (zero when there is none). The
     /// plot reaches the card's top edge; the price scale starts below the header.
     pub fn set_top_inset(&mut self, inset: f32) {

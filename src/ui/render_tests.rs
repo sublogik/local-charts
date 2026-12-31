@@ -452,6 +452,22 @@ impl Clicker {
         )
     }
 
+    /// Where the rightmost widget a screen reader calls `name` is (for right-rail buttons whose
+    /// label also appears in the bottom status bar or toolbar).
+    pub(crate) fn rightmost_rect_of(&self, name: &str) -> egui::Rect {
+        let bounds = self
+            .nodes
+            .find_all(name)
+            .into_iter()
+            .filter_map(|node| node.bounds())
+            .max_by(|a, b| a.x0.total_cmp(&b.x0))
+            .unwrap_or_else(|| panic!("nothing named {name:?} on screen"));
+        egui::Rect::from_min_max(
+            egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+            egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+        )
+    }
+
     /// Whether a screen reader is told that `name` is chosen; `None` when it is told neither.
     pub(crate) fn chosen(&self, name: &str) -> Option<bool> {
         let node = self.nodes.find(name);

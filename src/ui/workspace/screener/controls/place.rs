@@ -3,7 +3,7 @@
 use super::*;
 use crate::model::screener::place::{Destination, Fit, Place, Target};
 use crate::model::tab::choice::Choice;
-use crate::ui::kit::bar::{self, Button, Glyph, Item};
+use crate::ui::kit::bar::{self, Button, Item};
 use crate::ui::kit::outline;
 use eframe::egui::RectAlign;
 
@@ -30,7 +30,7 @@ pub struct Spot<'a> {
 
 impl Spot<'_> {
     /// It says itself where it goes: a panel leaves that to its slot.
-    fn moves(&self) -> bool {
+    pub(super) fn moves(&self) -> bool {
         self.place == Place::Docked && !self.in_panel
     }
 
@@ -60,7 +60,7 @@ impl Spot<'_> {
 /// Below this the header keeps only what a narrow dock has room for.
 pub(in crate::ui::workspace::screener) const NARROW: f32 = 560.0;
 /// Below this the header of a dock leaves the choice of beside or over to its menu.
-const FIT_SWITCH: f32 = 400.0;
+const FIT_SWITCH: f32 = 460.0;
 /// Below this the bar of its own tab says which chart tab its rows open in by name alone.
 const BAR_PHRASE: f32 = 640.0;
 
@@ -73,7 +73,6 @@ enum Ask {
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
     Target,
-    Dock,
 }
 
 /// A window with a panel at its right: apart from the charts, or lying over them.
@@ -88,14 +87,13 @@ fn dock_glyph(painter: &egui::Painter, r: Rect, fit: Fit, ink: Color32) {
     painter.vline(frame.left() + frame.width() * 0.58, frame.y_range(), line);
 }
 
-/// The chart tabs of a menu, this window's first. `last_used` offers whichever was used last.
+/// The chart tabs of the "Rows open in" menu, this window's first, with "Last used chart" at top.
 fn tab_menu(
     ui: &Ui,
     response: &Response,
     align: RectAlign,
     tabs: &[Choice],
     current: Option<Target>,
-    last_used: bool,
 ) -> Option<Target> {
     let newest = tr!("Last used chart");
     let create = tr!("New chart tab");
@@ -124,11 +122,9 @@ fn tab_menu(
                 ui.close();
             }
         };
-        if last_used {
-            row(ui, newest, "", Target::LastUsed);
-            if !tabs.is_empty() {
-                kit::menu_separator(ui);
-            }
+        row(ui, newest, "", Target::LastUsed);
+        if !tabs.is_empty() {
+            kit::menu_separator(ui);
         }
         ui.scope(|ui| {
             kit::scroll::keep_bars_visible(ui);
@@ -205,45 +201,26 @@ pub(in crate::ui::workspace::screener) fn bar(ui: &mut Ui, spot: &Spot) -> Optio
         .enabled(!spot.alone)
         .on_click(Ask::Move(Destination::Window))
     };
-    let mut dock = Button::new(
-        "to-dock",
-        tr!("Dock the screener at the right of a chart tab"),
-    )
-    .label(tr!("Open in chart tab"));
-    dock.glyph = Some(Glyph::Custom(std::sync::Arc::new(|painter, rect, ink| {
-        dock_glyph(painter, rect, Fit::Beside, ink);
-    })));
-    dock = match spot.tabs {
-        [] => dock.on_click(Ask::Move(Destination::Dock(None))),
-        [only] => dock.on_click(Ask::Move(Destination::Dock(Some(only.id)))),
-        _ => dock.with_menu(Menu::Dock).chevron(),
-    };
+    let dock = Button::new("to-dock", tr!("Dock in sidebar"))
+        .icon(Icon::Pin)
+        .label(tr!("Dock in sidebar"))
+        .on_click(Ask::Move(Destination::Dock(None)));
     let asked = bar::show(
         ui,
         &[Item::Button(target)],
         &[Item::Button(window), Item::Button(dock)],
-        |ui, menu, response, asked| {
-            let current = match menu {
-                Menu::Target => Some(connected.map_or(Target::LastUsed, |tab| Target::Tab(tab.id))),
-                Menu::Dock => None,
-            };
-            let align = match menu {
-                Menu::Target => RectAlign::BOTTOM_START,
-                Menu::Dock => RectAlign::BOTTOM_END,
-            };
-            if let Some(target) = tab_menu(
-                ui,
-                response,
-                align,
-                spot.tabs,
-                current,
-                menu == Menu::Target,
-            ) {
-                asked.push(match (menu, target) {
-                    (Menu::Target, target) => Ask::Connect(target),
-                    (Menu::Dock, Target::Tab(id)) => Ask::Move(Destination::Dock(Some(id))),
-                    (Menu::Dock, _) => Ask::Move(Destination::Dock(None)),
-                });
+        |ui, menu, response, asked| match menu {
+            Menu::Target => {
+                let current = Some(connected.map_or(Target::LastUsed, |tab| Target::Tab(tab.id)));
+                if let Some(target) = tab_menu(
+                    ui,
+                    response,
+                    RectAlign::BOTTOM_START,
+                    spot.tabs,
+                    current,
+                ) {
+                    asked.push(Ask::Connect(target));
+                }
             }
         },
     );
@@ -318,7 +295,7 @@ pub(super) fn buttons(
         at(left, y, width, 30.0)
     };
     if docked {
-        let close = hit(ui, next(32.0), "close", tr!("Close")).on_hover_text(tr!("Close"));
+        let close = hit(ui, next(30.0), "close", tr!("Close")).on_hover_text(tr!("Close"));
         hover(ui, &close);
         icon(ui, close.rect.center().x, y, 16.0, Icon::Xmark, gray);
         if close.clicked() {
@@ -326,7 +303,7 @@ pub(super) fn buttons(
         }
     }
     if docked || files.is_some() || hours.is_some() {
-        let more = hit(ui, next(30.0), "more", tr!("More")).on_hover_text(tr!("More"));
+        let more = hit(ui, next(28.0), "more", tr!("More")).on_hover_text(tr!("More"));
         hover(ui, &more);
         icon(ui, more.rect.center().x, y, 16.0, Icon::Ellipsis, gray);
         if let Some(chosen) = more_menu(ui, &more, spot, files, hours) {
@@ -334,6 +311,20 @@ pub(super) fn buttons(
         }
     }
     if docked {
+        let window_tip = tr!("Open in a window");
+        let window = hit(ui, next(28.0), "to-window", window_tip).on_hover_text(window_tip);
+        hover(ui, &window);
+        icon(
+            ui,
+            window.rect.center().x,
+            y,
+            16.0,
+            Icon::ArrowUpRightSquare,
+            gray,
+        );
+        if window.clicked() {
+            action = Some(Action::Move(Destination::Window));
+        }
         if header.width() >= FIT_SWITCH && !spot.crowded {
             next(4.0);
             if let Some(chosen) = fit_switch(ui, next(60.0), spot.fit) {
@@ -342,7 +333,7 @@ pub(super) fn buttons(
             next(4.0);
         }
         let tip = tr!("Open in its own tab");
-        let arrow = hit(ui, next(30.0), "to-tab", tip).on_hover_text(tip);
+        let arrow = hit(ui, next(28.0), "to-tab", tip).on_hover_text(tip);
         hover(ui, &arrow);
         icon(ui, arrow.rect.center().x, y, 16.0, Icon::ArrowUpRight, gray);
         if arrow.clicked() {

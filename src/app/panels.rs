@@ -29,7 +29,8 @@ impl TabState {
             | TabContent::Pine(_)
             | TabContent::Screener(_)
             | TabContent::News(_)
-            | TabContent::Account(_) => None,
+            | TabContent::Account(_)
+            | TabContent::SidePanel(_) => None,
         }
     }
 

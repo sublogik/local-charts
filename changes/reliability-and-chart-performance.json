@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "Cached and reconnecting futures charts no longer tick live bar countdowns or trigger alerts until fresh market data arrives.",
+      "de": "Zwischengespeicherte und sich neu verbindende Futures-Charts zeigen keinen Live-Balken-Countdown mehr an und lösen keine Alarme aus, bis aktuelle Marktdaten eintreffen.",
+      "es": "Los gráficos de futuros en caché o en reconexión ya no muestran la cuenta atrás en vivo ni disparan alertas hasta que llegan datos de mercado actualizados.",
+      "hi": "कैश्ड और रीकनेक्ट हो रहे फ्यूचर्स चार्ट अब ताज़ा मार्केट डेटा आने तक लाइव बार काउंटडाउन नहीं चलाते और न ही अलर्ट ट्रिगर करते हैं।",
+      "pl": "Zapisane w pamięci podręcznej i ponownie łączące się wykresy kontraktów terminowych nie odliczają już czasu do zamknięcia świecy na żywo ani nie wyzwalają alertów, dopóki nie nadejdą świeże dane rynkowe.",
+      "ru": "Кэшированные и переподключающиеся графики фьючерсов больше не показывают живой обратный отсчёт бара и не вызывают срабатывание алертов до поступления свежих рыночных данных.",
+      "zh": "缓存中或正在重新连接的期货图表在收到最新行情数据前，不再显示实时 K 线倒计时或触发警报。",
+      "zh-Hant": "快取中或正在重新連線的期貨圖表在收到最新行情資料前，不再顯示即時 K 線倒數計時或觸發警示。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Multi-chart workspaces start up, switch layouts, and redraw faster by removing redundant per-frame copies and skipping inactive market streams.",
+      "de": "Arbeitsbereiche mit mehreren Charts starten, wechseln Layouts und zeichnen schneller neu, indem überflüssige Kopien pro Frame entfallen und inaktive Marktdatenströme übersprungen werden.",
+      "es": "Los espacios de trabajo con varios gráficos arrancan, cambian de diseño y se redibujan más rápido al eliminar copias innecesarias en cada fotograma y omitir flujos de mercado inactivos.",
+      "hi": "कई चार्ट वाले वर्कस्पेस अब हर फ़्रेम की अनावश्यक कॉपी हटाकर और निष्क्रिय मार्केट स्ट्रीम छोड़कर ज़्यादा तेज़ी से खुलते हैं, लेआउट बदलते हैं और रीड्रॉ करते हैं।",
+      "pl": "Obszary robocze z wieloma wykresami uruchamiają się, przełączają układy i odświeżają szybciej dzięki usunięciu zbędnych kopii w każdej klatce oraz pomijaniu nieaktywnych strumieni rynkowych.",
+      "ru": "Рабочие пространства с несколькими графиками быстрее запускаются, переключают макеты и перерисовываются за счёт удаления лишнего копирования в каждом кадре и пропуска неактивных рыночных потоков.",
+      "zh": "通过消除每帧多余复制并跳过未激活的市场数据流，多图表工作区的启动、布局切换与重绘速度均有所提升。",
+      "zh-Hant": "透過消除每影格多餘複製並略過未啟用的市場資料串流，多圖表工作區的啟動、版面切換與重繪速度皆有所提升。"
+    }
+  }
+]

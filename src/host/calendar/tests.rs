@@ -56,3 +56,74 @@ fn reminder_and_panel_share_the_all_impact_week_and_failed_schedules_are_not_del
     assert!(host.reminder_week(&ctx, monday).is_none());
     assert!(Arc::ptr_eq(&events, &host.week(&ctx, monday).events));
 }
+
+#[test]
+fn bls_host_fetches_once_on_background_worker_caches_and_throttles_manual_refresh() {
+    use local_charts_calendar::bls::{BlsReport, parse_response};
+
+    let host = CalendarHost::default();
+    let ctx = egui::Context::default();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let sample = r#"{
+        "status": "REQUEST_SUCCEEDED",
+        "Results": {
+            "series": [{
+                "seriesID": "CUSR0000SA0",
+                "data": [
+                    {"year": "2026", "period": "M11", "value": "337.2"},
+                    {"year": "2026", "period": "M10", "value": "336.2"}
+                ]
+            }]
+        }
+    }"#;
+    let t0 = 1_760_000_000_000_i64;
+    let started = std::time::Instant::now();
+    loop {
+        let count = Arc::clone(&calls);
+        let view = host.ask_bls_with(&ctx, t0, BlsReport::Cpi, false, false, move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            parse_response(BlsReport::Cpi, sample)
+        });
+        if view.answered {
+            assert!(view.data.is_some());
+            assert!(view.error.is_none());
+            assert!(!view.loading);
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "no BLS answer");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // Subsequent frame within TTL reuses cache without launching another job.
+    let count = Arc::clone(&calls);
+    let cached = host.ask_bls_with(&ctx, t0 + 60_000, BlsReport::Cpi, false, false, move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        parse_response(BlsReport::Cpi, sample)
+    });
+    assert!(cached.data.is_some());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // Manual refresh within 10s is throttled; past 10s triggers a single refresh.
+    let count = Arc::clone(&calls);
+    let _ = host.ask_bls_with(&ctx, t0 + 3_000, BlsReport::Cpi, false, true, move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        parse_response(BlsReport::Cpi, sample)
+    });
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    let started = std::time::Instant::now();
+    loop {
+        let count = Arc::clone(&calls);
+        let view = host.ask_bls_with(&ctx, t0 + 15_000, BlsReport::Cpi, false, true, move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            parse_response(BlsReport::Cpi, sample)
+        });
+        if calls.load(Ordering::SeqCst) == 2 && !view.loading {
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "no refresh");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}

@@ -1,6 +1,6 @@
 use super::LocalChartsApp;
 use super::tabs::{TabContent, TabState};
-use super::window::{doji_viewport_id, settings_viewport_id};
+use super::window::doji_viewport_id;
 use crate::host::mcp;
 use crate::host::mcp::alert::AlertAccess;
 use crate::host::mcp::confirmation::{self, ConfirmationHost};
@@ -184,7 +184,8 @@ impl DojiWindow {
                 TabContent::Portfolio(_)
                 | TabContent::Screener(_)
                 | TabContent::Account(_)
-                | TabContent::News(_) => return,
+                | TabContent::News(_)
+                | TabContent::SidePanel(_) => return,
             }
         }
         host.toggle();
@@ -415,7 +416,6 @@ impl LocalChartsApp {
     /// outside the app too, if they have notifications on.
     fn announce_questions(&self, ctx: &egui::Context, fresh: &[crate::mcp::confirm::PendingView]) {
         ctx.request_repaint_of(egui::ViewportId::ROOT);
-        crate::host::repaint_live(ctx, settings_viewport_id());
         crate::host::repaint_live(ctx, doji_viewport_id());
         self.tabs.repaint_windows(ctx);
         let enabled = self.alerts.host().lock().is_ok_and(|host| {
@@ -513,6 +513,11 @@ impl McpTabs for TabState {
                 TabContent::News(tab) if tab.id() == workspace_id => {
                     return Err(McpError::InvalidArgument(format!(
                         "{workspace_id} is the News page, not a chart workspace"
+                    )));
+                }
+                TabContent::SidePanel(tab) if tab.id() == workspace_id => {
+                    return Err(McpError::InvalidArgument(format!(
+                        "{workspace_id} is a side panel tab, not a chart workspace"
                     )));
                 }
                 TabContent::Screener(tab) if tab.id() == workspace_id => {

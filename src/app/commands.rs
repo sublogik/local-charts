@@ -179,6 +179,15 @@ impl LocalChartsApp {
                 AppAction::OpenPortfolio => self.open_portfolio(ctx),
                 AppAction::OpenAccount(page) => self.open_account(page, ctx),
                 AppAction::OpenNews { window } => self.tabs.open_news(window, ctx),
+                AppAction::ToggleNewsDock { tab } => {
+                    self.tabs.toggle_news_dock(tab, &self.news, ctx);
+                }
+                AppAction::DockNews { page, chart } => {
+                    self.tabs.dock_news(page, chart, ctx);
+                }
+                AppAction::OpenNewsTab { chart } => {
+                    self.tabs.open_news_tab(chart, ctx);
+                }
                 AppAction::ReadNews(target) => self.tabs.read_news(target, ctx),
                 AppAction::OpenFinnhubSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_finnhub);
@@ -195,6 +204,7 @@ impl LocalChartsApp {
                 AppAction::ScriptsImported => self.sync.note_scripts_changed(),
                 AppAction::ChooseTradingViewImport => self.import_tradingview(Start::Choose, ctx),
                 AppAction::OpenSetupAssistant => self.open_setup_assistant(ctx),
+                AppAction::OpenSettings => self.open_settings(ctx),
                 AppAction::OpenPineSource(target) => self.open_pine_source(ctx, &target),
                 AppAction::OpenAlpacaSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_alpaca);
@@ -305,12 +315,39 @@ impl LocalChartsApp {
                     }
                 }
                 AppAction::OpenWebhookSettings => {
-                    if let Ok(mut host) = self.settings_host.lock() {
-                        host.open_webhooks();
-                    }
+                    self.open_settings_page(ctx, SettingsHost::open_webhooks);
                 }
                 AppAction::EditPriceAlert(id) => self.alerts.edit(ctx, id),
                 AppAction::OpenWatchlistInNewTab(item) => self.add_watchlist_tab(item, ctx),
+                AppAction::WatchlistOpen {
+                    panel_tab,
+                    source_tab,
+                    item,
+                    how,
+                } => self.open_from_detached_watchlist(panel_tab, source_tab, item, how, ctx),
+                AppAction::CreateWatchlistAlert {
+                    panel_tab,
+                    source_tab,
+                    item,
+                } => {
+                    if let Some(tab) = super::side_panel::chart_tab_for_dock(
+                        self.tabs.shared(),
+                        panel_tab,
+                        source_tab,
+                    ) && let Some(content) = self.tabs.content(tab)
+                        && let Ok(mut guard) = content.lock()
+                        && let TabContent::Chart(ws) = &mut *guard
+                    {
+                        if !ws.has_alert_draft() {
+                            ws.request_price_alert(&item);
+                        }
+                        drop(guard);
+                        self.tabs.show(ctx, tab);
+                        self.tabs.repaint_windows(ctx);
+                    } else {
+                        self.alerts.open_window(ctx);
+                    }
+                }
                 AppAction::AddPineScript {
                     update,
                     script_id,
@@ -354,6 +391,14 @@ impl LocalChartsApp {
                 }
             }
         }
+        let side_panels = self
+            .side_panels
+            .lock()
+            .map(|mut queue| std::mem::take(&mut *queue))
+            .unwrap_or_default();
+        for action in side_panels {
+            self.tabs.handle_side_panel_action(ctx, action);
+        }
         let mut requests = self.tabs.windows().take_requests().into_iter().peekable();
         while let Some(request) = requests.next() {
             match request {
@@ -382,7 +427,9 @@ impl LocalChartsApp {
                     }
                     self.tabs.request_close_tabs(ctx, &tabs);
                 }
-                TabRequest::OpenSettings => self.open_settings(ctx),
+                TabRequest::OpenSettings(window) => {
+                    self.open_settings_in(ctx, Some(window), |host| host.set_open(true));
+                }
                 TabRequest::Exit => self.request_quit(ctx),
                 TabRequest::CloseWindow(window) => match self.tabs.windows().close_window(window) {
                     WindowClose::Quit => self.request_quit(ctx),

@@ -3,10 +3,6 @@
 //! Pure: which kinds there are, how slots hold and stack them ([`slot`]), how layouts that use them
 //! are written ([`record`]) and what a hidden one keeps ([`sleep`]). See `docs/panels.md`.
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Used by the independent trading panel host")
-)]
 pub mod options;
 pub mod record;
 pub mod sleep;
@@ -15,6 +11,17 @@ pub mod slot;
 use crate::i18n::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+/// Quick right-hand placement choice for a grid whose right-hand column has two stacked rows
+/// (such as a ten-chart 5×2 grid). Backed by the general [`slot::SlotSpan`] mechanism.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RightSlotSpan {
+    /// Replaces only the top-right cell; the bottom-right cell stays visible.
+    TopRight,
+    /// Combines and spans both right-hand cells (top-right and bottom-right).
+    BothRight,
+}
 
 /// Every kind of panel the format knows. The names are part of the file format: never rename one.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -41,7 +48,13 @@ pub enum PanelKind {
 impl PanelKind {
     /// The kinds this version can draw, in menu order. The others exist in the format only and are
     /// offered nowhere.
-    pub const OFFERED: &[Self] = &[Self::Watchlist, Self::Screener, Self::Performance];
+    pub const OFFERED: &[Self] = &[
+        Self::Watchlist,
+        Self::Screener,
+        Self::Performance,
+        Self::News,
+        Self::OptionChain,
+    ];
 
     pub fn key(&self) -> &str {
         match self {
@@ -69,7 +82,10 @@ impl PanelKind {
 
     /// Whether a link carries a market to and from it. Performance is about an account.
     pub fn has_market(&self) -> bool {
-        matches!(self, Self::Watchlist | Self::Screener)
+        matches!(
+            self,
+            Self::Watchlist | Self::Screener | Self::News | Self::OptionChain
+        )
     }
 
     pub fn title(&self) -> &str {
@@ -77,6 +93,8 @@ impl PanelKind {
             Self::Watchlist => tr!("Watchlist"),
             Self::Screener => tr!("Screener"),
             Self::Performance => tr!("Performance"),
+            Self::News => tr!("News"),
+            Self::OptionChain => tr!("Option chain"),
             _ => tr!("Unsupported panel"),
         }
     }

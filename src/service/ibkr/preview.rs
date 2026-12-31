@@ -131,7 +131,11 @@ pub(crate) struct Ticket {
     epoch: u64,
     generation: u64,
     persistent: bool,
-    window: Option<(String, local_charts_market_core::market::bucket::FoldPlan)>,
+    window: Option<(
+        String,
+        local_charts_market::ports::gateway::BarFeed,
+        local_charts_market_core::market::bucket::FoldPlan,
+    )>,
 }
 
 impl Shelf {
@@ -151,13 +155,17 @@ impl Shelf {
         if market.source() != DataSource::Ibkr {
             return None;
         }
+        let market = market.clone().for_timeframe(tf);
         let identity = (
             connection.host.as_str(),
             connection.port,
             market.as_str(),
             market.session(),
+            market.continuous_adjustment(),
+            market.close_basis(),
             tf,
         );
+        let feed = local_charts_market::ports::gateway::BarFeeds::for_market(&market, tf).primary;
         Some(Ticket {
             // What one program sent is not shown for the other.
             key: disk::digest_name(&format!(
@@ -170,7 +178,7 @@ impl Shelf {
             window: (!desktop && DataSource::Ibkr.is_continuous_future(market.as_str()))
                 .then(|| market.plan(tf))
                 .flatten()
-                .map(|plan| (market.as_str().to_owned(), plan)),
+                .map(|plan| (market.as_str().to_owned(), feed, plan)),
         })
     }
 
@@ -337,13 +345,14 @@ impl Ticket {
     /// A study, comparison or earlier chart might already have fetched the
     /// current contract's history, without ever having saved a chart preview.
     fn warm_window(&self, now: i64) -> Option<Arc<Picture>> {
-        let (ticker, plan) = self.window.as_ref()?;
+        let (ticker, feed, plan) = self.window.as_ref()?;
         // An hourly chart takes its bars from half hours. Keep that same grid
         // and cap the work of a first frame even for a custom interval.
         let count = plan.session_count(BARS).min(2_000);
         let (saved_ms, bars) = crate::service::wiring::gateway::continuous_preview(
             ticker,
             plan.base(),
+            *feed,
             self.epoch,
             now,
             count,

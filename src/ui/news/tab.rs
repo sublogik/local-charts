@@ -1,6 +1,7 @@
 //! News in a tab: the bar over the page, and when the page is read for.
 use super::*;
 use crate::host::news::NewsHost;
+use crate::model::panel::RightSlotSpan;
 use crate::ui::kit::bar::{self, Button, Item};
 use local_charts_market_core::InstrumentId;
 use std::time::Duration;
@@ -19,6 +20,8 @@ pub enum Wish {
     Dock,
     Tab,
     Close,
+    /// Open or update News in the right-hand slot(s) of a multi-row grid (`None` restores charts).
+    Grid(Option<RightSlotSpan>),
 }
 
 enum Page {
@@ -73,7 +76,7 @@ impl NewsTab {
         self.sleep(host);
     }
 
-    fn sleep(&mut self, host: &NewsHost) {
+    pub(crate) fn sleep(&mut self, host: &NewsHost) {
         if let Page::Awake(_) = &self.page
             && let Page::Awake(view) = std::mem::replace(&mut self.page, Page::Asleep(None))
         {
@@ -105,18 +108,31 @@ impl NewsTab {
         self.body(ui, host, prices).or(wish)
     }
 
-    /// The same page, including the article and its filters, while the chart is in front.
-    pub(crate) fn panel(
+    /// The docked sidebar News panel, optionally offering right-hand grid placement when the
+    /// owning chart tab has two stacked right-hand rows (such as a ten-chart 5×2 grid).
+    pub(crate) fn panel_with_grid(
+        &mut self,
+        ui: &mut Ui,
+        host: &NewsHost,
+        prices: Option<&Prices>,
+        grid_news: Option<Option<RightSlotSpan>>,
+    ) -> Option<Wish> {
+        let result = panel_frame(ui, self.id, grid_news, |ui| self.body(ui, host, prices));
+        if matches!(result, Some(Wish::Close | Wish::Grid(_))) {
+            self.sleep(host);
+        }
+        result
+    }
+
+    /// Draws the News body embedded directly inside a grid panel slot without a tab bar or
+    /// right-side panel frame.
+    pub(crate) fn show_embedded(
         &mut self,
         ui: &mut Ui,
         host: &NewsHost,
         prices: Option<&Prices>,
     ) -> Option<Wish> {
-        let result = panel_frame(ui, self.id, |ui| self.body(ui, host, prices));
-        if result == Some(Wish::Close) {
-            self.sleep(host);
-        }
-        result
+        self.body(ui, host, prices)
     }
 
     fn body(&mut self, ui: &mut Ui, host: &NewsHost, prices: Option<&Prices>) -> Option<Wish> {
@@ -219,37 +235,118 @@ fn title_bar(ui: &mut Ui, alone: bool, can_dock: bool) -> Option<Wish> {
     })
 }
 
-pub(super) fn panel_frame(
+fn panel_contents(
     ui: &mut Ui,
-    id: u64,
+    grid_news: Option<Option<RightSlotSpan>>,
     mut body: impl FnMut(&mut Ui) -> Option<Wish>,
 ) -> Option<Wish> {
     use crate::ui::watchlist::frame;
     let title = tr!("News");
-    frame::panel(
+    ui.spacing_mut().item_spacing.y = 0.;
+    let mut header_wish = None;
+    let close = frame::head(ui, Icon::News, title, tr!("Close"), "", 25., |ui| {
+        if icons::button(
+            ui,
+            Icon::ArrowUpRight,
+            25.,
+            theme::text_secondary(),
+            tr!("Open in tab"),
+        )
+        .clicked()
+        {
+            header_wish = Some(Wish::Tab);
+        }
+        if let Some(active) = grid_news {
+            let trigger = icons::button(
+                ui,
+                Icon::ChartGrid,
+                25.,
+                if active.is_some() {
+                    theme::text_primary()
+                } else {
+                    theme::text_secondary()
+                },
+                tr!("Open News in grid"),
+            );
+            let top = tr!("Top-right slot");
+            let both = tr!("Both right-hand slots");
+            let restore = tr!("Restore original charts");
+            let labels: &[&str] = if active.is_some() {
+                &[top, both, restore]
+            } else {
+                &[top, both]
+            };
+            if let Some(picked) = kit::fitted_menu(
+                ui,
+                &trigger,
+                egui::RectAlign::BOTTOM_END,
+                labels,
+                |ui| {
+                    let mut pick = None;
+                    if kit::menu_row(
+                        ui,
+                        kit::MenuRow {
+                            icon: Some(Icon::News),
+                            checked: active == Some(RightSlotSpan::TopRight),
+                            ..kit::MenuRow::new(top)
+                        },
+                    )
+                    .clicked()
+                    {
+                        pick = Some(Wish::Grid(Some(RightSlotSpan::TopRight)));
+                        ui.close();
+                    }
+                    if kit::menu_row(
+                        ui,
+                        kit::MenuRow {
+                            icon: Some(Icon::News),
+                            checked: active == Some(RightSlotSpan::BothRight),
+                            ..kit::MenuRow::new(both)
+                        },
+                    )
+                    .clicked()
+                    {
+                        pick = Some(Wish::Grid(Some(RightSlotSpan::BothRight)));
+                        ui.close();
+                    }
+                    if active.is_some() {
+                        kit::menu_separator(ui);
+                        if kit::menu_item(ui, Icon::ResetView, restore, true, false) {
+                            pick = Some(Wish::Grid(None));
+                            ui.close();
+                        }
+                    }
+                    pick
+                },
+            )
+            .flatten()
+            {
+                header_wish = Some(picked);
+            }
+        }
+    });
+    if close {
+        return Some(Wish::Close);
+    }
+    kit::panel_divider(ui);
+    body(ui).or(header_wish)
+}
+
+pub(super) fn panel_frame(
+    ui: &mut Ui,
+    id: u64,
+    grid_news: Option<Option<RightSlotSpan>>,
+    mut body: impl FnMut(&mut Ui) -> Option<Wish>,
+) -> Option<Wish> {
+    use crate::ui::watchlist::frame::{self, Outcome};
+    match frame::panel(
         ui,
         egui::Id::unique(("news-panel", id)),
-        title,
         [420., 320., 720.],
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 0.;
-            let mut expand = false;
-            let close = frame::head(ui, Icon::News, title, tr!("Close"), "", 25., |ui| {
-                expand = icons::button(
-                    ui,
-                    Icon::ArrowUpRight,
-                    25.,
-                    theme::text_secondary(),
-                    tr!("Open in tab"),
-                )
-                .clicked();
-            });
-            if close {
-                return Some(Wish::Close);
-            }
-            kit::panel_divider(ui);
-            body(ui).or(expand.then_some(Wish::Tab))
-        },
-    )
-    .unwrap_or(Some(Wish::Close))
+        |ui| panel_contents(ui, grid_news, &mut body),
+    ) {
+        Outcome::Shown(wish) => wish,
+        Outcome::Detach(wish) => wish.or(Some(Wish::Window)),
+        Outcome::Closed => Some(Wish::Close),
+    }
 }

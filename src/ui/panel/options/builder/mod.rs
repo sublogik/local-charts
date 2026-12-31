@@ -22,6 +22,10 @@ struct Summary {
     spot: Option<Figure>,
     book: Vec<Option<(Figures, bool, bool)>>,
     net: Option<(math::Spread, i64)>,
+    analysis_net: Option<(f64, i64)>,
+    payoff_summary: Option<math::PayoffSummary>,
+    pop: Option<f64>,
+    extrinsic: Option<f64>,
     greeks: [Option<Figure>; 4],
     plot: Option<payoff::Plot>,
 }
@@ -39,15 +43,36 @@ fn inputs<'a>(
 impl Summary {
     fn new(s: &Snapshot, basket: &Basket) -> Self {
         let net = basket.price(s);
-        let plot = net.and_then(|(spread, _)| payoff::Plot::new(basket, s, spread.ask));
+        let analysis_net = (s.mode == PanelMode::Analysis)
+            .then(|| basket.analysis_net(s))
+            .flatten();
+        let entry_price = if s.mode == PanelMode::Analysis {
+            analysis_net.map(|(v, _)| v).or_else(|| net.map(|(sp, _)| (sp.bid + sp.ask) * 0.5))
+        } else {
+            net.map(|(sp, _)| sp.ask)
+        };
+        let plot = entry_price.and_then(|entry| payoff::Plot::new(basket, s, entry));
+        let payoff_summary = entry_price.and_then(|entry| {
+            let spot = s.spot_price()?.value;
+            let legs = basket.payoff_legs(s)?;
+            let mult = basket.legs().first()?.contract.expiry.series.multiplier;
+            math::payoff_summary(&legs, entry, mult, spot)
+        });
+        let pop = entry_price.and_then(|entry| basket.pop(s, entry));
+        let extrinsic = basket.extrinsic(s);
         Self {
             spot: s.spot_price(),
             book: inputs(s, basket).collect(),
             net,
+            analysis_net,
+            payoff_summary,
+            pop,
+            extrinsic,
             greeks: GREEKS.map(|(c, _)| basket.greek(s, c)),
             plot,
         }
     }
+
     fn matches(&self, s: &Snapshot, basket: &Basket) -> bool {
         s.spot_price() == self.spot && inputs(s, basket).eq(self.book.iter().copied())
     }
@@ -66,7 +91,127 @@ impl Summary {
         })
     }
 
+    fn paint_analysis(&self, ui: &mut Ui, area: Rect, s: &Snapshot) {
+        let Some((entry, time)) = self.analysis_net.or_else(|| {
+            self.net
+                .map(|(sp, t)| ((sp.bid + sp.ask) * 0.5, t))
+        }) else {
+            label(
+                ui,
+                area,
+                tr!("Waiting for option quotes"),
+                Align::Center,
+                size::SUBHEADLINE,
+                theme::text_secondary(),
+            );
+            return;
+        };
+
+        let plot_width = (area.width() * 0.36).clamp(130., 400.);
+        let show_plot = area.width() >= 340.;
+        let (mut data, plot_rect) = if show_plot {
+            let (l, r) = area.split_left_right_at_x(area.right() - plot_width);
+            (l, Some(r))
+        } else {
+            (area, None)
+        };
+        data = data.shrink2(vec2(5., 0.));
+
+        // Line 1: Net Debit / Credit · Max Profit · Max Loss · Breakeven(s)
+        let net_label = if entry >= 0.0 {
+            tr!("Net debit ${amount}", amount = price(entry))
+        } else {
+            tr!("Net credit ${amount}", amount = price(entry.abs()))
+        };
+        let mut line1 = net_label;
+        if let Some(sum) = &self.payoff_summary {
+            let max_p = sum
+                .max_profit
+                .map_or_else(|| tr!("Unlimited").to_owned(), |v| format!("${v:.0}"));
+            let max_l = sum
+                .max_loss
+                .map_or_else(|| tr!("Unlimited").to_owned(), |v| format!("-${:.0}", v.abs()));
+            line1.push_str(&format!(
+                "   ·   {} {max_p}   ·   {} {max_l}",
+                tr!("Max profit"),
+                tr!("Max loss")
+            ));
+            if !sum.breakevens.is_empty() {
+                let bes: Vec<String> = sum.breakevens.iter().map(|b| price(*b)).collect();
+                line1.push_str(&format!("   ·   B/E {}", bes.join(" / ")));
+            }
+        }
+        let h = (data.height() * 0.5).min(24.);
+        let row1 = take(&mut data, h);
+        label(
+            ui,
+            row1,
+            &line1,
+            Align::Min,
+            size::SUBHEADLINE,
+            theme::text_primary(),
+        );
+
+        // Line 2: PoP % · EXT $ · Net Delta · Theta · Gamma · Vega
+        let mut parts = Vec::new();
+        if let Some(pop) = self.pop {
+            parts.push(format!("PoP {:.0}%", pop * 100.));
+        }
+        if let Some(ext) = self.extrinsic {
+            parts.push(format!("EXT {:+.2}", ext));
+        }
+        for ((col, sym), fig) in GREEKS
+            .into_iter()
+            .zip(self.greeks)
+            .take(if data.width() >= 280. { 4 } else { 2 })
+        {
+            if let Some(f) = fig {
+                parts.push(format!("{sym} {}", number(col, f.value)));
+            }
+        }
+        let line2 = parts.join("   ·   ");
+        label(
+            ui,
+            data,
+            &line2,
+            Align::Min,
+            size::CAPTION,
+            theme::text_secondary(),
+        );
+        ui.interact(
+            row1.union(data),
+            ui.scope_id().with("analysis-net"),
+            Sense::hover(),
+        )
+        .on_hover_ui(|ui| {
+            ui.label(&line1);
+            if !line2.is_empty() {
+                ui.label(&line2);
+            }
+            ui.label(tr!("Read-only payoff estimate · before commissions"));
+        });
+
+        if let Some(plot_rect) = plot_rect {
+            if let Some(chart) = &self.plot {
+                chart.paint(ui, plot_rect.shrink2(vec2(5., 1.)), s, time);
+            } else {
+                label(
+                    ui,
+                    plot_rect,
+                    tr!("Not available"),
+                    Align::Center,
+                    size::CAPTION,
+                    theme::text_secondary(),
+                );
+            }
+        }
+    }
+
     fn paint(&self, ui: &mut Ui, area: Rect, s: &Snapshot, status: &str) {
+        if s.mode == PanelMode::Analysis {
+            self.paint_analysis(ui, area, s);
+            return;
+        }
         let Some((net, time)) = self.net else {
             label(
                 ui,
@@ -201,6 +346,7 @@ impl Builder {
             );
             return;
         }
+        let analysis = s.mode == PanelMode::Analysis;
         let enabled = !sel.paused && !matches!(s.state, State::Asleep | State::Lost(_));
         if self.selected != sel.basket {
             self.reset_selection(sel);
@@ -217,6 +363,46 @@ impl Builder {
             .hline(area.x_range(), area.top(), (1., theme::border()));
         let short = area.height() < 96.;
         let top = take(&mut area, if short { 26. } else { 30. }).shrink2(vec2(5., 0.));
+
+        if analysis {
+            self.draw_analysis_toolbar(ui, top, sel, s, enabled);
+            if sel.basket.legs().is_empty() {
+                let message = if sel.failed_preset {
+                    tr!("These legs are not listed.")
+                } else if sel.calendar.is_some() {
+                    tr!("Loading…")
+                } else {
+                    tr!("Pick a preset above or click Ask (Buy) / Bid (Sell) to build a strategy.")
+                };
+                label(
+                    ui,
+                    area,
+                    message,
+                    Align::Center,
+                    size::CALLOUT,
+                    theme::text_secondary(),
+                );
+                return;
+            }
+            let legs_area = take(&mut area, if short { 22. } else { 26. });
+            if legs::draw(ui, legs_area, sel, s, enabled) {
+                sel.edited_legs();
+                self.reset_selection(sel);
+                return;
+            }
+            if !self
+                .summary
+                .as_ref()
+                .is_some_and(|v| v.matches(s, &sel.basket))
+            {
+                self.summary = Some(Summary::new(s, &sel.basket));
+            }
+            if let Some(summary) = &self.summary {
+                summary.paint(ui, area, s, tr!("Read-only analysis"));
+            }
+            return;
+        }
+
         let caption = if kit::push_button_width(ui, None, tr!("Review combo")) > top.width() * 0.43
         {
             tr!("Preview")
@@ -310,13 +496,7 @@ impl Builder {
         // One complete line of legs when they fit. At smaller widths the
         // chooser exposes all legs, including those outside the current month.
         let legs_area = take(&mut area, if short { 22. } else { 24. });
-        if legs::draw(
-            ui,
-            legs_area,
-            &mut sel.basket,
-            &mut sel.selected_leg,
-            enabled,
-        ) {
+        if legs::draw(ui, legs_area, sel, s, enabled) {
             sel.edited_legs();
             self.reset_selection(sel);
             return;
@@ -330,6 +510,169 @@ impl Builder {
         }
         if let Some(summary) = &self.summary {
             summary.paint(ui, area, s, status);
+        }
+    }
+
+    fn draw_analysis_toolbar(
+        &mut self,
+        ui: &mut Ui,
+        top: Rect,
+        sel: &mut Selection,
+        s: &Snapshot,
+        enabled: bool,
+    ) {
+        let mut row = strip(ui, top, "analysis-strategy-bar");
+        row.spacing_mut().item_spacing.x = 4.;
+        let wide = top.width() >= 760.;
+
+        // Quick 1-click strategy presets on wide panels, or dropdown picker on narrower slots.
+        if wide {
+            for strat in Strategy::QUICK {
+                let active = sel.preset == Some(strat);
+                if preset_pill(&mut row, words::strategy_short(strat), active, enabled).clicked() {
+                    sel.record_basket();
+                    self.choose(sel, s, strat);
+                }
+            }
+            // Overflow dropdown for Calendar, Risk Reversal, Custom.
+            let more = kit::picker_trigger(&mut row, 74., 22., Some(tr!("More")), "", enabled);
+            if enabled && controls::wants_menu(&row, &more) {
+                let extras = [Strategy::Calendar, Strategy::RiskReversal, Strategy::Custom];
+                let labels = extras.map(words::strategy);
+                kit::fitted_menu(&row, &more, egui::RectAlign::TOP_START, &labels, |ui| {
+                    for (strat, text) in extras.into_iter().zip(labels) {
+                        if kit::menu_row(
+                            ui,
+                            kit::MenuRow {
+                                checked: sel.preset == Some(strat),
+                                ..kit::MenuRow::new(text)
+                            },
+                        )
+                        .clicked()
+                        {
+                            sel.record_basket();
+                            self.choose(sel, s, strat);
+                            ui.close();
+                        }
+                    }
+                });
+            }
+        } else {
+            self.chooser(&mut row, sel, s, enabled);
+        }
+
+        // 1-click Strategy Adjusters (`▲`/`▼` Shift Strikes, Narrow/Widen, `−`/`+` Qty, `⇄` Flip, Undo/Redo/Clear).
+        let has_legs = !sel.basket.legs().is_empty();
+        let multi_leg = sel.basket.legs().len() >= 2;
+        if row.available_width() > 210. {
+            row.add_space(4.);
+            if icon(&mut row, Icon::ArrowUp, tr!("Shift strikes up"), enabled && has_legs).clicked()
+            {
+                sel.record_basket();
+                if sel.basket.shift_strikes(s, 1) {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+            if icon(&mut row, Icon::ArrowDown, tr!("Shift strikes down"), enabled && has_legs)
+                .clicked()
+            {
+                sel.record_basket();
+                if sel.basket.shift_strikes(s, -1) {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+            if preset_pill(&mut row, tr!("Narrow"), false, enabled && multi_leg).clicked() {
+                sel.record_basket();
+                if sel.basket.widen_spread(s, -1) {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+            if preset_pill(&mut row, tr!("Widen"), false, enabled && multi_leg).clicked() {
+                sel.record_basket();
+                if sel.basket.widen_spread(s, 1) {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+            if icon(&mut row, Icon::Minus, tr!("Decrease quantity"), enabled && has_legs).clicked() {
+                sel.record_basket();
+                if sel.basket.scale_qty(-1) {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+            if icon(&mut row, Icon::Plus, tr!("Increase quantity"), enabled && has_legs).clicked() {
+                sel.record_basket();
+                if sel.basket.scale_qty(1) {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+            if icon(&mut row, Icon::Switch, tr!("Flip Buy / Sell"), enabled && has_legs).clicked() {
+                sel.record_basket();
+                if sel.basket.invert() {
+                    sel.edited_legs();
+                    self.reset_selection(sel);
+                }
+            }
+        }
+
+        if row.available_width() > 74. {
+            if icon(
+                &mut row,
+                Icon::Undo,
+                tr!("Undo"),
+                enabled && !sel.basket_undo.is_empty(),
+            )
+            .clicked()
+            {
+                if sel.undo_basket() {
+                    self.reset_selection(sel);
+                }
+            }
+            if icon(
+                &mut row,
+                Icon::Redo,
+                tr!("Redo"),
+                enabled && !sel.basket_redo.is_empty(),
+            )
+            .clicked()
+            {
+                if sel.redo_basket() {
+                    self.reset_selection(sel);
+                }
+            }
+        }
+
+        if wide
+            && icon(
+                &mut row,
+                Icon::Trash,
+                tr!("Clear"),
+                enabled && (has_legs || sel.calendar.is_some() || sel.failed_preset),
+            )
+            .clicked()
+        {
+            sel.record_basket();
+            sel.basket = Basket::default();
+            sel.edited_legs();
+            *self = Self::default();
+        }
+
+        // Right-aligned calm read-only label (ZERO live order submission).
+        let rest = row.available_rect_before_wrap();
+        if rest.width() >= 96. {
+            label(
+                &row,
+                rest,
+                tr!("Read-only analysis"),
+                Align::Max,
+                size::CAPTION,
+                theme::text_tertiary(),
+            );
         }
     }
 
@@ -385,7 +728,7 @@ impl Builder {
 
     fn chooser(&mut self, row: &mut Ui, sel: &mut Selection, s: &Snapshot, enabled: bool) {
         let current = sel.preset.unwrap_or(Strategy::Custom);
-        let remaining = (row.available_width() - 34.).min(170.);
+        let remaining = (row.available_width() - 34.).clamp(70., 170.);
         let r = kit::picker_trigger(
             row,
             remaining,
@@ -407,6 +750,7 @@ impl Builder {
                     )
                     .clicked()
                     {
+                        sel.record_basket();
                         self.choose(sel, s, strategy);
                         ui.close();
                     }
@@ -422,6 +766,7 @@ impl Builder {
         )
         .clicked()
         {
+            sel.record_basket();
             sel.basket = Basket::default();
             sel.edited_legs();
             *self = Self::default();
@@ -471,4 +816,44 @@ impl Builder {
             sel.selected_leg = 0;
         }
     }
+}
+
+fn preset_pill(ui: &mut Ui, text: &str, active: bool, enabled: bool) -> Response {
+    let w = kit::galley(
+        ui,
+        text,
+        size::CAPTION,
+        if active { kit::MEDIUM } else { kit::REGULAR },
+        theme::text_primary(),
+        f32::INFINITY,
+    )
+    .size()
+    .x + 12.;
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(w, 22.),
+        if enabled { Sense::click() } else { Sense::hover() },
+    );
+    let fill = if active {
+        theme::selected_plate()
+    } else if resp.hovered() && enabled {
+        theme::ink(14)
+    } else {
+        theme::card_fill(false)
+    };
+    let ink = if !enabled {
+        theme::text_tertiary()
+    } else if active {
+        theme::on_selected_plate()
+    } else {
+        theme::text_secondary()
+    };
+    ui.painter().rect_filled(rect, 5., fill);
+    ui.painter().rect_stroke(
+        rect,
+        5.,
+        (1., theme::card_border(resp.hovered() && enabled)),
+        egui::StrokeKind::Inside,
+    );
+    label(ui, rect, text, Align::Center, size::CAPTION, ink);
+    resp
 }

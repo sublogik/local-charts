@@ -115,7 +115,20 @@ impl ChartWorkspace {
         unsaved: Option<UnsavedBase>,
         mut saved: Option<SavedView>,
     ) {
-        self.set_baseline();
+        self.layout.opened = None;
+        self.layout.seen_stamp = None;
+        let has_unsaved_layout = unsaved.as_ref().is_some_and(|u| u.layout.is_some());
+        let has_unsaved_drawings = unsaved.as_ref().is_some_and(|u| u.drawings.is_some());
+        if !has_unsaved_layout {
+            self.layout.baseline = Some(self.layout_snapshot());
+        }
+        if !has_unsaved_drawings {
+            self.layout.saved_drawings = self
+                .charts
+                .iter()
+                .map(|chart| (chart.id, chart.stored_drawings()))
+                .collect();
+        }
         if let Some(UnsavedBase {
             layout,
             drawings,
@@ -187,6 +200,8 @@ impl ChartWorkspace {
                     session: chart.session,
                     dividend_adjusted: chart.adjustment.requested,
                     extended_days: chart.extended_days,
+                    continuous_adjustment: chart.continuous_adjustment,
+                    close_basis: chart.close_basis,
                     appearance: chart.chart.appearance(),
                     card: chart.card,
                     overlays: chart.overlays.clone(),
@@ -216,11 +231,55 @@ impl ChartWorkspace {
     }
 
     /// Whether the charts, their arrangement, settings or indicators differ from the last save.
+    /// Compares in place without allocating a full `LayoutSnapshot` each frame.
     fn fingerprint_changed(&self) -> bool {
         self.layout
             .baseline
             .as_ref()
-            .is_some_and(|baseline| *baseline != self.layout_snapshot())
+            .is_some_and(|baseline| !self.matches_snapshot(baseline))
+    }
+
+    pub(in crate::workspace) fn matches_snapshot(&self, baseline: &LayoutSnapshot) -> bool {
+        if self.shared_timeframe != baseline.timeframe
+            || self.sync != baseline.sync
+            || self.charts.len() != baseline.configs.len()
+            || self.columns.len() != baseline.columns.len()
+        {
+            return false;
+        }
+        for (chart, config) in self.charts.iter().zip(&baseline.configs) {
+            let studies_match = config.studies.as_ref().is_some_and(|studies| {
+                studies.matches(&chart.indicators, chart.chart.pine_instances())
+            });
+            if chart.id != config.id
+                || chart.symbol != config.symbol
+                || chart.source != config.source
+                || chart.own_timeframe != config.timeframe
+                || chart.scale_mode != config.scale_mode
+                || chart.scale_inverted != config.scale_inverted
+                || chart.chart.saved_viewport().price_bar_ratio != config.price_bar_ratio
+                || chart.session != config.session
+                || chart.adjustment.requested != config.dividend_adjusted
+                || chart.extended_days != config.extended_days
+                || chart.continuous_adjustment != config.continuous_adjustment
+                || chart.close_basis != config.close_basis
+                || chart.chart.appearance() != config.appearance
+                || chart.card != config.card
+                || chart.overlays != config.overlays
+                || !studies_match
+            {
+                return false;
+            }
+        }
+        for (column, saved_col) in self.columns.iter().zip(&baseline.columns) {
+            if column.chart_ids() != saved_col.as_slice() {
+                return false;
+            }
+        }
+        if grid::sizes(&self.columns) != baseline.sizes {
+            return false;
+        }
+        self.panels.fingerprint() == baseline.panels
     }
 
     pub fn mark_clean(&mut self) {
@@ -321,15 +380,6 @@ impl ChartWorkspace {
             };
             let scripts = saved.pine_instances.iter().map(|script| script.id).max();
             chart.chart.skip_instance_ids(scripts.unwrap_or(0));
-            let mut remote = saved.drawings.clone();
-            // As the chart will hold them, or rows merged elsewhere would read as an edit here.
-            remote.normalize();
-            let base = self
-                .layout
-                .saved_drawings
-                .get(&chart.id)
-                .cloned()
-                .unwrap_or_default();
             let live = chart.chart.pine_instances();
             let missing = |drawing: &crate::model::Drawing| {
                 drawing.pane().is_some_and(|pane| {
@@ -337,13 +387,21 @@ impl ChartWorkspace {
                         && saved.pine_instances.iter().any(|script| script.id == pane)
                 })
             };
-            let detached = remote.all().any(missing);
-            if base == remote && !detached {
+            let detached = saved.drawings.all().any(missing);
+            let empty = MarketDrawings::default();
+            let base = self.layout.saved_drawings.get(&chart.id).unwrap_or(&empty);
+            if !detached && *base == saved.drawings {
+                continue;
+            }
+            let mut remote = saved.drawings.clone();
+            // As the chart will hold them, or rows merged elsewhere would read as an edit here.
+            remote.normalize();
+            if *base == remote && !detached {
                 continue;
             }
             let local = chart.stored_drawings();
             // Resolve new drawing id collisions against the whole row first.
-            let mut merged = merge_remote_markets(&base, &local, &remote);
+            let mut merged = merge_remote_markets(base, &local, &remote);
             if detached {
                 let mut kept = MarketDrawings::default();
                 for market in remote.markets() {

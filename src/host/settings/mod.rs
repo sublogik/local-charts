@@ -150,6 +150,8 @@ pub struct SettingsHost {
     transport: Arc<UreqTransport>,
     /// Tests still in flight, by endpoint; each sends its one result when it finishes.
     tests: Vec<(EndpointId, Pending<WebhookDeliveryResult>)>,
+    /// The tab window currently hosting the Settings overlay.
+    owner: Option<crate::model::tab::windows::WindowId>,
     open: bool,
 }
 
@@ -188,12 +190,25 @@ impl SettingsHost {
         self.open
     }
 
+    pub fn owner(&self) -> Option<crate::model::tab::windows::WindowId> {
+        self.owner
+    }
+
+    pub fn set_owner(&mut self, window: Option<crate::model::tab::windows::WindowId>) {
+        if self.owner != window {
+            self.state.closing = false;
+        }
+        self.owner = window;
+    }
+
     pub(crate) fn wants_chart_preview(&self) -> bool {
         self.open && self.state.section == SettingsSection::Appearance
     }
 
     pub fn set_open(&mut self, open: bool) {
+        self.state.closing = false;
         if !open {
+            self.owner = None;
             self.state.drawn = None;
             self.state.open_section(self.state.section);
         }

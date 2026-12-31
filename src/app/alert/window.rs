@@ -3,11 +3,10 @@
 use super::fx::SharedFxRates;
 use super::registration::AlertRegistration;
 use crate::app::AppAction;
-use crate::app::window::{raise_viewport, settings_viewport_id};
+use crate::app::window::raise_viewport;
 use crate::clock::now_ms;
 use crate::host::alert::AlertHost;
 use crate::host::pine::subscription::PineSubscriptionHost;
-use crate::host::settings::SettingsHost;
 use crate::i18n::tr;
 use crate::model::alert::batch::{SelectedRule, SelectionChange};
 use crate::model::alert::pine::{PineAlertState, PineAlertSubscription};
@@ -149,7 +148,6 @@ pub(super) struct AlertsWindowEnv {
     pub(super) store: SharedStore,
     pub(super) quote_book: WatchlistQuoteBook,
     pub(super) quote_coordinator: WatchlistQuoteCoordinator,
-    pub(super) settings_host: Arc<Mutex<SettingsHost>>,
     pub(super) pine_host: Arc<Mutex<PineSubscriptionHost>>,
     pub(super) app_actions: Arc<Mutex<Vec<AppAction>>>,
     pub(super) updates: crate::host::update::UpdateHost,
@@ -447,12 +445,10 @@ fn show(ui: &mut egui::Ui, env: &AlertsWindowEnv) {
             }
             // On macOS the Notifications page shows the permission and leads to System Settings.
             AlertCenterAction::OpenNotificationSettings => {
-                if let Ok(mut host) = env.settings_host.lock() {
-                    if host.is_open() {
-                        raise_viewport(ui.ctx(), settings_viewport_id());
-                    }
-                    host.set_open(true);
+                if let Ok(mut pending) = env.app_actions.lock() {
+                    pending.push(AppAction::OpenSettings);
                 }
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
             AlertCenterAction::Edit(id) => {
                 if let Ok(host) = env.alert_host.lock()
@@ -686,22 +682,22 @@ fn show_script_editor(ui: &mut egui::Ui, window: &mut AlertsWindowState, env: &A
 }
 
 fn open_alert_settings(ctx: &egui::Context, env: &AlertsWindowEnv, source: Option<DataSource>) {
-    let mut host = lock(&env.settings_host);
-    if host.is_open() {
-        raise_viewport(ctx, settings_viewport_id());
-    }
-    match source {
-        None => host.open_webhooks(),
-        Some(DataSource::Alpaca) => host.open_alpaca(),
+    let action = match source {
+        None => AppAction::OpenWebhookSettings,
+        Some(DataSource::Alpaca) => AppAction::OpenAlpacaSettings,
         Some(source @ (DataSource::Schwab | DataSource::Massive | DataSource::Ibkr)) => {
-            host.open_stock_feed(source)
+            AppAction::OpenStockSettings(source)
         }
-        Some(DataSource::Oanda) => host.open_oanda(),
-        Some(DataSource::Tiingo) => host.open_tiingo(),
-        Some(DataSource::Bitpanda) => host.open_bitpanda(),
-        Some(DataSource::TwelveData) => host.open_twelvedata(),
-        Some(_) => host.set_open(true),
+        Some(DataSource::Oanda) => AppAction::OpenOandaSettings,
+        Some(DataSource::Tiingo) => AppAction::OpenTiingoSettings,
+        Some(DataSource::Bitpanda) => AppAction::OpenBitpandaSettings,
+        Some(DataSource::TwelveData) => AppAction::OpenTwelveDataSettings,
+        Some(_) => AppAction::OpenSettings,
+    };
+    if let Ok(mut pending) = env.app_actions.lock() {
+        pending.push(action);
     }
+    ctx.request_repaint_of(egui::ViewportId::ROOT);
 }
 
 fn pine_write(result: rusqlite::Result<bool>) -> Result<(), String> {
@@ -747,7 +743,6 @@ mod tests {
             store: Arc::new(Mutex::new(store)),
             quote_coordinator: WatchlistQuoteCoordinator::offline(book.clone()),
             quote_book: book,
-            settings_host: Default::default(),
             updates: Default::default(),
             app_actions: Default::default(),
             market: None,
@@ -840,5 +835,25 @@ mod tests {
         assert!(!quotes.has_subscriptions());
         window.open(&ctx);
         assert!(lock(&window.state).editor.is_none());
+    }
+
+    #[test]
+    fn alert_settings_triggers_queue_app_actions_for_the_focused_tab_window() {
+        let screen = Screen::new(egui::vec2(880., 640.));
+        let env = idle_window(&screen);
+        open_alert_settings(&screen.ctx, &env, None);
+        open_alert_settings(&screen.ctx, &env, Some(DataSource::Alpaca));
+        open_alert_settings(&screen.ctx, &env, Some(DataSource::Schwab));
+        open_alert_settings(&screen.ctx, &env, Some(DataSource::Binance));
+        let queued = lock(&env.app_actions).clone();
+        assert_eq!(
+            queued,
+            vec![
+                AppAction::OpenWebhookSettings,
+                AppAction::OpenAlpacaSettings,
+                AppAction::OpenStockSettings(DataSource::Schwab),
+                AppAction::OpenSettings,
+            ]
+        );
     }
 }

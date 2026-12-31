@@ -14,6 +14,7 @@ pub mod market;
 pub mod screener;
 pub mod taker_flow;
 
+pub use market::futures::{CloseBasis, ContinuousAdjustment};
 pub use market::grammar::symbol::VenueSymbol;
 pub use market::instrument::InstrumentId;
 pub use market::kline::{Kline, same_bars};

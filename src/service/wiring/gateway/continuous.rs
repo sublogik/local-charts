@@ -12,7 +12,7 @@
 use crate::service::served::Served;
 use crate::service::work_queue::{self, Urgency};
 use local_charts_market::error::ErrorKind;
-use local_charts_market::ports::gateway::{Bar, BarsRequest, Error};
+use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::{DataSource, Timeframe};
@@ -475,14 +475,14 @@ impl Drop for Reading<'_> {
     }
 }
 
-/// A market and the length of its bars. Every feed of it is the same request.
-type Key = (String, Timeframe);
+/// A market, bar length, and feed (as-traded vs. back-adjusted, last trade vs. settlement).
+type Key = (String, Timeframe, BarFeed);
 
 /// Like the CONTFUT contract in `bars`, keep the root, exchange and currency. The last
 /// component of a continuous listing is the current front's id and never goes on the wire.
-fn window_key(ticker: &str, length: Timeframe) -> Key {
+fn window_key(ticker: &str, length: Timeframe, feed: BarFeed) -> Key {
     let market = ticker.rsplit_once('.').map_or(ticker, |(market, _)| market);
-    (market.to_owned(), length)
+    (market.to_owned(), length, feed)
 }
 
 #[derive(Default)]
@@ -498,11 +498,12 @@ impl Windows {
         &self,
         ticker: &str,
         length: Timeframe,
+        feed: BarFeed,
         epoch: u64,
         now: i64,
         count: usize,
     ) -> Option<(i64, Vec<Bar>)> {
-        let key = window_key(ticker, length);
+        let key = window_key(ticker, length, feed);
         let slot = Arc::clone(&self.slots.try_lock().ok()?.get(&key)?.1);
         let held = slot.page.try_lock().ok()?;
         let page = held.as_ref().filter(|page| page.preview_epoch == epoch)?;
@@ -519,19 +520,25 @@ impl Windows {
     /// A person reloads: the next read asks the program, unless the bars came after `since`. They
     /// stay for one that fails.
     pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
-        let key = window_key(ticker, length);
-        if let Some((_, slot)) = lock(&self.slots).get(&key)
-            && let Some(page) = &mut *lock(&slot.page)
-            && page.came < since
-        {
-            page.outdated = true;
+        let market = ticker.rsplit_once('.').map_or(ticker, |(market, _)| market);
+        for ((key_market, key_length, _), (_, slot)) in lock(&self.slots).iter() {
+            if key_market == market
+                && *key_length == length
+                && let Some(page) = &mut *lock(&slot.page)
+                && page.came < since
+            {
+                page.outdated = true;
+            }
         }
-        if let Some(asked) = lock(&self.ledger).of.get_mut(&key)
-            && let Some(failed) = &mut asked.failed
-            && failed.came < since
-            && !is_denied(&failed.reason)
-        {
-            failed.tries = 0;
+        for ((key_market, key_length, _), asked) in lock(&self.ledger).of.iter_mut() {
+            if key_market == market
+                && *key_length == length
+                && let Some(failed) = &mut asked.failed
+                && failed.came < since
+                && !is_denied(&failed.reason)
+            {
+                failed.tries = 0;
+            }
         }
     }
 
@@ -595,7 +602,7 @@ impl Windows {
         let preview_epoch = crate::service::ibkr::preview::memory_epoch();
         let (count, length) = (request.count, request.length);
         let grid = DataSource::Ibkr.market_grid(request.ticker);
-        let key = window_key(request.ticker, length);
+        let key = window_key(request.ticker, length, request.feed);
         let came = Instant::now();
         let slot = self.slot(&key);
         let _reader = slot.join(count);
@@ -648,7 +655,8 @@ impl Windows {
                 && (page.is_fresh(now, shut, grid.bucket_start_ms(length, now))
                     || (page.came >= came && !page.outdated))
             {
-                return Some(Ok((cut(&page.rows), Served::default())));
+                let age = Duration::from_millis((now - page.asked_ms).max(0).unsigned_abs());
+                return Some(Ok((cut(&page.rows), Served { age, stale: false })));
             }
             let ledger = lock(&self.ledger);
             let asked = ledger.of.get(&key)?;

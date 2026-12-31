@@ -29,7 +29,14 @@ pub(super) fn compact(
         match *filter {
             Filter::Strikes => strike_menu(ui, sel, Menu::Compact(filter)),
             Filter::Exchange => route_menu(ui, sel, s, Menu::Compact(filter)),
-            Filter::Columns => column_menu(ui, sel, width, table::timed(s), Menu::Compact(filter)),
+            Filter::Columns => column_menu(
+                ui,
+                sel,
+                width,
+                table::timed(s),
+                s.mode == PanelMode::Analysis,
+                Menu::Compact(filter),
+            ),
             Filter::Menu => {
                 let labels = [tr!("Strikes"), tr!("Exchange"), tr!("Columns")];
                 kit::menu_fit(ui, &labels);
@@ -207,45 +214,150 @@ fn route_menu(ui: &mut Ui, sel: &mut Selection, s: &Snapshot, r: Menu<'_>) {
     });
 }
 
-pub(super) fn columns(ui: &mut Ui, sel: &mut Selection, wide: bool, width: f32, timed: bool) {
+pub(super) fn columns(
+    ui: &mut Ui,
+    sel: &mut Selection,
+    wide: bool,
+    width: f32,
+    timed: bool,
+    analysis: bool,
+) {
     let r = if wide {
         kit::push_button(ui, Some(Icon::SplitColumns), tr!("Columns"), true)
     } else {
         icon(ui, Icon::SplitColumns, tr!("Columns"), true)
     };
     if wants_menu(ui, &r) {
-        column_menu(ui, sel, width, timed, Menu::Direct(&r));
+        column_menu(ui, sel, width, timed, analysis, Menu::Direct(&r));
     }
 }
 
-fn column_menu(ui: &mut Ui, sel: &mut Selection, width: f32, timed: bool, r: Menu<'_>) {
-    let mut labels = Column::ALL.map(words::column).to_vec();
+fn column_menu(
+    ui: &mut Ui,
+    sel: &mut Selection,
+    width: f32,
+    timed: bool,
+    analysis: bool,
+    r: Menu<'_>,
+) {
+    let cols: &[Column] = if analysis {
+        &Column::ALL
+    } else {
+        &Column::BROKER_ALL
+    };
+    let col_labels: Vec<&'static str> = cols.iter().copied().map(words::column).collect();
+    let preset_labels = ColumnPreset::ALL.map(words::preset);
+    let mut labels: Vec<&str> = col_labels.clone();
+    if analysis {
+        labels.extend(preset_labels);
+        labels.push(tr!("Presets"));
+    }
     labels.push(tr!("Reset"));
     r.show(ui, egui::RectAlign::BOTTOM_END, &labels, |ui, pinned| {
-        // Keep Reset reachable even when the list of columns scrolls.
+        if analysis {
+            kit::menu_heading(ui, tr!("Presets"));
+            for (preset, label) in ColumnPreset::ALL.into_iter().zip(preset_labels) {
+                let active = sel.columns == preset.columns();
+                if marked(ui, label, active, true) {
+                    sel.columns = preset.columns().to_vec();
+                    ui.close();
+                }
+            }
+        }
         if marked(ui, tr!("Reset"), false, !sel.columns.is_empty()) {
             sel.columns.clear();
             ui.close();
         }
         kit::menu_separator(ui);
-        menu_list(ui, 34. + pinned).show(ui, |ui| {
-            for (col, label) in Column::ALL.into_iter().zip(&labels) {
-                let shown =
-                    table::shown_columns(sel, effective_sides(sel.sides, width), width, timed);
+        let arrow_room = if analysis && !sel.columns.is_empty() {
+            42.
+        } else {
+            0.
+        };
+        let extra_pinned = if analysis { 150. } else { 34. };
+        menu_list(ui, extra_pinned + pinned).show(ui, |ui| {
+            let shown =
+                table::shown_columns(sel, effective_sides(sel.sides, width), width, timed).to_vec();
+            for (&col, &label) in cols.iter().zip(&col_labels) {
                 let required = timed && col == Column::Time;
                 let selected = required || shown.contains(&col);
+                if arrow_room == 0. {
+                    if marked(
+                        ui,
+                        label,
+                        selected,
+                        !required && (!selected || shown.len() > 1),
+                    ) {
+                        if sel.columns.is_empty() {
+                            sel.columns = shown.clone();
+                        }
+                        sel.columns.retain(|c| *c != col);
+                        if !selected {
+                            sel.columns.insert(0, col);
+                        }
+                    }
+                    continue;
+                }
+                let pos = sel.columns.iter().position(|c| *c == col);
+                let total_w = ui.available_width();
+                let (row_rect, _) =
+                    ui.allocate_exact_size(vec2(total_w, kit::MENU_ROW_HEIGHT), Sense::hover());
+                let main_rect = Rect::from_min_max(
+                    row_rect.min,
+                    pos2(
+                        (row_rect.right() - arrow_room).max(row_rect.left() + 40.),
+                        row_rect.bottom(),
+                    ),
+                );
+                let mut main_ui = ui.new_child(egui::UiBuilder::new().max_rect(main_rect));
                 if marked(
-                    ui,
+                    &mut main_ui,
                     label,
                     selected,
                     !required && (!selected || shown.len() > 1),
                 ) {
                     if sel.columns.is_empty() {
-                        sel.columns = shown.to_vec();
+                        sel.columns = shown.clone();
                     }
                     sel.columns.retain(|c| *c != col);
                     if !selected {
                         sel.columns.insert(0, col);
+                    }
+                }
+                if let Some(i) = pos {
+                    let up_rect = Rect::from_min_size(
+                        pos2(row_rect.right() - 40., row_rect.top() + 1.),
+                        vec2(19., kit::MENU_ROW_HEIGHT - 2.),
+                    );
+                    let down_rect = Rect::from_min_size(
+                        pos2(row_rect.right() - 20., row_rect.top() + 1.),
+                        vec2(19., kit::MENU_ROW_HEIGHT - 2.),
+                    );
+                    if kit::hover_button(
+                        ui,
+                        up_rect,
+                        kit::child_button_id(ui.scope_id(), ("col-up", col)),
+                        Icon::ArrowUp,
+                        tr!("Move column up"),
+                        true,
+                        i > 0,
+                    )
+                    .clicked()
+                    {
+                        sel.columns.swap(i, i - 1);
+                    }
+                    if kit::hover_button(
+                        ui,
+                        down_rect,
+                        kit::child_button_id(ui.scope_id(), ("col-down", col)),
+                        Icon::ArrowDown,
+                        tr!("Move column down"),
+                        true,
+                        i + 1 < sel.columns.len(),
+                    )
+                    .clicked()
+                    {
+                        sel.columns.swap(i, i + 1);
                     }
                 }
             }

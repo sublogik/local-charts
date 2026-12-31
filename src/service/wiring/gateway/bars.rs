@@ -31,6 +31,9 @@ use time::OffsetDateTime;
 const SESSION_SECONDS: u64 = 23_400;
 /// The longest the program lets a request be said in days.
 const MOST_DAYS: u64 = 365;
+/// Gateway's Max API Backfill Years. A 50,000-bar daily request otherwise
+/// rounds to 200 years (209 for dividend-adjusted history) and is rejected.
+const MOST_YEARS: usize = 199;
 /// Days since 1970 of the Julian day number 0 offset.
 const JULIAN_DAY_OF_EPOCH: i64 = 2_440_588;
 /// Everything of an OCC symbol after its root: `261218C00200000`.
@@ -137,8 +140,13 @@ pub(in crate::service::wiring) fn is_trading_now(ticker: &str, feed: BarFeed, no
     }
     let exchange = SessionMode::Hours23.grid().is_trading(now_ms);
     match feed {
-        BarFeed::Regular | BarFeed::AdjustedLast => SessionMode::Regular.grid().is_trading(now_ms),
-        BarFeed::Extended => exchange,
+        BarFeed::Regular
+        | BarFeed::AdjustedLast
+        | BarFeed::FuturesSettlement
+        | BarFeed::ContinuousBackAdjustedSettlement => {
+            SessionMode::Regular.grid().is_trading(now_ms)
+        }
+        BarFeed::Extended | BarFeed::ContinuousBackAdjusted => exchange,
         BarFeed::Overnight => !exchange && SessionMode::Hours24.grid().is_trading(now_ms),
     }
 }
@@ -150,10 +158,7 @@ impl TwsGateway {
     /// be trading even when this one is silent.
     pub(crate) fn bars_updated(&self, market: &VenueSymbol, length: Timeframe) -> Option<i64> {
         let id = market.as_str();
-        let feeds = BarFeeds::for_chart(
-            local_charts_market_core::market::ibkr_listing::parse(id),
-            market.session(),
-        );
+        let feeds = BarFeeds::for_market(market, length);
         let ticker = ticker(id);
         lock(&self.live)
             .iter()
@@ -592,6 +597,10 @@ pub(super) fn what_to_show(ticker: &str) -> WhatToShow {
 }
 
 fn trading_hours_for(ticker: &str, feed: BarFeed) -> TradingHours {
+    if feed.is_settlement() {
+        // Daily settlement bars on IBKR come from the regular session (useRTH = 1).
+        return TradingHours::Regular;
+    }
     if local_charts_market_core::market::ibkr_listing::parse(ticker)
         .is_some_and(|l| l.uses_extended_rth_off())
     {
@@ -687,34 +696,37 @@ fn duration(
     feed: BarFeed,
 ) -> ibapi::market_data::historical::Duration {
     if length == Timeframe::DAY_1 {
-        if feed == BarFeed::AdjustedLast {
+        let years = if feed == BarFeed::AdjustedLast {
             // Over long windows holidays accumulate. A five-of-seven estimate can miss
             // months of a decades-long study and this feed cannot page back for them.
             let days = count.saturating_mul(365).div_ceil(240).saturating_add(7);
-            return if days > 360 {
-                (days.div_ceil(365) as i32).years()
-            } else {
-                (days as i32).days()
-            };
-        }
-        // Calendar days: five of every seven are sessions.
-        let days = count * 7 / 5 + 7;
-        return if count > FEW_DAYS {
-            (count.div_ceil(YEAR_OF_SESSIONS) as i32).years()
-        } else if days > 360 {
-            (days.div_ceil(365) as i32).years()
+            if days <= 360 {
+                return (days as i32).days();
+            }
+            days.div_ceil(365)
+        } else if count > FEW_DAYS {
+            count.div_ceil(YEAR_OF_SESSIONS)
         } else {
-            (days as i32).days()
+            // Calendar days: five of every seven are sessions.
+            let days = count * 7 / 5 + 7;
+            if days <= 360 {
+                return (days as i32).days();
+            }
+            days.div_ceil(365)
         };
+        return (years.min(MOST_YEARS) as i32).years();
     }
     let seconds = count as u64 * (length.nominal_ms() as u64 / 1000);
     // The supplemental request must reach back across the same dates as SMART.
     // It fills gaps in those dates, not a separate history of 'count' nights.
     let session = match feed {
-        BarFeed::Regular | BarFeed::AdjustedLast => SESSION_SECONDS,
+        BarFeed::Regular
+        | BarFeed::AdjustedLast
+        | BarFeed::FuturesSettlement
+        | BarFeed::ContinuousBackAdjustedSettlement => SESSION_SECONDS,
         // The same SMART subscription also serves charts showing only 04:00–20:00.
         // A shorter duration would look like the start of history after filtering.
-        BarFeed::Extended | BarFeed::Overnight => 16 * 3600,
+        BarFeed::Extended | BarFeed::Overnight | BarFeed::ContinuousBackAdjusted => 16 * 3600,
     };
     sessions(seconds, session)
 }
@@ -729,8 +741,13 @@ fn sessions(seconds: u64, session: u64) -> ibapi::market_data::historical::Durat
 
 fn trading_hours(feed: BarFeed) -> TradingHours {
     match feed {
-        BarFeed::Regular | BarFeed::AdjustedLast => TradingHours::Regular,
-        BarFeed::Extended | BarFeed::Overnight => TradingHours::Extended,
+        BarFeed::Regular
+        | BarFeed::AdjustedLast
+        | BarFeed::FuturesSettlement
+        | BarFeed::ContinuousBackAdjustedSettlement => TradingHours::Regular,
+        BarFeed::Extended | BarFeed::Overnight | BarFeed::ContinuousBackAdjusted => {
+            TradingHours::Extended
+        }
     }
 }
 
@@ -1109,6 +1126,8 @@ fn blank_end_history(
     let grid = local_charts_market_core::DataSource::Ibkr.market_grid(request.ticker);
     let (what, hours) = if request.feed == BarFeed::AdjustedLast {
         (WhatToShow::AdjustedLast, TradingHours::Regular)
+    } else if request.feed.is_settlement() {
+        (what_to_show(request.ticker), TradingHours::Regular)
     } else {
         (what_to_show(request.ticker), TradingHours::Extended)
     };
@@ -1138,13 +1157,32 @@ fn blank_end_history(
             continuous::Read::Tail(count) => tail_duration(request.length, count, request.feed),
             continuous::Read::Whole(count) => whole(count),
         };
+        let back_adjusted = request.feed.is_back_adjusted();
+        let read_continuous = |wanted: continuous::Read, _slot: Slot| {
+            if back_adjusted {
+                back_adjusted_continuous(
+                    gateway,
+                    request,
+                    size,
+                    what,
+                    hours,
+                    wanted,
+                    duration(wanted),
+                    grid,
+                    now,
+                    &sent,
+                )
+            } else {
+                read(duration(wanted))
+            }
+        };
         let source = continuous::Source {
             clock: gateway.patience.now_ms,
             trades: &|at| !timed || is_trading_now(request.ticker, request.feed, at),
             covers: &|rows| rows.partition_point(visible) >= request.count,
             same_window: &|a, b| duration(a).to_string() == duration(b).to_string(),
             turn: &wait,
-            read: &|wanted, _slot| read(duration(wanted)),
+            read: &read_continuous,
             was_sent: &|| sent.replace(false),
         };
         let (bars, served) = gateway.continuous.load(&window, &source)?;
@@ -1170,6 +1208,227 @@ fn blank_end_history(
     let len = bars.partition_point(visible);
     bars.truncate(len);
     bars.drain(..bars.len().saturating_sub(request.count));
+    Ok(bars)
+}
+
+/// Builds a back-adjusted continuous futures series directly from the family's dated
+/// contracts (active and expired deliveries) using additive roll-gap back-adjustment.
+/// Never falls back silently to unadjusted prices.
+#[allow(clippy::too_many_arguments)]
+fn back_adjusted_continuous(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+    size: BarSize,
+    what: WhatToShow,
+    hours: TradingHours,
+    wanted: continuous::Read,
+    duration: ibapi::market_data::historical::Duration,
+    grid: local_charts_market_core::market::bucket::Grid,
+    now: i64,
+    sent: &std::cell::Cell<bool>,
+) -> Result<Vec<Bar>, Error> {
+    use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+    use local_charts_market_core::market::futures::{
+        ContinuousAdjustment, ContractLeg, RollRule, stitch_continuous,
+    };
+    use local_charts_market_core::market::{ibkr_listing, session};
+
+    const MAX_BACK_ADJUST_LEGS: usize = 12;
+
+    let listing = ibkr_listing::parse(request.ticker)
+        .ok_or_else(|| Error::Malformed("back-adjusted feed requires a continuous future".into()))?;
+    let family = super::futures::Family::new(listing.ticker, listing.exchange, listing.currency);
+    let chain = gateway.dated_futures_with_expired(&family)?;
+    if chain.is_empty() {
+        return Err(Error::Refused {
+            code: 162,
+            message: "No dated contracts available for back-adjusted continuous series".into(),
+        });
+    }
+
+    let today_day = session::local_day(now);
+    let (y, m, d) = civil_from_days(today_day);
+    let today = (y * 10000 + m * 100 + d) as u32;
+    let expiry_of = |share: &local_charts_market::ports::gateway::Share| {
+        share
+            .future
+            .as_ref()
+            .and_then(|f| f.expiry.or_else(|| f.month.map(|month| month * 100 + 28)))
+            .unwrap_or(u32::MAX)
+    };
+    let expiry_day_of = |share: &local_charts_market::ports::gateway::Share| -> Option<i64> {
+        let expiry = expiry_of(share);
+        if expiry == u32::MAX {
+            return None;
+        }
+        let ey = (expiry / 10000) as i64;
+        let em = ((expiry / 100) % 100) as i64;
+        let ed = (expiry % 100) as i64;
+        Some(days_from_civil(ey, em, ed))
+    };
+
+    let count = match wanted {
+        continuous::Read::Whole(n) | continuous::Read::Tail(n) => n,
+    };
+    let horizon_days = if request.length == Timeframe::DAY_1 {
+        ((count as i64) * 7 / 5 + 14).max(14)
+    } else {
+        let secs = (count as i64).saturating_mul((request.length.nominal_ms() / 1_000).max(1));
+        let trading_days = (secs + 16 * 3_600 - 1) / (16 * 3_600);
+        (trading_days * 7 / 5 + 7).max(7)
+    };
+    let window_start_day = today_day - horizon_days;
+
+    // Keep only contracts whose trading life intersects `[window_start_day, today_day]`
+    // (plus one next delivery when rolling), never stitching distant multi-month islands.
+    let first_active = chain
+        .iter()
+        .position(|share| expiry_of(share) >= today)
+        .unwrap_or(chain.len().saturating_sub(1));
+    let end_idx = (first_active + 2).min(chain.len());
+    let first_needed = (0..=first_active)
+        .find(|&idx| expiry_day_of(&chain[idx]).is_none_or(|day| day >= window_start_day - 7))
+        .unwrap_or(first_active);
+    let start_idx = first_needed.max(end_idx.saturating_sub(MAX_BACK_ADJUST_LEGS));
+    let selected = &chain[start_idx..end_idx];
+
+    let read_leg = |share: &local_charts_market::ports::gateway::Share,
+                    leg_duration: ibapi::market_data::historical::Duration,
+                    expired_end: Option<OffsetDateTime>|
+     -> Result<Vec<Bar>, Error> {
+        let mut leg_contract = Contract {
+            contract_id: share.con_id,
+            security_type: Some(SecurityType::Future),
+            local_symbol: share.ticker.clone(),
+            exchange: share.exchange.clone().into(),
+            currency: share.currency.clone().into(),
+            include_expired: true,
+            ..Contract::default()
+        };
+        if leg_contract.exchange.is_empty() {
+            leg_contract.exchange = listing.exchange.into();
+        }
+        let (page, _guard) = gateway.dispatch(Kind::History, |client| {
+            sent.set(true);
+            let builder = client
+                .historical_data(&leg_contract, size)
+                .duration(leg_duration)
+                .what_to_show(what)
+                .trading_hours(hours);
+            if let Some(end_dt) = expired_end {
+                builder.ending(end_dt).subscribe()
+            } else {
+                builder.subscribe()
+            }
+        })?;
+        whole_page(gateway, request, &page)
+    };
+
+    let front_key: LiveKey = (request.ticker.to_owned(), request.length, request.feed);
+
+    // For a short tail refresh, read the winning front contract from the last whole stitch
+    // (whose cumulative back-adjustment shift is always zero), even during the pre-expiry roll
+    // window where volume has already moved to `first_active + 1`.
+    if matches!(wanted, continuous::Read::Tail(_)) {
+        let remembered = lock(&gateway.front_leg).get(&front_key).copied();
+        let front = remembered
+            .and_then(|con_id| chain.iter().find(|share| share.con_id == con_id))
+            .unwrap_or(&chain[first_active.min(chain.len() - 1)]);
+        return read_leg(front, duration, None);
+    }
+
+    let calendar_duration = |span_days: i64| -> ibapi::market_data::historical::Duration {
+        let days = span_days.max(7) as u64;
+        if request.length == Timeframe::DAY_1 {
+            if days <= 360 {
+                (days as i32).days()
+            } else {
+                (days.div_ceil(365).min(MOST_YEARS as u64) as i32).years()
+            }
+        } else {
+            (days.min(MOST_DAYS) as i32).days()
+        }
+    };
+
+    let mut legs = Vec::with_capacity(selected.len());
+    let mut stamps = std::collections::HashMap::new();
+    for (idx, share) in selected.iter().enumerate() {
+        let expiry = expiry_of(share);
+        let expiry_day = expiry_day_of(share);
+        let expired_end = if expiry < today && expiry < u32::MAX {
+            expiry_day.and_then(|day| {
+                let end_ms = (day + 2) * 86_400_000;
+                OffsetDateTime::from_unix_timestamp_nanos(i128::from(end_ms.min(now)) * 1_000_000)
+                    .ok()
+            })
+        } else {
+            None
+        };
+        let leg_duration = if selected.len() == 1 {
+            duration
+        } else if idx == 0 {
+            let leg_end_day = expiry_day.map_or(today_day, |day| day.min(today_day));
+            calendar_duration((leg_end_day - window_start_day + 14).max(14))
+        } else {
+            let prev_expiry_day = expiry_day_of(&selected[idx - 1]).unwrap_or(window_start_day);
+            let leg_end_day = expiry_day.map_or(today_day, |day| day.min(today_day));
+            calendar_duration((leg_end_day - prev_expiry_day + 21).max(30))
+        };
+        let raw_bars = match read_leg(share, leg_duration, expired_end) {
+            Ok(rows) => rows,
+            Err(error)
+                if local_charts_market::ibkr_error(error.clone()).kind
+                    == local_charts_market::error::ErrorKind::NoData =>
+            {
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        let mut candles = Vec::with_capacity(raw_bars.len());
+        for bar in raw_bars {
+            let stamp = bar.stamp;
+            if let Some(k) = bar.candle(request.length, grid) {
+                stamps.entry(k.open_time).or_insert(stamp);
+                candles.push(k);
+            }
+        }
+        if !candles.is_empty() {
+            legs.push(ContractLeg {
+                symbol: share.ticker.clone(),
+                expiry,
+                bars: candles,
+            });
+        }
+    }
+
+    if legs.is_empty() {
+        return Err(Error::Refused {
+            code: 162,
+            message: "No dated contract bars returned for back-adjusted continuous series".into(),
+        });
+    }
+
+    let stitched = stitch_continuous(&legs, RollRule::Volume, ContinuousAdjustment::BackAdjusted);
+    if let Some(active_symbol) = stitched.active_symbol.as_deref()
+        && let Some(front) = selected.iter().find(|share| share.ticker == active_symbol)
+    {
+        lock(&gateway.front_leg).insert(front_key, front.con_id);
+    }
+    let bars = stitched
+        .bars
+        .into_iter()
+        .map(|k| Bar {
+            stamp: stamps
+                .get(&k.open_time)
+                .copied()
+                .unwrap_or(Stamp::Instant(k.open_time)),
+            open: k.open,
+            high: k.high,
+            low: k.low,
+            close: k.close,
+            volume: (!k.volume.is_nan()).then_some(k.volume),
+        })
+        .collect();
     Ok(bars)
 }
 
@@ -1330,6 +1589,23 @@ mod tests {
             duration(Timeframe::DAY_1, 300, BarFeed::Regular).to_string(),
             "2 Y"
         );
+        // Long derived intervals can fill the entire 50,000-day base window.
+        // Gateway refuses "200 Y". The cache and both reads must agree on the cap.
+        for feed in [BarFeed::Regular, BarFeed::Extended, BarFeed::AdjustedLast] {
+            assert_eq!(
+                duration_for("SPY", Timeframe::DAY_1, continuous::MOST, feed).to_string(),
+                "199 Y",
+                "{feed:?}"
+            );
+            assert_eq!(days_back(continuous::MOST, feed), 199 * 365);
+            assert_eq!(
+                tail_duration(Timeframe::DAY_1, continuous::MOST, feed).to_string(),
+                "199 Y"
+            );
+        }
+        for (count, years) in [(49_500, 198), (49_750, 199), (49_751, 199)] {
+            assert_eq!(days_back(count, BarFeed::Regular), years * 365);
+        }
     }
 
     #[test]
@@ -1428,5 +1704,30 @@ mod tests {
         assert!(!is_trading_now(sydney, BarFeed::Regular, 1_797_609_600_000));
         assert!(!is_trading_now(sydney, BarFeed::Regular, saturday_utc));
         assert!(!is_trading_now(toronto, BarFeed::Regular, saturday_utc));
+    }
+
+    #[test]
+    fn settlement_feeds_consistently_request_regular_trading_hours() {
+        assert_eq!(
+            trading_hours(BarFeed::FuturesSettlement),
+            TradingHours::Regular
+        );
+        assert_eq!(
+            trading_hours(BarFeed::ContinuousBackAdjustedSettlement),
+            TradingHours::Regular
+        );
+        assert_eq!(
+            trading_hours(BarFeed::ContinuousBackAdjusted),
+            TradingHours::Extended
+        );
+        let mes = "MES@CME.USD.CONTFUT.9100003";
+        assert_eq!(
+            trading_hours_for(mes, BarFeed::ContinuousBackAdjustedSettlement),
+            TradingHours::Regular
+        );
+        assert_eq!(
+            trading_hours_for(mes, BarFeed::ContinuousBackAdjusted),
+            TradingHours::Extended
+        );
     }
 }

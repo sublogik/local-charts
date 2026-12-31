@@ -26,7 +26,7 @@ use local_charts_market_core::InstrumentId;
 use local_charts_market_core::Timeframe;
 use local_charts_market_core::lock::lock;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub(super) enum TabContent {
@@ -36,6 +36,7 @@ pub(super) enum TabContent {
     Screener(Box<ScreenerTab>),
     Account(Box<AccountTab>),
     News(Box<NewsTab>),
+    SidePanel(Box<super::side_panel::SidePanelTab>),
 }
 
 impl TabContent {
@@ -47,6 +48,7 @@ impl TabContent {
             Self::Screener(tab) => tab.id(),
             Self::Account(tab) => tab.id(),
             Self::News(tab) => tab.id(),
+            Self::SidePanel(tab) => tab.id(),
         }
     }
 
@@ -58,6 +60,7 @@ impl TabContent {
             Self::Screener(_) => tr!("Screener").to_owned(),
             Self::Account(tab) => tab.title().to_owned(),
             Self::News(_) => tr!("News").to_owned(),
+            Self::SidePanel(tab) => tab.title(),
         }
     }
 
@@ -71,6 +74,7 @@ impl TabContent {
             Self::Screener(_) => Icon::Screener,
             Self::Account(tab) => tab.page().icon(),
             Self::News(_) => Icon::News,
+            Self::SidePanel(tab) => tab.icon(),
         }
     }
 }
@@ -112,7 +116,6 @@ pub(super) fn show_tab(
     chart_info: Option<crate::pine_studio::ChartInfo>,
     around: &Surroundings,
 ) {
-    super::news::show_dock(ui, env, id);
     let Ok(mut content) = content.lock() else {
         return;
     };
@@ -138,7 +141,54 @@ pub(super) fn show_tab(
             workspace.set_news(&env.news);
             workspace.set_calendar(&env.calendar);
             workspace.set_link_host(env.tabs.links());
-            let actions = workspace.ui(ui, &env.paper_host);
+            let news_open = env.tabs.news_dock_open_in(id);
+            workspace.set_news_dock_open(news_open);
+            workspace.set_watchlist_detached(env.tabs.watchlist_detached());
+            let news_prices = news_open
+                .then(|| workspace.news_prices(crate::clock::now_ms()))
+                .flatten();
+            let news_grid_menu = news_open
+                .then(|| workspace.right_slot_menu())
+                .flatten()
+                .map(|active| {
+                    active.and_then(|(kind, span)| {
+                        (kind == crate::model::panel::PanelKind::News).then_some(span)
+                    })
+                });
+            let mut news_grid_pick = None;
+            let actions = workspace.ui_with_extra_side_panel(ui, &env.paper_host, |ui| {
+                news_grid_pick = super::news::show_dock_with_prices(
+                    ui,
+                    env,
+                    id,
+                    news_prices.as_ref(),
+                    news_grid_menu,
+                );
+            });
+            if let Some((target, saved)) = news_grid_pick {
+                workspace.set_right_slot(
+                    target.map(|span| (crate::model::panel::PanelKind::News, span)),
+                    Some(saved),
+                    ui.ctx(),
+                );
+            }
+            workspace.set_news_dock_open(env.tabs.news_dock_open_in(id));
+            let reclaim = workspace.take_reclaim_panels();
+            let detached = workspace.take_detached_panels();
+            if !reclaim.is_empty() || !detached.is_empty() {
+                if let Ok(mut pending) = env.side_panels.lock() {
+                    pending.extend(reclaim.into_iter().map(|reclaim| {
+                        super::side_panel::SidePanelAction::Reclaim { tab: id, reclaim }
+                    }));
+                    pending.extend(detached.into_iter().map(|panel| {
+                        super::side_panel::SidePanelAction::Detach {
+                            source_tab: id,
+                            panel,
+                        }
+                    }));
+                }
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
             if workspace.take_close_anyway() {
                 env.tabs.windows().close_tab(id);
                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
@@ -153,7 +203,7 @@ pub(super) fn show_tab(
                 pending.extend(actions.into_iter().map(|action| match action {
                     WorkspaceAction::OpenPortfolio => AppAction::OpenPortfolio,
                     WorkspaceAction::OpenAccount(page) => AppAction::OpenAccount(page),
-                    WorkspaceAction::OpenNews => AppAction::OpenNews { window: false },
+                    WorkspaceAction::ToggleNewsDock => AppAction::ToggleNewsDock { tab: id },
                     WorkspaceAction::ReadNews(target) => AppAction::ReadNews(target),
                     WorkspaceAction::OpenPineScripts => AppAction::OpenPine,
                     WorkspaceAction::ScriptsImported => AppAction::ScriptsImported,
@@ -169,6 +219,8 @@ pub(super) fn show_tab(
                     WorkspaceAction::SavePriceAlert { alert, baseline } => {
                         AppAction::SavePriceAlert { alert, baseline }
                     }
+                    WorkspaceAction::OpenSettings => AppAction::OpenSettings,
+                    WorkspaceAction::OpenSetupAssistant => AppAction::OpenSetupAssistant,
                     WorkspaceAction::OpenWebhookSettings => AppAction::OpenWebhookSettings,
                     WorkspaceAction::OpenWatchlistInNewTab(item) => {
                         AppAction::OpenWatchlistInNewTab(item)
@@ -178,6 +230,7 @@ pub(super) fn show_tab(
                         AppAction::OpenStockSettings(source)
                     }
                     WorkspaceAction::OpenSecSettings => AppAction::OpenSecSettings,
+                    WorkspaceAction::OpenFinnhubSettings => AppAction::OpenFinnhubSettings,
                     WorkspaceAction::OpenOandaSettings => AppAction::OpenOandaSettings,
                     WorkspaceAction::OpenTiingoSettings => AppAction::OpenTiingoSettings,
                     WorkspaceAction::OpenBitpandaSettings => AppAction::OpenBitpandaSettings,
@@ -195,6 +248,7 @@ pub(super) fn show_tab(
                         AppAction::MoveAlert { alert, baseline }
                     }
                 }));
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
         }
         TabContent::Portfolio(portfolio) => {
@@ -222,6 +276,7 @@ pub(super) fn show_tab(
             }
         }
         TabContent::News(tab) => super::news::show(ui, tab, env),
+        TabContent::SidePanel(tab) => tab.ui(ui, env),
         TabContent::Screener(tab) => {
             if let Some(request) = tab.ui(ui, around)
                 && let Ok(mut pending) = env.app_actions.lock()
@@ -297,6 +352,13 @@ pub(super) struct SharedTabs {
     windows: TabWindowHost,
     registry: TabRegistry,
     pub(super) news_dock: Arc<Mutex<Option<super::news::Dock>>>,
+    /// Single backing `NewsTab` used while News is docked in a sidebar without a tab in any strip.
+    /// Mutually exclusive with `TabContent::News` in `TabState::slots`.
+    pub(super) news_sidebar: Arc<Mutex<Option<NewsTab>>>,
+    /// Last saved News feed selection & filters, preserved across close/reopen cycles.
+    pub(super) news_saved: Arc<Mutex<crate::host::news::Saved>>,
+    /// Whether a detached Watchlist `SidePanelTab` currently exists.
+    watchlist_detached: Arc<AtomicBool>,
     closed: Arc<Mutex<VecDeque<PersistedWorkspace>>>,
     /// The id of the tab whose window last had keyboard focus, for Save and other app-level
     /// commands.
@@ -312,6 +374,14 @@ pub(super) struct SharedTabs {
 impl SharedTabs {
     pub(super) fn windows(&self) -> &TabWindowHost {
         &self.windows
+    }
+
+    pub(super) fn watchlist_detached(&self) -> bool {
+        self.watchlist_detached.load(Ordering::Acquire)
+    }
+
+    pub(super) fn set_watchlist_detached(&self, detached: bool) {
+        self.watchlist_detached.store(detached, Ordering::Release);
     }
 
     pub(super) fn can_reopen(&self) -> bool {
@@ -338,6 +408,10 @@ impl SharedTabs {
             self.note_recent(tab);
         }
         changed
+    }
+
+    pub(super) fn note_recent_chart(&self, tab: u64) {
+        self.note_recent(tab);
     }
 
     fn note_recent(&self, tab: u64) {
@@ -474,6 +548,9 @@ impl TabState {
             windows,
             registry,
             news_dock: Arc::default(),
+            news_sidebar: Arc::default(),
+            news_saved: Arc::default(),
+            watchlist_detached: Arc::default(),
             closed: Arc::default(),
             focused: Arc::new(AtomicU64::new(focused)),
             recent: Arc::default(),
@@ -600,6 +677,13 @@ impl TabState {
         id
     }
 
+    pub(super) fn remove_slot(&mut self, id: u64) {
+        self.slots.retain(|slot| slot.id() != id);
+        if let Ok(mut registry) = self.shared.registry.lock() {
+            registry.remove(&id);
+        }
+    }
+
     /// Opens `slot` in `window`, or in the window in front, and shows it.
     pub(super) fn register(&mut self, slot: TabSlot, window: Option<WindowId>) {
         let id = self.track(slot);
@@ -720,6 +804,9 @@ impl TabState {
         }
         // Remember only completed closures, in close order. Empty launchers,
         // Portfolio and Pine Studio never displace a chart from this history.
+        let mut closed_charts = Vec::new();
+        let mut cleared_data_windows = Vec::new();
+        let mut closed_watchlists = Vec::new();
         for &id in &closed {
             let Some(content) = self.content(id) else {
                 continue;
@@ -728,8 +815,11 @@ impl TabState {
                 continue;
             };
             match &*content {
-                TabContent::Chart(workspace) if workspace.has_contents() => {
-                    if let Ok(mut history) = self.shared.closed.lock() {
+                TabContent::Chart(workspace) => {
+                    closed_charts.push(id);
+                    if workspace.has_contents()
+                        && let Ok(mut history) = self.shared.closed.lock()
+                    {
                         if history.len() == CLOSED_CHART_LIMIT {
                             history.pop_front();
                         }
@@ -737,7 +827,24 @@ impl TabState {
                     }
                 }
                 TabContent::Screener(tab) => tab.screener().tab_closed(),
+                TabContent::News(tab) => {
+                    *lock(&self.shared.news_saved) = tab.saved();
+                }
+                TabContent::SidePanel(tab) => {
+                    if let Some(chart_tab) = tab.detached_data_window_tab() {
+                        cleared_data_windows.push(chart_tab);
+                    }
+                    if let Some(state) = tab.detached_watchlist_state() {
+                        closed_watchlists.push(state);
+                    }
+                }
                 _ => {}
+            }
+        }
+        {
+            let mut dock = lock(&self.shared.news_dock);
+            if dock.is_some_and(|d| closed.contains(&d.page) || closed.contains(&d.chart)) {
+                *dock = None;
             }
         }
         if let Ok(mut recent) = self.shared.recent.lock() {
@@ -747,6 +854,53 @@ impl TabState {
         if let Ok(mut registry) = self.shared.registry.lock() {
             for id in &closed {
                 registry.remove(id);
+            }
+        }
+        for chart_tab in cleared_data_windows {
+            if let Some(content) = self.content(chart_tab)
+                && let Ok(mut content) = content.lock()
+                && let TabContent::Chart(workspace) = &mut *content
+            {
+                workspace.set_data_window_detached(false);
+            }
+        }
+        if !closed_watchlists.is_empty() {
+            self.shared.set_watchlist_detached(false);
+        }
+        for (source_tab, selected_list, shows_detail) in closed_watchlists {
+            if let Some(content) = self.content(source_tab)
+                && let Ok(mut content) = content.lock()
+                && let TabContent::Chart(workspace) = &mut *content
+            {
+                workspace.note_closed_detached_watchlist(selected_list, shows_detail);
+            }
+        }
+        if !closed_charts.is_empty() {
+            let orphans: Vec<u64> = self
+                .slots
+                .iter()
+                .filter_map(|slot| {
+                    let content = slot.content.lock().ok()?;
+                    let TabContent::SidePanel(panel) = &*content else {
+                        return None;
+                    };
+                    panel
+                        .bound_chart_tab()
+                        .filter(|tab| closed_charts.contains(tab))
+                        .map(|_| panel.id())
+                })
+                .collect();
+            for orphan in &orphans {
+                self.shared.windows.close_tab(*orphan);
+            }
+            if !orphans.is_empty() {
+                let _ = self.shared.windows.take_closed();
+                self.slots.retain(|slot| !orphans.contains(&slot.id()));
+                if let Ok(mut registry) = self.shared.registry.lock() {
+                    for id in &orphans {
+                        registry.remove(id);
+                    }
+                }
             }
         }
         if self.shared.windows.is_empty() && LAST_WINDOW_QUITS {
@@ -838,6 +992,80 @@ impl TabState {
             self.alert_look_revision = alert_look_revision;
             self.repaint_windows(ctx);
         }
+    }
+
+    /// Routes Open / AddChart / OpenInNewTab from a detached Watchlist tab on the root frame
+    /// (zero tab lock contention). Keeps focus in a standalone Watchlist window when updating a
+    /// visible chart beside it, never pollutes a standalone Watchlist window with new chart tabs,
+    /// and opens a full-sized chart window if all chart tabs were closed.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn open_from_detached_watchlist(
+        &mut self,
+        panel_tab: u64,
+        source_tab: u64,
+        item: WatchlistInstrument,
+        how: super::side_panel::WatchlistOpenHow,
+        watchlist: &Arc<Mutex<crate::store::watchlist::WatchlistStore>>,
+        quote_book: &WatchlistQuoteBook,
+        quote_coordinator: &WatchlistQuoteCoordinator,
+        store: &crate::store::SharedStore,
+        ctx: &egui::Context,
+    ) {
+        use super::side_panel::{WatchlistOpenHow, chart_tab_for_dock};
+        if how != WatchlistOpenHow::NewTab
+            && let Some(tab) = chart_tab_for_dock(self.shared(), panel_tab, source_tab)
+            && let Some(content) = self.content(tab)
+            && let Ok(mut guard) = content.lock()
+            && let TabContent::Chart(ws) = &mut *guard
+        {
+            match how {
+                WatchlistOpenHow::FocusedChart => ws.show_market(&item, ctx),
+                WatchlistOpenHow::AddChart => ws.add_chart_from_instrument(&item, ctx),
+                WatchlistOpenHow::NewTab => unreachable!(),
+            }
+            drop(guard);
+            if self.windows().is_showing(tab) {
+                if let Some(window) = self.window_of(tab) {
+                    ctx.request_repaint_of(TabWindowHost::viewport_id(window));
+                }
+            } else {
+                self.show(ctx, tab);
+            }
+            return;
+        }
+        let make_slot = |tabs: &mut Self| {
+            let id = tabs.allocate_id();
+            let workspace = ChartWorkspace::new_for_watchlist(
+                id,
+                &item,
+                Arc::clone(watchlist),
+                quote_book.clone(),
+                quote_coordinator.clone(),
+                store.clone(),
+                ctx,
+            );
+            (id, TabSlot::new(TabContent::Chart(Box::new(workspace))))
+        };
+        let panel_win = self.window_of(panel_tab);
+        let standalone = panel_win.is_some_and(|w| self.windows().tabs_of(w).len() == 1);
+        if standalone {
+            if let Some(chart_win) = panel_win.and_then(|w| self.charts_window(w)) {
+                let (id, slot) = make_slot(self);
+                self.register(slot, Some(chart_win));
+                self.show(ctx, id);
+            } else {
+                let (id, slot) = make_slot(self);
+                self.track(slot);
+                self.windows()
+                    .new_window_sized(id, crate::host::tab::window::Placement::DEFAULT_SIZE);
+                self.show(ctx, id);
+            }
+        } else {
+            let (id, slot) = make_slot(self);
+            self.register(slot, panel_win);
+            self.show(ctx, id);
+        }
+        self.repaint_windows(ctx);
     }
 
     /// Tab Linking, once per frame of the root window: reads who is in which group from the tabs,
@@ -976,6 +1204,27 @@ impl LocalChartsApp {
 
     pub(super) fn add_watchlist_tab(&mut self, item: WatchlistInstrument, ctx: &egui::Context) {
         self.add_market_tab(item, None, None, ctx);
+    }
+
+    pub(super) fn open_from_detached_watchlist(
+        &mut self,
+        panel_tab: u64,
+        source_tab: u64,
+        item: WatchlistInstrument,
+        how: super::side_panel::WatchlistOpenHow,
+        ctx: &egui::Context,
+    ) {
+        self.tabs.open_from_detached_watchlist(
+            panel_tab,
+            source_tab,
+            item,
+            how,
+            &self.watchlist,
+            &self.quote_book,
+            &self.quote_coordinator,
+            &self.store,
+            ctx,
+        );
     }
 
     pub(super) fn open_alert_chart(

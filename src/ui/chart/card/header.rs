@@ -86,7 +86,8 @@ impl ChartCard {
         // Charts leave through the layout, the context menu or their settings. Only a
         // CoinMarketCap gauge, which has neither of the last two, keeps a cross.
         let closable = source == DataSource::CoinMarketCap;
-        let corner_end = header_buttons::corner_reach(closable);
+        let has_slot_menu = !self.preview && self.slot_menu.is_some();
+        let corner_end = header_buttons::corner_reach_with(closable, has_slot_menu);
         let currency = self.axis_currency();
         let corner_end = corner_end + currency.map_or(0., |unit| unit.width(ui) + 4.);
         let paper_price = if status.trade_buttons && self.paper.trading_enabled {
@@ -265,18 +266,45 @@ impl ChartCard {
                                 badge.on_hover_text(tr!("Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."));
                             }
                         };
-                        let show_status = continuous || taken || delayed.is_some() || stale;
+                        let settlement_badge = self.close_basis.is_settlement()
+                            && self
+                                .timeframe
+                                .is_some_and(|tf| !tf.is_intraday())
+                            && source.supports_settlement_close(symbol);
+                        let back_adjusted =
+                            continuous && self.continuous_adjustment.is_back_adjusted();
+                        let show_status =
+                            continuous || taken || delayed.is_some() || stale || settlement_badge;
                         let delay = show_status.then(|| {
                             let words = delayed.map_or_else(
                                 || {
                                     if taken {
-                                        tr!("Live data in use elsewhere")
+                                        tr!("Live data in use elsewhere").to_owned()
                                     } else if stale {
-                                        tr!("Stale")
+                                        tr!("Stale").to_owned()
+                                    } else if continuous {
+                                        let mut text = if back_adjusted {
+                                            format!(
+                                                "{} · {}",
+                                                tr!("Continuous"),
+                                                crate::model::labels::continuous_adjustment_tag(
+                                                    self.continuous_adjustment
+                                                )
+                                            )
+                                        } else {
+                                            tr!("Continuous").to_owned()
+                                        };
+                                        if settlement_badge {
+                                            text.push_str(" · ");
+                                            text.push_str(crate::model::labels::close_basis_tag(
+                                                self.close_basis,
+                                            ));
+                                        }
+                                        text
                                     } else {
-                                        tr!("Continuous")
+                                        crate::model::labels::close_basis_tag(self.close_basis)
+                                            .to_owned()
                                     }
-                                    .to_owned()
                                 },
                                 crate::model::labels::data_delay,
                             );
@@ -385,7 +413,11 @@ impl ChartCard {
                                 } else {
                                     (
                                         ink.gamma_multiply(0.86),
-                                        tr!("Follows the front contract through each roll"),
+                                        if back_adjusted {
+                                            tr!("Back-adjusted across contract rolls")
+                                        } else {
+                                            tr!("Follows the front contract through each roll")
+                                        },
                                     )
                                 };
                                 let button = contract_button(ui, words, color, tip);
@@ -393,7 +425,7 @@ impl ChartCard {
                                 action.contracts_requested |= button.clicked();
                             }
                             (Some(_), Some((delayed, words, _))) => {
-                                let color = if continuous && !taken && !stale {
+                                let color = if (continuous || settlement_badge) && !taken && !stale {
                                     ink.gamma_multiply(0.86)
                                 } else {
                                     crate::ui::kit::Tone::Warning.text()
@@ -402,8 +434,14 @@ impl ChartCard {
                                 .on_hover_text(match delayed {
                                     Some(_) => tr!("Data is delayed"),
                                     None if taken => tr!("Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."),
+                                    None if back_adjusted && !stale => {
+                                        tr!("Back-adjusted across contract rolls")
+                                    }
                                     None if continuous && !stale => {
                                         tr!("Follows the front contract through each roll")
+                                    }
+                                    None if settlement_badge && !stale => {
+                                        tr!("Daily bars closed on official exchange settlement")
                                     }
                                     None => tr!("No new data for longer than expected"),
                                 }));
@@ -498,9 +536,30 @@ impl ChartCard {
                 });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(cross) = header_buttons::corner(ui, closable) {
+                    let slot_access = has_slot_menu.then(|| {
+                        tr!(
+                            "Slot options: {symbol}",
+                            symbol = source.display_symbol(symbol)
+                        )
+                    });
+                    let (cross, slot_button) =
+                        header_buttons::corner_with_slot(ui, closable, slot_access.as_deref());
+                    if let Some(cross) = cross {
                         controls.push(cross.rect);
                         action.remove_requested |= cross.clicked();
+                    }
+                    if let (Some(slot_button), Some((horizontal, expand))) =
+                        (slot_button, self.slot_menu.as_ref())
+                    {
+                        controls.push(slot_button.rect);
+                        if let Some(pick) = crate::ui::panel::bar::cell_corner_menu(
+                            ui,
+                            &slot_button,
+                            *horizontal,
+                            expand,
+                        ) {
+                            action.slot_pick = Some(pick);
+                        }
                     }
                     if let Some(unit) = currency {
                         controls.push(unit.show(ui, ink, self.beside_others, action));

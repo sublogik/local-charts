@@ -115,6 +115,8 @@ pub(super) struct Rows<'a> {
     pub sides: Sides,
     pub active: bool,
     pub at_ms: i64,
+    pub peak_oi: f64,
+    pub max_pain: Option<f64>,
 }
 
 impl Rows<'_> {
@@ -133,6 +135,7 @@ impl Rows<'_> {
             self.sides,
             self.active,
         );
+        let analysis = s.mode == PanelMode::Analysis;
         let cell = |rect: Rect| {
             Rect::from_min_size(
                 pos2(rect.left(), row_rect.top()),
@@ -165,6 +168,20 @@ impl Rows<'_> {
             Figure::received(row.strike, self.at_ms),
             theme::text_primary(),
         );
+        if analysis
+            && let Some(mp) = self.max_pain
+            && (mp - row.strike).abs() < 1e-4
+        {
+            let mp_rect = Rect::from_min_size(pos2(strike.right() - 18., strike.top() + 1.), vec2(16., 9.));
+            label(
+                body,
+                mp_rect,
+                "MP",
+                Align::Max,
+                size::CAPTION - 2.0,
+                theme::text_tertiary(),
+            );
+        }
         for &right in sides.rights() {
             let contract = row.contract(right);
             let half = if right == Right::Call {
@@ -175,34 +192,92 @@ impl Rows<'_> {
             half.contract = contract.cloned();
             half.linked = active;
             let q = contract.and_then(|c| s.quote(c));
-            // Use exactly the ticket's price rules. A previously stale or
-            // restricted cell must not become clickable under a press.
+            // Use exactly the ticket's price rules in Broker mode; Analysis mode allows
+            // read-only Strategy Builder selection across delayed/snapshot feeds too.
             half.draft = active
                 && contract.is_some_and(|contract| {
-                    s.seen(&Leg {
-                        contract: contract.clone(),
-                        quantity: 1,
-                    })
-                    .is_ok()
+                    if analysis {
+                        true
+                    } else {
+                        s.seen(&Leg {
+                            contract: contract.clone(),
+                            quantity: 1,
+                        })
+                        .is_ok()
+                    }
                 });
             half.update(q, s.spot_price());
             let Some(c) = contract else {
                 continue;
             };
-            let selected = !s.masked
-                && sel.builder
-                && sel.basket.legs().iter().any(|leg| leg.contract.id == c.id);
+            let leg_qty = (!s.masked && sel.builder)
+                .then(|| {
+                    sel.basket
+                        .legs()
+                        .iter()
+                        .find(|leg| leg.contract.id == c.id)
+                        .map(|leg| leg.quantity)
+                })
+                .flatten();
             let mark = if right == Right::Call {
                 strike.left() + 4.
             } else {
                 strike.right() - 4.
             };
-            if selected {
-                painter.vline(
-                    mark,
-                    strike.shrink(4.).y_range(),
-                    (2., theme::text_secondary()),
-                );
+            if let Some(qty) = leg_qty {
+                if analysis {
+                    // Clear muted green/red `B1` / `S1` badge anchored to the left empty margin
+                    // of the nearest inner cell so right-aligned Bid/Ask prices never overlap.
+                    let badge_text = if qty > 0 {
+                        format!("B{qty}")
+                    } else {
+                        format!("S{}", qty.abs())
+                    };
+                    let badge_color = if qty > 0 { theme::up() } else { theme::down() };
+                    let inner_col = grid
+                        .columns
+                        .iter()
+                        .filter(|(r, _, _)| *r == right)
+                        .min_by(|(_, _, a), (_, _, b)| {
+                            (a.center().x - strike.center().x)
+                                .abs()
+                                .total_cmp(&(b.center().x - strike.center().x).abs())
+                        })
+                        .map(|(_, _, r)| *r);
+                    let bx = inner_col.map_or_else(
+                        || {
+                            if sides == Sides::Both && right == Right::Call {
+                                strike.left() - 14.
+                            } else {
+                                strike.right() + 14.
+                            }
+                        },
+                        |r| r.left() + 13.,
+                    );
+                    let badge_rect =
+                        Rect::from_center_size(pos2(bx, strike.center().y), vec2(22., 15.));
+                    painter.rect_filled(badge_rect, 3., theme::with_alpha(badge_color, 0.18));
+                    painter.rect_stroke(
+                        badge_rect,
+                        3.,
+                        (1., theme::with_alpha(badge_color, 0.55)),
+                        egui::StrokeKind::Inside,
+                    );
+                    label(
+                        body,
+                        badge_rect,
+                        &badge_text,
+                        Align::Center,
+                        size::CAPTION - 0.5,
+                        badge_color,
+                    );
+                } else {
+                    painter.vline(
+                        mark,
+                        strike.shrink(4.).y_range(),
+                        (2., theme::text_secondary()),
+                    );
+                }
             }
             if !s.masked
                 && let Some(p) = s.positions.get(&c.id)
@@ -234,29 +309,81 @@ impl Rows<'_> {
             };
             let quote = half.source.as_ref();
             let value = half.data[col];
+
+            // Subtle OI strength bar behind OpenInterest cells (muted coral on Calls, muted green on Puts).
+            if analysis
+                && col == Column::OpenInterest
+                && self.peak_oi > 0.0
+                && let Some(oi) = value
+                && oi.value > 0.0
+            {
+                let frac = (oi.value / self.peak_oi).clamp(0.0, 1.0) as f32;
+                let bar_w = (rect.width() - 4.) * frac;
+                if bar_w >= 1.0 {
+                    let bar_color = if right == Right::Call {
+                        theme::with_alpha(theme::down(), 0.14)
+                    } else {
+                        theme::with_alpha(theme::up(), 0.14)
+                    };
+                    let bar_rect = if sides == Sides::Both && right == Right::Call {
+                        Rect::from_min_max(
+                            pos2(rect.right() - 2. - bar_w, rect.top() + 3.),
+                            pos2(rect.right() - 2., rect.bottom() - 3.),
+                        )
+                    } else {
+                        Rect::from_min_max(
+                            pos2(rect.left() + 2., rect.top() + 3.),
+                            pos2(rect.left() + 2. + bar_w, rect.bottom() - 3.),
+                        )
+                    };
+                    painter.rect_filled(bar_rect, 2., bar_color);
+                }
+            }
+
             let tradable = matches!(col, Column::Bid | Column::Ask);
-            let dim = quote.is_none_or(|q| !s.live(q) || tradable && q.mid().is_none())
-                || value.is_none();
-            let stale = tradable && quote.is_some_and(|q| !q.prices_current(s.now_ms));
-            let color = if dim || stale || !tradable {
+            let dim = if analysis {
+                value.is_none()
+            } else {
+                quote.is_none_or(|q| !s.live(q) || tradable && q.mid().is_none())
+                    || value.is_none()
+            };
+            let stale = !analysis && tradable && quote.is_some_and(|q| !q.prices_current(s.now_ms));
+            let color = if dim || stale || (!tradable && !matches!(col, Column::Last | Column::Mid))
+            {
                 theme::text_secondary()
             } else {
                 theme::text_primary()
             };
-            if tradable && value.is_some() && (dim || stale) && active {
+            if !analysis && tradable && value.is_some() && (dim || stale) && active {
                 painter.hline(
                     rect.shrink(4.).x_range(),
                     rect.bottom() - 2.,
                     (1., theme::with_alpha(kit::ORANGE, 0.6)),
                 );
             }
-            if value.is_some_and(|v| v.estimated) {
+            if !analysis && value.is_some_and(|v| v.estimated) {
                 painter.circle_filled(pos2(rect.left() + 3., rect.top() + 5.), 1.4, kit::ORANGE);
             }
-            if tradable && c.is_some() && hovered.is_some_and(|p| rect.contains(p)) {
-                painter.rect_filled(rect, 3., theme::ink(22));
+            // Wide spread (> 5% of mid) subtle amber dot on Spread column.
+            if analysis
+                && col == Column::Spread
+                && let (Some(spr), Some(mid)) = (value, half.data[Column::Mid])
+                && mid.value > 0.0
+                && spr.value / mid.value > 0.05
+            {
+                painter.circle_filled(pos2(rect.left() + 4., rect.center().y), 2.0, kit::ORANGE);
             }
-            half.cells[col as usize].draw(body, rect, Some(col), value, color);
+            if (tradable || (analysis && c.is_some()))
+                && c.is_some()
+                && hovered.is_some_and(|p| rect.contains(p))
+            {
+                painter.rect_filled(rect, 3., theme::ink(if tradable { 22 } else { 12 }));
+            }
+            let cell_index = Column::ALL
+                .iter()
+                .position(|c| *c == col)
+                .unwrap_or(0);
+            half.cells[cell_index].draw(body, rect, Some(col), value, color);
         }
 
         painter.hline(row_rect.x_range(), row_rect.bottom(), (1., theme::ink(9)));

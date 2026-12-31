@@ -342,10 +342,93 @@ impl ChartDrawings {
         self.shown.extend(rulers);
     }
 
+    /// Whether shared drawings were already loaded for `(generation, market, layout)`.
+    pub(in crate::workspace) fn is_fed(
+        &self,
+        generation: u64,
+        market: &str,
+        layout: Option<u64>,
+    ) -> bool {
+        self.fed
+            .as_ref()
+            .is_some_and(|(fed_gen, fed_market, fed_layout)| {
+                *fed_gen == generation && fed_market == market && *fed_layout == layout
+            })
+    }
+
+    /// Zero-allocation fast path of [`Self::follow_panes`] for live script slices:
+    /// skips allocating a `Vec<u64>` on every frame when no pane drawings or buried sets exist.
+    pub(in crate::workspace) fn follow_panes_instances(
+        &mut self,
+        market: &str,
+        instances: &[crate::model::pine::instance::PineInstance],
+    ) {
+        let has_pane = |drawing: &Drawing| drawing.pane().is_some();
+        if self.buried.is_empty()
+            && !self.shown.iter().any(has_pane)
+            && !self.parked.all().any(has_pane)
+        {
+            return;
+        }
+        let is_live = |pane: u64| instances.iter().any(|instance| instance.id == pane);
+        let gone = |drawing: &Drawing| drawing.pane().is_some_and(|pane| !is_live(pane));
+        if self.shown.iter().any(gone) || self.parked.all().any(gone) {
+            let mut taken: Vec<(String, Drawing)> = Vec::new();
+            self.shown.retain(|drawing| {
+                if !gone(drawing) {
+                    return true;
+                }
+                if !is_ruler(drawing) {
+                    taken.push((market.to_owned(), drawing.clone()));
+                }
+                false
+            });
+            for key in self.parked.markets() {
+                let mut set = self.parked.take(&key);
+                set.retain(|drawing| {
+                    if !gone(drawing) {
+                        return true;
+                    }
+                    taken.push((key.clone(), drawing.clone()));
+                    false
+                });
+                self.parked.put(&key, set);
+            }
+            for (key, drawing) in taken {
+                let Some(pane) = drawing.pane() else { continue };
+                match self.buried.iter_mut().find(|(id, _)| *id == pane) {
+                    Some((_, held)) => held.push((key, drawing)),
+                    None => self.buried.push((pane, vec![(key, drawing)])),
+                }
+            }
+            if self.buried.len() > BURIED_LIMIT {
+                self.buried.remove(0);
+            }
+        }
+        if self.buried.iter().any(|(pane, _)| is_live(*pane)) {
+            let (back, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.buried)
+                .into_iter()
+                .partition(|(pane, _)| is_live(*pane));
+            self.buried = kept;
+            for (_, drawings) in back {
+                for (key, drawing) in drawings {
+                    if key == market {
+                        self.shown.push(drawing);
+                    } else {
+                        let mut set = self.parked.take(&key);
+                        set.push(drawing);
+                        self.parked.put(&key, set);
+                    }
+                }
+            }
+        }
+    }
+
     /// Makes the drawings on script panes agree with the scripts on the chart (`live`, their
     /// instance ids). The drawings of a script that is gone leave with it: a ruler is dropped,
     /// the rest are set aside under the script's id. A script that is back (an undo brought it)
     /// gets its drawings back. `market` is the one on screen. Cheap when nothing changed.
+    #[cfg(test)]
     pub(in crate::workspace) fn follow_panes(&mut self, market: &str, live: &[u64]) {
         let gone = |drawing: &Drawing| drawing.pane().is_some_and(|pane| !live.contains(&pane));
         if self.shown.iter().any(gone) || self.parked.all().any(gone) {
@@ -512,21 +595,58 @@ fn share_groups_alike(drawings: &mut [Drawing]) {
     }
 }
 
+/// Lightweight non-cryptographic hash of a symbol string used to verify the cached market key.
+pub(super) fn symbol_stamp(symbol: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in symbol.as_bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
 impl Chart {
+    pub(super) fn refresh_market_key(&mut self) {
+        self.market_key = InstrumentId::new(self.source, &self.symbol).key();
+        self.market_key_stamp = (self.source, symbol_stamp(&self.symbol));
+    }
+
     /// What this chart's drawings are filed under: the market it shows now.
+    /// Zero allocation on the hot path when `symbol` and `source` have not been mutated directly.
+    pub(in crate::workspace) fn drawing_market_key(&self) -> std::borrow::Cow<'_, str> {
+        if self.market_key_stamp == (self.source, symbol_stamp(&self.symbol)) {
+            std::borrow::Cow::Borrowed(&self.market_key)
+        } else {
+            std::borrow::Cow::Owned(InstrumentId::new(self.source, &self.symbol).key())
+        }
+    }
+
+    /// Owned market key for callers that store it or mutate `self.drawings` simultaneously.
     pub(in crate::workspace) fn drawing_market(&self) -> String {
-        InstrumentId::new(self.source, &self.symbol).key()
+        self.drawing_market_key().into_owned()
+    }
+
+    /// Syncs pane drawings against this chart's live Pine instances with disjoint field borrows
+    /// and zero allocations on the common path.
+    pub(in crate::workspace) fn follow_pane_drawings(&mut self) {
+        let market = if self.market_key_stamp == (self.source, symbol_stamp(&self.symbol)) {
+            std::borrow::Cow::Borrowed(self.market_key.as_str())
+        } else {
+            std::borrow::Cow::Owned(InstrumentId::new(self.source, &self.symbol).key())
+        };
+        self.drawings
+            .follow_panes_instances(&market, self.chart.pine_instances());
     }
 
     /// Everything drawn on the chart, market by market, rulers left out: what is saved, and what
     /// a layout is compared with.
     pub(in crate::workspace) fn stored_drawings(&self) -> MarketDrawings {
-        self.drawings.stored(&self.drawing_market())
+        self.drawings.stored(&self.drawing_market_key())
     }
 
     /// Whether [`Self::stored_drawings`] is `saved`.
     pub(in crate::workspace) fn stored_drawings_are(&self, saved: &MarketDrawings) -> bool {
-        self.drawings.stored_is(&self.drawing_market(), saved)
+        self.drawings.stored_is(&self.drawing_market_key(), saved)
     }
 
     /// Puts `stored` on the chart: the set of the market it shows becomes the drawings, the rest

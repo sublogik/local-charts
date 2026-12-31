@@ -15,6 +15,7 @@ static REVISION: AtomicU64 = AtomicU64::new(1);
 pub(super) struct State {
     prefs: Preferences,
     seen: u64,
+    ibkr_configured: crate::store::frame_cache::ChangeCached<bool>,
 }
 
 impl State {
@@ -61,19 +62,61 @@ impl State {
 }
 
 impl ChartWorkspace {
+    #[cfg(test)]
+    pub(crate) fn rail_tool_open(&self, tool: Tool) -> bool {
+        self.quick_entries()
+            .into_iter()
+            .any(|entry| entry.tool == tool && entry.open)
+    }
+
+    pub(super) fn has_account(&self) -> bool {
+        let offered = self
+            .ibkr
+            .as_ref()
+            .map_or_else(crate::host::account::is_offered, |host| {
+                host.is_offered_now()
+            });
+        if !offered {
+            return false;
+        }
+        if crate::service::ibkr::is_runtime_configured() {
+            return true;
+        }
+        let Ok(store) = self.store.try_lock() else {
+            return false;
+        };
+        *self
+            .quick
+            .ibkr_configured
+            .get(store.change_stamp(), || {
+                crate::host::account::is_ibkr_configured_in(&store)
+            })
+    }
+
+    pub(super) fn has_doji(&self) -> bool {
+        self.doji
+            .as_ref()
+            .and_then(|doji| doji.try_lock().ok())
+            .is_some_and(|doji| doji.is_configured())
+    }
+
     fn quick_entries(&self) -> Vec<Entry> {
         use Tool::*;
         let chart = self.focused_market_chart();
-        let has_account = crate::host::account::is_offered();
-        let offered = Tool::ALL
-            .into_iter()
-            .filter(|tool| !matches!(tool, Account(_)) || has_account);
+        let has_account = self.has_account();
+        let has_doji = self.has_doji();
+        let offered = Tool::ALL.into_iter().filter(|tool| match tool {
+            Account(_) => has_account,
+            Assistant => has_doji,
+            _ => true,
+        });
         offered
             .map(|tool| {
                 let (enabled, open) = match tool {
                     Watchlist => (true, self.watchlist_pane.is_visible()),
                     Alerts => (true, self.alert_dock.is_open()),
-                    Portfolio | Account(_) | News | Scripts | Help => (true, false),
+                    News => (true, self.news_dock_open),
+                    Portfolio | Account(_) | Scripts | Help => (true, false),
                     Screener => (true, self.screener.docked_in(self.id)),
                     Tree => (
                         self.object_tree_open() || self.object_tree_target().is_some(),
@@ -88,6 +131,7 @@ impl ChartWorkspace {
                             .is_some_and(|d| d.is_open()),
                     ),
                     Calendar => (true, self.calendar_panel.is_some()),
+                    OptionChain => (true, self.option_chain_panel.is_some()),
                     Flow => (true, self.market_flow.is_visible()),
                     Indicators | Templates => (chart.is_some_and(|c| c.takes_indicators()), false),
                     Compare => (chart.is_some_and(|c| self.can_compare(c.id)), false),
@@ -118,20 +162,34 @@ impl ChartWorkspace {
         match tool {
             Watchlist => {
                 self.watchlist_pane.toggle();
+                if self.watchlist_pane.is_visible() {
+                    self.reclaim_panels
+                        .push(super::ReclaimPanel::Watchlist { shortcut: None });
+                }
             }
-            Alerts => self.alert_dock.toggle(),
+            Alerts => {
+                if self.alert_dock.toggle() {
+                    self.reclaim_panels.push(super::ReclaimPanel::Alerts);
+                }
+            }
             Tree => self.toggle_object_tree(),
-            Data => self.data_window = !self.data_window,
+            Data => {
+                self.data_window = !self.data_window;
+                if self.data_window {
+                    self.reclaim_panels.push(super::ReclaimPanel::DataWindow);
+                }
+            }
             Assistant => {
                 if let Some(mut d) = self.doji.as_ref().and_then(|d| d.lock().ok()) {
                     d.toggle();
                 }
             }
-            Screener => self.toggle_screener(false),
+            Screener => self.dock_or_hide_screener(),
             Calendar => self.toggle_calendar(),
+            OptionChain => self.toggle_option_chain(),
             Portfolio => actions.push(WorkspaceAction::OpenPortfolio),
             Account(page) => actions.push(WorkspaceAction::OpenAccount(page)),
-            News => actions.push(WorkspaceAction::OpenNews),
+            News => actions.push(WorkspaceAction::ToggleNewsDock),
             Scripts => actions.push(WorkspaceAction::OpenPineScripts),
             Flow => self.market_flow.toggle(),
             Indicators => self.indicator_picker.open(),
@@ -260,19 +318,25 @@ mod tests {
     }
 
     #[test]
-    fn quick_access_preserves_the_screeners_tab_or_window() {
-        use crate::model::screener::place::Place;
+    fn quick_access_docks_and_reclaims_the_screener_sidebar() {
+        use crate::model::screener::place::{Destination, Place};
         use crate::workspace::screener::Request;
 
         for place in [Place::Tab, Place::Window] {
             let mut tab = crate::workspace::test_support::empty_workspace(1);
             tab.screener.undock(place);
             tab.launch_tool(Tool::Screener, &mut Vec::new());
-            assert_eq!(tab.screener.placement().last, place);
+            assert!(tab.screener.docked_in(1));
+            assert_eq!(tab.screener.placement().last, Place::Docked);
             assert!(matches!(
                 tab.error_outbox.as_slice(),
-                [WorkspaceAction::Screener(Request::Toggle { keys: false })]
+                [WorkspaceAction::Screener(Request::Move(Destination::Dock(Some(1))))]
             ));
+            // Clicking again closes the docked sidebar in place.
+            tab.error_outbox.clear();
+            tab.launch_tool(Tool::Screener, &mut Vec::new());
+            assert!(!tab.screener.docked_in(1));
+            assert!(tab.error_outbox.is_empty());
         }
     }
 
@@ -376,5 +440,181 @@ mod tests {
         assert!(second.save(&store, Action::Reset));
         first.refresh(&store);
         assert_eq!(first.prefs, Preferences::default());
+    }
+
+    #[test]
+    fn the_news_rail_button_reflects_dock_state_and_emits_toggle() {
+        use crate::ui::render_tests::Clicker;
+        use crate::workspace::test_support::empty_workspace;
+
+        let mut tab = empty_workspace(1);
+        let mut screen = Clicker::new(egui::vec2(960., 620.));
+        let mut actions = Vec::new();
+        assert!(!tab.rail_tool_open(Tool::News));
+
+        for opened in [true, false] {
+            actions.clear();
+            let mut draw = |ui: &mut Ui| tab.show_quick_access(ui, &mut actions);
+            for _ in 0..3 {
+                screen.frame(vec![], &mut draw);
+            }
+            screen.click("News", &mut draw);
+            assert_eq!(actions, vec![WorkspaceAction::ToggleNewsDock]);
+            tab.set_news_dock_open(opened);
+            assert_eq!(tab.rail_tool_open(Tool::News), opened);
+        }
+    }
+
+    #[test]
+    fn ibkr_account_is_hidden_until_ibkr_is_configured_and_offered() {
+        use crate::host::account::{AccountHost, Choices};
+        use crate::service::ibkr::{CONNECTION_KEY, Connection};
+        use crate::service::notify::counting::counter;
+        use crate::trading::ibkr::port::{AccountReader, Interest};
+        use crate::trading::ibkr::snapshot::{Presence, Snapshot, State};
+        use crate::ui::accessibility::AccessNodes;
+        use crate::ui::render_tests::Screen;
+        use std::sync::{Arc, Mutex};
+
+        struct StubReader(Mutex<Arc<Snapshot>>);
+        impl AccountReader for StubReader {
+            fn set_on(&self, _: bool) {}
+            fn snapshot(&self) -> Arc<Snapshot> {
+                self.0.lock().unwrap().clone()
+            }
+            fn set_interest(&self, _: Interest) {}
+            fn look_again(&self) {}
+            fn follow(&self) {}
+        }
+
+        let mut tab = crate::workspace::test_support::empty_workspace(1);
+        let found = Arc::new(Snapshot {
+            presence: Presence::Found,
+            state: State::Ready,
+            ..Snapshot::default()
+        });
+        let host = AccountHost::new(
+            Arc::clone(&tab.store),
+            Box::new(StubReader(Mutex::new(found))),
+            counter().0,
+        );
+        tab.set_account_host(&host);
+
+        // Even with TWS present, an unconfigured profile hides IBKR account from rail & toolbar.
+        assert!(!tab.has_account());
+        assert!(
+            !tab.quick_entries()
+                .iter()
+                .any(|e| matches!(e.tool, Tool::Account(_)))
+        );
+        let mut screen = Screen::new(egui::vec2(960., 620.));
+        let mut nodes = AccessNodes::start(&screen.ctx);
+        let mut actions = Vec::new();
+        for _ in 0..3 {
+            nodes.absorb(screen.run(vec![], |ui| {
+                tab.show_quick_access(ui, &mut actions);
+            }));
+        }
+        assert!(nodes.find("IBKR account").is_none());
+
+        // Configuring IBKR in Settings makes Tool::ACCOUNT appear automatically.
+        tab.store
+            .lock()
+            .unwrap()
+            .set_setting(
+                CONNECTION_KEY,
+                &Connection {
+                    host: String::new(),
+                    port: Some(7497),
+                    reserved_lines: 0,
+                },
+            )
+            .unwrap();
+        assert!(tab.has_account());
+        assert!(
+            tab.quick_entries()
+                .iter()
+                .any(|e| matches!(e.tool, Tool::Account(_)))
+        );
+        let mut nodes = AccessNodes::start(&screen.ctx);
+        for _ in 0..3 {
+            nodes.absorb(screen.run(vec![], |ui| {
+                tab.show_quick_access(ui, &mut actions);
+            }));
+        }
+        assert!(nodes.find("IBKR account").is_some());
+
+        // Turning Account Pages off hides it again.
+        host.set_choices(Choices {
+            is_on: false,
+            ..Choices::default()
+        });
+        assert!(!tab.has_account());
+        assert!(
+            !tab.quick_entries()
+                .iter()
+                .any(|e| matches!(e.tool, Tool::Account(_)))
+        );
+    }
+
+    #[test]
+    fn doji_is_hidden_from_rail_and_toolbar_until_ai_is_configured() {
+        use crate::host::doji::{DojiHost, Problem};
+        use crate::service::llm::ProviderKind;
+        use crate::ui::accessibility::AccessNodes;
+        use crate::ui::render_tests::Screen;
+        use std::sync::{Arc, Mutex};
+
+        let mut tab = crate::workspace::test_support::empty_workspace(1);
+        let problem: Arc<Mutex<Option<Problem>>> =
+            Arc::new(Mutex::new(Some(Problem::Key(ProviderKind::OpenAi))));
+        let check = Arc::clone(&problem);
+        let host = DojiHost::new(
+            Arc::clone(&tab.store),
+            Box::new(|_| Err("unused".into())),
+            Box::new(|_| Err(Problem::Key(ProviderKind::OpenAi))),
+            Box::new(move || check.lock().unwrap().clone()),
+            Arc::new(|| {}),
+        );
+        let doji = Arc::new(Mutex::new(host));
+        tab.set_doji(&doji);
+
+        // Unconfigured: hidden from right rail and toolbar (even when rail is hidden).
+        assert!(!tab.has_doji());
+        assert!(!tab.quick_entries().iter().any(|e| e.tool == Tool::Assistant));
+        assert!(tab.quick.save(&tab.store, Action::Hide(true)));
+        let mut screen = Screen::new(egui::vec2(1600., 760.));
+        let mut nodes = AccessNodes::start(&screen.ctx);
+        for _ in 0..3 {
+            nodes.absorb(screen.run(vec![], |ui| {
+                let ctx = ui.ctx().clone();
+                tab.show_toolbar(ui, &ctx);
+            }));
+        }
+        assert!(
+            nodes.find("Ask Doji").is_none() && nodes.find("Doji").is_none(),
+            "unconfigured Doji must not appear on toolbar"
+        );
+
+        // Configured: appears automatically in rail and toolbar.
+        *problem.lock().unwrap() = None;
+        assert!(tab.has_doji());
+        assert!(tab.quick_entries().iter().any(|e| e.tool == Tool::Assistant));
+        assert!(tab.quick.save(&tab.store, Action::Reset));
+        let mut rail_screen = Screen::new(egui::vec2(960., 720.));
+        let mut rail_nodes = AccessNodes::start(&rail_screen.ctx);
+        let mut actions = Vec::new();
+        for _ in 0..3 {
+            rail_nodes.absorb(rail_screen.run(vec![], |ui| {
+                tab.show_quick_access(ui, &mut actions);
+            }));
+        }
+        assert!(rail_nodes.find("Doji").is_some());
+
+        // Removing key while Doji is open hides controls cleanly without panicking.
+        doji.lock().unwrap().set_open(true);
+        *problem.lock().unwrap() = Some(Problem::Key(ProviderKind::OpenAi));
+        assert!(!tab.has_doji());
+        assert!(!tab.quick_entries().iter().any(|e| e.tool == Tool::Assistant));
     }
 }

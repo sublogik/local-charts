@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::{EconomicEvent, Error};
+use crate::{EconomicEvent, Error, Importance, Sector};
 use std::sync::Arc;
 
 /// How long an answer is trusted: the calendar changes by the day.
@@ -66,11 +66,79 @@ impl Held<Vec<EconomicEvent>> {
     }
 }
 
+/// Titles of qualitative calendar entries (speeches, minutes, holidays, press conferences) that
+/// never publish a numeric `actual` figure and should not trigger 1-minute post-release polling.
+const NON_NUMERIC_TITLES: &[&str] = &[
+    " speech ",
+    " speeches ",
+    " speaks ",
+    " remarks ",
+    " testimony ",
+    " testifies ",
+    " interview ",
+    " address ",
+    " panel ",
+    " lecture ",
+    " fireside ",
+    " minutes ",
+    " press conference ",
+    " conferences ",
+    " statement ",
+    " statements ",
+    " beige book ",
+    " monetary policy report ",
+    " economic projections ",
+    " summary of economic ",
+    " financial stability report ",
+    " holiday ",
+    " holidays ",
+    " daylight saving ",
+    " market closed ",
+    " early close ",
+    " summit ",
+    " summits ",
+    " meeting ",
+    " meetings ",
+    " forum ",
+    " forums ",
+    " symposium ",
+    " hearing ",
+    " hearings ",
+];
+
+/// Whether `event` is expected to publish a numeric `actual` figure after its scheduled time.
+///
+/// Providers occasionally leave both `forecast` and `prior` blank on scheduled data releases
+/// (such as Initial Jobless Claims) before the figure prints, so any rated, exact-time release
+/// outside qualitative events (speeches, minutes, holidays, press conferences) is awaited too.
+pub fn expects_figure(event: &EconomicEvent) -> bool {
+    if event.forecast.is_some() || event.prior.is_some() {
+        return true;
+    }
+    if !event.exact_time
+        || event.importance == Importance::None
+        || event.sector == Some(Sector::Holidays)
+    {
+        return false;
+    }
+    let mut padded = String::with_capacity(event.name.len() + 2);
+    padded.push(' ');
+    for word in event
+        .name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+    {
+        padded.push_str(word);
+        padded.push(' ');
+    }
+    padded.make_ascii_lowercase();
+    !NON_NUMERIC_TITLES.iter().any(|needle| padded.contains(needle))
+}
+
 /// When a list fetched at `now` is to be fetched again: sooner than [`FRESH_MS`] while a release
 /// that is out still lacks its figure, and right after the next one comes out.
 pub fn next_due(events: &[EconomicEvent], now: i64) -> i64 {
-    // Only a release with a figure to expect is awaited: a speech never gets one.
-    let numbered = |event: &&EconomicEvent| event.forecast.is_some() || event.prior.is_some();
+    let numbered = |event: &&EconomicEvent| expects_figure(event);
     let awaiting = events.iter().filter(numbered).any(|event| {
         event.exact_time
             && event.actual.is_none()

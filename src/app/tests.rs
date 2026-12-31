@@ -69,6 +69,8 @@ fn persisted_session_round_trips() {
                 legend_collapsed: false,
                 dividend_adjusted: false,
                 extended_days: false,
+                continuous_adjustment: Default::default(),
+                close_basis: Default::default(),
             }],
             columns: vec![ChartColumn::new(10, vec![1])],
             focused: Some(1),

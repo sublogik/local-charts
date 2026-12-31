@@ -25,7 +25,6 @@ pub mod chart;
 pub(crate) mod cost;
 mod custom;
 pub mod daily_change;
-mod deferred;
 pub mod doji;
 pub mod drawing_favorites;
 pub mod drawing_template;
@@ -39,7 +38,6 @@ pub mod mcp;
 pub mod metatrader;
 pub mod moment_format;
 pub mod name_mark;
-pub mod new_tab;
 pub mod news;
 #[cfg(test)]
 pub(crate) mod other_writer;
@@ -249,8 +247,6 @@ pub struct Store {
     /// What the UI reads every frame (the saved-layout index, script alerts, webhook endpoints),
     /// rebuilt only when the database changed (see `frame_cache`).
     frame_caches: frame_cache::FrameCaches,
-    /// Settings chosen and still being written (see `deferred`).
-    deferred: deferred::Deferred,
     /// The tables whose rows need not all be decoded before a write (see `changed_rows`).
     known_tables: changed_rows::KnownTables,
 }
@@ -263,7 +259,6 @@ impl Store {
         let store = Self {
             connection,
             frame_caches: Default::default(),
-            deferred: Default::default(),
             known_tables: Default::default(),
         };
         store.create_schema()?;
@@ -283,7 +278,6 @@ impl Store {
         let store = Self {
             connection,
             frame_caches: Default::default(),
-            deferred: Default::default(),
             known_tables: Default::default(),
         };
         store.create_schema()?;

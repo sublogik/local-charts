@@ -1,5 +1,6 @@
 use super::*;
 use local_charts_market_core::market::option_price::{self, RISK_FREE_RATE};
+use serde::{Deserialize, Serialize};
 
 const FRESH_MS: i64 = 5_000;
 
@@ -41,19 +42,25 @@ pub enum Feed {
     DelayedFrozen,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Column {
     Bid,
     Ask,
+    Mid,
+    Last,
+    Spread,
     Delta,
     Iv,
     Volume,
     Gamma,
     TimeValue,
     OpenInterest,
-    Last,
+    VolOi,
     Theta,
     Vega,
+    Intrinsic,
+    Pop,
     Change,
     BreakEven,
     Time,
@@ -61,7 +68,8 @@ pub enum Column {
 }
 
 impl Column {
-    pub const ALL: [Self; 14] = [
+    /// Original 14 columns used in Broker mode.
+    pub const BROKER_ALL: [Self; 14] = [
         Self::Bid,
         Self::Ask,
         Self::Delta,
@@ -77,6 +85,72 @@ impl Column {
         Self::BreakEven,
         Self::Time,
     ];
+
+    pub const ALL: [Self; 19] = [
+        Self::Bid,
+        Self::Ask,
+        Self::Mid,
+        Self::Last,
+        Self::Spread,
+        Self::Delta,
+        Self::Iv,
+        Self::Volume,
+        Self::Gamma,
+        Self::TimeValue,
+        Self::OpenInterest,
+        Self::VolOi,
+        Self::Theta,
+        Self::Vega,
+        Self::Intrinsic,
+        Self::Pop,
+        Self::Change,
+        Self::BreakEven,
+        Self::Time,
+    ];
+}
+
+/// Curated column presets offered in the Option Chain header's Columns menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColumnPreset {
+    Standard,
+    Greeks,
+    Income,
+    Liquidity,
+}
+
+impl ColumnPreset {
+    pub const ALL: [Self; 4] = [
+        Self::Standard,
+        Self::Greeks,
+        Self::Income,
+        Self::Liquidity,
+    ];
+
+    pub fn columns(self) -> &'static [Column] {
+        use Column::*;
+        match self {
+            Self::Standard => &[Bid, Ask, Last, Iv, Delta, Volume, OpenInterest],
+            Self::Greeks => &[Bid, Ask, Iv, Delta, Gamma, Theta, Vega],
+            Self::Income => &[Bid, Ask, Spread, TimeValue, Delta, Theta, Pop, OpenInterest],
+            Self::Liquidity => &[Bid, Ask, Mid, Spread, Volume, OpenInterest, VolOi],
+        }
+    }
+}
+
+/// Put/Call summary ratios across all strikes of the active expiration.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ChainRatios {
+    pub put_call_oi: Option<f64>,
+    pub put_call_vol: Option<f64>,
+}
+
+/// Market-implied 1-sigma expected move for an expiration (`±$ / ±%`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExpectedMove {
+    pub dollars: f64,
+    pub percent: f64,
+    pub estimated: bool,
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -167,6 +241,19 @@ impl Quote {
         }
         let c = &self.contract;
         let mid = self.mid();
+        if let Some(mid) = mid {
+            data[Mid] = Some(mid);
+        }
+        if let (Some(bid), Some(ask)) = (data[Bid], data[Ask])
+            && ask.value >= bid.value
+        {
+            data[Spread] = bid.combine(ask, ask.value - bid.value);
+        }
+        if let (Some(vol), Some(oi)) = (data[Volume], data[OpenInterest])
+            && oi.value > 0.0
+        {
+            data[VolOi] = vol.combine(oi, vol.value / oi.value);
+        }
         // This is the older side of the displayed book, never the last
         // unrelated tick. A lone price can still be labelled with its time.
         let time = match (data[Bid], data[Ask]) {
@@ -181,57 +268,66 @@ impl Quote {
         {
             data[BreakEven] = Some(Figure { value, ..mid });
         }
-        let Some(spot) = spot else { return data };
-        if let Some(mid) = mid {
-            data[TimeValue] = mid.combine(
-                spot,
-                mid.value - math::intrinsic(c.right, spot.value, c.strike),
-            );
-        }
-        if self.model_ms.is_some()
-            || matches!(c.expiry.series.underlying.asset, Asset::Future { .. })
-            || [Iv, Delta, Gamma, Theta, Vega]
-                .into_iter()
-                .all(|col| data[col].is_some())
-        {
-            return data;
-        }
-        let Some(input) = data[Iv].or(mid) else {
-            return data;
-        };
-        let at_ms = input.at_ms.min(spot.at_ms);
-        if !(0..=2_932_896).contains(&c.expiry.day) || at_ms <= 0 {
-            return data;
-        }
-        let model = math::Model {
-            spot: spot.value,
-            strike: c.strike,
-            right: c.right,
-            rate: RISK_FREE_RATE,
-            yield_rate: 0.,
-            years: option_price::years_to_expiry(c.expiry.day, at_ms),
-        };
-        let estimate = |value| Figure {
-            value,
-            at_ms,
-            estimated: true,
-        };
-        if data[Iv].is_none()
-            && let Some(mid) = mid
-        {
-            data[Iv] = model.implied_volatility(mid.value).map(estimate);
-        }
-        if let Some(iv) = data[Iv]
-            && let Some(g) = model.greeks(iv.value)
-        {
-            for (col, value) in [
-                (Delta, g.delta),
-                (Gamma, g.gamma),
-                (Theta, g.theta),
-                (Vega, g.vega),
-            ] {
-                data[col].get_or_insert_with(|| estimate(value));
+        if let Some(spot) = spot {
+            let intr = math::intrinsic(c.right, spot.value, c.strike);
+            data[Intrinsic] = Figure::received(intr, spot.at_ms).map(|mut f| {
+                f.estimated = spot.estimated;
+                f
+            });
+            if let Some(mid) = mid {
+                data[TimeValue] = mid.combine(spot, (mid.value - intr).max(0.0));
             }
+            let can_estimate = self.model_ms.is_none()
+                && !matches!(c.expiry.series.underlying.asset, Asset::Future { .. })
+                && ![Iv, Delta, Gamma, Theta, Vega]
+                    .into_iter()
+                    .all(|col| data[col].is_some());
+            if can_estimate
+                && let Some(input) = data[Iv].or(mid)
+            {
+                let at_ms = input.at_ms.min(spot.at_ms);
+                if (0..=2_932_896).contains(&c.expiry.day) && at_ms > 0 {
+                    let model = math::Model {
+                        spot: spot.value,
+                        strike: c.strike,
+                        right: c.right,
+                        rate: RISK_FREE_RATE,
+                        yield_rate: 0.,
+                        years: option_price::years_to_expiry(c.expiry.day, at_ms),
+                    };
+                    let estimate = |value| Figure {
+                        value,
+                        at_ms,
+                        estimated: true,
+                    };
+                    if data[Iv].is_none()
+                        && let Some(mid) = mid
+                    {
+                        data[Iv] = model.implied_volatility(mid.value).map(estimate);
+                    }
+                    if let Some(iv) = data[Iv]
+                        && let Some(g) = model.greeks(iv.value)
+                    {
+                        for (col, value) in [
+                            (Delta, g.delta),
+                            (Gamma, g.gamma),
+                            (Theta, g.theta),
+                            (Vega, g.vega),
+                        ] {
+                            data[col].get_or_insert_with(|| estimate(value));
+                        }
+                    }
+                }
+            }
+        }
+        // Estimated OTM / credit-seller probability of profit: 1 - |Delta|.
+        if let Some(delta) = data[Delta] {
+            let pop = (1.0 - delta.value.abs()).clamp(0.0, 1.0);
+            data[Pop] = Some(Figure {
+                value: pop,
+                at_ms: delta.at_ms,
+                estimated: true,
+            });
         }
         data
     }
@@ -243,6 +339,137 @@ impl Snapshot {
     pub fn spot_price(&self) -> Option<Figure> {
         self.spot
             .filter(|f| f.at_ms <= self.now_ms && Figure::price(f.value, f.at_ms).is_some())
+    }
+
+    /// Put/Call open interest and volume ratios across all strikes in `expiry`.
+    pub fn ratios(&self, expiry: &Expiry) -> ChainRatios {
+        let Some(chain) = self.chain(expiry) else {
+            return ChainRatios::default();
+        };
+        let (mut call_oi, mut put_oi, mut call_vol, mut put_vol) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+        for row in &chain.rows {
+            if let Some(c) = &row.call
+                && let Some(q) = self.quote(c)
+            {
+                if let Some(oi) = q.data[Column::OpenInterest] {
+                    call_oi += oi.value.max(0.0);
+                }
+                if let Some(vol) = q.data[Column::Volume] {
+                    call_vol += vol.value.max(0.0);
+                }
+            }
+            if let Some(p) = &row.put
+                && let Some(q) = self.quote(p)
+            {
+                if let Some(oi) = q.data[Column::OpenInterest] {
+                    put_oi += oi.value.max(0.0);
+                }
+                if let Some(vol) = q.data[Column::Volume] {
+                    put_vol += vol.value.max(0.0);
+                }
+            }
+        }
+        ChainRatios {
+            put_call_oi: (call_oi > 0.0 && put_oi > 0.0).then_some(put_oi / call_oi),
+            put_call_vol: (call_vol > 0.0 && put_vol > 0.0).then_some(put_vol / call_vol),
+        }
+    }
+
+    /// Implied expected move for `expiry`, computed from the ATM straddle
+    /// (`0.85 * (ATM call + ATM put)`), or from ATM IV × sqrt(DTE/365) when one side is unquoted.
+    pub fn expected_move(&self, expiry: &Expiry) -> Option<ExpectedMove> {
+        let spot = self.spot_price()?;
+        if spot.value <= 0.0 {
+            return None;
+        }
+        let chain = self.chain(expiry)?;
+        let row = chain.rows.get(chain.nearest(Some(spot)))?;
+        let leg_price = |right: Right| -> Option<f64> {
+            let q = self.quote(row.contract(right)?)?;
+            q.mid()
+                .or(q.data[Column::Last])
+                .map(|f| f.value)
+                .filter(|v| v.is_finite() && *v > 0.0)
+        };
+        if let (Some(call_p), Some(put_p)) = (leg_price(Right::Call), leg_price(Right::Put)) {
+            let dollars = 0.85 * (call_p + put_p);
+            let percent = (dollars / spot.value) * 100.0;
+            if dollars.is_finite() && percent.is_finite() && dollars > 0.0 {
+                return Some(ExpectedMove {
+                    dollars,
+                    percent,
+                    estimated: true,
+                });
+            }
+        }
+        let iv = self.atm_iv(expiry)?;
+        let days = (expiry.day - self.today).max(1) as f64;
+        let dollars = spot.value * iv.value * (days / 365.0).sqrt();
+        let percent = (dollars / spot.value) * 100.0;
+        (dollars.is_finite() && percent.is_finite() && dollars > 0.0).then_some(ExpectedMove {
+            dollars,
+            percent,
+            estimated: true,
+        })
+    }
+
+    /// Max Pain strike for `expiry`: the strike `K` that minimizes total intrinsic payout
+    /// across all listed calls and puts weighted by open interest.
+    pub fn max_pain(&self, expiry: &Expiry) -> Option<f64> {
+        let chain = self.chain(expiry)?;
+        if chain.rows.is_empty() {
+            return None;
+        }
+        let strikes: Vec<(f64, f64, f64)> = chain
+            .rows
+            .iter()
+            .map(|row| {
+                let call_oi = row
+                    .call
+                    .as_ref()
+                    .and_then(|c| self.quote(c))
+                    .and_then(|q| q.data[Column::OpenInterest])
+                    .map_or(0.0, |f| f.value.max(0.0));
+                let put_oi = row
+                    .put
+                    .as_ref()
+                    .and_then(|p| self.quote(p))
+                    .and_then(|q| q.data[Column::OpenInterest])
+                    .map_or(0.0, |f| f.value.max(0.0));
+                (row.strike, call_oi, put_oi)
+            })
+            .collect();
+        let total_oi: f64 = strikes.iter().map(|(_, c, p)| c + p).sum();
+        if total_oi <= 0.0 {
+            return None;
+        }
+        let mut best: Option<(f64, f64)> = None;
+        for &(candidate, _, _) in &strikes {
+            let payout: f64 = strikes
+                .iter()
+                .map(|&(k, call_oi, put_oi)| {
+                    call_oi * (candidate - k).max(0.0) + put_oi * (k - candidate).max(0.0)
+                })
+                .sum();
+            if best.is_none_or(|(_, min_p)| payout < min_p) {
+                best = Some((candidate, payout));
+            }
+        }
+        best.map(|(k, _)| k)
+    }
+
+    /// Peak open interest across all calls and puts in `expiry` (for OI strength bars).
+    pub fn peak_open_interest(&self, expiry: &Expiry) -> f64 {
+        let Some(chain) = self.chain(expiry) else {
+            return 0.0;
+        };
+        chain
+            .rows
+            .iter()
+            .flat_map(|r| r.call.iter().chain(&r.put))
+            .filter_map(|c| self.quote(c)?.data[Column::OpenInterest])
+            .map(|f| f.value.max(0.0))
+            .fold(0.0_f64, f64::max)
     }
 
     /// Only the nearest actual strike. Don't substitute a far OTM option just

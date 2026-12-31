@@ -12,6 +12,7 @@ use crate::model::PriceFormat;
 use crate::model::alert::{AlertId, AlertState};
 use crate::model::broker::chart::Unavailable as LiveUnavailable;
 use crate::model::chart::canvas::{ChartCanvas, StatusItem, TitleFormat, axis::AxisOption};
+use crate::model::chart::position::PositionDisplayMode;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::labels;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
@@ -19,6 +20,7 @@ use crate::model::pine::instance::VisualOrder;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorKey};
 use degenview_brokers::model::ticket::TicketKind;
 use local_charts_market_core::DataSource;
+use local_charts_market_core::market::futures::{CloseBasis, ContinuousAdjustment};
 use local_charts_market_core::market::session::SessionMode;
 
 /// What the right-click landed on. Drawings keep their own menu (`drawing_layer`), which opens
@@ -51,6 +53,10 @@ pub enum Target {
     },
     Position {
         key: String,
+    },
+    /// A read-only broker position on the chart (e.g. IBKR): display options only, never orders.
+    ReadOnlyPosition {
+        id: String,
     },
     /// The plus button on the crosshair's level line: on the price plot, or in a script pane.
     PriceAdd {
@@ -246,6 +252,10 @@ pub struct Facts {
     pub own_sessions: &'static [SessionMode],
     /// Whether dividend adjustment is on, which leaves candles of a day the regular session.
     pub dividends_requested: bool,
+    /// Continuous futures adjustment mode, when this chart shows a continuous future.
+    pub continuous_adjustment: Option<ContinuousAdjustment>,
+    /// Futures daily close basis, when this chart's provider supplies both settlement and last-trade closes.
+    pub close_basis: Option<CloseBasis>,
     /// Whether the chart has bars that close on a clock (see `countdown::eligible`); the menu
     /// entry is offered greyed out where it has none.
     pub bar_countdown_eligible: bool,
@@ -254,6 +264,8 @@ pub struct Facts {
     pub indicator: Option<IndicatorFacts>,
     /// The chart's canvas, whose switches the status line and price-axis menus mark.
     pub canvas: ChartCanvas,
+    /// The effective position display mode on this chart (resolving linked-grid defaults).
+    pub effective_position_display: PositionDisplayMode,
     pub alert: Option<AlertState>,
     pub order: Option<OrderFacts>,
     /// The tab has other charts, so this one may be removed.
@@ -298,11 +310,14 @@ impl Default for Facts {
             sessions: &[],
             own_sessions: &[],
             dividends_requested: false,
+            continuous_adjustment: None,
+            close_basis: None,
             bar_countdown_eligible: true,
             templates: Vec::new(),
             pane: None,
             indicator: None,
             canvas: ChartCanvas::default(),
+            effective_position_display: PositionDisplayMode::Compact,
             alert: None,
             order: None,
             can_remove: false,
@@ -393,6 +408,8 @@ pub enum Command {
     ToggleInvertedScale,
     SetSession(SessionMode),
     ChooseSessionCharts,
+    SetContinuousAdjustment(ContinuousAdjustment),
+    SetCloseBasis(CloseBasis),
     ToggleBarCountdown,
     /// Show or hide the last price's tag on the axis, and its line across the plot.
     ToggleLastPriceLabel,
@@ -440,6 +457,8 @@ pub enum Command {
     CancelOrder(u64),
     ClosePosition(String),
     ShowPaperPanel,
+    /// Set this chart's explicit position display mode (persisted with the layout).
+    SetPositionDisplay(PositionDisplayMode),
 }
 
 /// The glyph of a row that cannot be told from its command (a submenu has none).
@@ -742,7 +761,8 @@ pub fn menu(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         Target::SymbolActions => symbol_actions(context, facts),
         Target::Alert { id } => alert(*id, facts),
         Target::Order { id } => order(*id, facts),
-        Target::Position { key } => position(key),
+        Target::Position { key } => position(key, facts),
+        Target::ReadOnlyPosition { .. } => read_only_position(facts),
         Target::PriceAdd { pane } => price_add(context, facts, pane.as_ref()),
     }
 }
@@ -1195,6 +1215,8 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     ]);
     utilities.extend(financials);
     utilities.extend(session_submenu(facts));
+    utilities.extend(continuous_adjustment_submenu(facts));
+    utilities.extend(close_basis_submenu(facts));
     if facts.legends.expanded + facts.legends.collapsed > 0 {
         utilities.push(
             Item::submenu(tr!("Indicators"), legends(facts.legends)).glyph(Glyph::Indicators),
@@ -1538,6 +1560,7 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
         vec![
             Item::submenu(tr!("Labels"), grouped(vec![labels])),
             Item::submenu(tr!("Lines"), grouped(vec![lines])),
+            Item::submenu(tr!("Positions"), position_display_entries(facts)),
             option(AxisOption::Plus),
         ],
         session_submenu(facts).into_iter().collect(),
@@ -1589,6 +1612,39 @@ fn session_submenu(facts: &Facts) -> Option<Item> {
         )));
     }
     Some(Item::submenu(tr!("Trading session"), rows).glyph(Glyph::Hours))
+}
+
+/// As-traded vs. back-adjusted view for a continuous futures chart.
+fn continuous_adjustment_submenu(facts: &Facts) -> Option<Item> {
+    let current = facts.continuous_adjustment?;
+    let rows: Vec<Entry> = ContinuousAdjustment::ALL
+        .into_iter()
+        .map(|mode| {
+            Entry::Item(
+                Item::new(
+                    Command::SetContinuousAdjustment(mode),
+                    labels::continuous_adjustment_name(mode),
+                )
+                .checked(current == mode),
+            )
+        })
+        .collect();
+    Some(Item::submenu(tr!("Continuous contract"), rows))
+}
+
+/// Settlement vs. last-trade daily close choice on futures charts where both exist.
+fn close_basis_submenu(facts: &Facts) -> Option<Item> {
+    let current = facts.close_basis?;
+    let rows: Vec<Entry> = CloseBasis::ALL
+        .into_iter()
+        .map(|basis| {
+            Entry::Item(
+                Item::new(Command::SetCloseBasis(basis), labels::close_basis_name(basis))
+                    .checked(current == basis),
+            )
+        })
+        .collect();
+    Some(Item::submenu(tr!("Daily close"), rows))
 }
 
 fn pane(instance: u64, facts: &Facts) -> Vec<Entry> {
@@ -1693,7 +1749,25 @@ fn order(id: u64, facts: &Facts) -> Vec<Entry> {
     ])
 }
 
-fn position(key: &str) -> Vec<Entry> {
+fn position_display_entries(facts: &Facts) -> Vec<Entry> {
+    let modes = PositionDisplayMode::ALL
+        .into_iter()
+        .map(|mode| {
+            Item::new(Command::SetPositionDisplay(mode), mode.label())
+                .checked(facts.effective_position_display == mode)
+        })
+        .collect();
+    let guide = vec![
+        Item::new(
+            Command::ToggleAxis(AxisOption::PositionEntryGuide),
+            AxisOption::PositionEntryGuide.label(),
+        )
+        .checked(facts.canvas.position_entry_guide),
+    ];
+    grouped(vec![modes, guide])
+}
+
+fn position(key: &str, facts: &Facts) -> Vec<Entry> {
     grouped(vec![
         vec![
             Item::new(
@@ -1706,7 +1780,15 @@ fn position(key: &str) -> Vec<Entry> {
             Command::ShowPaperPanel,
             tr!("Show in Paper panel"),
         )],
+        vec![Item::submenu(
+            tr!("Positions"),
+            position_display_entries(facts),
+        )],
     ])
+}
+
+fn read_only_position(facts: &Facts) -> Vec<Entry> {
+    position_display_entries(facts)
 }
 
 // MARK: Validity
@@ -1722,6 +1804,7 @@ pub struct Live {
     pub alerts: Vec<AlertId>,
     pub orders: Vec<u64>,
     pub positions: Vec<String>,
+    pub read_only_positions: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1767,6 +1850,7 @@ pub fn check(context: &ChartContext, live: &Live) -> Result<(), Stale> {
         Target::Alert { id } => live.alerts.contains(id),
         Target::Order { id } => live.orders.contains(id),
         Target::Position { key } => live.positions.contains(key),
+        Target::ReadOnlyPosition { id } => live.read_only_positions.contains(id),
         Target::PriceAdd { pane } => pane
             .as_ref()
             .is_none_or(|pane| live.instances.contains(&pane.instance)),

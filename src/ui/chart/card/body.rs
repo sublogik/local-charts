@@ -52,10 +52,12 @@ pub(super) fn symbol_info(
     source: DataSource,
     chart_type: ChartType,
     session: SessionMode,
+    continuous_adjustment: local_charts_market_core::ContinuousAdjustment,
+    close_basis: local_charts_market_core::CloseBasis,
 ) -> SymbolInfo {
     let ticker_id = format!("{}:{}", source.watchlist_slug(), symbol);
     SymbolInfo {
-        ticker_id: session_choice::encode(&ticker_id, session),
+        ticker_id: session_choice::encode_all(&ticker_id, session, continuous_adjustment, close_basis),
         chart: chart_type.kind(),
         ..SymbolInfo::of_market(source, symbol, session)
     }
@@ -1009,6 +1011,8 @@ impl ChartCard {
             alert_deleted: Vec::new(),
             alert_edited: None,
             on_alert: false,
+            on_position: false,
+            position_escape: false,
             paper: (Vec::new(), None),
             live: Vec::new(),
             navigation: None,
@@ -1059,6 +1063,8 @@ impl ChartCard {
             looked,
             on_overlay_card,
             on_alert,
+            on_position,
+            position_escape,
             controls,
             events,
             legend,
@@ -1071,6 +1077,7 @@ impl ChartCard {
         if let (Some(key), Some(request)) = (indicator_menu, &mut pointer.context) {
             request.land_on(key);
         }
+        drawing.escape_consumed |= position_escape;
         let offered = !self.preview
             && style.axis_plus
             && self.cursor.caps().axis_tags
@@ -1080,13 +1087,14 @@ impl ChartCard {
             && !replay.selecting
             && !placing
             && !on_alert
+            && !on_position
             && self.setup.pick.is_none();
         self.paint_plus_button(
             ui, &painter, &data, &layout, &view, crosshair, chart_id, offered, &style,
         );
         pointer.overlay_action = overlay_action.or(indicator_clicked);
         self.plot_controls = controls;
-        pointer.on_control = on_overlay_card || self.control_has_pointer(ui.ctx());
+        pointer.on_control = on_overlay_card || on_position || self.control_has_pointer(ui.ctx());
         self.apply_legend(ui.ctx(), legend, &mut pointer);
         // What a click would take answers with the hand. The Dot stands in for the pointer.
         if self.offers_click
@@ -1243,12 +1251,15 @@ mod tests {
 
     #[test]
     fn only_alpaca_is_a_stock() {
+        use local_charts_market_core::{CloseBasis, ContinuousAdjustment};
         assert_eq!(
             symbol_info(
                 "AAPL",
                 DataSource::Alpaca,
                 ChartType::Candles,
-                SessionMode::Regular
+                SessionMode::Regular,
+                ContinuousAdjustment::AsTraded,
+                CloseBasis::LastTrade,
             )
             .kind,
             "stock"
@@ -1259,7 +1270,15 @@ mod tests {
             DataSource::Kalshi,
         ] {
             assert_eq!(
-                symbol_info("X", source, ChartType::Candles, SessionMode::Regular).kind,
+                symbol_info(
+                    "X",
+                    source,
+                    ChartType::Candles,
+                    SessionMode::Regular,
+                    ContinuousAdjustment::AsTraded,
+                    CloseBasis::LastTrade,
+                )
+                .kind,
                 "crypto",
                 "{source:?}"
             );
@@ -1268,23 +1287,34 @@ mod tests {
 
     #[test]
     fn a_scripts_currency_is_the_charts_markets_own() {
+        use local_charts_market_core::{CloseBasis, ContinuousAdjustment};
         for (symbol, source, currency) in [
             ("BTC-EUR", DataSource::Bitvavo, "EUR"),
             ("BTCUSDT", DataSource::Binance, "USDT"),
             ("AAPL", DataSource::Alpaca, "USD"),
         ] {
-            let info = symbol_info(symbol, source, ChartType::Candles, SessionMode::Regular);
+            let info = symbol_info(
+                symbol,
+                source,
+                ChartType::Candles,
+                SessionMode::Regular,
+                ContinuousAdjustment::AsTraded,
+                CloseBasis::LastTrade,
+            );
             assert_eq!(info.currency, currency, "{symbol}");
         }
     }
 
     #[test]
     fn the_ticker_id_is_the_sources_slug_and_the_symbol() {
+        use local_charts_market_core::{CloseBasis, ContinuousAdjustment};
         let info = symbol_info(
             "BTCUSDT",
             DataSource::Binance,
             ChartType::Candles,
             SessionMode::Regular,
+            ContinuousAdjustment::AsTraded,
+            CloseBasis::LastTrade,
         );
         assert_eq!(info.ticker, "BTCUSDT");
         assert_eq!(info.ticker_id, "BINANCE:BTCUSDT");
@@ -1338,7 +1368,18 @@ mod tests {
     #[test]
     fn a_stock_chart_hands_scripts_the_session_grid_and_every_other_market_the_utc_one() {
         use local_charts_market_core::market::bucket::Grid;
-        let grid = |source| symbol_info("X", source, ChartType::Candles, SessionMode::Regular).grid;
+        use local_charts_market_core::{CloseBasis, ContinuousAdjustment};
+        let grid = |source| {
+            symbol_info(
+                "X",
+                source,
+                ChartType::Candles,
+                SessionMode::Regular,
+                ContinuousAdjustment::AsTraded,
+                CloseBasis::LastTrade,
+            )
+            .grid
+        };
         assert_eq!(grid(DataSource::Alpaca), Grid::UsEquities);
         for source in [
             DataSource::Binance,

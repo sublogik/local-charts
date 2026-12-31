@@ -631,8 +631,8 @@ fn refresh(gateway: &DesktopGateway, what: &What<'_>, held: &mut Held) -> Result
 /// Moves the forming candle with the prices that came since it was read. What is held stays as
 /// IBKR sent it, and a price never begins a candle.
 fn follow_price(gateway: &DesktopGateway, what: &What<'_>, last: &mut Raw, read_ms: i64) {
-    if what.is_day() && !what.grid.is_forex_day() {
-        // A day's hours are not in its candle.
+    if what.is_day() && (!what.grid.is_forex_day() || what.feed.is_settlement()) {
+        // A stock day's hours or a futures daily settlement bar are not moved by live last trades.
         return;
     }
     let ends = if what.is_day() {
@@ -861,7 +861,8 @@ fn page(
             period: period.text(),
             bar: what.bar()?,
             end: end.map(moment),
-            outside_rth: what.feed != BarFeed::Regular || what.session > 16 * HOUR_MS,
+            outside_rth: !(what.feed == BarFeed::Regular || what.feed.is_settlement())
+                || (what.session > 16 * HOUR_MS && !what.feed.is_settlement()),
             midpoint: what.midpoint,
         });
         let epoch = gateway.queue.epoch();
@@ -1105,5 +1106,43 @@ mod tests {
     fn a_moment_is_written_as_ibkr_reads_it() {
         assert_eq!(moment(1_747_229_400_000), "20250514-13:30:00");
         assert_eq!(moment(1_747_229_459_999), "20250514-13:30:59");
+    }
+
+    #[test]
+    fn settlement_daily_bar_is_not_moved_by_live_last_trades() {
+        use super::super::{Access, Limits, Settings};
+        let ticker = "MESH7@CME.USD.FUT.9100003";
+        let open = days_from_civil(2026, 12, 21) * DAY_MS - HOUR_MS; // Sunday 18:00 ET = Globex Mon open
+        let gateway = DesktopGateway::new(
+            Limits::default(),
+            || Access::new(&Settings::default(), None),
+            move || open + 2 * HOUR_MS,
+        );
+        gateway.lines.push_test_price(ticker, open + HOUR_MS, 6100.0);
+
+        let initial = Raw {
+            at: open,
+            open: 6000.0,
+            high: 6010.0,
+            low: 5995.0,
+            close: 6002.5,
+            volume: Some(5000.0),
+        };
+
+        let mut settled = initial;
+        let settlement_what = what(ticker, Timeframe::DAY_1, BarFeed::FuturesSettlement);
+        follow_price(&gateway, &settlement_what, &mut settled, open);
+        assert_eq!(
+            settled.close, initial.close,
+            "settlement close must never be overwritten by live last trades"
+        );
+        assert_eq!(settled.high, initial.high);
+        assert_eq!(settled.low, initial.low);
+
+        let mut last_trade = initial;
+        let extended_what = what(ticker, Timeframe::DAY_1, BarFeed::Extended);
+        follow_price(&gateway, &extended_what, &mut last_trade, open);
+        assert_eq!(last_trade.close, 6100.0);
+        assert_eq!(last_trade.high, 6100.0);
     }
 }

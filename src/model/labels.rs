@@ -10,6 +10,7 @@ use local_charts_bars::kind::{
 use local_charts_market_core::exchange::{ExchangeMarket, Market};
 use local_charts_market_core::liquidation::MinSize;
 use local_charts_market_core::market::formula::{self, FormulaError};
+use local_charts_market_core::market::futures::{CloseBasis, ContinuousAdjustment};
 use local_charts_market_core::market::oanda::OandaEnvironment;
 use local_charts_market_core::market::quote::ExtendedSession;
 use local_charts_market_core::market::session::SessionMode;
@@ -283,6 +284,38 @@ pub fn session_name(session: SessionMode) -> &'static str {
         SessionMode::Hours24 => tr_c!("trading session", "24 hours"),
         SessionMode::Hours23 => tr_c!("trading session", "23 hours"),
         SessionMode::ExtendedDays => tr_c!("trading session", "Regular + extended"),
+    }
+}
+
+/// The name of a continuous futures adjustment mode in menus.
+pub fn continuous_adjustment_name(adjustment: ContinuousAdjustment) -> &'static str {
+    match adjustment {
+        ContinuousAdjustment::AsTraded => tr!("As traded"),
+        ContinuousAdjustment::BackAdjusted => tr!("Back-adjusted"),
+    }
+}
+
+/// The short badge for a continuous futures adjustment mode.
+pub fn continuous_adjustment_tag(adjustment: ContinuousAdjustment) -> &'static str {
+    match adjustment {
+        ContinuousAdjustment::AsTraded => tr_c!("as-traded futures badge", "RAW"),
+        ContinuousAdjustment::BackAdjusted => tr_c!("back-adjusted futures badge", "B-ADJ"),
+    }
+}
+
+/// The name of a futures daily close basis in menus.
+pub fn close_basis_name(basis: CloseBasis) -> &'static str {
+    match basis {
+        CloseBasis::LastTrade => tr!("Last trade"),
+        CloseBasis::Settlement => tr!("Settlement"),
+    }
+}
+
+/// The short badge for a futures daily close basis.
+pub fn close_basis_tag(basis: CloseBasis) -> &'static str {
+    match basis {
+        CloseBasis::LastTrade => tr_c!("last-trade daily close badge", "LAST"),
+        CloseBasis::Settlement => tr_c!("settlement daily close badge", "SET"),
     }
 }
 

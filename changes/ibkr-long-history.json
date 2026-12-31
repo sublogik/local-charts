@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "IBKR charts can refresh again when a long price history is requested.",
+      "de": "IBKR-Charts lassen sich auch bei sehr langen Kursverläufen wieder aktualisieren.",
+      "es": "Los gráficos de IBKR vuelven a actualizarse al solicitar un historial de precios muy largo.",
+      "hi": "अब लंबा मूल्य इतिहास माँगने पर भी IBKR चार्ट फिर से अपडेट होते हैं।",
+      "pl": "Wykresy IBKR znów się odświeżają przy pobieraniu długiej historii cen.",
+      "ru": "Графики IBKR снова обновляются при запросе истории цен за большой период.",
+      "zh": "请求较长时间的历史价格时，IBKR 图表现在可以正常刷新。",
+      "zh-Hant": "要求較長期間的歷史價格時，IBKR 圖表現在可以正常重新整理。"
+    }
+  }
+]

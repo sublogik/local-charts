@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 6,
+    "text": {
+      "en": "Clicking a U.S. CPI, PPI, Employment, or JOLTS release in the Economic Calendar now opens a BLS component breakdown with MoM and YoY changes and 12-month sparklines.",
+      "de": "Ein Klick auf eine US-Veröffentlichung zu CPI, PPI, Arbeitsmarkt oder JOLTS im Wirtschaftskalender öffnet jetzt eine BLS-Aufschlüsselung mit Monats- und Jahresveränderungen sowie 12-Monats-Sparklines.",
+      "es": "Al pulsar una publicación estadounidense de CPI, PPI, empleo o JOLTS en el calendario económico, ahora se abre un desglose del BLS con variaciones mensuales e interanuales y minigráficos de 12 meses.",
+      "hi": "आर्थिक कैलेंडर में अमेरिका के CPI, PPI, रोज़गार या JOLTS रिलीज़ पर क्लिक करने से अब मासिक और वार्षिक बदलावों तथा 12-महीने के स्पार्कलाइन के साथ BLS घटक विवरण खुलता है।",
+      "pl": "Kliknięcie amerykańskiej publikacji CPI, PPI, zatrudnienia lub JOLTS w kalendarzu ekonomicznym otwiera teraz szczegółowy podział BLS ze zmianami m/m i r/r oraz 12-miesięcznymi wykresami iskrowymi.",
+      "ru": "Нажатие на публикацию США по CPI, PPI, занятости или JOLTS в экономическом календаре теперь открывает разбивку по компонентам BLS с изменениями м/м и г/г и 12-месячными спарклайнами.",
+      "zh": "在经济日历中点击美国 CPI、PPI、就业或 JOLTS 数据发布项，现在可打开 BLS 分项明细，查看环比、同比变化与 12 个月迷你走势图。",
+      "zh-Hant": "在經濟日曆中點擊美國 CPI、PPI、就業或 JOLTS 資料發布項目，現在可開啟 BLS 分項明細，檢視月增率、年增率變化與 12 個月迷你走勢圖。"
+    }
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "Positions on charts now support Compact, Marker only, and Hidden modes per chart, saved with the layout, with aligned stop, entry, and target labels, independent direction and P&L colors, hover/focus distance tooltips in percent and ticks, linked-grid active-chart defaults, and read-only IBKR position display.",
+      "de": "Positionen im Chart unterstützen nun pro Chart die Modi Kompakt, Nur Markierung und Ausgeblendet (im Layout gespeichert) mit ausgerichteten Stop-, Einstiegs- und Ziel-Labels, unabhängigen Richtungs- und GuV-Farben, Hover-/Fokus-Abstands-Tooltips in Prozent und Ticks, Standard-Fokusverhalten in verknüpften Gittern sowie schreibgeschützter IBKR-Positionsanzeige.",
+      "es": "Las posiciones en el gráfico admiten ahora los modos Compacto, Solo marcador y Oculto por gráfico (guardados con el diseño), con etiquetas alineadas de stop, entrada y objetivo, colores independientes para dirección y P&L, descripciones emergentes de distancia en porcentaje y ticks al pasar o enfocar, valores predeterminados por foco en cuadrículas vinculadas y visualización de solo lectura para posiciones de IBKR.",
+      "hi": "चार्ट पर पोजीशन अब प्रति चार्ट कॉम्पैक्ट, केवल मार्कर और छिपा हुआ मोड का समर्थन करती हैं, जो लेआउट के साथ सहेजे जाते हैं; इसमें संरेखित स्टॉप, एंट्री और टारगेट लेबल, स्वतंत्र दिशा और P&L रंग, हॉवर/फ़ोकस पर प्रतिशत और टिक्स में दूरी टूलटिप, लिंक्ड ग्रिड में सक्रिय चार्ट डिफ़ॉल्ट और केवल-पढ़ने योग्य IBKR पोजीशन प्रदर्शन शामिल हैं।",
+      "pl": "Pozycje na wykresie obsługują teraz tryby Kompaktowy, Tylko znacznik oraz Ukryty dla każdego wykresu (zapisywane w układzie), z wyrównanymi etykietami stop, wejścia i celu, niezależnymi kolorami kierunku oraz zysku/straty, podpowiedziami odległości w procentach i tikach po najechaniu lub fokusie, domyślnym trybem aktywnego wykresu w połączonej siatce oraz podglądem pozycji IBKR tylko do odczytu.",
+      "ru": "Позиции на графике теперь поддерживают режимы Компактный, Только маркер и Скрыто для каждого графика с сохранением в макете, выровненные метки стопа, входа и цели, независимые цвета направления и P&L, подсказки расстояния в процентах и тиках при наведении или фокусе, режим по умолчанию для активного графика в связанной сетке и отображение позиций IBKR только для чтения.",
+      "zh": "图表持仓现支持按图表设置紧凑、仅标记和隐藏三种模式并随布局保存，提供对齐的止损、入场和目标标签、独立的方向与盈亏配色、悬停/聚焦时的百分比与最小变动价位距离提示、联动网格默认活动图表显示以及只读 IBKR 持仓展示。",
+      "zh-Hant": "圖表部位現支援依圖表設定精簡、僅標記與隱藏三種模式並隨版面儲存，提供對齊的停損、進場與目標標籤、獨立的方向與損益配色、懸停／聚焦時的百分比與跳動點距離提示、連動網格預設作用中圖表顯示，以及唯讀 IBKR 部位檢視。"
+    }
+  }
+]

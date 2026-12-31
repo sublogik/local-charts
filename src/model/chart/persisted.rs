@@ -10,6 +10,7 @@ use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::{ChartAppearance, IndicatorConfig};
 use local_charts_market_core::DataSource;
+use local_charts_market_core::market::futures::{CloseBasis, ContinuousAdjustment};
 use local_charts_market_core::market::session::SessionMode;
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,14 @@ pub struct PersistedChart {
     /// of the row while off, which is what an older layout means.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub extended_days: bool,
+    /// Continuous futures rollover handling (as-traded vs. back-adjusted). Omitted while
+    /// as-traded so non-futures and legacy layouts stay byte-identical.
+    #[serde(default, skip_serializing_if = "ContinuousAdjustment::is_as_traded")]
+    pub continuous_adjustment: ContinuousAdjustment,
+    /// Futures daily+ close basis (last trade vs. official exchange settlement). Omitted while
+    /// last-trade so non-futures and legacy layouts stay byte-identical.
+    #[serde(default, skip_serializing_if = "CloseBasis::is_last_trade")]
+    pub close_basis: CloseBasis,
     /// The indicator legend's rows are folded away. Left out of the row while they are not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub legend_collapsed: bool,
@@ -157,6 +166,8 @@ mod tests {
             legend_collapsed: false,
             dividend_adjusted: false,
             extended_days: false,
+            continuous_adjustment: ContinuousAdjustment::AsTraded,
+            close_basis: CloseBasis::LastTrade,
         }
     }
 

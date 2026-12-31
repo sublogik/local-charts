@@ -4,6 +4,7 @@ use super::*;
 /// between them, since a deferred leg still has time value at the front date.
 pub(super) struct Plot {
     legs: Vec<math::PayoffLeg>,
+    t0_legs: Option<Vec<(math::Model, f64, i32)>>,
     net: f64,
     multiplier: f64,
     spot: Figure,
@@ -13,12 +14,17 @@ pub(super) struct Plot {
     top: f64,
     bottom: f64,
     points: Vec<(f64, f64)>,
+    t0_points: Vec<(f64, f64)>,
+    breakevens: Vec<f64>,
 }
 
 impl Plot {
     pub(super) fn new(basket: &Basket, s: &Snapshot, net: f64) -> Option<Self> {
         let spot = s.spot_price()?;
         let legs = basket.payoff_legs(s)?;
+        let t0_legs = (s.mode == PanelMode::Analysis)
+            .then(|| basket.t0_legs(s))
+            .flatten();
         let multiplier = basket.legs().first()?.contract.expiry.series.multiplier;
         let mut min = spot.value;
         let mut max = min;
@@ -34,7 +40,7 @@ impl Plot {
             }
         }
         let span = (spot.value * 0.08)
-            .max(net.abs() * 1.5 / f64::from(size))
+            .max(net.abs() * 1.5 / f64::from(size.max(1)))
             .max((max - min) * 0.33);
         let low = (min - span).max(0.);
         let high = max + span;
@@ -52,10 +58,32 @@ impl Plot {
             .into_iter()
             .map(|x| Some((x, math::payoff(&legs, net, multiplier, x)?)))
             .collect::<Option<Vec<_>>>()?;
-        let bottom = points.iter().map(|(_, v)| *v).fold(0., f64::min);
-        let top = points.iter().map(|(_, v)| *v).fold(0., f64::max);
+
+        let t0_points = if let Some(ref t0) = t0_legs {
+            (0..=48)
+                .filter_map(|i| {
+                    let x = low + (high - low) * (i as f64 / 48.);
+                    let y = math::payoff_t0(t0, net, multiplier, x)?;
+                    Some((x, y))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let mut bottom = points.iter().map(|(_, v)| *v).fold(0., f64::min);
+        let mut top = points.iter().map(|(_, v)| *v).fold(0., f64::max);
+        for &(_, v) in &t0_points {
+            bottom = bottom.min(v);
+            top = top.max(v);
+        }
+        let breakevens = math::payoff_summary(&legs, net, multiplier, spot.value)
+            .map(|sum| sum.breakevens)
+            .unwrap_or_default();
+
         (top - bottom).is_finite().then_some(Self {
             legs,
+            t0_legs,
             net,
             multiplier,
             spot,
@@ -65,6 +93,8 @@ impl Plot {
             top,
             bottom,
             points,
+            t0_points,
+            breakevens,
         })
     }
 
@@ -72,6 +102,8 @@ impl Plot {
         let model = self.legs.iter().any(|l| l.remaining.is_some());
         let name = if model {
             tr!("First expiry · estimated")
+        } else if !self.t0_points.is_empty() {
+            tr!("Expiry & T+0 P&L")
         } else {
             tr!("Expiry P&L")
         };
@@ -112,7 +144,7 @@ impl Plot {
                 label(
                     ui,
                     r,
-                    &format!("{value:.2}"),
+                    &format!("{value:.0}"),
                     Align::Max,
                     size::CAPTION,
                     theme::text_secondary(),
@@ -134,6 +166,31 @@ impl Plot {
         let p = ui.painter();
         p.hline(chart.x_range(), zero.y, (1., theme::border()));
         p.vline(zero.x, chart.y_range(), (1., theme::border()));
+
+        // Breakeven vertical ticks on the zero line.
+        for &be in &self.breakevens {
+            if be >= self.low && be <= self.high {
+                let bpt = point(be, 0.);
+                p.vline(
+                    bpt.x,
+                    (bpt.y - 4.).max(chart.top())..=(bpt.y + 4.).min(chart.bottom()),
+                    (1.5, theme::text_secondary()),
+                );
+            }
+        }
+
+        // Dashed T+0 Black-Scholes curve (drawn under the solid Expiration curve).
+        if self.t0_points.len() >= 2 {
+            let t0_color = theme::with_alpha(theme::text_secondary(), 0.72);
+            for (idx, pair) in self.t0_points.windows(2).enumerate() {
+                if idx % 2 == 0 {
+                    let a = point(pair[0].0, pair[0].1);
+                    let b = point(pair[1].0, pair[1].1);
+                    p.line_segment([a, b], (1.2, t0_color));
+                }
+            }
+        }
+
         let tint = |y| if y >= 0. { theme::up() } else { theme::down() };
         for pair in self.points.windows(2) {
             let (x1, y1) = pair[0];
@@ -153,7 +210,14 @@ impl Plot {
                 + (self.high - self.low)
                     * f64::from(((pos.x - chart.left()) / chart.width()).clamp(0., 1.));
             if let Some(y) = math::payoff(&self.legs, self.net, self.multiplier, x) {
+                let t0_y = self
+                    .t0_legs
+                    .as_ref()
+                    .and_then(|t0| math::payoff_t0(t0, self.net, self.multiplier, x));
                 p.circle_filled(point(x, y), 2.5, theme::text_primary());
+                if let Some(ty) = t0_y {
+                    p.circle_filled(point(x, ty), 2.0, theme::text_secondary());
+                }
                 response.on_hover_ui(|ui| {
                     ui.label(tr!(
                         "At {spot} · {pnl} {currency} before fees",
@@ -161,13 +225,20 @@ impl Plot {
                         pnl = format!("{y:+.2}"),
                         currency = s.underlying.currency.as_ref()
                     ));
+                    if let Some(ty) = t0_y {
+                        ui.label(tr!(
+                            "T+0 estimate · {pnl} {currency}",
+                            pnl = format!("{ty:+.2}"),
+                            currency = s.underlying.currency.as_ref()
+                        ));
+                    }
                     ui.label(format!(
                         "{} · {} · {}",
                         words::column(Column::Ask),
                         price(self.net),
                         clock(Some(net_ms.min(self.at_ms)))
                     ));
-                    if model {
+                    if model || t0_y.is_some() {
                         ui.label(tr!("European estimate · 4% rate · no dividends"));
                     }
                 });

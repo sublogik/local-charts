@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Economic Calendar now fills missing forecast and prior figures from a keyless fallback feed and refreshes rated releases every minute after publication even when forecast and prior were blank.",
+      "de": "Der Wirtschaftskalender ergänzt fehlende Prognose- und Vorwerte jetzt über einen kostenlosen Fallback-Feed und aktualisiert wichtige Veröffentlichungen nach dem Termin minütlich, auch wenn Prognose und Vorwert leer waren.",
+      "es": "El calendario económico ahora completa las cifras faltantes de previsión y dato anterior desde una fuente alternativa sin clave y actualiza los informes relevantes cada minuto tras su publicación incluso si esos campos estaban vacíos.",
+      "hi": "आर्थिक कैलेंडर अब गायब पूर्वानुमान और पिछले आंकड़ों को बिना कुंजी वाले फ़ॉलबैक फ़ीड से भरता है और प्रकाशन के बाद महत्वपूर्ण रिलीज़ को हर मिनट रीफ़्रेश करता है, भले ही पूर्वानुमान और पिछला मान खाली रहा हो।",
+      "pl": "Kalendarz ekonomiczny uzupełnia teraz brakujące prognozy i poprzednie odczyty z bezkluczowego źródła zapasowego oraz odświeża istotne publikacje co minutę po ogłoszeniu, nawet gdy prognoza i poprzedni odczyt były puste.",
+      "ru": "Экономический календарь теперь дополняет отсутствующие прогнозные и предыдущие значения из резервного источника без ключа и обновляет важные публикации каждую минуту после выхода, даже если эти поля были пустыми.",
+      "zh": "经济日历现会通过免密钥备用源补全缺失的预期值与前值，并在重要数据发布后每分钟刷新一次，即使发布前预期值和前值为空。",
+      "zh-Hant": "經濟日曆現會透過免金鑰備用來源補齊缺失的預期值與前值，並在重要數據發布後每分鐘重新整理一次，即使發布前預期值與前值為空。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "IBKR account and Doji controls now stay hidden in the toolbar and right rail until you configure Interactive Brokers or an AI provider in Settings.",
+      "de": "Die Schaltflächen für IBKR-Konto und Doji bleiben in der Symbolleiste und rechten Leiste jetzt ausgeblendet, bis Interactive Brokers oder ein KI-Anbieter in den Einstellungen eingerichtet wird.",
+      "es": "Los controles de cuenta de IBKR y de Doji permanecen ocultos en la barra de herramientas y la barra lateral derecha hasta configurar Interactive Brokers o un proveedor de IA en Ajustes.",
+      "hi": "IBKR खाता और Doji नियंत्रण अब टूलबार और दाएँ रेल में तब तक छिपे रहते हैं जब तक आप सेटिंग्स में Interactive Brokers या कोई AI प्रदाता कॉन्फ़िगर नहीं करते।",
+      "pl": "Ikony konta IBKR oraz Doji pozostają teraz ukryte na pasku narzędzi i prawym pasku bocznym, dopóki nie skonfigurujesz Interactive Brokers lub dostawcy AI w Ustawieniach.",
+      "ru": "Кнопки счёта IBKR и Doji теперь скрыты на панели инструментов и правой боковой панели, пока в Настройках не настроены Interactive Brokers или провайдер ИИ.",
+      "zh": "IBKR 账户与 Doji 控件现在会在工具栏和右侧栏中保持隐藏，直到您在设置中配置 Interactive Brokers 或 AI 提供商。",
+      "zh-Hant": "IBKR 帳戶與 Doji 控制項現在會在工具列與右側欄中保持隱藏，直到您在設定中設定 Interactive Brokers 或 AI 供應商。"
+    }
+  }
+]

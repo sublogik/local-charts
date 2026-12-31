@@ -201,7 +201,15 @@ impl Columns {
         }
     }
 
-    fn row(&self, ui: &mut Ui, event: &EconomicEvent, input: &Input, next: bool, reveal: bool) {
+    fn row(
+        &self,
+        ui: &mut Ui,
+        event: &EconomicEvent,
+        input: &Input,
+        next: bool,
+        reveal: bool,
+    ) -> Option<local_charts_calendar::bls::BlsReport> {
+        let bls = local_charts_calendar::bls::BlsReport::for_event(event);
         let actual = local_charts_calendar::placement::actual_at(event, input.now_ms, input.replay);
         let figures = [actual, event.forecast, event.prior];
         let has_figures = figures.iter().any(Option::is_some);
@@ -210,13 +218,18 @@ impl Columns {
         } else {
             28.
         };
+        let sense = if bls.is_some() {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
         let (outer, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+            ui.allocate_exact_size(vec2(ui.available_width(), height), sense);
         if reveal {
             ui.scroll_to_rect(outer, Some(Align::Center));
         }
         if !ui.is_rect_visible(outer) {
-            return;
+            return None;
         }
         if response.hovered() {
             ui.painter().rect_filled(outer, 0., theme::ink(11));
@@ -255,15 +268,28 @@ impl Columns {
         } else {
             rect.right() - 3. * self.figure - 4.
         };
+        let name_right = if bls.is_some() { right - 16. } else { right };
         cell(
             ui,
-            top.with_min_x(self.name_left(top)).with_max_x(right),
+            top.with_min_x(self.name_left(top)).with_max_x(name_right),
             Align2::LEFT_CENTER,
             &event.name,
             kit::size::CALLOUT,
             ink,
             next,
         );
+        if bls.is_some() {
+            let chevron = Rect::from_center_size(
+                pos2(right - 6., top.center().y),
+                Vec2::splat(11.),
+            );
+            icons::paint(
+                ui.painter(),
+                chevron,
+                Icon::ChevronRight,
+                if response.hovered() { ink } else { muted },
+            );
+        }
         if has_figures {
             let line = if self.stacked {
                 rect.with_min_y(rect.top() + 21.)
@@ -288,6 +314,13 @@ impl Columns {
             rect.bottom() - 0.5,
             egui::Stroke::new(1., theme::ink(19)),
         );
+        let response = if bls.is_some() {
+            crate::ui::accessibility::label(response, &event.name)
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+        } else {
+            response
+        };
+        let clicked = response.clicked();
         response.on_hover_ui(|ui| {
             ui.label(&event.name);
             ui.weak(
@@ -305,7 +338,12 @@ impl Columns {
             if has_figures {
                 super::super::figures(ui, event, input.now_ms, input.replay);
             }
+            if bls.is_some() {
+                ui.add_space(2.);
+                ui.weak(tr!("Click to view BLS breakdown"));
+            }
         });
+        clicked.then_some(bls).flatten()
     }
 }
 
@@ -332,6 +370,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut PanelState, input: &Input, days: &Da
     if days.is_empty() {
         empty(&mut list, input, state.monday);
     } else {
+        let mut open_bls = None;
         egui::ScrollArea::vertical()
             .id_salt(("economic-calendar", input.tab, state.monday))
             .auto_shrink([false, false])
@@ -358,13 +397,22 @@ pub(super) fn show(ui: &mut Ui, state: &mut PanelState, input: &Input, days: &Da
                         Some((_, events)) => {
                             for &event in events {
                                 let is_next = next.is_some_and(|e| std::ptr::eq(e, event));
-                                columns.row(ui, event, input, is_next, jump && is_next);
+                                if let Some(report) =
+                                    columns.row(ui, event, input, is_next, jump && is_next)
+                                {
+                                    open_bls = Some(report);
+                                }
                             }
                         }
                         None => no_events(ui),
                     }
                 }
             });
+        if let Some(report) = open_bls {
+            state.breakdown = Some(report);
+            state.filter_view.open = false;
+            ui.ctx().request_repaint();
+        }
     }
     ui.add_space(room);
     let count: usize = days.iter().map(|(_, events)| events.len()).sum();

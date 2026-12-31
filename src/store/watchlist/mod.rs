@@ -13,7 +13,8 @@ use crate::model::watchlist::{
 use crate::store::{Document, SharedStore};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::{DataSource, InstrumentId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 // Not on the sync allow-list. A change of device must not change quote demand.
 const PAGES_KEY: &str = "watchlist.pages";
@@ -145,11 +146,20 @@ pub fn preview_edit(list: &Watchlist, changes: &ListChanges) -> Result<ListEdit,
     apply_changes(&mut list.clone(), changes)
 }
 
+/// Cached per-frame lookup of watchlist memberships so multi-chart grids avoid rebuilding
+/// `HashSet<String>` across every watchlist on every frame.
+pub struct MembershipSnapshot {
+    pub favorites_id: EntryId,
+    pub favorites: HashSet<String>,
+    pub lists: Vec<(EntryId, Arc<str>, HashSet<String>)>,
+}
+
 pub struct WatchlistStore {
     store: SharedStore,
     lists: Vec<Watchlist>,
     flags: Flags,
     symbol_displays: SymbolDisplays,
+    membership_cache: Option<Arc<MembershipSnapshot>>,
     load_failed: bool,
     last_error: Option<String>,
 }
@@ -227,6 +237,7 @@ impl WatchlistStore {
             lists,
             flags,
             symbol_displays,
+            membership_cache: None,
             load_failed,
             last_error,
         };
@@ -244,6 +255,46 @@ impl WatchlistStore {
 
     pub fn lists(&self) -> &[Watchlist] {
         &self.lists
+    }
+
+    /// The markets of the Favorites list, by `InstrumentId::key`.
+    pub fn favorite_keys(lists: &[Watchlist]) -> HashSet<String> {
+        lists
+            .iter()
+            .find(|list| list.is_favorites)
+            .into_iter()
+            .flat_map(|list| list.instruments())
+            .map(|item| item.instrument.key())
+            .collect()
+    }
+
+    /// Cached snapshot of favorites and per-list instrument keys, invalidated on list mutations.
+    pub fn membership_snapshot(&mut self) -> Arc<MembershipSnapshot> {
+        if let Some(cached) = &self.membership_cache {
+            return Arc::clone(cached);
+        }
+        let favorites_id = self.favorites();
+        let favorites = Self::favorite_keys(&self.lists);
+        let lists = self
+            .lists
+            .iter()
+            .map(|list| {
+                (
+                    list.id,
+                    Arc::<str>::from(list.name.as_str()),
+                    list.instruments()
+                        .map(|item| item.instrument.key())
+                        .collect::<HashSet<String>>(),
+                )
+            })
+            .collect();
+        let snapshot = Arc::new(MembershipSnapshot {
+            favorites_id,
+            favorites,
+            lists,
+        });
+        self.membership_cache = Some(Arc::clone(&snapshot));
+        snapshot
     }
 
     pub fn flags(&self) -> &Flags {
@@ -292,6 +343,7 @@ impl WatchlistStore {
         }
         apply_displays(&mut lists, &self.symbol_displays, &lock(&self.store));
         self.lists = lists;
+        self.membership_cache = None;
         let repaired = self.repair();
         if !had_favorites || repaired {
             self.persist();
@@ -348,6 +400,7 @@ impl WatchlistStore {
                         }
                         apply_displays(&mut lists, &self.symbol_displays, &store);
                         self.lists = lists;
+                        self.membership_cache = None;
                     }
                     Err(_) => self.load_failed = true,
                 }
@@ -427,6 +480,7 @@ impl WatchlistStore {
             candidate.touch();
         }
         self.lists[index] = candidate;
+        self.membership_cache = None;
         if self.persist() {
             Ok(true)
         } else {
@@ -484,6 +538,7 @@ impl WatchlistStore {
         list.name = Watchlist::validated(&list.name)?;
         let id = list.id;
         self.lists.push(list);
+        self.membership_cache = None;
         Ok(id)
     }
 
@@ -528,6 +583,7 @@ impl WatchlistStore {
         }
         let had_pages = list.display.pages != PageSettings::default();
         self.lists.retain(|list| list.id != id);
+        self.membership_cache = None;
         if self.persist() {
             if had_pages {
                 let _ = self.save_pages(id, PageSettings::default());

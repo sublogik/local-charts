@@ -4,7 +4,7 @@
 use super::link::{self, Badge};
 use crate::i18n::tr;
 use crate::model::panel::PanelKind;
-use crate::model::panel::slot::SlotLink;
+use crate::model::panel::slot::{SlotLink, SpanDirection};
 use crate::model::tab::link::LinkToggles;
 use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
@@ -38,6 +38,95 @@ pub struct Place {
     pub own_window: bool,
 }
 
+/// General combine/split/restore/tool-switch state of a grid slot.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SpanControls {
+    /// Whether the grid uses horizontal bands rather than vertical columns.
+    pub horizontal: bool,
+    /// Whether this slot carries a reversible [`crate::model::panel::slot::SlotSpan`].
+    pub managed: bool,
+    /// Whether a panel currently covers a parked chart (offering "Switch to Chart").
+    pub panel_covering: bool,
+    /// Whether this slot has combined one or more adjacent cells (offering Split).
+    pub combined: bool,
+    /// Valid adjacent directions this slot can combine into right now.
+    pub expand: Vec<SpanDirection>,
+}
+
+/// Action picked from a plain multi-cell chart card's corner "Slot options" menu.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CellPick {
+    OpenPanel(PanelKind),
+    Expand(SpanDirection),
+}
+
+/// Human-readable label for combining with a neighbor in `direction`.
+pub fn span_direction_label(direction: SpanDirection, horizontal: bool) -> &'static str {
+    match (direction, horizontal) {
+        (SpanDirection::NextInColumn, false) => tr!("Combine with slot below"),
+        (SpanDirection::PrevInColumn, false) => tr!("Combine with slot above"),
+        (SpanDirection::NextColumn, false) => tr!("Combine with column to the right"),
+        (SpanDirection::PrevColumn, false) => tr!("Combine with column to the left"),
+        (SpanDirection::NextInColumn, true) => tr!("Combine with slot to the right"),
+        (SpanDirection::PrevInColumn, true) => tr!("Combine with slot to the left"),
+        (SpanDirection::NextColumn, true) => tr!("Combine with row below"),
+        (SpanDirection::PrevColumn, true) => tr!("Combine with row above"),
+    }
+}
+
+/// Icon for combining with a neighbor in `direction`.
+pub fn span_direction_icon(direction: SpanDirection, horizontal: bool) -> Icon {
+    match (direction, horizontal) {
+        (SpanDirection::NextInColumn | SpanDirection::PrevInColumn, false)
+        | (SpanDirection::NextColumn | SpanDirection::PrevColumn, true) => Icon::ArrowUpDown,
+        (SpanDirection::NextColumn | SpanDirection::PrevColumn, false)
+        | (SpanDirection::NextInColumn | SpanDirection::PrevInColumn, true) => Icon::ArrowLeftRight,
+    }
+}
+
+/// Fitted pull-down menu hanging off a plain multi-cell chart card's corner slot-options button.
+pub fn cell_corner_menu(
+    ui: &Ui,
+    trigger: &eframe::egui::Response,
+    horizontal: bool,
+    expand: &[SpanDirection],
+) -> Option<CellPick> {
+    let mut labels: Vec<&str> = Vec::new();
+    labels.push(tr!("Open panel in this slot"));
+    labels.extend(PanelKind::OFFERED.iter().map(PanelKind::title));
+    if !expand.is_empty() {
+        labels.push(tr!("Combine slots"));
+        labels.extend(
+            expand
+                .iter()
+                .map(|dir| span_direction_label(*dir, horizontal)),
+        );
+    }
+    kit::fitted_menu(ui, trigger, RectAlign::BOTTOM_END, &labels, |ui| {
+        let mut pick = None;
+        kit::menu_heading(ui, tr!("Open panel in this slot"));
+        if let Some(kind) = kinds(ui) {
+            pick = Some(CellPick::OpenPanel(kind.clone()));
+        }
+        if !expand.is_empty() {
+            kit::menu_separator(ui);
+            kit::menu_heading(ui, tr!("Combine slots"));
+            for &dir in expand {
+                if row(
+                    ui,
+                    span_direction_icon(dir, horizontal),
+                    span_direction_label(dir, horizontal),
+                    true,
+                ) {
+                    pick = Some(CellPick::Expand(dir));
+                }
+            }
+        }
+        pick
+    })
+    .flatten()
+}
+
 pub struct Bar<'a> {
     pub place: Place,
     pub tabs: &'a [Tab<'a>],
@@ -55,6 +144,8 @@ pub struct Bar<'a> {
     pub can_add_chart: bool,
     /// What stands elsewhere in the layout and can come here, by name.
     pub others: &'a [(u64, String)],
+    /// General combine/split/restore/tool-switch state of this slot when in a grid.
+    pub span: Option<SpanControls>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +161,16 @@ pub enum Pick {
     PutBack,
     Link(SlotLink),
     Toggles(u32, LinkToggles),
+    /// Switch this managed/combined slot to another panel tool, preserving displaced charts/span.
+    SwitchPanel(PanelKind),
+    /// Switch this panel-covered slot back to its original chart (keeping any span if combined).
+    SwitchToChart,
+    /// Combine this slot with an adjacent cell or column.
+    Expand(SpanDirection),
+    /// Split the most recent combine step back into its original cells and split sizes.
+    Shrink,
+    /// Close any covering panel, unwind all combines, and restore original charts and sizes.
+    Restore,
 }
 
 /// Draws the bar over `rect` under `id`. A tab is picked up like a chart's header.
@@ -90,9 +191,32 @@ pub fn show(ui: &mut Ui, rect: Rect, id: Id, bar: &Bar<'_>) -> Option<Pick> {
             vec2(width, BUTTON),
         )
     };
+    let span = bar.span.as_ref();
+    let managed = span.is_some_and(|s| s.managed);
+    let primary_combine = span.and_then(|s| {
+        if s.combined {
+            None
+        } else {
+            s.expand
+                .iter()
+                .copied()
+                .find(|dir| {
+                    matches!(
+                        dir,
+                        SpanDirection::NextInColumn | SpanDirection::PrevInColumn
+                    )
+                })
+                .or_else(|| s.expand.first().copied())
+        }
+    });
+    let show_split_or_combine =
+        span.is_some_and(|s| s.combined) || primary_combine.is_some();
+
     let more_rect = place(BUTTON);
+    let restore_rect = managed.then(|| place(BUTTON));
+    let span_rect = show_split_or_combine.then(|| place(BUTTON));
     let link_rect = bar.link.as_ref().map(|_| place(BUTTON));
-    let add_rect = place(BUTTON);
+    let add_rect = (!managed).then(|| place(BUTTON));
 
     let more = kit::hover_button(
         ui,
@@ -103,6 +227,52 @@ pub fn show(ui: &mut Ui, rect: Rect, id: Id, bar: &Bar<'_>) -> Option<Pick> {
         true,
         true,
     );
+    if let Some(restore_rect) = restore_rect
+        && kit::hover_button(
+            ui,
+            restore_rect,
+            id.with("restore-slot"),
+            Icon::Xmark,
+            tr!("Close and restore original charts"),
+            true,
+            true,
+        )
+        .clicked()
+    {
+        pick = Some(Pick::Restore);
+    }
+    if let Some(span_rect) = span_rect {
+        if span.is_some_and(|s| s.combined) {
+            if kit::hover_button(
+                ui,
+                span_rect,
+                id.with("split-slot"),
+                Icon::Restore,
+                tr!("Split back into original slots"),
+                true,
+                true,
+            )
+            .clicked()
+            {
+                pick = Some(Pick::Shrink);
+            }
+        } else if let Some(dir) = primary_combine {
+            let horizontal = span.is_some_and(|s| s.horizontal);
+            if kit::hover_button(
+                ui,
+                span_rect,
+                id.with("combine-slot"),
+                Icon::Maximize,
+                span_direction_label(dir, horizontal),
+                true,
+                true,
+            )
+            .clicked()
+            {
+                pick = Some(Pick::Expand(dir));
+            }
+        }
+    }
     if let (Some(badge), Some(link_rect)) = (&bar.link, link_rect) {
         pick = link::badge(ui, link_rect, id.with("link"), badge)
             .map(|picked| match picked {
@@ -111,17 +281,19 @@ pub fn show(ui: &mut Ui, rect: Rect, id: Id, bar: &Bar<'_>) -> Option<Pick> {
             })
             .or(pick);
     }
-    let add = kit::hover_button(
-        ui,
-        add_rect,
-        id.with("add"),
-        Icon::Plus,
-        tr!("Add to this slot"),
-        true,
-        true,
-    );
-    pick = add_menu(ui, &add, bar).or(pick);
-    let mut end = add_rect.left() - 4.0;
+    if let Some(add_rect) = add_rect {
+        let add = kit::hover_button(
+            ui,
+            add_rect,
+            id.with("add"),
+            Icon::Plus,
+            tr!("Add to this slot"),
+            true,
+            true,
+        );
+        pick = add_menu(ui, &add, bar).or(pick);
+    }
+    let mut end = right - 4.0;
     if let Some((label, tone)) = bar.status {
         let width = kit::status_badge_size(ui, label).x;
         // Not at the expense of the tabs' names.
@@ -130,16 +302,27 @@ pub fn show(ui: &mut Ui, rect: Rect, id: Id, bar: &Bar<'_>) -> Option<Pick> {
         }
     }
     let strip = Rect::from_min_max(rect.left_top(), pos2(end, rect.bottom()));
-    let all_fit = strip.width() + 1.0 >= TAB_MIN * bar.tabs.len() as f32;
+    let visible_tabs: Vec<&Tab<'_>> = if managed {
+        bar.tabs.iter().filter(|tab| tab.id == bar.front).collect()
+    } else {
+        bar.tabs.iter().collect()
+    };
+    let all_fit = strip.width() + 1.0 >= TAB_MIN * visible_tabs.len() as f32;
     pick = more_menu(ui, &more, bar, all_fit).or(pick);
-    tabs(ui, strip, id, bar).or(pick)
+    tabs(ui, strip, id, bar, &visible_tabs).or(pick)
 }
 
-fn tabs(ui: &mut Ui, strip: Rect, id: Id, bar: &Bar<'_>) -> Option<Pick> {
+fn tabs(
+    ui: &mut Ui,
+    strip: Rect,
+    id: Id,
+    bar: &Bar<'_>,
+    shown_tabs: &[&Tab<'_>],
+) -> Option<Pick> {
     let mut pick = None;
-    let share = strip.width() / bar.tabs.len().max(1) as f32;
+    let share = strip.width() / shown_tabs.len().max(1) as f32;
     let mut left = strip.left();
-    for tab in bar.tabs {
+    for &tab in shown_tabs {
         let front = tab.id == bar.front;
         let ink = if front {
             theme::text_primary()
@@ -170,7 +353,7 @@ fn tabs(ui: &mut Ui, strip: Rect, id: Id, bar: &Bar<'_>) -> Option<Pick> {
         }
         let at = pos2(area.left() + PAD + ICON / 2.0, area.center().y);
         let mark = Rect::from_center_size(at, Vec2::splat(ICON));
-        if front && bar.tabs.len() > 1 {
+        if front && shown_tabs.len() > 1 {
             ui.painter().hline(
                 area.x_range(),
                 area.bottom() - 1.0,
@@ -268,30 +451,79 @@ fn more_menu(
     bar: &Bar<'_>,
     all_fit: bool,
 ) -> Option<Pick> {
-    let replace: Vec<(PanelKind, String)> = bar
-        .front_panel
-        .map(|front| {
-            PanelKind::OFFERED
-                .iter()
-                .filter(|kind| *kind != front)
-                .map(|kind| {
-                    let label = tr!("Replace with {panel}", panel = kind.title());
-                    (kind.clone(), label)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let span = bar.span.as_ref();
+    let managed = span.is_some_and(|s| s.managed);
+    let replace: Vec<(PanelKind, String)> = if managed {
+        PanelKind::OFFERED
+            .iter()
+            .filter(|kind| bar.front_panel != Some(*kind))
+            .map(|kind| {
+                let label = tr!("Replace with {panel}", panel = kind.title());
+                (kind.clone(), label)
+            })
+            .collect()
+    } else {
+        bar.front_panel
+            .map(|front| {
+                PanelKind::OFFERED
+                    .iter()
+                    .filter(|kind| *kind != front)
+                    .map(|kind| {
+                        let label = tr!("Replace with {panel}", panel = kind.title());
+                        (kind.clone(), label)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     let mut labels = vec![
         tr!("Pop out to window"),
         tr!("Move to tab"),
         tr!("Put back in its layout"),
         tr!("Close tab"),
     ];
+    if let Some(span) = span {
+        for &dir in &span.expand {
+            labels.push(span_direction_label(dir, span.horizontal));
+        }
+        if span.combined {
+            labels.push(tr!("Split back into original slots"));
+        }
+        if span.panel_covering {
+            labels.push(tr!("Switch to Chart"));
+        }
+        if span.managed {
+            labels.push(tr!("Restore original charts"));
+        }
+    }
     labels.extend(replace.iter().map(|(_, label)| label.as_str()));
-    let listed = if all_fit { &[] } else { bar.tabs };
+    let listed = if all_fit || managed { &[] } else { bar.tabs };
     labels.extend(listed.iter().map(|tab| tab.title));
     kit::fitted_menu(ui, button, RectAlign::BOTTOM_END, &labels, |ui| {
         let mut pick = None;
+        if let Some(span) = span
+            && (!span.expand.is_empty() || span.combined || span.managed)
+        {
+            for &dir in &span.expand {
+                if row(
+                    ui,
+                    span_direction_icon(dir, span.horizontal),
+                    span_direction_label(dir, span.horizontal),
+                    true,
+                ) {
+                    pick = Some(Pick::Expand(dir));
+                }
+            }
+            if span.combined
+                && row(ui, Icon::Restore, tr!("Split back into original slots"), true)
+            {
+                pick = Some(Pick::Shrink);
+            }
+            if span.managed && row(ui, Icon::ResetView, tr!("Restore original charts"), true) {
+                pick = Some(Pick::Restore);
+            }
+            kit::menu_separator(ui);
+        }
         for tab in listed {
             if row(ui, tab.icon, tab.title, true) {
                 pick = Some(Pick::Front(tab.id));
@@ -323,11 +555,19 @@ fn more_menu(
         {
             pick = Some(Pick::PutBack);
         }
-        if !replace.is_empty() {
+        let show_switch_chart = span.is_some_and(|s| s.panel_covering);
+        if !replace.is_empty() || show_switch_chart {
             kit::menu_separator(ui);
+            if show_switch_chart && row(ui, Icon::ChartLine, tr!("Switch to Chart"), true) {
+                pick = Some(Pick::SwitchToChart);
+            }
             for (kind, label) in &replace {
                 if row(ui, super::icon(kind), label, true) {
-                    pick = Some(Pick::Replace(kind.clone()));
+                    pick = Some(if managed {
+                        Pick::SwitchPanel(kind.clone())
+                    } else {
+                        Pick::Replace(kind.clone())
+                    });
                 }
             }
         }

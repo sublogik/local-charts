@@ -623,13 +623,15 @@ impl Session {
     }
 }
 
-/// `symbol` over the regular session, with whatever chart construction it carries.
+/// `symbol` over the regular session, preserving any futures adjustment/close-basis
+/// modifiers and chart construction it carries.
 fn regular_hours(symbol: &str) -> String {
     let (plain, construction) = ticker::split(symbol);
-    let plain = session_choice::split(plain).0;
+    let (base, _session, adjustment, close_basis) = session_choice::split_all(plain);
+    let regular = session_choice::encode_futures(base, adjustment, close_basis);
     match construction {
-        Some(construction) => ticker::encode(plain, &construction),
-        None => plain.to_owned(),
+        Some(construction) => ticker::encode(&regular, &construction),
+        None => regular,
     }
 }
 

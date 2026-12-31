@@ -52,7 +52,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use trade::TradeSide;
 use undo::UndoHistory;
-use watchlist::WatchlistPane;
 
 mod alert_dock;
 mod alerts;
@@ -65,6 +64,7 @@ mod grid;
 mod input;
 mod layout;
 mod market_flow;
+mod options;
 mod overlay;
 pub mod panel;
 mod pine;
@@ -75,6 +75,8 @@ pub(crate) use studies::preferred_studies;
 mod bottom_bar;
 mod quick_access;
 mod tab_link;
+#[cfg(test)]
+mod perf_bench_tests;
 #[cfg(test)]
 mod test_support;
 mod timeframe;
@@ -94,11 +96,46 @@ pub use pine::{
 #[cfg(test)]
 pub use pine::PineRunView;
 
+pub(crate) use alert_dock::show_detached_alert_dock;
+pub(crate) use calendar::show_detached_calendar_panel;
+pub(crate) use options::{
+    OptionChainDock, OptionChainEffect, show_detached_option_chain_panel,
+};
+pub(crate) use watchlist::{
+    DetachedWatchlistInput, WatchlistEffect, WatchlistPane, WatchlistShortcut,
+    show_detached_watchlist_panel,
+};
+
+/// A right-side panel detached from a workspace into its own root-synced native window.
+pub(crate) enum DetachedPanel {
+    Watchlist(Box<WatchlistPane>),
+    Alerts(Box<crate::ui::alert::dock::State>),
+    Calendar(Box<crate::ui::calendar::panel::PanelState>),
+    OptionChain(Box<OptionChainDock>),
+    ObjectTree { chart_id: u64 },
+    DataWindow,
+}
+
+/// A right-side panel opened in this workspace's sidebar that should reclaim any
+/// matching detached window so there is never a duplicate panel.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ReclaimPanel {
+    Watchlist {
+        shortcut: Option<WatchlistShortcut>,
+    },
+    Alerts,
+    Calendar { preserve_state: bool },
+    OptionChain,
+    ObjectTree,
+    DataWindow,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkspaceAction {
     OpenPortfolio,
     OpenAccount(crate::ui::account::Page),
-    OpenNews,
+    /// Toggle the right-rail News sidebar on this tab in place.
+    ToggleNewsDock,
     ReadNews(crate::model::news::StoryTarget),
     /// Open the Pine Studio tab.
     OpenPineScripts,
@@ -120,10 +157,16 @@ pub enum WorkspaceAction {
     },
     /// Save a Pine alert from an applied chart script.
     SavePineAlert(Box<crate::model::alert::pine::PineAlertSubscription>),
+    /// Open Settings overlay.
+    OpenSettings,
+    /// Open the Setup Assistant overlay.
+    OpenSetupAssistant,
     /// An alert sheet's "Add in Settings".
     OpenWebhookSettings,
     /// Open Settings on the SEC EDGAR page (the watchlist's "Set up SEC EDGAR").
     OpenSecSettings,
+    /// Open Settings on the Finnhub page (from a News grid panel's Sources menu or footer).
+    OpenFinnhubSettings,
     /// Open Settings on the Alpaca page (the symbol picker's "Get deeper stock history with Alpaca" notice).
     OpenAlpacaSettings,
     OpenStockSettings(DataSource),
@@ -337,6 +380,9 @@ pub struct ChartWorkspace {
     /// A viewing mode. The grid, its ratios and subscriptions survive maximizing a chart.
     solo_chart: bool,
     data_window: bool,
+    data_window_detached: bool,
+    detached_panels: Vec<DetachedPanel>,
+    reclaim_panels: Vec<ReclaimPanel>,
     quick: quick_access::State,
     bottom: bottom_bar::State,
     /// Shared, read-only account data for the chart window.
@@ -401,17 +447,24 @@ pub struct ChartWorkspace {
     quote_coordinator: WatchlistQuoteCoordinator,
     /// The watchlist sidebar and what it asks of the tab.
     watchlist_pane: WatchlistPane,
+    /// Whether the app currently holds a detached Watchlist tab (so keyboard shortcuts defer
+    /// across reclaim rather than targeting this tab's hidden shell).
+    watchlist_detached: bool,
     /// The market-flow panel: shown or not, its mode and filters. A tab starts without it.
     market_flow: market_flow::MarketFlowPane,
     /// Where stock charts read their corporate events; set by the window that draws this tab.
     fundamentals: Option<FundamentalsHost>,
     news: Option<crate::host::news::NewsHost>,
+    /// Whether the app's News sidebar is currently docked on this tab (for right-rail highlight).
+    news_dock_open: bool,
     /// Where charts read economic releases; set by the window that draws this tab.
     calendar: Option<CalendarHost>,
     /// The economic calendar panel, while it is open.
     calendar_panel: Option<crate::ui::calendar::panel::PanelState>,
     calendar_reminders:
         crate::store::frame_cache::ChangeCached<crate::ui::calendar::panel::Reminders>,
+    /// The right-rail Option Chain sidebar, while it is open.
+    option_chain_panel: Option<OptionChainDock>,
     /// The order sheet and the orders panel, and the venue they trade on.
     trade: TradeSide,
     /// The chart menu's state: the open menu, its messages, and the panels it toggles.
@@ -528,6 +581,9 @@ impl ChartWorkspace {
             focused: None,
             solo_chart: false,
             data_window: false,
+            data_window_detached: false,
+            detached_panels: Vec::new(),
+            reclaim_panels: Vec::new(),
             quick: Default::default(),
             bottom: Default::default(),
             ibkr: None,
@@ -572,12 +628,15 @@ impl ChartWorkspace {
             listings: chart::listing::StockListings::default(),
             quote_coordinator,
             watchlist_pane: WatchlistPane::default(),
+            watchlist_detached: false,
             market_flow: market_flow::MarketFlowPane::default(),
             fundamentals: None,
             news: None,
+            news_dock_open: false,
             calendar: None,
             calendar_panel: None,
             calendar_reminders: Default::default(),
+            option_chain_panel: None,
             trade: TradeSide::default(),
             context: ContextState::default(),
             snapshot: SnapshotState::default(),
@@ -852,28 +911,39 @@ impl ChartWorkspace {
         ctx: &egui::Context,
         paper: &std::sync::Arc<std::sync::Mutex<PaperHost>>,
         actions: &mut Vec<WorkspaceAction>,
+        extra_side_panel: impl FnOnce(&mut egui::Ui),
     ) -> Option<(egui::Rect, crate::model::screener::place::Docked)> {
         let before_right_panels = ui.available_rect_before_wrap();
         actions.extend(self.show_watchlist_panel(ui, ctx));
         self.show_alert_dock(ui, actions);
         self.show_calendar_panel(ui);
+        self.show_option_chain_panel(ui, actions);
         self.show_market_flow_panel(ui, ctx);
+        extra_side_panel(ui);
 
         actions.extend(self.show_trade_panels(ui, paper));
 
         self.show_broker_dialogs(ctx);
         self.sync_context_panels();
         if self.context.tree_chart.is_some() {
-            if ui::watchlist::frame::panel(
+            match ui::watchlist::frame::panel(
                 ui,
                 egui::Id::unique(("object_tree", self.id)),
-                crate::i18n::tr!("Object tree"),
                 [280., 220., 520.],
                 |ui| self.show_tree_panel(ui),
-            )
-            .is_none()
-            {
-                self.context.tree_chart = None;
+            ) {
+                ui::watchlist::frame::Outcome::Shown(()) => {}
+                ui::watchlist::frame::Outcome::Detach(()) => {
+                    if let Some(chart_id) = self.context.tree_chart.take() {
+                        self.detached_panels
+                            .push(DetachedPanel::ObjectTree { chart_id });
+                        ctx.request_repaint();
+                        ctx.request_repaint_of(egui::ViewportId::ROOT);
+                    }
+                }
+                ui::watchlist::frame::Outcome::Closed => {
+                    self.context.tree_chart = None;
+                }
             }
         }
         if self.context.stats_chart.is_some() {
@@ -891,16 +961,25 @@ impl ChartWorkspace {
             .show(ui, |ui| self.show_logs_panel(ui));
         }
         if self.data_window {
-            if ui::watchlist::frame::panel(
+            match ui::watchlist::frame::panel(
                 ui,
                 egui::Id::unique(("chart_data", self.id)),
-                crate::i18n::tr!("Data window"),
                 [290., 230., 560.],
                 |ui| self.show_data_window(ui),
-            )
-            .is_none()
-            {
-                self.data_window = false;
+            ) {
+                ui::watchlist::frame::Outcome::Shown(()) => {}
+                ui::watchlist::frame::Outcome::Detach(()) => {
+                    if self.data_window {
+                        self.data_window = false;
+                        self.data_window_detached = true;
+                        self.detached_panels.push(DetachedPanel::DataWindow);
+                        ctx.request_repaint();
+                        ctx.request_repaint_of(egui::ViewportId::ROOT);
+                    }
+                }
+                ui::watchlist::frame::Outcome::Closed => {
+                    self.data_window = false;
+                }
             }
         }
         self.show_profile_dock(ui);
@@ -920,13 +999,55 @@ impl ChartWorkspace {
         screener
     }
 
+    pub(crate) fn take_detached_panels(&mut self) -> Vec<DetachedPanel> {
+        std::mem::take(&mut self.detached_panels)
+    }
+
+    pub(crate) fn take_reclaim_panels(&mut self) -> Vec<ReclaimPanel> {
+        std::mem::take(&mut self.reclaim_panels)
+    }
+
+    pub(crate) fn set_data_window_detached(&mut self, detached: bool) {
+        self.data_window_detached = detached;
+        if !detached {
+            // Release table_wanted immediately even if this tab is currently inactive.
+            self.sync_context_panels();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn any_chart_table_wanted(&self) -> bool {
+        self.charts.iter().any(|c| c.chart.is_table_wanted())
+    }
+
+    pub(crate) fn set_news_dock_open(&mut self, open: bool) {
+        self.news_dock_open = open;
+    }
+
+    pub(crate) fn dock_data_window(&mut self) {
+        self.data_window = true;
+        self.data_window_detached = false;
+    }
+
     /// Draws the workspace. The paper host is passed as its shared handle and locked only around
     /// the parts that edit it: the order sheet and the venue pill read it through the trading hub,
     /// which locks the same mutex, so a guard held across the whole frame would deadlock them.
+    #[cfg(test)]
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
         paper: &std::sync::Arc<std::sync::Mutex<PaperHost>>,
+    ) -> Vec<WorkspaceAction> {
+        self.ui_with_extra_side_panel(ui, paper, |_| {})
+    }
+
+    /// Like [`Self::ui`], running `extra_side_panel` inside the right-side panel region (inside the
+    /// quick-access rail and before `CentralPanel`) for app-owned panels such as the News sidebar.
+    pub(crate) fn ui_with_extra_side_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        paper: &std::sync::Arc<std::sync::Mutex<PaperHost>>,
+        extra_side_panel: impl FnOnce(&mut egui::Ui),
     ) -> Vec<WorkspaceAction> {
         let ctx = ui.ctx().clone();
         // Everything below the tab strip: the favorites bar may be moved over all of it.
@@ -940,6 +1061,7 @@ impl ChartWorkspace {
             self.configure_paper_cards(&host);
         }
         self.configure_broker_cards();
+        self.configure_ibkr_positions();
         self.sync_extended_quotes();
         self.sync_market_states();
         self.sync_stock_listings(&ctx);
@@ -975,7 +1097,7 @@ impl ChartWorkspace {
             self.tend_layout(&ctx);
         }
         let screener = tools
-            .then(|| self.show_side_panels(ui, &ctx, paper, &mut actions))
+            .then(|| self.show_side_panels(ui, &ctx, paper, &mut actions, extra_side_panel))
             .flatten();
 
         egui::CentralPanel::default()
@@ -1774,6 +1896,8 @@ mod tests {
                     legend_collapsed: false,
                     dividend_adjusted: false,
                     extended_days: false,
+                    continuous_adjustment: Default::default(),
+                    close_basis: Default::default(),
                 },
                 PersistedChart {
                     session: Default::default(),
@@ -1825,6 +1949,8 @@ mod tests {
                     legend_collapsed: false,
                     dividend_adjusted: false,
                     extended_days: false,
+                    continuous_adjustment: Default::default(),
+                    close_basis: Default::default(),
                 },
             ],
             columns: vec![ChartColumn::new(10, vec![1]), ChartColumn::new(11, vec![2])],

@@ -6,6 +6,7 @@ use crate::host::tab::window::TabWindowHost;
 use crate::model::news::Scope;
 use crate::store::Store;
 use crate::ui::render_tests::Clicker;
+use crate::ui::window::tab_bar::TabBarEvent;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -111,7 +112,7 @@ fn selecting_a_cached_headline_wakes_its_tab_and_opens_the_same_story() {
     use crate::service::work_queue::wait_until;
     let feeds = Feeds::new("headline");
     feeds.world.key.store(true, Ordering::SeqCst);
-    let tabs = tabs(vec![other(1), slot(2, &Saved::default())]);
+    let mut tabs = tabs(vec![other(1), slot(2, &Saved::default())]);
     let mut clicker = Clicker::new(egui::vec2(750., 520.));
     draw(&tabs, 2, &feeds.host, &mut clicker);
     let instrument = InstrumentId::new(DataSource::Yahoo, "ABC");
@@ -200,14 +201,14 @@ fn dock_moves_one_reader_and_releases_it_on_close() {
     use crate::service::work_queue::wait_until;
     let feeds = Feeds::new("side");
     feeds.world.key.store(true, Ordering::SeqCst);
-    let tabs = tabs(vec![chart_slot(1), slot(2, &Saved::default())]);
-    let shared = tabs.shared();
+    let mut tabs = tabs(vec![chart_slot(1), slot(2, &Saved::default())]);
     let mut screen = Clicker::new(egui::vec2(1100., 620.));
     draw(&tabs, 2, &feeds.host, &mut screen);
     let market = InstrumentId::new(DataSource::Yahoo, "ABC");
     wait_until("public story", || feeds.host.headlines(&market).is_some());
     let target = feeds.host.headlines(&market).unwrap()[0].target.clone();
     tabs.read_news(target.clone(), &screen.context());
+    let shared = tabs.shared();
     draw(&tabs, 2, &feeds.host, &mut screen);
     wait_until("reader", || {
         feeds
@@ -461,4 +462,124 @@ fn moving_the_news_tab_releases_the_hidden_docks_single_tape() {
     assert!(lock(&tabs.shared().news_dock).is_none());
     assert_ne!(tabs.window_of(1), tabs.window_of(2));
     assert!(!feeds.host.is_awake());
+}
+
+#[test]
+fn dock_news_skips_toolless_panel_tabs_and_preserves_unrelated_closed_tabs() {
+    let ctx = egui::Context::default();
+    let solo_panel = chart_slot(1);
+    if let TabContent::Chart(ws) = &mut *lock(&solo_panel.content) {
+        ws.set_alone_for_test();
+        assert!(!ws.shows_chart_tools());
+    }
+    let mut tabs = tabs(vec![solo_panel, chart_slot(2), slot(3, &Saved::default()), other(4)]);
+
+    // `news_target` skips the tool-less solo panel tab (1) and picks the real chart/blank tab (2).
+    assert_eq!(tabs.shared().news_target(3, &[1, 3]), None);
+    assert_eq!(tabs.shared().news_target(3, &[1, 2, 3]), Some(2));
+
+    // Queue an unrelated pending tab close before docking News: `take_news_tab` must flush
+    // `drop_closed` first rather than swallowing tab 4's closure and leaking its slot.
+    tabs.windows().close_tab(4);
+    tabs.dock_news(3, 1, &ctx);
+
+    assert!(
+        tabs.content(4).is_none() && tabs.slots().iter().all(|slot| slot.id() != 4),
+        "unrelated closed tab must be cleaned up by drop_closed, not leaked"
+    );
+    assert_eq!(
+        *lock(&tabs.shared().news_dock),
+        Some(Dock { page: 3, chart: 2 }),
+        "dock_news must skip tool-less panel tab 1 and dock onto chart tab 2"
+    );
+}
+
+#[test]
+fn grid_news_panel_shares_news_host_and_stays_alive_across_keep_news() {
+    use crate::model::panel::{PanelKind, RightSlotSpan};
+    use crate::service::work_queue::wait_until;
+    use local_charts_chart_core::grid::PRESETS;
+
+    let feeds = Feeds::new("grid-panel");
+    feeds.world.key.store(true, Ordering::SeqCst);
+    let slot = chart_slot(1);
+    let ctx = egui::Context::default();
+    if let TabContent::Chart(ws) = &mut *lock(&slot.content) {
+        let market = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        ws.add_chart_for(&market, &ctx);
+        ws.pick_preset(PRESETS[9], &ctx);
+        ws.set_news(&feeds.host);
+        ws.set_right_slot(Some((PanelKind::News, RightSlotSpan::BothRight)), None, &ctx);
+    }
+    let mut tabs = tabs(vec![slot, other(2)]);
+    let paper = Arc::new(Mutex::new(crate::host::paper::PaperHost::load(
+        Arc::new(Mutex::new(Store::open_in_memory().unwrap())),
+    )));
+    let mut screen = Clicker::new(egui::vec2(1400., 800.));
+    let content = tabs.content(1).unwrap();
+    screen.frame(vec![], &mut |ui| {
+        if let TabContent::Chart(ws) = &mut *lock(&content) {
+            ws.ui(ui, &paper);
+        }
+    });
+    assert!(feeds.host.is_running());
+    let now = crate::clock::now_ms();
+    assert!(
+        tabs.keep_news(&feeds.host, now),
+        "keep_news must keep embedded grid News panels alive"
+    );
+    assert!(feeds.host.is_awake());
+    let market = InstrumentId::new(DataSource::Yahoo, "ABC");
+    wait_until("grid panel public headline", || {
+        feeds.host.headlines(&market).is_some()
+    });
+    // Switching away from the chart tab puts the embedded grid News panel to sleep immediately.
+    tabs.windows().select_tab(2);
+    assert!(tabs.keep_news(&feeds.host, now));
+    assert!(!feeds.host.is_awake());
+
+    // Open the real docked News sidebar simultaneously with the grid News panel on the same host.
+    tabs.windows().select_tab(1);
+    tabs.toggle_news_dock(1, &feeds.host, &ctx);
+    screen.frame(vec![], &mut |ui| {
+        if let TabContent::Chart(ws) = &mut *lock(&content) {
+            ws.ui(ui, &paper);
+        }
+        let _ = tabs.shared().draw_news_dock(ui, &feeds.host, 1);
+    });
+    assert!(tabs.keep_news(&feeds.host, now));
+    assert!(feeds.host.is_running() && feeds.host.is_awake());
+
+    // Closing the grid News panel keeps the docked sidebar News alive on the shared host.
+    if let TabContent::Chart(ws) = &mut *lock(&content) {
+        ws.set_right_slot(None, None, &ctx);
+    }
+    assert!(
+        tabs.keep_news(&feeds.host, now),
+        "closing grid News must keep docked sidebar News alive"
+    );
+    assert!(feeds.host.is_running() && feeds.host.is_awake());
+
+    // Re-open grid News, then close the docked sidebar News -> grid News stays alive.
+    if let TabContent::Chart(ws) = &mut *lock(&content) {
+        ws.set_right_slot(Some((PanelKind::News, RightSlotSpan::TopRight)), None, &ctx);
+    }
+    screen.frame(vec![], &mut |ui| {
+        if let TabContent::Chart(ws) = &mut *lock(&content) {
+            ws.ui(ui, &paper);
+        }
+    });
+    tabs.toggle_news_dock(1, &feeds.host, &ctx);
+    assert!(
+        tabs.keep_news(&feeds.host, now),
+        "closing sidebar News must keep grid News alive"
+    );
+    assert!(feeds.host.is_running() && feeds.host.is_awake());
+
+    // Closing BOTH releases all demand and lets the shared NewsHost worker stop cleanly.
+    if let TabContent::Chart(ws) = &mut *lock(&content) {
+        ws.set_right_slot(None, None, &ctx);
+    }
+    assert!(!tabs.keep_news(&feeds.host, now));
+    assert!(!feeds.host.is_running());
 }

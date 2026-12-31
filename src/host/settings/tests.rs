@@ -331,3 +331,26 @@ fn the_terminal_is_not_asked_again_while_a_question_waits() {
     answer.send(()).unwrap();
     assert!(check_is_due(Some(&mut last), Duration::ZERO));
 }
+
+#[test]
+fn closing_settings_clears_owner_window() {
+    let mut host = SettingsHost::default();
+    let window: crate::model::tab::windows::WindowId = 42;
+    let other: crate::model::tab::windows::WindowId = 99;
+    host.open_webhooks();
+    host.set_owner(Some(window));
+    assert!(host.is_open());
+    assert_eq!(host.owner(), Some(window));
+
+    // Moving Settings to another window clears any in-flight closing flag.
+    host.state.closing = true;
+    host.set_owner(Some(other));
+    assert!(!host.state.closing);
+    assert_eq!(host.owner(), Some(other));
+
+    host.state.closing = true;
+    host.set_open(false);
+    assert!(!host.is_open());
+    assert!(!host.state.closing);
+    assert_eq!(host.owner(), None);
+}

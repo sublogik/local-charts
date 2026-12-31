@@ -42,9 +42,12 @@ impl Dock {
         self.panel.is_some()
     }
 
-    pub(super) fn toggle(&mut self) {
+    pub(super) fn toggle(&mut self) -> bool {
         if self.panel.take().is_none() {
             self.panel = Some(dock::State::default());
+            true
+        } else {
+            false
         }
     }
 }
@@ -58,68 +61,148 @@ impl Sources {
         store: &crate::store::SharedStore,
         now: i64,
     ) -> Result<Option<Arc<List>>, String> {
-        let key = Arc::as_ptr(&self.prices) as usize;
-        // Script edits and the device's watch switch can change without
-        // replacing the price rules. Check the same stamp as the store's
-        // frame caches, even within a single refresh of the coverage clock.
-        let stamp = {
-            let Ok(db) = store.try_lock() else {
-                return Ok(None);
-            };
-            db.change_stamp()
-        };
-        let cached = ctx.memory_mut(|m| m.caches.cache::<Published>().get(&key).cloned());
-        let Ok(host) = self.prices.try_lock() else {
-            return Ok(None);
-        };
-        if let Some(error) = host.load_error() {
-            return Err(error.to_owned());
-        }
-        let prices = host.chart_rules();
-        let running = host.health().running(now);
-        let list = if let Some(snapshot) = cached.filter(|s| {
-            Some(s.stamp) == stamp && s.running == running && s.list.current(&prices, now)
-        }) {
-            drop(host);
-            snapshot.list
-        } else {
-            let health = host.health().clone();
-            drop(host);
-            let Ok(db) = store.try_lock() else {
-                return Ok(None);
-            };
-            let muted = db.muted_alerts_cached();
-            let subscriptions = db.pine_subscriptions_cached();
-            drop(db);
-            let Ok(pine) = self.scripts.try_lock() else {
-                return Ok(None);
-            };
-            let scripts = subscriptions
-                .iter()
-                .map(|rule| {
-                    ScriptAlertRow::from_subscription(
-                        rule,
-                        pine.data_status(rule.id).as_ref(),
-                        pine.failure(rule.id).as_ref(),
-                    )
-                })
-                .collect();
-            drop(pine);
-            Arc::new(List::new(prices, &health, &muted, scripts, now))
-        };
-        if let Some(stamp) = stamp {
-            let snapshot = Snapshot {
-                stamp,
-                running,
-                list: list.clone(),
-            };
-            ctx.memory_mut(|m| m.caches.cache::<Published>().set(key, snapshot));
-        }
-        Ok(Some(list))
+        read_list(ctx, &self.prices, &self.scripts, store, now)
     }
 }
 
+fn read_list(
+    ctx: &egui::Context,
+    prices: &Arc<Mutex<AlertHost>>,
+    scripts: &Arc<Mutex<PineSubscriptionHost>>,
+    store: &crate::store::SharedStore,
+    now: i64,
+) -> Result<Option<Arc<List>>, String> {
+    let key = Arc::as_ptr(prices) as usize;
+    // Script edits and the device's watch switch can change without
+    // replacing the price rules. Check the same stamp as the store's
+    // frame caches, even within a single refresh of the coverage clock.
+    let stamp = {
+        let Ok(db) = store.try_lock() else {
+            return Ok(None);
+        };
+        db.change_stamp()
+    };
+    let cached = ctx.memory_mut(|m| m.caches.cache::<Published>().get(&key).cloned());
+    let Ok(host) = prices.try_lock() else {
+        return Ok(None);
+    };
+    if let Some(error) = host.load_error() {
+        return Err(error.to_owned());
+    }
+    let price_rules = host.chart_rules();
+    let running = host.health().running(now);
+    let list = if let Some(snapshot) = cached.filter(|s| {
+        Some(s.stamp) == stamp && s.running == running && s.list.current(&price_rules, now)
+    }) {
+        drop(host);
+        snapshot.list
+    } else {
+        let health = host.health().clone();
+        drop(host);
+        let Ok(db) = store.try_lock() else {
+            return Ok(None);
+        };
+        let muted = db.muted_alerts_cached();
+        let subscriptions = db.pine_subscriptions_cached();
+        drop(db);
+        let Ok(pine) = scripts.try_lock() else {
+            return Ok(None);
+        };
+        let script_rows = subscriptions
+            .iter()
+            .map(|rule| {
+                ScriptAlertRow::from_subscription(
+                    rule,
+                    pine.data_status(rule.id).as_ref(),
+                    pine.failure(rule.id).as_ref(),
+                )
+            })
+            .collect();
+        drop(pine);
+        Arc::new(List::new(price_rules, &health, &muted, script_rows, now))
+    };
+    if let Some(stamp) = stamp {
+        let snapshot = Snapshot {
+            stamp,
+            running,
+            list: list.clone(),
+        };
+        ctx.memory_mut(|m| m.caches.cache::<Published>().set(key, snapshot));
+    }
+    Ok(Some(list))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_detached_alert_dock(
+    ui: &mut egui::Ui,
+    state: &mut dock::State,
+    prices: &Arc<Mutex<AlertHost>>,
+    scripts: &Arc<Mutex<PineSubscriptionHost>>,
+    store: &crate::store::SharedStore,
+    quote_book: &crate::service::watchlist_quotes::WatchlistQuoteBook,
+    fx_rates: &std::collections::HashMap<crate::model::alert::AlertCurrency, f64>,
+    workspace: Option<&ChartWorkspace>,
+) -> Option<Action> {
+    if !ui.is_visible() || ui.input(|i| i.viewport().minimized == Some(true)) {
+        return None;
+    }
+    let chart = workspace.and_then(|ws| {
+        ws.resolved_focused_id()
+            .and_then(|id| ws.charts.iter().find(|c| c.id == id && c.is_market()))
+    });
+    let unavailable = if workspace.is_some_and(|ws| ws.replay.is_active()) {
+        Some(tr!("Alerts are not available during replay."))
+    } else if !chart.is_some_and(|c| crate::ui::supports_alerts(c.source)) {
+        Some(tr!("Alerts are not available for this chart."))
+    } else {
+        None
+    };
+    let now = now_ms();
+    let list = read_list(ui.ctx(), prices, scripts, store, now);
+    let input = dock::Input {
+        list: list
+            .as_ref()
+            .map(|list| list.as_deref())
+            .map_err(String::as_str),
+        unavailable,
+        candles: chart
+            .filter(|_| unavailable.is_none())
+            .map_or(&[][..], |c| &c.candles[..]),
+        now,
+    };
+    let charts = workspace.map_or(&[][..], |ws| &ws.charts[..]);
+    let shared_timeframe = workspace.map_or(local_charts_market_core::Timeframe::MINUTE_1, |ws| {
+        ws.shared_timeframe
+    });
+    dock::show(ui, state, input, |rule, show_today| {
+        quote(
+            quote_book,
+            fx_rates,
+            rule,
+            now,
+            if show_today { charts } else { &[] },
+            shared_timeframe,
+        )
+    })
+}
+
 impl ChartWorkspace {
+    pub(crate) fn dock_alerts(&mut self, state: dock::State) {
+        self.alert_dock.panel = Some(state);
+    }
+
+    pub(crate) fn has_alert_draft(&self) -> bool {
+        self.alerts.has_draft()
+    }
+
+    pub(crate) fn open_alert_creator(&mut self) {
+        self.create_alert_for_focused_chart();
+    }
+
+    pub(crate) fn edit_price_alert(&mut self, alert: &PriceAlert) {
+        self.alerts.edit(alert);
+    }
+
     pub(crate) fn set_alert_dock_sources(
         &mut self,
         prices: &Arc<Mutex<AlertHost>>,
@@ -158,10 +241,9 @@ impl ChartWorkspace {
             return;
         };
         let width = (ui.available_width() - 220.).clamp(280., 640.);
-        let action = frame::panel(
+        let outcome = frame::panel(
             ui,
             egui::Id::unique(("alerts", self.id)),
-            tr!("Alerts"),
             [420_f32.min(width), 280., width],
             |ui| {
                 if !ui.is_visible() || ui.input(|i| i.viewport().minimized == Some(true)) {
@@ -195,10 +277,17 @@ impl ChartWorkspace {
                     )
                 })
             },
-        )
-        .unwrap_or(Some(Action::Close));
+        );
+        let (action, detach) = match outcome {
+            frame::Outcome::Shown(action) => (action, false),
+            frame::Outcome::Detach(action) => (action, true),
+            frame::Outcome::Closed => (Some(Action::Close), false),
+        };
         match action {
-            Some(Action::Close) => self.alert_dock.panel = None,
+            Some(Action::Close) => {
+                self.alert_dock.panel = None;
+                return;
+            }
             Some(Action::Edit(_) | Action::Create) if self.alerts.has_draft() => {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
             }
@@ -210,6 +299,12 @@ impl ChartWorkspace {
             }
             Some(Action::Open(target)) => actions.push(WorkspaceAction::ShowAlertCenter(target)),
             None => {}
+        }
+        if detach && let Some(state) = self.alert_dock.panel.take() {
+            self.detached_panels
+                .push(super::DetachedPanel::Alerts(Box::new(state)));
+            ui.ctx().request_repaint();
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
         }
     }
 }

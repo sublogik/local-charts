@@ -95,6 +95,7 @@ impl ChartCanvas {
         let options = if labels {
             self.last_price_label = base.last_price_label;
             self.bar_countdown = base.bar_countdown;
+            self.position_display = base.position_display;
             AxisOption::LABELS.as_slice()
         } else {
             self.last_price_line = base.last_price_line;
@@ -123,6 +124,7 @@ fn apply_canvas(
         scale_left, bar_countdown, last_price_label, last_price_line,
         bid_ask_label, bid_ask_line, previous_close_label, previous_close_line,
         high_low_label, high_low_line, extended_price_label, extended_price_line, alert_lines,
+        position_display, position_entry_guide,
         symbol_price_name, indicator_price_names, indicator_price_values,
         spread_price_labels, axis_plus, scale_chart_only, always_free_pan, margins.right);
     line(

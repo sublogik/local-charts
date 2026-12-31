@@ -6,11 +6,15 @@
 
 use crate::service::keychain::api_keys::{KeyBackend, default_backend};
 use crate::service::keychain::cached_secret::CachedSecret;
+use crate::service::keychain::key_standing::{KeyStamp, KeyStanding};
 use crate::service::keychain::webhook_secrets::Scope;
 use crate::service::llm::ProviderKind;
+use crate::service::notify::Notify;
 use crate::service::webhook::delivery::SecretStoreError;
+use crate::service::work_queue;
 use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const SERVICE: &str = if crate::paths::PERSONAL {
@@ -27,11 +31,20 @@ fn account(kind: ProviderKind) -> String {
     format!("{}-key-v1", kind.key())
 }
 
+fn provider_index(kind: ProviderKind) -> usize {
+    ProviderKind::ALL
+        .iter()
+        .position(|&candidate| candidate == kind)
+        .unwrap_or(0)
+}
+
 pub struct AiKeyStore {
     backend: Box<dyn KeyBackend>,
     /// One item per provider. The map is locked only to find or add an item; the calls to the
     /// storage happen on the item, after the map is let go.
     keys: Mutex<HashMap<ProviderKind, Arc<CachedSecret>>>,
+    /// Lock-free atomic standing per provider, readable from a frame without touching the storage.
+    standings: [KeyStanding; ProviderKind::ALL.len()],
 }
 
 impl AiKeyStore {
@@ -39,12 +52,17 @@ impl AiKeyStore {
         Self {
             backend,
             keys: Mutex::new(HashMap::new()),
+            standings: std::array::from_fn(|_| KeyStanding::default()),
         }
     }
 
     pub fn shared() -> &'static Self {
         static STORE: OnceLock<AiKeyStore> = OnceLock::new();
         STORE.get_or_init(|| Self::with_backend(default_backend()))
+    }
+
+    fn standing(&self, kind: ProviderKind) -> &KeyStanding {
+        &self.standings[provider_index(kind)]
     }
 
     fn secret(&self, kind: ProviderKind) -> Arc<CachedSecret> {
@@ -55,14 +73,42 @@ impl AiKeyStore {
         )
     }
 
+    /// What is known about `kind`'s key without locking or calling OS storage, safe on a UI frame.
+    pub fn stamp(&self, kind: ProviderKind) -> KeyStamp {
+        self.standing(kind).stamp()
+    }
+
+    /// Whether every key-requiring AI provider has been observed or written in this run, using
+    /// atomics only.
+    pub fn all_sampled(&self) -> bool {
+        ProviderKind::ALL
+            .into_iter()
+            .filter(|kind| kind.needs_key())
+            .all(|kind| self.stamp(kind).configured.is_some())
+    }
+
+    /// Checks attributes of every AI provider key without reading secrets. May block on OS
+    /// storage, so call from a worker thread rather than a UI frame.
+    pub fn sample_all(&self) {
+        for kind in ProviderKind::ALL {
+            if kind.needs_key() {
+                let _ = self.is_configured(kind);
+            }
+        }
+    }
+
     /// The saved key. The first read may prompt for Keychain access.
     pub fn key(&self, kind: ProviderKind) -> Option<String> {
-        self.secret(kind).read(&*self.backend)
+        let found = self.secret(kind).read(&*self.backend);
+        self.standing(kind).observed(found.is_some());
+        found
     }
 
     /// Whether a key is saved, without reading it (so without a prompt).
     pub fn is_configured(&self, kind: ProviderKind) -> bool {
-        self.secret(kind).is_saved(&*self.backend)
+        let configured = self.secret(kind).is_saved(&*self.backend);
+        self.standing(kind).observed(configured);
+        configured
     }
 
     /// Saves the trimmed key; an empty one removes it. If the Keychain refuses (or there is none),
@@ -73,13 +119,39 @@ impl AiKeyStore {
             self.remove(kind);
             return Ok(());
         }
-        self.secret(kind).save(&*self.backend, value)
+        let result = self.secret(kind).save(&*self.backend, value);
+        self.standing(kind).written(true, true);
+        result
     }
 
     pub fn remove(&self, kind: ProviderKind) {
         // Best effort: nothing on the AI keys page can show a failed removal yet. (Broker keys do.)
         let _ = self.secret(kind).remove(&*self.backend);
+        self.standing(kind).written(false, true);
     }
+}
+
+/// Kicks off one background attribute check of AI provider keys if any are not yet sampled,
+/// waking the UI when finished. Frame-safe: never blocks or prompts Keychain.
+pub fn ensure_sampled(notify: Option<Notify>) {
+    let store = AiKeyStore::shared();
+    if store.all_sampled() {
+        return;
+    }
+    static SAMPLING: AtomicBool = AtomicBool::new(false);
+    if SAMPLING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    work_queue::SNAPSHOTS.submit(move || {
+        store.sample_all();
+        SAMPLING.store(false, Ordering::Release);
+        if let Some(notify) = notify {
+            notify.notify();
+        }
+    });
 }
 
 /// The key to send for `kind`: the saved one, else the environment's.
@@ -200,5 +272,50 @@ mod tests {
                 assert!(answered, "is_configured({asked:?}) waited for a save");
             });
         }
+    }
+
+    #[test]
+    fn standing_tracks_keys_atomically_and_keys_never_enter_sqlite_or_sync() {
+        let backend = MemoryBackend::default();
+        // Pre-populate an OpenAI key directly in storage (simulating an existing Keychain entry).
+        backend
+            .write(SCOPE, &account(ProviderKind::OpenAi), "sk-preexisting")
+            .unwrap();
+        let store = AiKeyStore::with_backend(Box::new(backend));
+        assert_eq!(store.stamp(ProviderKind::OpenAi).configured, None);
+        assert!(!store.all_sampled());
+
+        // Saving/observing another provider (Anthropic) must NOT mark all providers sampled,
+        // so the unsampled OpenAI key still gets discovered by sample_all().
+        let secret = "sk-local-only-secret-test-999";
+        store.save(ProviderKind::Anthropic, secret).unwrap();
+        assert_eq!(store.stamp(ProviderKind::Anthropic).configured, Some(true));
+        assert_eq!(store.stamp(ProviderKind::OpenAi).configured, None);
+        assert!(!store.all_sampled());
+
+        store.sample_all();
+        assert!(store.all_sampled());
+        assert_eq!(store.stamp(ProviderKind::OpenAi).configured, Some(true));
+
+        // Saved AI preferences stay strictly local and never hold any API key.
+        let db = crate::store::Store::open_in_memory().unwrap();
+        let prefs = crate::service::llm::prefs::AiPrefs {
+            provider: ProviderKind::Anthropic,
+            ..Default::default()
+        };
+        prefs.save(&db).unwrap();
+        let raw = serde_json::to_string(&prefs).unwrap();
+        assert!(!raw.contains(secret));
+        assert_eq!(
+            crate::sync::record::policy::setting_policy(crate::service::llm::prefs::AiPrefs::KEY),
+            crate::sync::record::policy::SettingPolicy::Local
+        );
+
+        // Plain HTTP to remote hosts is refused so keys can never travel unencrypted.
+        assert!(crate::service::llm::validate_base_url("http://example.com/v1").is_err());
+        assert!(crate::service::llm::validate_base_url("http://localhost:11434/v1").is_ok());
+
+        store.remove(ProviderKind::Anthropic);
+        assert_eq!(store.stamp(ProviderKind::Anthropic).configured, Some(false));
     }
 }

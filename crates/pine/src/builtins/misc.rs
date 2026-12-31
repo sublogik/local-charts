@@ -170,7 +170,7 @@ impl Session {
             Some("regular") => Some(SessionMode::Regular),
             _ => None,
         };
-        let (symbol, session) = match name {
+        let (symbol, session, futures) = match name {
             "ticker.new" => {
                 let prefix = text(self.arg_value(arguments, 0, Some("prefix"), context)?);
                 let ticker = text(self.arg_value(arguments, 1, Some("ticker"), context)?);
@@ -187,22 +187,34 @@ impl Session {
                     Some(prefix) => format!("{prefix}:{ticker}"),
                     None => ticker,
                 };
-                (Some(symbol), session)
+                (Some(symbol), session, None)
             }
             "ticker.modify" => {
                 let symbol = text(self.arg_value(arguments, 0, Some("tickerid"), context)?);
                 let session = session_of(self.arg_value(arguments, 1, Some("session"), context)?);
-                (symbol, session)
+                let futures = symbol.as_deref().map(|s| {
+                    let (_, _, adjustment, close_basis) =
+                        session_choice::split_all(ticker::split(s).0);
+                    (adjustment, close_basis)
+                });
+                (symbol, session, futures)
             }
             "ticker.inherit" => {
                 let from = text(self.arg_value(arguments, 0, Some("from_tickerid"), context)?);
                 let symbol = text(self.arg_value(arguments, 1, Some("symbol"), context)?);
-                let session = from.map(|from| session_choice::split(ticker::split(&from).0).1);
-                (symbol, session)
+                let inherited = from.map(|from| {
+                    let (_, session, adjustment, close_basis) =
+                        session_choice::split_all(ticker::split(&from).0);
+                    (session, adjustment, close_basis)
+                });
+                let session = inherited.map(|(session, _, _)| session);
+                let futures = inherited.map(|(_, adjustment, close_basis)| (adjustment, close_basis));
+                (symbol, session, futures)
             }
             _ => (
                 text(self.arg_value(arguments, 0, Some("symbol"), context)?),
                 Some(SessionMode::Regular),
+                None,
             ),
         };
         let Some(symbol) = symbol else {
@@ -212,7 +224,12 @@ impl Session {
             return Ok(RuntimeValue::String(symbol));
         };
         let (plain, construction) = ticker::split(&symbol);
-        let plain = session_choice::encode(plain, session);
+        let plain = match futures {
+            Some((adjustment, close_basis)) => {
+                session_choice::encode_all(plain, session, adjustment, close_basis)
+            }
+            None => session_choice::encode(plain, session),
+        };
         Ok(RuntimeValue::String(match construction {
             Some(construction) => ticker::encode(&plain, &construction),
             None => plain,

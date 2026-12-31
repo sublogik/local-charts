@@ -23,6 +23,11 @@ impl State {
         self.listening.is_some() || self.reset_all
     }
 
+    #[cfg(test)]
+    pub(super) fn start_reset_prompt(&mut self) {
+        self.reset_all = true;
+    }
+
     pub(super) fn find(&mut self, title: &str) {
         self.cancel();
         self.query = title.to_owned();

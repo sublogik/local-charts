@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 
 pub(in crate::workspace) mod broker;
 pub(in crate::workspace) mod paper;
+pub(in crate::workspace) mod positions;
 pub(in crate::workspace) mod sheet;
 
 #[derive(Default)]

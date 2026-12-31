@@ -834,3 +834,881 @@ fn gallery_of_the_slots() {
     }
     asked.save("slots-question", &mut body);
 }
+
+// MARK: Generalized grid slot panel switching & combining/splitting
+
+const TEN_SYMBOLS: [&str; 10] = [
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "ADAUSDT", "XRPUSDT", "DOGEUSDT", "AVAXUSDT", "LINKUSDT",
+    "DOTUSDT", "ATOMUSDT",
+];
+
+fn ten_chart_rig() -> Rig {
+    let mut rig = Rig::new(&TEN_SYMBOLS);
+    let ctx = rig.ctx.clone();
+    rig.workspace.watchlist_pane.set_visible(false);
+    rig.workspace.sync.timeframe = false;
+    rig.workspace.pick_preset(grid::PRESETS[9], &ctx);
+    assert_eq!(rig.workspace.current_preset(), Some(grid::PRESETS[9]));
+    // Give the two right-hand charts rich individual state (timeframes, indicators, scripts,
+    // drawings, scale mode) to verify lossless round-trip across span/undo/save/restart/restore.
+    let col4 = rig.workspace.columns[4].chart_ids().to_vec();
+    let (top_right, bottom_right) = (col4[0], col4[1]);
+    let tr_idx = rig.workspace.chart_index(top_right).unwrap();
+    rig.workspace.charts[tr_idx].own_timeframe = Some(Timeframe::HOUR_4);
+    rig.workspace.charts[tr_idx].indicators.show_ema = true;
+    rig.workspace.charts[tr_idx].scale_mode =
+        crate::model::chart::price_scale::PriceScaleMode::Logarithmic;
+    *rig.workspace.charts[tr_idx].drawings.shown_mut() =
+        vec![crate::workspace::test_support::rectangle(101, 10_000)];
+    rig.workspace.charts[tr_idx]
+        .chart
+        .add_pine_instance(None, "TR Script", "//@version=6\nindicator(\"TR\")");
+
+    let br_idx = rig.workspace.chart_index(bottom_right).unwrap();
+    rig.workspace.charts[br_idx].own_timeframe = Some(Timeframe::MINUTE_15);
+    rig.workspace.charts[br_idx].indicators.show_bollinger = true;
+    rig.workspace.charts[br_idx].scale_mode =
+        crate::model::chart::price_scale::PriceScaleMode::Percent;
+    *rig.workspace.charts[br_idx].drawings.shown_mut() =
+        vec![crate::workspace::test_support::rectangle(202, 20_000)];
+    rig.workspace.charts[br_idx]
+        .chart
+        .add_pine_instance(None, "BR Script", "//@version=6\nindicator(\"BR\")");
+
+    // Apply custom column widths and custom row heights in column 0 and column 4.
+    let col0_id = rig.workspace.columns[0].id;
+    let col4_id = rig.workspace.columns[4].id;
+    grid::set_widths(
+        &mut rig.workspace.columns,
+        &[180_000, 220_000, 200_000, 150_000, 250_000],
+    );
+    grid::set_row_heights(&mut rig.workspace.columns, col0_id, &[600_000, 400_000]);
+    grid::set_row_heights(&mut rig.workspace.columns, col4_id, &[350_000, 650_000]);
+    rig.workspace.mark_clean();
+    rig
+}
+
+fn synthetic_news_host() -> crate::host::news::NewsHost {
+    use crate::host::news::NewsHost;
+    use crate::model::news::{
+        Code, Context, Cursor, Headline, Page, Provider, Scope, Settings, Snapshot, Source, State,
+        StoryId, Topic,
+    };
+    use crate::service::notify::Notify;
+    use crate::store::Store;
+
+    let store = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let host = NewsHost::new(store, Notify::new(|| {}));
+    let now = 1_796_654_460_000_i64;
+    let rows = vec![
+        Headline {
+            key: StoryId::new(Source::Finnhub, "n1").unwrap(),
+            cursor: Cursor {
+                published: Some(now - 120_000),
+                row: 1,
+            },
+            title: "NVDA announces next-generation AI data center platform".into(),
+            topics: vec![Topic::Us("NVDA".into())].into(),
+            link: None,
+            read: false,
+        },
+        Headline {
+            key: StoryId::new(Source::Sec, "n2").unwrap(),
+            cursor: Cursor {
+                published: Some(now - 480_000),
+                row: 2,
+            },
+            title: "AAPL files Form 8-K quarterly update with SEC".into(),
+            topics: vec![Topic::Us("AAPL".into())].into(),
+            link: None,
+            read: false,
+        },
+        Headline {
+            key: StoryId::new(Source::Ibkr(Code::new("BRFG").unwrap()), "n3").unwrap(),
+            cursor: Cursor {
+                published: Some(now - 900_000),
+                row: 3,
+            },
+            title: "Fed officials reiterate data-dependent path on rates".into(),
+            topics: vec![Topic::Us("SPY".into())].into(),
+            link: true.then(|| crate::model::news::Link::sedar()),
+            read: true,
+        },
+        Headline {
+            key: StoryId::new(Source::Finnhub, "n4").unwrap(),
+            cursor: Cursor {
+                published: Some(now - 1_500_000),
+                row: 4,
+            },
+            title: "BTC and ETH spot inflows rise across major venues".into(),
+            topics: vec![Topic::Us("COIN".into())].into(),
+            link: None,
+            read: false,
+        },
+    ];
+    let snap = Snapshot {
+        state: State::Ready,
+        settings: Settings {
+            scope: Scope::Market,
+            ..Settings::default()
+        },
+        providers: vec![
+            Provider {
+                source: Source::Finnhub,
+                name: "Finnhub".into(),
+            },
+            Provider {
+                source: Source::Sec,
+                name: "SEC".into(),
+            },
+        ]
+        .into(),
+        page: Page {
+            rows: rows.into(),
+            ..Page::default()
+        },
+        context: Context::default(),
+        now,
+        ..Snapshot::default()
+    };
+    // Seed a snapshot for the next several grid News panel page ids (1 << 58 ..).
+    let base = 1_u64 << 58;
+    for offset in 0..32 {
+        host.pretend(base + offset, snap.clone());
+    }
+    host
+}
+
+#[test]
+fn ten_chart_grid_panel_top_right_both_right_undo_redo_and_restore() {
+    use crate::model::panel::RightSlotSpan;
+
+    for kind in [PanelKind::News, PanelKind::Screener, PanelKind::Watchlist] {
+        let mut rig = ten_chart_rig();
+        quiet(&mut rig);
+        let ctx = rig.ctx.clone();
+        let before_columns = rig.workspace.columns.clone();
+        let before_charts: Vec<PersistedChart> = rig
+            .workspace
+            .charts
+            .iter()
+            .map(crate::workspace::chart::Chart::persisted)
+            .collect();
+        let col4 = rig.workspace.columns[4].chart_ids().to_vec();
+        let (top_right, bottom_right) = (col4[0], col4[1]);
+
+        assert_eq!(rig.workspace.right_slot_menu(), Some(None));
+
+        // 1. Open tool in top-right slot (1 cell).
+        rig.workspace
+            .set_right_slot(Some((kind.clone(), RightSlotSpan::TopRight)), None, &ctx);
+        assert_eq!(
+            rig.workspace.right_slot_menu(),
+            Some(Some((kind.clone(), RightSlotSpan::TopRight)))
+        );
+        assert_eq!(rig.workspace.columns[4].chart_ids().len(), 2);
+        assert_eq!(rig.workspace.columns[4].chart_ids()[1], bottom_right);
+        assert!(rig.workspace.is_behind(top_right));
+        assert!(!rig.workspace.is_behind(bottom_right));
+        assert_eq!(
+            grid::column_shares(&rig.workspace.columns),
+            grid::column_shares(&before_columns)
+        );
+        assert_eq!(
+            rig.workspace.columns[4].row_shares(),
+            before_columns[4].row_shares()
+        );
+        let cols_top_right = rig.workspace.columns.clone();
+
+        // 2. Expand to both right-hand slots (2 cells).
+        rig.workspace
+            .set_right_slot(Some((kind.clone(), RightSlotSpan::BothRight)), None, &ctx);
+        assert_eq!(
+            rig.workspace.right_slot_menu(),
+            Some(Some((kind.clone(), RightSlotSpan::BothRight)))
+        );
+        assert_eq!(rig.workspace.columns[4].chart_ids().len(), 1);
+        assert!(rig.workspace.is_behind(top_right));
+        assert!(rig.workspace.is_behind(bottom_right));
+        assert_eq!(
+            grid::column_shares(&rig.workspace.columns),
+            grid::column_shares(&before_columns)
+        );
+        let cols_both_right = rig.workspace.columns.clone();
+
+        // 3. Switch tool in place across the 2-cell right-hand slot -> back to `kind`.
+        let alternate = if kind == PanelKind::News {
+            PanelKind::Screener
+        } else {
+            PanelKind::News
+        };
+        let slot_place = rig.workspace.columns[4].chart_ids()[0];
+        rig.workspace
+            .set_place_panel(slot_place, alternate.clone(), None, &ctx);
+        assert_eq!(
+            rig.workspace.right_slot_menu(),
+            Some(Some((alternate, RightSlotSpan::BothRight)))
+        );
+        assert_eq!(rig.workspace.columns[4].chart_ids().len(), 1);
+
+        // 4. Shrink back from 2 cells -> 1 cell (top-right).
+        rig.workspace.shrink_place(slot_place, &ctx);
+        assert_eq!(rig.workspace.columns[4].chart_ids().len(), 2);
+        assert_eq!(rig.workspace.columns[4].chart_ids()[1], bottom_right);
+        assert_eq!(
+            rig.workspace.columns[4].row_shares(),
+            before_columns[4].row_shares(),
+            "shrinking 2->1 must restore exact right-column row heights"
+        );
+        assert!(!rig.workspace.is_behind(bottom_right));
+
+        // 5. Close / restore original charts and sizes.
+        rig.workspace.set_right_slot(None, None, &ctx);
+        assert_eq!(rig.workspace.right_slot_menu(), Some(None));
+        assert_eq!(rig.workspace.columns, before_columns);
+        assert!(rig.workspace.panels.slots.is_plain());
+        assert_eq!(rig.workspace.persisted().panels, None);
+        let restored_charts: Vec<PersistedChart> = rig
+            .workspace
+            .charts
+            .iter()
+            .map(crate::workspace::chart::Chart::persisted)
+            .collect();
+        assert_eq!(
+            restored_charts, before_charts,
+            "every chart (symbol, timeframe, studies, Pine scripts, drawings, scale) must match"
+        );
+        assert!(!rig.workspace.is_dirty());
+
+        // 6. Undo all the way back through every step and Redo forward again.
+        assert!(rig.workspace.history.can_undo());
+        rig.workspace.undo(&ctx); // back to shrunk 1-slot alternate
+        assert_eq!(rig.workspace.columns[4].chart_ids().len(), 2);
+        rig.workspace.undo(&ctx); // back to 2-slot alternate
+        assert_eq!(rig.workspace.columns[4].chart_ids().len(), 1);
+        rig.workspace.undo(&ctx); // back to 2-slot `kind`
+        assert_eq!(rig.workspace.columns, cols_both_right);
+        assert_eq!(
+            rig.workspace.right_slot_menu(),
+            Some(Some((kind.clone(), RightSlotSpan::BothRight)))
+        );
+        rig.workspace.undo(&ctx); // back to 1-slot `kind`
+        assert_eq!(rig.workspace.columns, cols_top_right);
+        assert_eq!(
+            rig.workspace.right_slot_menu(),
+            Some(Some((kind.clone(), RightSlotSpan::TopRight)))
+        );
+        rig.workspace.undo(&ctx); // back to original 10-chart grid
+        assert_eq!(rig.workspace.columns, before_columns);
+        assert!(rig.workspace.panels.slots.is_plain());
+        assert!(!rig.workspace.is_dirty());
+
+        // Redo 5 steps back to fully restored state, verifying intermediate states too.
+        rig.workspace.redo(&ctx);
+        assert_eq!(rig.workspace.columns, cols_top_right);
+        rig.workspace.redo(&ctx);
+        assert_eq!(rig.workspace.columns, cols_both_right);
+        rig.workspace.redo(&ctx);
+        rig.workspace.redo(&ctx);
+        rig.workspace.redo(&ctx);
+        assert_eq!(rig.workspace.columns, before_columns);
+        assert!(rig.workspace.panels.slots.is_plain());
+    }
+}
+
+#[test]
+fn any_cell_anywhere_in_any_grid_switches_tools_and_combines_vertically_or_horizontally() {
+    use crate::model::panel::slot::SpanDirection;
+
+    // 1. Ten-chart grid: left column, middle column (combining two charts + switching tools),
+    //    and horizontal combining across adjacent columns.
+    let mut rig = ten_chart_rig();
+    quiet(&mut rig);
+    let ctx = rig.ctx.clone();
+    let before_columns = rig.workspace.columns.clone();
+    let col0 = rig.workspace.columns[0].chart_ids().to_vec();
+    let col2 = rig.workspace.columns[2].chart_ids().to_vec();
+    let col3 = rig.workspace.columns[3].chart_ids().to_vec();
+    let col4 = rig.workspace.columns[4].chart_ids().to_vec();
+
+    // Left column (0, 0) -> Watchlist -> combine down with (0, 1).
+    rig.workspace
+        .set_place_panel(col0[0], PanelKind::Watchlist, None, &ctx);
+    let left_slot = rig.workspace.columns[0].chart_ids()[0];
+    rig.workspace
+        .expand_place(left_slot, SpanDirection::NextInColumn, &ctx);
+    assert_eq!(rig.workspace.columns[0].chart_ids(), [left_slot]);
+    assert!(rig.workspace.is_behind(col0[0]) && rig.workspace.is_behind(col0[1]));
+
+    // Middle column bottom (2, 1) -> combine UP with (2, 0) as two combined Charts!
+    rig.workspace
+        .expand_place(col2[1], SpanDirection::PrevInColumn, &ctx);
+    let mid_slot = rig.workspace.columns[2].chart_ids()[0];
+    assert_eq!(rig.workspace.columns[2].chart_ids(), [mid_slot]);
+    assert_eq!(
+        rig.workspace.panels.slots.shown_at(mid_slot),
+        Content::Chart(col2[1])
+    );
+    assert!(rig.workspace.is_behind(col2[0]));
+
+    // Switch that combined tall middle slot to Screener, then back to Chart, then split back!
+    rig.workspace
+        .set_place_panel(mid_slot, PanelKind::Screener, None, &ctx);
+    assert!(matches!(
+        rig.workspace.panels.slots.shown_at(mid_slot),
+        Content::Panel(p) if p.kind == PanelKind::Screener
+    ));
+    rig.workspace.switch_place_to_chart(mid_slot, &ctx);
+    assert_eq!(
+        rig.workspace.panels.slots.shown_at(mid_slot),
+        Content::Chart(col2[1])
+    );
+    rig.workspace.shrink_place(mid_slot, &ctx);
+    assert_eq!(
+        rig.workspace.columns[2].chart_ids(),
+        col2.as_slice(),
+        "splitting PrevInColumn must put top chart back at row 0 and bottom chart at row 1"
+    );
+
+    // Combine column 4 vertically (News across both right-hand slots), then expand HORIZONTALLY
+    // left across column 3 (`PrevColumn`)!
+    rig.workspace
+        .set_place_panel(col4[0], PanelKind::News, None, &ctx);
+    let right_slot = rig.workspace.columns[4].chart_ids()[0];
+    rig.workspace
+        .expand_place(right_slot, SpanDirection::NextInColumn, &ctx);
+    assert_eq!(rig.workspace.columns.len(), 5);
+    let widths_before_horiz = grid::column_shares(&rig.workspace.columns);
+    rig.workspace
+        .expand_place(right_slot, SpanDirection::PrevColumn, &ctx);
+    assert_eq!(rig.workspace.columns.len(), 4);
+    assert_eq!(
+        grid::column_shares(&rig.workspace.columns)[3],
+        widths_before_horiz[3] + widths_before_horiz[4],
+        "horizontal combine adds the two columns' width shares so other columns do not shift"
+    );
+    assert!(rig.workspace.is_behind(col3[0]) && rig.workspace.is_behind(col3[1]));
+
+    // Split horizontal combine back -> column 3 and its 2 charts and all 5 widths return!
+    rig.workspace.shrink_place(right_slot, &ctx);
+    assert_eq!(rig.workspace.columns.len(), 5);
+    assert_eq!(rig.workspace.columns[3].chart_ids(), col3.as_slice());
+    assert_eq!(
+        grid::column_shares(&rig.workspace.columns),
+        widths_before_horiz
+    );
+
+    // Restore both left_slot and right_slot -> exact original 10-chart grid and all custom sizes!
+    assert!(rig.workspace.restore_place(right_slot, Some(&ctx)));
+    assert!(rig.workspace.restore_place(left_slot, Some(&ctx)));
+    assert_eq!(rig.workspace.columns, before_columns);
+    assert!(rig.workspace.panels.slots.is_plain());
+
+    // 2. Horizontal bands grid (`bands(&[2, 1])`): combine horizontally within band 0 and split back.
+    let mut bands = Rig::new(&["BTCUSDT", "ETHUSDT", "SOLUSDT"]);
+    let bctx = bands.ctx.clone();
+    bands.workspace.pick_preset(grid::PRESET_GROUPS[2][4], &bctx);
+    assert!(bands.workspace.is_horizontal_grid());
+    let before_bands = bands.workspace.columns.clone();
+    let first = bands.workspace.columns[0].chart_ids()[0];
+    bands
+        .workspace
+        .set_place_panel(first, PanelKind::Performance, None, &bctx);
+    let slot = bands.workspace.columns[0].chart_ids()[0];
+    bands
+        .workspace
+        .expand_place(slot, SpanDirection::NextInColumn, &bctx);
+    assert_eq!(bands.workspace.columns[0].chart_ids(), [slot]);
+    assert!(bands.workspace.restore_place(slot, Some(&bctx)));
+    assert_eq!(bands.workspace.columns, before_bands);
+    assert!(bands.workspace.panels.slots.is_plain());
+}
+
+#[test]
+fn saved_layout_and_session_restart_round_trip_and_restore_for_1_and_2_slots() {
+    use crate::model::panel::RightSlotSpan;
+
+    for (kind, span) in [
+        (PanelKind::News, RightSlotSpan::TopRight),
+        (PanelKind::News, RightSlotSpan::BothRight),
+        (PanelKind::Screener, RightSlotSpan::TopRight),
+        (PanelKind::Screener, RightSlotSpan::BothRight),
+    ] {
+        let mut rig = ten_chart_rig();
+        quiet(&mut rig);
+        let ctx = rig.ctx.clone();
+        let before_columns = rig.workspace.columns.clone();
+        let before_charts: Vec<PersistedChart> = rig
+            .workspace
+            .charts
+            .iter()
+            .map(crate::workspace::chart::Chart::persisted)
+            .collect();
+
+        rig.workspace
+            .set_right_slot(Some((kind.clone(), span)), None, &ctx);
+        let placed_columns = rig.workspace.columns.clone();
+
+        // A. Saved layout round-trip (SQLite `panel_layout` table).
+        let layout_id = rig.workspace.save_as("Ten Grid Panels");
+        let mut reopened = ChartWorkspace::empty(
+            20,
+            Timeframe::DAY_1,
+            rig.workspace.watchlist.clone(),
+            rig.workspace.quote_book.clone(),
+            rig.workspace.quote_coordinator.clone(),
+            rig.workspace.store.clone(),
+        );
+        reopened.open_layout(layout_id, &ctx);
+        assert_eq!(reopened.columns, placed_columns);
+        assert_eq!(reopened.right_slot_menu(), Some(Some((kind.clone(), span))));
+        // Restoring on the freshly opened saved layout (empty undo stack!) restores all 10 charts
+        // and exact original column widths and row heights.
+        reopened.set_right_slot(None, None, &ctx);
+        assert_eq!(reopened.columns, before_columns);
+        assert!(reopened.panels.slots.is_plain());
+        let after_layout_charts: Vec<PersistedChart> = reopened
+            .charts
+            .iter()
+            .map(crate::workspace::chart::Chart::persisted)
+            .collect();
+        assert_eq!(after_layout_charts, before_charts);
+
+        // B. Full session restart round-trip (`PersistedWorkspace` + `TabPanels` JSON).
+        let saved = rig.workspace.persisted();
+        let panels_json = serde_json::to_string(&saved.panels).unwrap();
+        let ws_json = serde_json::to_string(&saved).unwrap();
+        let mut decoded: crate::workspace::PersistedWorkspace =
+            serde_json::from_str(&ws_json).unwrap();
+        decoded.panels = serde_json::from_str(&panels_json).unwrap();
+        let mut restarted = ChartWorkspace::restored(
+            decoded,
+            rig.workspace.watchlist.clone(),
+            rig.workspace.quote_book.clone(),
+            rig.workspace.quote_coordinator.clone(),
+            rig.workspace.store.clone(),
+            &ctx,
+        );
+        assert_eq!(restarted.columns, placed_columns);
+        assert_eq!(
+            restarted.right_slot_menu(),
+            Some(Some((kind.clone(), span)))
+        );
+        restarted.set_right_slot(None, None, &ctx);
+        assert_eq!(restarted.columns, before_columns);
+        assert!(restarted.panels.slots.is_plain());
+        let after_restart_charts: Vec<PersistedChart> = restarted
+            .charts
+            .iter()
+            .map(crate::workspace::chart::Chart::persisted)
+            .collect();
+        assert_eq!(after_restart_charts, before_charts);
+    }
+}
+
+#[test]
+fn discoverable_controls_work_end_to_end_in_offscreen_clicker() {
+    use crate::model::panel::RightSlotSpan;
+    use crate::ui::render_tests::Clicker;
+
+    let mut rig = ten_chart_rig();
+    quiet(&mut rig);
+    let news_host = synthetic_news_host();
+    rig.workspace.set_news(&news_host);
+    let before_columns = rig.workspace.columns.clone();
+    let tr_id = rig.workspace.columns[4].chart_ids()[0];
+    let tr_symbol = rig
+        .workspace
+        .charts
+        .iter()
+        .find(|c| c.id == tr_id)
+        .unwrap()
+        .symbol
+        .clone();
+    let paper = Arc::new(Mutex::new(rig.paper));
+    let mut workspace = rig.workspace;
+
+    let mut screen = Clicker::new(egui::vec2(1500.0, 900.0));
+    for _ in 0..4 {
+        screen.frame(vec![], &mut |ui| {
+            workspace.ui(ui, &paper);
+        });
+    }
+
+    // 1. Click the discoverable corner "Slot options: <top-right>" button on the top-right chart,
+    //    then pick "News" to open News in the top-right slot!
+    let tr_button = format!("Slot options: {tr_symbol}");
+    screen.click(&tr_button, &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    assert!(screen.popup_open(), "Slot options menu should open");
+    screen.click_text("News", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    assert_eq!(
+        workspace.right_slot_menu(),
+        Some(Some((PanelKind::News, RightSlotSpan::TopRight)))
+    );
+
+    // 2. Click the slot bar's one-click "Combine with slot below" button -> expands across both
+    //    right-hand slots!
+    screen.click("Combine with slot below", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    assert_eq!(
+        workspace.right_slot_menu(),
+        Some(Some((PanelKind::News, RightSlotSpan::BothRight)))
+    );
+    assert_eq!(workspace.columns[4].chart_ids().len(), 1);
+
+    // 3. Click the slot bar's "More" button -> switch in place to Screener!
+    screen.click("More", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    screen.click_text("Replace with Screener", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    assert_eq!(
+        workspace.right_slot_menu(),
+        Some(Some((PanelKind::Screener, RightSlotSpan::BothRight)))
+    );
+
+    // 4. Click the slot bar's one-click "Split back into original slots" button -> back to 1 cell!
+    screen.click("Split back into original slots", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    assert_eq!(
+        workspace.right_slot_menu(),
+        Some(Some((PanelKind::Screener, RightSlotSpan::TopRight)))
+    );
+    assert_eq!(workspace.columns[4].chart_ids().len(), 2);
+
+    // 5. Click the slot bar's one-click "Close and restore original charts" button!
+    screen.click("Close and restore original charts", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    assert_eq!(workspace.columns, before_columns);
+    assert!(workspace.panels.slots.is_plain());
+
+    // 6. Verify the toolbar's "Chart grid" menu exposes "Right-hand slots" / "Top-right slot" /
+    //    "Both right-hand slots".
+    screen.click("Chart grid", &mut |ui| {
+        workspace.ui(ui, &paper);
+    });
+    let words = screen.words();
+    assert!(
+        words.iter().any(|w| w.eq_ignore_ascii_case("Right-hand slots")),
+        "missing Right-hand slots heading: {words:?}"
+    );
+    assert!(
+        words.iter().any(|w| w == "Top-right slot"),
+        "missing Top-right slot item: {words:?}"
+    );
+    assert!(
+        words.iter().any(|w| w == "Both right-hand slots"),
+        "missing Both right-hand slots item: {words:?}"
+    );
+}
+
+#[test]
+fn nested_combines_preserve_absorbed_spans_and_ratios() {
+    use crate::model::panel::RightSlotSpan;
+    use crate::model::panel::slot::SpanDirection;
+
+    let mut rig = ten_chart_rig();
+    let ctx = egui::Context::default();
+    let original_columns = rig.workspace.columns.clone();
+    let col3_top = original_columns[3].chart_ids()[0];
+    let col3_bot = original_columns[3].chart_ids()[1];
+    let col4_top = original_columns[4].chart_ids()[0];
+    let col4_bot = original_columns[4].chart_ids()[1];
+
+    // (a) Combine col 3 vertically (C3_top + C3_bot -> tall C3), combine col 4 vertically into
+    //     News, then combine col 4 horizontally with col 3 (PrevColumn).
+    rig.workspace.expand_place(col3_top, SpanDirection::NextInColumn, &ctx);
+    rig.workspace
+        .set_right_slot(Some((PanelKind::News, RightSlotSpan::BothRight)), None, &ctx);
+    let col4_slot = rig.workspace.columns[4].chart_ids()[0];
+    rig.workspace.expand_place(col4_slot, SpanDirection::PrevColumn, &ctx);
+    assert_eq!(rig.workspace.columns.len(), 4);
+
+    // Verify JSON round-trip while nested preserves nested `AbsorbedPlace.span`.
+    let encoded = serde_json::to_string(&rig.workspace.panels.slots).unwrap();
+    let decoded: Arrangement = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(decoded, rig.workspace.panels.slots);
+
+    // Split col 4 horizontally -> col 3 returns with its own vertical SlotSpan intact!
+    rig.workspace.shrink_place(col4_slot, &ctx);
+    assert_eq!(rig.workspace.columns.len(), 5);
+    assert_eq!(rig.workspace.columns[3].chart_ids().len(), 1);
+    let restored_col3_slot = rig.workspace.columns[3].chart_ids()[0];
+    assert!(
+        rig.workspace
+            .slot_span_at(restored_col3_slot)
+            .is_some_and(|s| s.is_combined()),
+        "restored col 3 must keep its vertical SlotSpan"
+    );
+    // Now split col 3 and restore col 4 -> ALL 4 original charts & exact ratios come back!
+    rig.workspace.shrink_place(restored_col3_slot, &ctx);
+    rig.workspace.restore_place(col4_slot, Some(&ctx));
+    assert_eq!(rig.workspace.columns, original_columns);
+    assert_eq!(rig.workspace.columns[3].chart_ids(), &[col3_top, col3_bot]);
+    assert_eq!(rig.workspace.columns[4].chart_ids(), &[col4_top, col4_bot]);
+    assert!(rig.workspace.panels.slots.is_plain());
+
+    // (b) 2-row column: News on bottom-right (`span: Some`), top-right combines down
+    //     (`NextInColumn`), then splits back -> bottom-right News keeps its SlotSpan and restores
+    //     `col4_bot` cleanly when closed.
+    rig.workspace
+        .set_place_panel(col4_bot, PanelKind::News, None, &ctx);
+    rig.workspace
+        .expand_place(col4_top, SpanDirection::NextInColumn, &ctx);
+    let combined_top = rig.workspace.columns[4].chart_ids()[0];
+    rig.workspace.shrink_place(combined_top, &ctx);
+    assert_eq!(rig.workspace.columns[4].chart_ids().len(), 2);
+    let bottom_after = rig.workspace.columns[4].chart_ids()[1];
+    assert!(
+        rig.workspace
+            .slot_span_at(bottom_after)
+            .is_some_and(|s| s.panel_covering),
+        "bottom-right News must retain its SlotSpan after being split back out"
+    );
+    rig.workspace.restore_place(bottom_after, Some(&ctx));
+    assert_eq!(rig.workspace.columns, original_columns);
+    assert!(rig.workspace.panels.slots.is_plain());
+
+    // (c) 3-row column [A, B, C]: combine B+C, then A with (B+C), then split twice.
+    let mut rig3 = Rig::new(&["BTCUSDT", "ETHUSDT", "SOLUSDT"]);
+    let a = rig3.workspace.charts[0].id;
+    let b = rig3.workspace.charts[1].id;
+    let c = rig3.workspace.charts[2].id;
+    rig3.workspace.columns = vec![local_charts_chart_core::grid::ChartColumn::new(
+        1,
+        vec![a, b, c],
+    )];
+    local_charts_chart_core::grid::set_row_heights(&mut rig3.workspace.columns, 1, &[2, 3, 5]);
+    let before_3 = rig3.workspace.columns.clone();
+    rig3.workspace.expand_place(b, SpanDirection::NextInColumn, &ctx);
+    rig3.workspace.expand_place(a, SpanDirection::NextInColumn, &ctx);
+    assert_eq!(rig3.workspace.columns[0].chart_ids().len(), 1);
+    let top3 = rig3.workspace.columns[0].chart_ids()[0];
+    rig3.workspace.shrink_place(top3, &ctx);
+    assert_eq!(rig3.workspace.columns[0].chart_ids().len(), 2);
+    let mid3 = rig3.workspace.columns[0].chart_ids()[1];
+    assert!(rig3.workspace.slot_span_at(mid3).is_some_and(|s| s.is_combined()));
+    rig3.workspace.shrink_place(mid3, &ctx);
+    assert_eq!(rig3.workspace.columns, before_3);
+    assert!(rig3.workspace.panels.slots.is_plain());
+}
+
+#[test]
+fn managed_slot_invariants_hold_on_close_popout_drag_move_here_and_repair() {
+    use crate::model::panel::RightSlotSpan;
+    use crate::model::panel::slot::SpanDirection;
+
+    // (a) Closing a combined chart (`panel_covering == false`) unwinds first so the displaced
+    //     chart is restored cleanly and never trapped with a stale `SlotSpan`.
+    let mut rig = ten_chart_rig();
+    let ctx = egui::Context::default();
+    let col3_top = rig.workspace.columns[3].chart_ids()[0];
+    let col3_bot = rig.workspace.columns[3].chart_ids()[1];
+    rig.workspace.expand_place(col3_top, SpanDirection::NextInColumn, &ctx);
+    assert_eq!(rig.workspace.columns[3].chart_ids().len(), 1);
+    rig.workspace.remove_chart(col3_top);
+    assert_eq!(rig.workspace.columns[3].chart_ids(), &[col3_bot]);
+    assert!(rig.workspace.panels.slots.is_plain());
+
+    // (b) Popping out / moving (`give_up`) a combined chart restores the displaced chart cleanly.
+    let mut rig = ten_chart_rig();
+    let col3_top = rig.workspace.columns[3].chart_ids()[0];
+    let col3_bot = rig.workspace.columns[3].chart_ids()[1];
+    rig.workspace.expand_place(col3_top, SpanDirection::NextInColumn, &ctx);
+    let parcel = rig.workspace.give_up(col3_top);
+    assert!(parcel.is_some());
+    assert_eq!(rig.workspace.columns[3].chart_ids(), &[col3_bot]);
+    assert!(rig.workspace.panels.slots.is_plain());
+
+    // (c) Stacking/joining onto a managed slot bar is refused, `contents_beside` hides parked
+    //     charts inside managed slots, and dragging OUT of a managed slot onto an unmanaged slot
+    //     unwinds the managed slot cleanly first.
+    let mut rig = ten_chart_rig();
+    let col0_top = rig.workspace.columns[0].chart_ids()[0];
+    let col1_top = rig.workspace.columns[1].chart_ids()[0];
+    let col4_top = rig.workspace.columns[4].chart_ids()[0];
+    let col4_bot = rig.workspace.columns[4].chart_ids()[1];
+    rig.workspace
+        .set_right_slot(Some((PanelKind::News, RightSlotSpan::BothRight)), None, &ctx);
+    let managed_place = rig.workspace.columns[4].chart_ids()[0];
+    let news_id = rig.workspace.panels.slots.shown_at(managed_place).id();
+
+    // `contents_beside` must not leak parked charts (`col4_top`, `col4_bot`) as "Move here" targets.
+    let beside = rig.workspace.contents_beside(col0_top);
+    assert!(!beside.iter().any(|(id, _)| *id == col4_top || *id == col4_bot));
+
+    // Joining another chart onto the managed News slot must be a no-op.
+    rig.workspace.change_slots(
+        SlotChange::Join {
+            content: col1_top,
+            place: managed_place,
+        },
+        &ctx,
+    );
+    assert_eq!(rig.workspace.panels.slots.shown_at(managed_place).id(), news_id);
+    assert_eq!(rig.workspace.columns[1].chart_ids()[0], col1_top);
+
+    // Dragging/joining the covering News panel OUT onto an unmanaged slot (`col0_top`) restores
+    // `col4_top` + `col4_bot` cleanly and stacks News onto `col0_top`.
+    rig.workspace.change_slots(
+        SlotChange::Join {
+            content: news_id,
+            place: col0_top,
+        },
+        &ctx,
+    );
+    assert_eq!(rig.workspace.columns[4].chart_ids(), &[col4_top, col4_bot]);
+    assert!(rig.workspace.slot_span_at(col4_top).is_none());
+    let col0_slot = rig.workspace.columns[0].chart_ids()[0];
+    assert_eq!(rig.workspace.panels.slots.shown_at(col0_slot).id(), news_id);
+
+    // (d) `Arrangement::repair` clears an invalidated `SlotSpan` when a chart is missing.
+    let mut broken = rig.workspace.panels.slots.clone();
+    let mut slot = crate::model::panel::slot::Slot::new(900, Content::Chart(10));
+    slot.tabs.push(Content::Chart(11));
+    slot.span = Some(crate::model::panel::slot::SlotSpan {
+        original_count: 1,
+        original_active: 0,
+        original_link: SlotLink::AsTab,
+        panel_covering: false,
+        saved_widths: vec![],
+        saved_heights: vec![],
+        saved_column_count: 0,
+        saved_row_count: 0,
+        absorbed: vec![crate::model::panel::slot::Absorbed {
+            direction: SpanDirection::NextInColumn,
+            places: vec![crate::model::panel::slot::AbsorbedPlace {
+                count: 1,
+                active: 0,
+                link: SlotLink::AsTab,
+                span: None,
+            }],
+            column_heights: vec![],
+            absorbed_column_heights: vec![],
+            absorbed_column_id: 0,
+            column_widths: vec![],
+        }],
+    });
+    broken.slots.push(slot);
+    broken.repair(&[10]); // chart 11 is missing!
+    let repaired = broken.slot(900).unwrap();
+    assert!(
+        repaired.span.is_none(),
+        "repair must drop invalidated SlotSpan when a parked chart is pruned"
+    );
+}
+
+#[test]
+fn set_right_slot_top_right_after_bottom_up_combine_leaves_no_duplicate_panel() {
+    use crate::model::panel::RightSlotSpan;
+    use crate::model::panel::slot::SpanDirection;
+
+    let mut rig = ten_chart_rig();
+    let ctx = egui::Context::default();
+    let original_columns = rig.workspace.columns.clone();
+    let col4_top = original_columns[4].chart_ids()[0];
+    let col4_bot = original_columns[4].chart_ids()[1];
+
+    // Open News on bottom-right and combine UP (`PrevInColumn`) with top-right.
+    rig.workspace
+        .set_place_panel(col4_bot, PanelKind::News, None, &ctx);
+    let bot_slot = rig.workspace.columns[4].chart_ids()[1];
+    rig.workspace
+        .expand_place(bot_slot, SpanDirection::PrevInColumn, &ctx);
+    assert_eq!(
+        rig.workspace.right_slot_menu(),
+        Some(Some((PanelKind::News, RightSlotSpan::BothRight)))
+    );
+
+    // Switch via menu to TopRight -> News must be ONLY in row 0, and row 1 must be plain `col4_bot`!
+    rig.workspace
+        .set_right_slot(Some((PanelKind::News, RightSlotSpan::TopRight)), None, &ctx);
+    assert_eq!(rig.workspace.columns[4].chart_ids().len(), 2);
+    assert_eq!(
+        rig.workspace.right_slot_menu(),
+        Some(Some((PanelKind::News, RightSlotSpan::TopRight)))
+    );
+    assert_eq!(
+        rig.workspace.columns[4].chart_ids()[1],
+        col4_bot,
+        "bottom-right must be restored to its original chart with no duplicate News panel"
+    );
+    assert!(rig.workspace.slot_span_at(col4_bot).is_none());
+
+    // Restoring right-hand slots brings back both original charts and exact sizes.
+    rig.workspace.set_right_slot(None, None, &ctx);
+    assert_eq!(rig.workspace.columns, original_columns);
+    assert_eq!(rig.workspace.columns[4].chart_ids(), &[col4_top, col4_bot]);
+    assert!(rig.workspace.panels.slots.is_plain());
+}
+
+/// Offscreen visual verification gallery for generalized panel grid slots (News, Screener,
+/// Watchlist, combined cells, and restored ten-chart grid) in Dark and Light themes.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_panel_grid_slots() {
+    use crate::model::app_theme::AppTheme;
+    use crate::model::panel::RightSlotSpan;
+    use crate::model::panel::slot::SpanDirection;
+    use crate::ui::render_tests::Clicker;
+    use crate::ui::theme;
+
+    for (tag, mode) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        let mut rig = ten_chart_rig();
+        quiet(&mut rig);
+        let news_host = synthetic_news_host();
+        rig.workspace.set_news(&news_host);
+        let paper = Arc::new(Mutex::new(rig.paper));
+        let mut workspace = rig.workspace;
+
+        let mut screen = Clicker::new(egui::vec2(1600.0, 960.0));
+        theme::apply(&screen.context(), mode);
+        let ctx = screen.context();
+
+        let render = |screen: &mut Clicker, workspace: &mut ChartWorkspace, name: &str| {
+            let mut body = |ui: &mut egui::Ui| {
+                workspace.ui(ui, &paper);
+            };
+            for _ in 0..4 {
+                screen.frame(vec![], &mut body);
+            }
+            screen.save(name, &mut body);
+        };
+
+        // 1. News in top-right slot (1 cell).
+        workspace.set_right_slot(Some((PanelKind::News, RightSlotSpan::TopRight)), None, &ctx);
+        render(&mut screen, &mut workspace, &format!("{tag}-10grid-news-top-right"));
+
+        // 2. News across both right-hand slots (2 cells).
+        workspace.set_right_slot(Some((PanelKind::News, RightSlotSpan::BothRight)), None, &ctx);
+        render(&mut screen, &mut workspace, &format!("{tag}-10grid-news-both-right"));
+
+        // 3. Screener across both right-hand slots + combined middle chart column!
+        workspace.set_right_slot(
+            Some((PanelKind::Screener, RightSlotSpan::BothRight)),
+            None,
+            &ctx,
+        );
+        let mid_top = workspace.columns[2].chart_ids()[0];
+        workspace.expand_place(mid_top, SpanDirection::NextInColumn, &ctx);
+        render(
+            &mut screen,
+            &mut workspace,
+            &format!("{tag}-10grid-screener-and-combined"),
+        );
+
+        // 4. Restore everything -> exact original 10-chart grid and sizes.
+        let mid_slot = workspace.columns[2].chart_ids()[0];
+        workspace.restore_place(mid_slot, Some(&ctx));
+        workspace.set_right_slot(None, None, &ctx);
+        render(&mut screen, &mut workspace, &format!("{tag}-10grid-restored"));
+    }
+}

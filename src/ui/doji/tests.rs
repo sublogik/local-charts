@@ -241,6 +241,67 @@ fn a_missing_key_says_so_and_the_card_opens_settings() {
     assert!(asked.open_settings);
 }
 
+#[test]
+fn unconfigured_header_shows_not_configured_and_configured_shows_exact_model() {
+    use crate::service::llm::ProviderKind;
+    use crate::service::llm::prefs::AiPrefs;
+
+    let mut f = fixture();
+    let mut screen = Screen::new(SCREEN);
+
+    // 1. Unconfigured: never shows default "OpenAI · gpt-6.2-sol", shows "Not configured".
+    *f.problem.lock().unwrap() = Some(Problem::Key(ProviderKind::OpenAi));
+    let words = Screen::words(&settle(&mut screen, &mut f));
+    assert!(
+        words.iter().any(|w| w == "Not configured"),
+        "expected Not configured in {words:?}"
+    );
+    assert!(
+        !words
+            .iter()
+            .any(|w| w.contains("gpt-6.2-sol") || w.starts_with("OpenAI \u{00B7}")),
+        "must never show default OpenAI model when unconfigured: {words:?}"
+    );
+
+    // 2. Configured Anthropic with explicit model: shows exact provider & model.
+    let mut prefs = AiPrefs {
+        provider: ProviderKind::Anthropic,
+        ..AiPrefs::default()
+    };
+    prefs.set_model(ProviderKind::Anthropic, "claude-sonnet-4-5");
+    prefs.save(&f.store.lock().unwrap()).unwrap();
+    *f.problem.lock().unwrap() = None;
+    let words = Screen::words(&settle(&mut screen, &mut f));
+    assert!(
+        words
+            .iter()
+            .any(|w| w == "Anthropic \u{00B7} claude-sonnet-4-5"),
+        "expected exact configured model in {words:?}"
+    );
+
+    // 3. Configured local OpenAI-compatible endpoint: shows exact local model.
+    let mut local = AiPrefs {
+        provider: ProviderKind::Compatible,
+        compatible_base_url: "http://localhost:11434/v1".into(),
+        ..AiPrefs::default()
+    };
+    local.set_model(ProviderKind::Compatible, "llama3.2");
+    local.save(&f.store.lock().unwrap()).unwrap();
+    let words = Screen::words(&settle(&mut screen, &mut f));
+    assert!(
+        words
+            .iter()
+            .any(|w| w == "OpenAI-compatible \u{00B7} llama3.2"),
+        "expected exact local model in {words:?}"
+    );
+
+    // 4. Removing key while open reverts header cleanly to "Not configured" without panicking.
+    *f.problem.lock().unwrap() = Some(Problem::Server);
+    let words = Screen::words(&settle(&mut screen, &mut f));
+    assert!(words.iter().any(|w| w == "Not configured"), "{words:?}");
+    assert!(!words.iter().any(|w| w.contains("llama3.2")), "{words:?}");
+}
+
 /// The user switches the source in the middle of a long chat and the new one has no key: the card
 /// that says so is under the chat, in reach, not at the top of a scrolled-away transcript.
 #[test]

@@ -159,6 +159,8 @@ pub(super) struct Written<'a> {
     pub brand_mark: Option<Rect>,
     /// How far down the status line and the legend reach.
     pub readouts_bottom: f32,
+    /// Horizontal pixel span `[left, right]` of the newest visible candle on the plot.
+    pub latest_bar_span: Option<(f32, f32)>,
 }
 
 /// What the live chart adds to a frame, in the places it adds it.
@@ -1286,6 +1288,11 @@ impl ChartCard {
         }
 
         if main_visible {
+            let latest_bar_span = shown.len().checked_sub(1).map(|last| {
+                let cx = x_for(last);
+                let half = width_for(last) * 0.5;
+                (cx - half, cx + half)
+            });
             overlays.finish(
                 data,
                 layout,
@@ -1296,6 +1303,7 @@ impl ChartCard {
                     tables: &tables,
                     brand_mark: mark,
                     readouts_bottom: status_bottom,
+                    latest_bar_span,
                 },
             );
         }

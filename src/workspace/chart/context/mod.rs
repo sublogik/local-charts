@@ -595,7 +595,10 @@ impl ChartWorkspace {
             sessions: chart.sessions_offered(self.shared_timeframe),
             own_sessions: chart.own_sessions(self.shared_timeframe),
             dividends_requested: chart.adjustment.requested,
+            continuous_adjustment: chart.continuous_adjustment_offered(),
+            close_basis: chart.close_basis_offered(chart.timeframe_in(self.shared_timeframe)),
             canvas: appearance.canvas,
+            effective_position_display: chart.chart.effective_position_mode(),
             bar_countdown_eligible: chart::countdown::eligible(
                 chart.chart.effective_chart_type(chart.source),
                 chart.source,
@@ -678,6 +681,16 @@ impl ChartWorkspace {
                         .positions
                         .iter()
                         .map(|(position, _)| position.instrument.key.clone())
+                        .collect()
+                })
+                .unwrap_or_default(),
+            read_only_positions: chart
+                .map(|chart| {
+                    chart
+                        .chart
+                        .broker_positions()
+                        .iter()
+                        .map(|position| position.id.clone())
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -980,6 +993,10 @@ impl ChartWorkspace {
             }
             Command::ToggleObjectTree => {
                 self.context.tree_chart = toggled(self.context.tree_chart, chart_id);
+                if self.context.tree_chart.is_some() {
+                    self.reclaim_panels
+                        .push(crate::workspace::ReclaimPanel::ObjectTree);
+                }
             }
             Command::ToggleSessionStats => {
                 self.context.stats_chart = toggled(self.context.stats_chart, chart_id);
@@ -1035,6 +1052,13 @@ impl ChartWorkspace {
                 let on = !option.value(&self.charts[index].chart.appearance().canvas);
                 self.apply_preference(chart_id, MenuPreference::Axis(option, on), &[chart_id]);
             }
+            Command::SetPositionDisplay(mode) => {
+                self.apply_preference(
+                    chart_id,
+                    MenuPreference::PositionDisplay(Some(mode)),
+                    &[chart_id],
+                );
+            }
             Command::ToggleRatio => {
                 let chart = &mut self.charts[index];
                 chart.chart.toggle_price_bar_ratio(chart.scale_mode);
@@ -1058,6 +1082,12 @@ impl ChartWorkspace {
             Command::ChooseSessionCharts => self.open_session_targets(chart_id),
             Command::SetSession(session) => {
                 actions.extend(self.set_session(chart_id, session, ctx));
+            }
+            Command::SetContinuousAdjustment(adjustment) => {
+                self.set_continuous_adjustment(chart_id, adjustment, ctx);
+            }
+            Command::SetCloseBasis(basis) => {
+                self.set_close_basis(chart_id, basis, ctx);
             }
             Command::ToggleBarCountdown => {
                 let canvas = &mut self.charts[index].chart.appearance_mut().canvas;
@@ -1565,7 +1595,16 @@ impl ChartWorkspace {
             .then_some(id)
     }
 
-    pub(in crate::workspace) fn object_tree_open(&self) -> bool {
+    pub(crate) fn dock_object_tree(&mut self, chart_id: u64) {
+        if self.charts.iter().any(|c| c.id == chart_id && c.is_market()) {
+            self.context.tree_chart = Some(chart_id);
+        } else {
+            self.context.tree_chart = self.object_tree_target();
+        }
+        self.context.tree.forget_chart();
+    }
+
+    pub(crate) fn object_tree_open(&self) -> bool {
         self.context.tree_chart.is_some()
     }
 
@@ -1576,6 +1615,9 @@ impl ChartWorkspace {
             Some(_) => None,
             None => self.object_tree_target(),
         };
+        if self.context.tree_chart.is_some() {
+            self.reclaim_panels.push(crate::workspace::ReclaimPanel::ObjectTree);
+        }
         self.context.tree.forget_chart();
     }
 
@@ -1611,8 +1653,7 @@ impl ChartWorkspace {
             self.context.logs.chart = None;
         }
         let table = self.context.table_chart;
-        let inspecting = self
-            .data_window
+        let inspecting = (self.data_window || self.data_window_detached)
             .then(|| self.resolved_focused_id())
             .flatten();
         let replaying = self.replay.is_engaged();
@@ -1790,13 +1831,24 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn show_data_window(&mut self, ui: &mut egui::Ui) {
+        if self.show_data_window_body(ui) {
+            self.data_window = false;
+        }
+    }
+
+    /// Renders the Data window inside its detached native window. Returns `true` when closed or
+    /// when the workspace no longer has a focused market chart.
+    pub(crate) fn show_detached_data_window(&mut self, ui: &mut egui::Ui) -> bool {
+        self.show_data_window_body(ui)
+    }
+
+    fn show_data_window_body(&mut self, ui: &mut egui::Ui) -> bool {
         let Some(chart) = self
             .charts
             .iter()
             .find(|c| Some(c.id) == self.resolved_focused_id() && c.is_market())
         else {
-            self.data_window = false;
-            return;
+            return true;
         };
         let title = format!(
             "{} · {}",
@@ -1810,15 +1862,13 @@ impl ChartWorkspace {
             .and_then(|c| c.time)
             .map(|period| period.from);
         let feed = chart.chart.table_feed();
-        if table_view::data_window(
+        table_view::data_window(
             ui,
             &title,
             feed.as_deref(),
             chart.chart.price_format(),
             time,
-        ) {
-            self.data_window = false;
-        }
+        )
     }
 
     pub(in crate::workspace) fn show_table_panel(&mut self, ui: &mut egui::Ui) {
@@ -1886,8 +1936,34 @@ impl ChartWorkspace {
         let Some(chart_id) = self.context.tree_chart else {
             return;
         };
+        if self.show_tree_for_chart(ui, chart_id).0 {
+            self.context.tree_chart = None;
+        }
+    }
+
+    /// Renders the Object tree inside its detached native window. Follows the focused market chart
+    /// if it changed, and returns `(closed, interacted)`.
+    pub(crate) fn show_detached_tree_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        chart_id: &mut u64,
+    ) -> (bool, bool) {
+        if let Some(focused) = self.focused
+            && *chart_id != focused
+            && self
+                .charts
+                .iter()
+                .any(|chart| chart.id == focused && chart.is_market())
+        {
+            *chart_id = focused;
+            self.context.tree.forget_chart();
+        }
+        self.show_tree_for_chart(ui, *chart_id)
+    }
+
+    fn show_tree_for_chart(&mut self, ui: &mut egui::Ui, chart_id: u64) -> (bool, bool) {
         let Some(index) = self.chart_index(chart_id) else {
-            return;
+            return (true, false);
         };
         let chart = &self.charts[index];
         if ui.rect_contains_pointer(ui.max_rect()) {
@@ -1909,9 +1985,15 @@ impl ChartWorkspace {
                 .drawing_recency(chart_id, &mut self.context.tree.recent_edits);
         }
         let actions = tree_view::show(ui, &mut self.context.tree, &title, &rows, &every, &selected);
+        let interacted = !actions.is_empty();
+        let mut closed = false;
         for action in actions {
+            if matches!(action, TreeAction::Close) {
+                closed = true;
+            }
             self.apply_tree_action(ui.ctx(), chart_id, action);
         }
+        (closed, interacted)
     }
 
     /// What the user did in the Object Tree, through the paths the chart's own controls use.
@@ -2143,6 +2225,10 @@ impl ChartWorkspace {
             MenuPreference::Status(..) => (
                 tr!("Apply status line"),
                 tr!("Choose charts in this layout to use these status line settings."),
+            ),
+            MenuPreference::PositionDisplay(_) => (
+                tr!("Apply position display"),
+                tr!("Choose charts in this layout to use this position display mode."),
             ),
         };
         match targets.dialog(

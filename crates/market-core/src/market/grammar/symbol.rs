@@ -3,6 +3,7 @@
 use super::of;
 use crate::exchange::Market;
 use crate::market::bucket::{FoldPlan, Grid};
+use crate::market::futures::{CloseBasis, ContinuousAdjustment};
 use crate::market::session::SessionMode;
 use crate::{DataSource, Listing, Timeframe};
 
@@ -18,6 +19,10 @@ pub struct VenueSymbol {
     id: String,
     /// Which hours of its day are asked for.
     session: SessionMode,
+    /// How a continuous future handles contract rollovers.
+    continuous_adjustment: ContinuousAdjustment,
+    /// Which close price futures daily+ bars use when the provider supplies both.
+    close_basis: CloseBasis,
 }
 
 impl VenueSymbol {
@@ -26,6 +31,8 @@ impl VenueSymbol {
             source,
             id: of(source).id(text.trim()),
             session: SessionMode::Regular,
+            continuous_adjustment: ContinuousAdjustment::AsTraded,
+            close_basis: CloseBasis::LastTrade,
         }
     }
 
@@ -36,16 +43,44 @@ impl VenueSymbol {
         self
     }
 
+    /// The same continuous future under `adjustment` (ignored for other markets).
+    pub fn with_continuous_adjustment(mut self, adjustment: ContinuousAdjustment) -> Self {
+        self.continuous_adjustment = self.source.continuous_adjustment_shown(&self.id, adjustment);
+        self
+    }
+
+    /// The same future under `basis` on daily+ bars (ignored for markets without both closes).
+    pub fn with_close_basis(mut self, basis: CloseBasis) -> Self {
+        self.close_basis = if self.source.supports_settlement_close(&self.id) {
+            basis
+        } else {
+            CloseBasis::LastTrade
+        };
+        self
+    }
+
     /// What a series of `timeframe` is asked as: from a day up the regular session's candles,
     /// whatever hours the market was named with, except [`SessionMode::ExtendedDays`], which is said
-    /// of those candles only.
+    /// of those candles only. Futures daily close basis applies from a day up and drops to
+    /// [`CloseBasis::LastTrade`] on intraday timeframes.
     pub fn for_timeframe(mut self, timeframe: Timeframe) -> Self {
         self.session = self.source.session_shown(&self.id, timeframe, self.session);
+        self.close_basis = self
+            .source
+            .close_basis_shown(&self.id, timeframe, self.close_basis);
         self
     }
 
     pub fn session(&self) -> SessionMode {
         self.session
+    }
+
+    pub fn continuous_adjustment(&self) -> ContinuousAdjustment {
+        self.continuous_adjustment
+    }
+
+    pub fn close_basis(&self) -> CloseBasis {
+        self.close_basis
     }
 
     pub fn as_str(&self) -> &str {
