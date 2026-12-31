@@ -4,6 +4,18 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.2.0 (2026-12-31)
+
+### New
+
+- Industry Benchmarks & Dedicated Commodities panel spans 8 industries with keyless live sources, optional local API keys (MemoryIndex, FRED, EIA, Ornn), per-item and per-category hide/show, 7D–10Y multi-horizon evolution, inline sparklines, Table/Split/Graph views with normalized % overlays, 1- or 2-cell grid slots, and a separate Commodities tab in the Screener.
+- Order Chains panel groups Paper Trading and read-only Interactive Brokers rolls, spreads, and adjustments by underlying, tracking cumulative P&L, average trade price, mark, cost basis, and BTO/STO/BTC/STC history across grid cells, sidebars, and detached windows.
+- Four one-click Trading Desk starting layouts (Options Desk, Active Trading Desk, Futures & Macro Desk, and 10-slot Multi-Chart Focus) open from the grid menu and New tab with full Undo and Redo support.
+
+### Fixed
+
+- Include sidebar in the Snapshot menu now works for both Copy all charts and Copy window, and covers both docked and unpinned floating side panels such as the Economic Calendar.
+
 ## 2.1.0 (2026-12-31)
 
 ### New
