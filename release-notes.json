@@ -1,6 +1,236 @@
 {
   "versions": [
     {
+      "version": "2.1.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Option Chain panel across Yahoo, Alpaca and Interactive Brokers opens in any grid cell, combined slot, right sidebar, detached window or New tab, with a mirrored Calls/Strike/Puts table, Expected Move, Max Pain, OI bars, customizable columns, Pause, drag-to-chart routing, and a read-only multi-leg Strategy Builder with T+0 payoff curves.",
+            "de": "Das Optionsketten-Panel für Yahoo, Alpaca und Interactive Brokers lässt sich in jedem Rasterplatz, kombinierten Slot, der rechten Seitenleiste, einem eigenen Fenster oder über Neuer Tab öffnen — mit gespiegelter Calls/Strike/Puts-Tabelle, Expected Move, Max Pain, OI-Balken, anpassbaren Spalten, Pause, Ziehen in Charts und einem schreibgeschützten Multi-Leg-Strategy-Builder mit T+0-Auszahlungskurven.",
+            "es": "El panel de Cadena de opciones para Yahoo, Alpaca e Interactive Brokers se abre en cualquier celda de la cuadrícula, espacio combinado, barra lateral derecha, ventana independiente o Nueva pestaña, con tabla simétrica Calls/Strike/Puts, Movimiento esperado, Max Pain, barras de OI, columnas personalizables, Pausa, arrastre a gráficos y un Strategy Builder de solo lectura con curvas de pago T+0.",
+            "hi": "Yahoo, Alpaca और Interactive Brokers के लिए ऑप्शन चेन पैनल किसी भी ग्रिड स्लॉट, संयुक्त स्लॉट, दाएँ साइडबार, अलग विंडो या नए टैब में खुलता है; इसमें मिरर की गई Calls/Strike/Puts तालिका, Expected Move, Max Pain, OI बार, कस्टमाइज़ करने योग्य कॉलम, Pause, चार्ट पर ड्रैग रूटिंग और T+0 पेऑफ़ कर्व के साथ रीड-ओनली मल्टी-लेग Strategy Builder शामिल है।",
+            "pl": "Panel Łańcucha opcji dla Yahoo, Alpaca i Interactive Brokers otwiera się w dowolnej komórce siatki, połączonym slocie, na prawym pasku bocznym, w osobnym oknie lub w Nowej karcie — z lustrzaną tabelą Calls/Strike/Puts, Expected Move, Max Pain, paskami OI, konfigurowalnymi kolumnami, Pauzą, przeciąganiem na wykresy i trybem analizy Strategy Builder tylko do odczytu z krzywymi wypłaty T+0.",
+            "ru": "Панель цепочки опционов для Yahoo, Alpaca и Interactive Brokers открывается в любой ячейке сетки, объединённом слоте, правой боковой панели, отдельном окне или новой вкладке — с зеркальной таблицей Calls/Strike/Puts, ожидаемым движением, Max Pain, полосами OI, настраиваемыми столбцами, паузой, перетаскиванием на графики и многоногим Strategy Builder только для чтения с кривыми доходности T+0.",
+            "zh": "适用于 Yahoo、Alpaca 和 Interactive Brokers 的期权链面板可在任意网格槽位、合并槽位、右侧边栏、独立窗口或新建标签页中打开，内置对称 Calls/Strike/Puts 表格、预期波动、最大痛点、未平仓量条、自定义列、暂停、拖拽到图表以及带 T+0 收益曲线的只读多腿策略构建器。",
+            "zh-Hant": "適用於 Yahoo、Alpaca 與 Interactive Brokers 的選擇權鏈面板可在任意網格槽位、合併槽位、右側邊欄、獨立視窗或新分頁中開啟，內建對稱 Calls/Strike/Puts 表格、預期波動、最大痛點、未平倉量條、自訂欄位、暫停、拖曳至圖表以及附帶 T+0 損益曲線的唯讀多腳策略建構器。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "IBKR charts can refresh again when a long price history is requested.",
+            "de": "IBKR-Charts lassen sich auch bei sehr langen Kursverläufen wieder aktualisieren.",
+            "es": "Los gráficos de IBKR vuelven a actualizarse al solicitar un historial de precios muy largo.",
+            "hi": "अब लंबा मूल्य इतिहास माँगने पर भी IBKR चार्ट फिर से अपडेट होते हैं।",
+            "pl": "Wykresy IBKR znów się odświeżają przy pobieraniu długiej historii cen.",
+            "ru": "Графики IBKR снова обновляются при запросе истории цен за большой период.",
+            "zh": "请求较长时间的历史价格时，IBKR 图表现在可以正常刷新。",
+            "zh-Hant": "要求較長期間的歷史價格時，IBKR 圖表現在可以正常重新整理。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "News is now available as a grid panel, and any cell in a multi-chart grid can switch to News, Screener, Watchlist, Performance or back to a chart, or combine with adjacent vertical or horizontal slots (including top-right and both right-hand slots in a ten-chart grid), with full Undo/Redo, saved layouts, restart persistence and exact restoration of original charts and sizes.",
+            "de": "Nachrichten ist nun als Raster-Panel verfügbar, und jeder Platz in einem Mehrfach-Chart-Raster lässt sich zu Nachrichten, Screener, Watchlist, Performance oder zurück zu einem Chart wechseln sowie mit angrenzenden vertikalen oder horizontalen Plätzen zusammenführen (einschließlich oben rechts und beider rechten Plätze im Zehn-Chart-Raster), samt Rückgängig/Wiederholen, gespeicherten Layouts, Neustart und exakter Wiederherstellung der ursprünglichen Charts und Größen.",
+            "es": "Noticias ya está disponible como panel en la cuadrícula, y cualquier espacio de una cuadrícula múltiple puede cambiar a Noticias, Screener, Lista de seguimiento, Rendimiento o de vuelta a un gráfico, o combinarse con espacios adyacentes verticales u horizontales (incluidos el superior derecho y ambos derechos en la cuadrícula de diez gráficos), con Deshacer/Rehacer, diseños guardados, reinicio y restauración exacta de los gráficos y tamaños originales.",
+            "hi": "समाचार अब ग्रिड पैनल के रूप में उपलब्ध है, और मल्टी-चार्ट ग्रिड का कोई भी स्लॉट समाचार, स्क्रीनर, वॉचलिस्ट, प्रदर्शन या वापस चार्ट में बदल सकता है, या पास के ऊर्ध्वाधर या क्षैतिज स्लॉट के साथ जुड़ सकता है (दस-चार्ट ग्रिड में ऊपर-दाएँ और दोनों दाएँ स्लॉट सहित), पूर्ण अनडू/रीडू, सहेजे गए लेआउट, रीस्टार्ट और मूल चार्ट व आकार की सटीक बहाली के साथ।",
+            "pl": "Wiadomości są teraz dostępne jako panel w siatce, a każde miejsce w siatce wielu wykresów można przełączyć na Wiadomości, Screener, Listę obserwowanych, Wyniki lub z powrotem na wykres albo połączyć z sąsiednimi miejscami w pionie lub poziomie (w tym prawym górnym i oboma prawymi w siatce dziesięciu wykresów), z pełnym Cofnij/Ponów, zapisanymi układami, ponownym uruchomieniem i dokładnym przywracaniem oryginalnych wykresów oraz rozmiarów.",
+            "ru": "Новости теперь доступны как панель в сетке, а любую ячейку многографиковой сетки можно переключить на Новости, Скринер, Список наблюдения, Доходность или обратно на график, а также объединить с соседними вертикальными или горизонтальными ячейками (включая верхнюю правую и обе правые ячейки в сетке из десяти графиков), с поддержкой отмены и повтора, сохранённых макетов, перезапуска и точного восстановления исходных графиков и размеров.",
+            "zh": "新闻现已支持作为网格面板使用，多图网格中的任意位置均可切换为新闻、筛选器、自选列表、表现或切回图表，也可与相邻的纵向或横向位置合并（包括十图网格中的右上角或右侧两个位置），并完整支持撤销与重做、保存布局、重启恢复以及精确还原原有图表与尺寸。",
+            "zh-Hant": "新聞現已支援作為網格面板使用，多圖網格中的任意位置皆可切換為新聞、篩選器、自選清單、績效或切回圖表，也可與相鄰的縱向或橫向位置合併（包括十圖網格中的右上角或右側兩個位置），並完整支援復原與重做、儲存版面、重啟恢復以及精確還原原本的圖表與尺寸。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Positions on charts now support Compact, Marker only, and Hidden modes per chart, saved with the layout, with aligned stop, entry, and target labels, independent direction and P&L colors, hover/focus distance tooltips in percent and ticks, linked-grid active-chart defaults, and read-only IBKR position display.",
+            "de": "Positionen im Chart unterstützen nun pro Chart die Modi Kompakt, Nur Markierung und Ausgeblendet (im Layout gespeichert) mit ausgerichteten Stop-, Einstiegs- und Ziel-Labels, unabhängigen Richtungs- und GuV-Farben, Hover-/Fokus-Abstands-Tooltips in Prozent und Ticks, Standard-Fokusverhalten in verknüpften Gittern sowie schreibgeschützter IBKR-Positionsanzeige.",
+            "es": "Las posiciones en el gráfico admiten ahora los modos Compacto, Solo marcador y Oculto por gráfico (guardados con el diseño), con etiquetas alineadas de stop, entrada y objetivo, colores independientes para dirección y P&L, descripciones emergentes de distancia en porcentaje y ticks al pasar o enfocar, valores predeterminados por foco en cuadrículas vinculadas y visualización de solo lectura para posiciones de IBKR.",
+            "hi": "चार्ट पर पोजीशन अब प्रति चार्ट कॉम्पैक्ट, केवल मार्कर और छिपा हुआ मोड का समर्थन करती हैं, जो लेआउट के साथ सहेजे जाते हैं; इसमें संरेखित स्टॉप, एंट्री और टारगेट लेबल, स्वतंत्र दिशा और P&L रंग, हॉवर/फ़ोकस पर प्रतिशत और टिक्स में दूरी टूलटिप, लिंक्ड ग्रिड में सक्रिय चार्ट डिफ़ॉल्ट और केवल-पढ़ने योग्य IBKR पोजीशन प्रदर्शन शामिल हैं।",
+            "pl": "Pozycje na wykresie obsługują teraz tryby Kompaktowy, Tylko znacznik oraz Ukryty dla każdego wykresu (zapisywane w układzie), z wyrównanymi etykietami stop, wejścia i celu, niezależnymi kolorami kierunku oraz zysku/straty, podpowiedziami odległości w procentach i tikach po najechaniu lub fokusie, domyślnym trybem aktywnego wykresu w połączonej siatce oraz podglądem pozycji IBKR tylko do odczytu.",
+            "ru": "Позиции на графике теперь поддерживают режимы Компактный, Только маркер и Скрыто для каждого графика с сохранением в макете, выровненные метки стопа, входа и цели, независимые цвета направления и P&L, подсказки расстояния в процентах и тиках при наведении или фокусе, режим по умолчанию для активного графика в связанной сетке и отображение позиций IBKR только для чтения.",
+            "zh": "图表持仓现支持按图表设置紧凑、仅标记和隐藏三种模式并随布局保存，提供对齐的止损、入场和目标标签、独立的方向与盈亏配色、悬停/聚焦时的百分比与最小变动价位距离提示、联动网格默认活动图表显示以及只读 IBKR 持仓展示。",
+            "zh-Hant": "圖表部位現支援依圖表設定精簡、僅標記與隱藏三種模式並隨版面儲存，提供對齊的停損、進場與目標標籤、獨立的方向與損益配色、懸停／聚焦時的百分比與跳動點距離提示、連動網格預設作用中圖表顯示，以及唯讀 IBKR 部位檢視。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "New tab now opens a compact launcher with symbol search, saved layouts, and working shortcuts for Watchlists, Screener, News, Alerts, Economic calendar, Portfolio Tracker, Pine Studio, and Indicator templates, keeping Settings and Market Data available without requiring a provider choice first.",
+            "de": "Neuer Tab öffnet nun einen kompakten Launcher mit Symbolsuche, gespeicherten Layouts und aktiven Verknüpfungen für Watchlists, Stock-Screener, Nachrichten, Alarme, Wirtschaftskalender, Portfolio-Tracker, Pine Studio und Indikatorvorlagen, während Einstellungen und Marktdaten erreichbar bleiben, ohne zuerst einen Anbieter wählen zu müssen.",
+            "es": "Nueva pestaña ahora abre un lanzador compacto con búsqueda de símbolos, diseños guardados y accesos directos activos para Listas de seguimiento, Buscador de acciones, Noticias, Alertas, Calendario económico, Gestor de cartera, Pine Studio y Plantillas de indicadores, manteniendo Ajustes y Datos de mercado accesibles sin obligar a elegir primero un proveedor.",
+            "hi": "नया टैब अब एक कॉम्पैक्ट लॉन्चर खोलता है जिसमें सिंबल खोज, सहेजे गए लेआउट और वॉचलिस्ट, स्टॉक स्क्रीनर, समाचार, अलर्ट, आर्थिक कैलेंडर, पोर्टफोलियो ट्रैकर, Pine Studio और इंडिकेटर टेम्पलेट्स के कार्यशील शॉर्टकट शामिल हैं, तथा पहले प्रदाता चुनने की बाध्यता के बिना सेटिंग्स और मार्केट डेटा उपलब्ध रहते हैं।",
+            "pl": "Nowa karta otwiera teraz kompaktowy ekran startowy z wyszukiwarką symboli, zapisanymi układami i działającymi skrótami do List obserwowanych, Skanera akcji, Wiadomości, Alertów, Kalendarza ekonomicznego, Portfela, Pine Studio i Szablonów wskaźników, zachowując dostęp do Ustawień i Danych rynkowych bez wymuszania wyboru dostawcy na początek.",
+            "ru": "Новая вкладка теперь открывает компактный экран запуска с поиском символов, сохранёнными макетами и рабочими переходами к Спискам наблюдения, Скринеру акций, Новостям, Оповещениям, Экономическому календарю, Портфелю, Pine Studio и Шаблонам индикаторов, оставляя Настройки и Рыночные данные доступными без предварительного выбора провайдера.",
+            "zh": "新标签页现已升级为紧凑型启动页，提供代码搜索、已保存布局以及自选列表、股票筛选器、新闻、预警、财经日历、投资组合追踪、Pine Studio 和指标模板的可用快捷入口，同时保留设置和行情数据入口，无需先选择数据提供商。",
+            "zh-Hant": "新分頁現已改為精簡啟動頁，提供商品搜尋、已儲存版面，以及自選清單、股票篩選器、新聞、快訊、財經日曆、投資組合追蹤、Pine Studio 與指標範本的可用快捷入口，並保留設定與行情資料入口，無須先選擇資料供應商。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Opening Watchlist, Alerts, Economic calendar, or other side panels in a window now opens a visible tabbed window that stays open across tab switches, can be dragged into chart windows, and docks back into the sidebar in one click.",
+            "de": "Wenn Watchlist, Alarme, der Wirtschaftskalender oder andere Seitenleisten-Panels in einem Fenster geöffnet werden, öffnet sich nun ein sichtbares Tab-Fenster, das beim Tab-Wechsel geöffnet bleibt, sich in Chart-Fenster ziehen lässt und mit einem Klick wieder in der Seitenleiste andockt.",
+            "es": "Abrir Lista de seguimiento, Alertas, el Calendario económico u otros paneles laterales en una ventana ahora abre una ventana visible con pestañas que permanece abierta al cambiar de pestaña, se puede arrastrar a ventanas de gráficos y vuelve a acoplarse a la barra lateral en un clic.",
+            "hi": "वॉचलिस्ट, अलर्ट, आर्थिक कैलेंडर या अन्य साइड पैनल को विंडो में खोलने पर अब एक दृश्यमान टैब वाली विंडो खुलती है जो टैब बदलने पर खुली रहती है, चार्ट विंडो में खींची जा सकती है और एक क्लिक में वापस साइडबार में डॉक हो जाती है।",
+            "pl": "Otwieranie Listy obserwowanych, Alarmów, Kalendarza ekonomicznego i innych paneli bocznych w oknie otwiera teraz widoczne okno z kartami, które pozostaje otwarte po przełączeniu kart, można je przeciągnąć do okna wykresu i jednym kliknięciem zadokować z powrotem na pasku bocznym.",
+            "ru": "Открытие Списка наблюдения, Оповещений, Экономического календаря и других боковых панелей в окне теперь открывает видимое окно с вкладками, которое остаётся открытым при переключении вкладок, перетаскивается в окна графиков и закрепляется обратно на боковой панели одним нажатием.",
+            "zh": "在窗口中打开自选列表、提醒、财经日历或其他侧边面板时，现在会打开可见的标签页窗口，切换标签页时保持打开，可拖入图表窗口，并可一键重新停靠回侧边栏。",
+            "zh-Hant": "在視窗中開啟自選清單、提醒、財經日曆或其他側邊面板時，現在會開啟可見的分頁視窗，切換分頁時保持開啟，可拖曳至圖表視窗，並可一鍵重新停駐回側邊欄。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Continuous futures charts can switch between as-traded and back-adjusted series across contract rolls.",
+            "de": "Kontinuierliche Futures-Charts lassen sich zwischen gehandelten und rückwärts angepassten Kursreihen über Kontraktwechsel umschalten.",
+            "es": "Los gráficos de futuros continuos pueden alternar entre precios negociados y series ajustadas hacia atrás en los vencimientos.",
+            "hi": "कंटीन्यूअस फ्यूचर्स चार्ट अब कॉन्ट्रैक्ट रोलओवर के पार असली ट्रेड किए गए और बैक-एडजस्टेड भावों के बीच स्विच कर सकते हैं।",
+            "pl": "Wykresy kontraktów terminowych ciągłych mogą przełączać się między cenami transakcyjnymi a serią skorygowaną wstecz po rolowaniach.",
+            "ru": "На графиках непрерывных фьючерсов можно переключаться между фактическими ценами и рядом с обратной корректировкой по переходам контрактов.",
+            "zh": "连续期货图表支持在合约换月时切换原始成交价与向后复权序列。",
+            "zh-Hant": "連續期貨圖表可在合約換月時切換原始成交價與向後調整序列。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Clicking News on the right rail now opens and toggles the News sidebar in place on blank and chart tabs, highlights the icon while open, and moves the same feed and filters cleanly between sidebar, tabbed window, and one-click redock.",
+            "de": "Ein Klick auf Nachrichten in der rechten Leiste öffnet und schließt nun die Nachrichten-Seitenleiste direkt auf leeren und Chart-Tabs, hebt das Symbol im geöffneten Zustand hervor und übernimmt Feed und Filter nahtlos zwischen Seitenleiste, Tab-Fenster und Ein-Klick-Andocken.",
+            "es": "Hacer clic en Noticias en la barra derecha ahora abre y cierra la barra lateral de Noticias en el mismo lugar en pestañas vacías y de gráficos, resalta el icono mientras está abierta y conserva las mismas fuentes y filtros entre la barra lateral, la ventana con pestañas y el acoplamiento en un clic.",
+            "hi": "दाईं रेल पर समाचार क्लिक करने पर अब खाली और चार्ट टैब पर समाचार साइडबार वहीं खुलता और बंद होता है, खुला होने पर आइकन हाइलाइट होता है, और साइडबार, टैब वाली विंडो व एक-क्लिक रीडॉक के बीच वही फ़ीड और फ़िल्टर बने रहते हैं।",
+            "pl": "Kliknięcie Wiadomości na prawym pasku otwiera i zamyka teraz panel boczny Wiadomości w miejscu na pustych kartach i kartach wykresów, podświetla ikonę po otwarciu oraz płynnie zachowuje te same źródła i filtry między panelem bocznym, oknem z kartami i dokowaniem jednym kliknięciem.",
+            "ru": "Нажатие на Новости на правой панели теперь открывает и закрывает боковую панель Новостей прямо на пустой вкладке и вкладке графика, подсвечивает значок пока панель открыта и сохраняет выбранные источники и фильтры при переносе в окно с вкладками и возврате в боковую панель одним нажатием.",
+            "zh": "点击右侧栏的新闻按钮现在会在空白标签页和图表标签页原地打开和切换新闻侧边栏，打开时高亮图标，并在侧边栏、标签页窗口和一键重新停靠之间完整保留信息源与筛选条件。",
+            "zh-Hant": "點擊右側欄的新聞按鈕現在會在空白分頁與圖表分頁原地開啟並切換新聞側邊欄，開啟時高亮圖示，並在側邊欄、分頁視窗與一鍵重新停駐之間完整保留來源與篩選條件。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Clicking Screener on the right rail now opens, closes, and reclaims the Screener sidebar in place on blank and chart tabs, Open in a window opens a dedicated tabbed window with one-click Dock in sidebar, and Screener beside Templates keeps opening a Screener tab with your source chart and filters preserved.",
+            "de": "Ein Klick auf Screener in der rechten Leiste öffnet, schließt und holt die Screener-Seitenleiste nun direkt auf leeren und Chart-Tabs zurück, In Fenster öffnen startet ein eigenes Tab-Fenster mit Ein-Klick-Andocken und Screener neben Vorlagen öffnet weiterhin einen Screener-Tab samt Quellchart und Filtern.",
+            "es": "Hacer clic en Screener en la barra derecha ahora abre, cierra y recupera la barra lateral del Screener en el mismo lugar en pestañas vacías y de gráficos, Abrir en una ventana abre una ventana con pestañas con acoplamiento en un clic y Screener junto a Plantillas sigue abriendo una pestaña de Screener conservando el gráfico origen y los filtros.",
+            "hi": "दाईं रेल पर स्क्रीनर क्लिक करने पर अब खाली और चार्ट टैब पर स्क्रीनर साइडबार वहीं खुलता, बंद होता और वापस डॉक होता है, विंडो में खोलें एक समर्पित टैब वाली विंडो में एक-क्लिक साइडबार डॉक के साथ खुलता है, और टेम्पलेट्स के पास स्क्रीनर पहले की तरह स्रोत चार्ट और फ़िल्टर बनाए रखते हुए स्क्रीनर टैब खोलता है।",
+            "pl": "Kliknięcie Skanera na prawym pasku otwiera, zamyka i przywraca teraz panel boczny Skanera w miejscu na pustych kartach i kartach wykresów, Otwórz w oknie uruchamia dedykowane okno z kartami i dokowaniem jednym kliknięciem, a Skaner obok Szablonów nadal otwiera kartę Skanera z zachowaniem wykresu źródłowego i filtrów.",
+            "ru": "Нажатие на Скринер на правой панели теперь открывает, закрывает и возвращает боковую панель Скринера на пустых вкладках и вкладках графиков, Открыть в окне открывает отдельное окно с вкладками и возвратом в боковую панель одним нажатием, а Скринер рядом с Шаблонами по-прежнему открывает вкладку Скринера с сохранением исходного графика и фильтров.",
+            "zh": "点击右侧栏的筛选器现在会在空白标签页和图表标签页原地打开、关闭和收回筛选器侧边栏，在新窗口打开会启动独立标签页窗口并支持一键停靠回侧边栏，模板旁的筛选器继续打开筛选器标签页并保留源图表和筛选条件。",
+            "zh-Hant": "點擊右側欄的篩選器現在會在空白分頁與圖表分頁原地開啟、關閉與收回篩選器側邊欄，在新視窗開啟會啟動獨立分頁視窗並支援一鍵停駐回側邊欄，範本旁的篩選器繼續開啟篩選器分頁並保留來源圖表與篩選條件。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Clicking a U.S. CPI, PPI, Employment, or JOLTS release in the Economic Calendar now opens a BLS component breakdown with MoM and YoY changes and 12-month sparklines.",
+            "de": "Ein Klick auf eine US-Veröffentlichung zu CPI, PPI, Arbeitsmarkt oder JOLTS im Wirtschaftskalender öffnet jetzt eine BLS-Aufschlüsselung mit Monats- und Jahresveränderungen sowie 12-Monats-Sparklines.",
+            "es": "Al pulsar una publicación estadounidense de CPI, PPI, empleo o JOLTS en el calendario económico, ahora se abre un desglose del BLS con variaciones mensuales e interanuales y minigráficos de 12 meses.",
+            "hi": "आर्थिक कैलेंडर में अमेरिका के CPI, PPI, रोज़गार या JOLTS रिलीज़ पर क्लिक करने से अब मासिक और वार्षिक बदलावों तथा 12-महीने के स्पार्कलाइन के साथ BLS घटक विवरण खुलता है।",
+            "pl": "Kliknięcie amerykańskiej publikacji CPI, PPI, zatrudnienia lub JOLTS w kalendarzu ekonomicznym otwiera teraz szczegółowy podział BLS ze zmianami m/m i r/r oraz 12-miesięcznymi wykresami iskrowymi.",
+            "ru": "Нажатие на публикацию США по CPI, PPI, занятости или JOLTS в экономическом календаре теперь открывает разбивку по компонентам BLS с изменениями м/м и г/г и 12-месячными спарклайнами.",
+            "zh": "在经济日历中点击美国 CPI、PPI、就业或 JOLTS 数据发布项，现在可打开 BLS 分项明细，查看环比、同比变化与 12 个月迷你走势图。",
+            "zh-Hant": "在經濟日曆中點擊美國 CPI、PPI、就業或 JOLTS 資料發布項目，現在可開啟 BLS 分項明細，檢視月增率、年增率變化與 12 個月迷你走勢圖。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Futures charts with both daily close types let you choose between official settlement and last-trade closes for bars and indicators.",
+            "de": "Futures-Charts mit beiden Schlusskursarten erlauben die Wahl zwischen offiziellem Settlement und letztem Handelskurs für Balken und Indikatoren.",
+            "es": "Los gráficos de futuros con ambos cierres diarios permiten elegir entre liquidación oficial y último precio negociado para barras e indicadores.",
+            "hi": "दोनों दैनिक क्लोज़ उपलब्ध होने पर फ्यूचर्स चार्ट में बार और इंडिकेटर के लिए आधिकारिक सेटलमेंट या अंतिम ट्रेड क्लोज़ चुन सकते हैं।",
+            "pl": "Wykresy kontraktów terminowych z oboma rodzajami zamknięć dziennych pozwalają wybrać oficjalne rozliczenie lub cenę ostatniej transakcji dla świec i wskaźników.",
+            "ru": "На графиках фьючерсов с обоими типами дневного закрытия можно выбрать официальную расчётную цену или цену последней сделки для баров и индикаторов.",
+            "zh": "在同时提供两种日线收盘价的期货图表上，可为 K 线和指标选择官方结算价或最后成交价。",
+            "zh-Hant": "在同時提供兩種日線收盤價的期貨圖表上，可為 K 線與指標選擇官方結算價或最後成交價。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Cached and reconnecting futures charts no longer tick live bar countdowns or trigger alerts until fresh market data arrives.",
+            "de": "Zwischengespeicherte und sich neu verbindende Futures-Charts zeigen keinen Live-Balken-Countdown mehr an und lösen keine Alarme aus, bis aktuelle Marktdaten eintreffen.",
+            "es": "Los gráficos de futuros en caché o en reconexión ya no muestran la cuenta atrás en vivo ni disparan alertas hasta que llegan datos de mercado actualizados.",
+            "hi": "कैश्ड और रीकनेक्ट हो रहे फ्यूचर्स चार्ट अब ताज़ा मार्केट डेटा आने तक लाइव बार काउंटडाउन नहीं चलाते और न ही अलर्ट ट्रिगर करते हैं।",
+            "pl": "Zapisane w pamięci podręcznej i ponownie łączące się wykresy kontraktów terminowych nie odliczają już czasu do zamknięcia świecy na żywo ani nie wyzwalają alertów, dopóki nie nadejdą świeże dane rynkowe.",
+            "ru": "Кэшированные и переподключающиеся графики фьючерсов больше не показывают живой обратный отсчёт бара и не вызывают срабатывание алертов до поступления свежих рыночных данных.",
+            "zh": "缓存中或正在重新连接的期货图表在收到最新行情数据前，不再显示实时 K 线倒计时或触发警报。",
+            "zh-Hant": "快取中或正在重新連線的期貨圖表在收到最新行情資料前，不再顯示即時 K 線倒數計時或觸發警示。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Settings now opens as an in-window overlay over the window you opened it from, with a close button, Esc dismissal, and backdrop click.",
+            "de": "Die Einstellungen öffnen sich jetzt als Overlay direkt im Fenster, aus dem sie geöffnet wurden, mit Schließen-Schaltfläche, Esc-Taste und Klick auf den Hintergrund.",
+            "es": "Ajustes ahora se abre como una superposición dentro de la ventana desde la que se abrió, con botón de cierre, cierre con Esc y clic en el fondo.",
+            "hi": "सेटिंग्स अब उसी विंडो के भीतर ओवरले के रूप में खुलती हैं जहाँ से आपने उन्हें खोला है, जिसमें क्लोज़ बटन, Esc से बंद करने और बैकड्रॉप क्लिक की सुविधा है।",
+            "pl": "Ustawienia otwierają się teraz jako nakładka wewnątrz okna, z którego zostały uruchomione, z przyciskiem zamykania, zamykaniem klawiszem Esc i kliknięciem w tło.",
+            "ru": "Настройки теперь открываются как оверлей внутри того окна, из которого они были вызваны, с кнопкой закрытия, закрытием по Esc и нажатию на фон.",
+            "zh": "设置现改为在打开它的窗口内以浮层形式显示，支持关闭按钮、按 Esc 关闭和点击背景关闭。",
+            "zh-Hant": "設定現改為在開啟它的視窗內以浮層形式顯示，支援關閉按鈕、按 Esc 關閉與點擊背景關閉。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Economic Calendar now fills missing forecast and prior figures from a keyless fallback feed and refreshes rated releases every minute after publication even when forecast and prior were blank.",
+            "de": "Der Wirtschaftskalender ergänzt fehlende Prognose- und Vorwerte jetzt über einen kostenlosen Fallback-Feed und aktualisiert wichtige Veröffentlichungen nach dem Termin minütlich, auch wenn Prognose und Vorwert leer waren.",
+            "es": "El calendario económico ahora completa las cifras faltantes de previsión y dato anterior desde una fuente alternativa sin clave y actualiza los informes relevantes cada minuto tras su publicación incluso si esos campos estaban vacíos.",
+            "hi": "आर्थिक कैलेंडर अब गायब पूर्वानुमान और पिछले आंकड़ों को बिना कुंजी वाले फ़ॉलबैक फ़ीड से भरता है और प्रकाशन के बाद महत्वपूर्ण रिलीज़ को हर मिनट रीफ़्रेश करता है, भले ही पूर्वानुमान और पिछला मान खाली रहा हो।",
+            "pl": "Kalendarz ekonomiczny uzupełnia teraz brakujące prognozy i poprzednie odczyty z bezkluczowego źródła zapasowego oraz odświeża istotne publikacje co minutę po ogłoszeniu, nawet gdy prognoza i poprzedni odczyt były puste.",
+            "ru": "Экономический календарь теперь дополняет отсутствующие прогнозные и предыдущие значения из резервного источника без ключа и обновляет важные публикации каждую минуту после выхода, даже если эти поля были пустыми.",
+            "zh": "经济日历现会通过免密钥备用源补全缺失的预期值与前值，并在重要数据发布后每分钟刷新一次，即使发布前预期值和前值为空。",
+            "zh-Hant": "經濟日曆現會透過免金鑰備用來源補齊缺失的預期值與前值，並在重要數據發布後每分鐘重新整理一次，即使發布前預期值與前值為空。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Multi-chart workspaces start up, switch layouts, and redraw faster by removing redundant per-frame copies and skipping inactive market streams.",
+            "de": "Arbeitsbereiche mit mehreren Charts starten, wechseln Layouts und zeichnen schneller neu, indem überflüssige Kopien pro Frame entfallen und inaktive Marktdatenströme übersprungen werden.",
+            "es": "Los espacios de trabajo con varios gráficos arrancan, cambian de diseño y se redibujan más rápido al eliminar copias innecesarias en cada fotograma y omitir flujos de mercado inactivos.",
+            "hi": "कई चार्ट वाले वर्कस्पेस अब हर फ़्रेम की अनावश्यक कॉपी हटाकर और निष्क्रिय मार्केट स्ट्रीम छोड़कर ज़्यादा तेज़ी से खुलते हैं, लेआउट बदलते हैं और रीड्रॉ करते हैं।",
+            "pl": "Obszary robocze z wieloma wykresami uruchamiają się, przełączają układy i odświeżają szybciej dzięki usunięciu zbędnych kopii w każdej klatce oraz pomijaniu nieaktywnych strumieni rynkowych.",
+            "ru": "Рабочие пространства с несколькими графиками быстрее запускаются, переключают макеты и перерисовываются за счёт удаления лишнего копирования в каждом кадре и пропуска неактивных рыночных потоков.",
+            "zh": "通过消除每帧多余复制并跳过未激活的市场数据流，多图表工作区的启动、布局切换与重绘速度均有所提升。",
+            "zh-Hant": "透過消除每影格多餘複製並略過未啟用的市場資料串流，多圖表工作區的啟動、版面切換與重繪速度皆有所提升。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "IBKR account and Doji controls now stay hidden in the toolbar and right rail until you configure Interactive Brokers or an AI provider in Settings.",
+            "de": "Die Schaltflächen für IBKR-Konto und Doji bleiben in der Symbolleiste und rechten Leiste jetzt ausgeblendet, bis Interactive Brokers oder ein KI-Anbieter in den Einstellungen eingerichtet wird.",
+            "es": "Los controles de cuenta de IBKR y de Doji permanecen ocultos en la barra de herramientas y la barra lateral derecha hasta configurar Interactive Brokers o un proveedor de IA en Ajustes.",
+            "hi": "IBKR खाता और Doji नियंत्रण अब टूलबार और दाएँ रेल में तब तक छिपे रहते हैं जब तक आप सेटिंग्स में Interactive Brokers या कोई AI प्रदाता कॉन्फ़िगर नहीं करते।",
+            "pl": "Ikony konta IBKR oraz Doji pozostają teraz ukryte na pasku narzędzi i prawym pasku bocznym, dopóki nie skonfigurujesz Interactive Brokers lub dostawcy AI w Ustawieniach.",
+            "ru": "Кнопки счёта IBKR и Doji теперь скрыты на панели инструментов и правой боковой панели, пока в Настройках не настроены Interactive Brokers или провайдер ИИ.",
+            "zh": "IBKR 账户与 Doji 控件现在会在工具栏和右侧栏中保持隐藏，直到您在设置中配置 Interactive Brokers 或 AI 提供商。",
+            "zh-Hant": "IBKR 帳戶與 Doji 控制項現在會在工具列與右側欄中保持隱藏，直到您在設定中設定 Interactive Brokers 或 AI 供應商。"
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0",
       "date": "2026-12-30",
       "changes": [

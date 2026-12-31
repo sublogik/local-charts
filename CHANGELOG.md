@@ -4,6 +4,30 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.1.0 (2026-12-31)
+
+### New
+
+- Option Chain panel across Yahoo, Alpaca and Interactive Brokers opens in any grid cell, combined slot, right sidebar, detached window or New tab, with a mirrored Calls/Strike/Puts table, Expected Move, Max Pain, OI bars, customizable columns, Pause, drag-to-chart routing, and a read-only multi-leg Strategy Builder with T+0 payoff curves.
+- News is now available as a grid panel, and any cell in a multi-chart grid can switch to News, Screener, Watchlist, Performance or back to a chart, or combine with adjacent vertical or horizontal slots (including top-right and both right-hand slots in a ten-chart grid), with full Undo/Redo, saved layouts, restart persistence and exact restoration of original charts and sizes.
+- Positions on charts now support Compact, Marker only, and Hidden modes per chart, saved with the layout, with aligned stop, entry, and target labels, independent direction and P&L colors, hover/focus distance tooltips in percent and ticks, linked-grid active-chart defaults, and read-only IBKR position display.
+- New tab now opens a compact launcher with symbol search, saved layouts, and working shortcuts for Watchlists, Screener, News, Alerts, Economic calendar, Portfolio Tracker, Pine Studio, and Indicator templates, keeping Settings and Market Data available without requiring a provider choice first.
+- Continuous futures charts can switch between as-traded and back-adjusted series across contract rolls.
+- Clicking a U.S. CPI, PPI, Employment, or JOLTS release in the Economic Calendar now opens a BLS component breakdown with MoM and YoY changes and 12-month sparklines.
+- Futures charts with both daily close types let you choose between official settlement and last-trade closes for bars and indicators.
+- Settings now opens as an in-window overlay over the window you opened it from, with a close button, Esc dismissal, and backdrop click.
+
+### Fixed
+
+- IBKR charts can refresh again when a long price history is requested.
+- Opening Watchlist, Alerts, Economic calendar, or other side panels in a window now opens a visible tabbed window that stays open across tab switches, can be dragged into chart windows, and docks back into the sidebar in one click.
+- Clicking News on the right rail now opens and toggles the News sidebar in place on blank and chart tabs, highlights the icon while open, and moves the same feed and filters cleanly between sidebar, tabbed window, and one-click redock.
+- Clicking Screener on the right rail now opens, closes, and reclaims the Screener sidebar in place on blank and chart tabs, Open in a window opens a dedicated tabbed window with one-click Dock in sidebar, and Screener beside Templates keeps opening a Screener tab with your source chart and filters preserved.
+- Cached and reconnecting futures charts no longer tick live bar countdowns or trigger alerts until fresh market data arrives.
+- Economic Calendar now fills missing forecast and prior figures from a keyless fallback feed and refreshes rated releases every minute after publication even when forecast and prior were blank.
+- Multi-chart workspaces start up, switch layouts, and redraw faster by removing redundant per-frame copies and skipping inactive market streams.
+- IBKR account and Doji controls now stay hidden in the toolbar and right rail until you configure Interactive Brokers or an AI provider in Settings.
+
 ## 2.0.0 (2026-12-30)
 
 ### New
