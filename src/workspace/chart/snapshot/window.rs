@@ -17,6 +17,7 @@ enum Area {
     Window,
     WithoutSidebar,
     Sidebar,
+    GridWithSidebar,
 }
 
 /// Capture boundaries are measured again on the clean frame, after all docked panels have drawn.
@@ -24,6 +25,7 @@ enum Area {
 #[derive(Clone, Copy)]
 struct Crop {
     viewport: egui::Rect,
+    grid: Option<egui::Rect>,
     sidebar: Option<egui::Rect>,
     scale: f32,
 }
@@ -40,6 +42,31 @@ impl Crop {
         }
         if area == Area::Window || (area == Area::WithoutSidebar && self.sidebar.is_none()) {
             return Some(Arc::unwrap_or_clone(image));
+        }
+        if area == Area::GridWithSidebar {
+            let grid = self
+                .grid
+                .map(|r| r.intersect(self.viewport))
+                .filter(egui::Rect::is_positive);
+            let side = self
+                .sidebar
+                .map(|r| r.intersect(self.viewport))
+                .filter(egui::Rect::is_positive);
+            let target = match (grid, side) {
+                (Some(g), Some(s)) => g.union(s),
+                (Some(g), None) => g,
+                (None, Some(s)) => s,
+                (None, None) => return None,
+            };
+            let start = (target.min - self.viewport.min) * self.scale;
+            let end = (target.max - self.viewport.min) * self.scale;
+            let x = start.x.ceil() as usize;
+            let y = start.y.ceil() as usize;
+            let size = [
+                (end.x.floor() as usize).min(w).checked_sub(x)?,
+                (end.y.floor() as usize).min(h).checked_sub(y)?,
+            ];
+            return valid_pixels(size[0], size[1]).then(|| image.region_by_pixels([x, y], size));
         }
         let side = self.sidebar?.intersect(self.viewport);
         let start = (side.min - self.viewport.min) * self.scale;
@@ -70,11 +97,30 @@ fn valid_pixels(width: usize, height: usize) -> bool {
 }
 
 impl ChartWorkspace {
-    pub(in crate::workspace) fn remember_sidebar(&mut self, before: egui::Rect, after: egui::Rect) {
-        // Right panels can stack. The outer edge of the grid, not a stored watchlist width,
-        // separates all of them from the charts, including resized or collapsed sections.
-        let side = egui::Rect::from_min_max(egui::pos2(after.right(), before.top()), before.max);
-        self.snapshot.sidebar = side.is_positive().then_some(side);
+    pub(in crate::workspace) fn remember_grid(&mut self, rect: egui::Rect) {
+        self.snapshot.grid = rect.is_positive().then_some(rect);
+    }
+
+    pub(in crate::workspace) fn remember_sidebar(
+        &mut self,
+        before: egui::Rect,
+        after: egui::Rect,
+        overlay: Option<egui::Rect>,
+    ) {
+        // Right panels can stack docked or float as an unpinned overlay (e.g. Economic Calendar).
+        // The union of both keeps `Copy sidebar only` and `Copy window` (Include sidebar OFF)
+        // accurate regardless of whether a panel is pinned or floating over the chart.
+        let docked = egui::Rect::from_min_max(egui::pos2(after.right(), before.top()), before.max);
+        let docked = docked.is_positive().then_some(docked);
+        let overlay = overlay
+            .map(|rect| rect.intersect(before))
+            .filter(egui::Rect::is_positive);
+        self.snapshot.sidebar = match (docked, overlay) {
+            (Some(d), Some(o)) => Some(d.union(o)),
+            (Some(d), None) => Some(d),
+            (None, Some(o)) => Some(o),
+            (None, None) => None,
+        };
     }
 
     pub(in crate::workspace) fn include_snapshot_sidebar(&self) -> bool {
@@ -92,6 +138,21 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn copy_window(&mut self, ctx: &Context, sidebar_only: bool) {
+        let area = if sidebar_only {
+            Area::Sidebar
+        } else if self.include_snapshot_sidebar() {
+            Area::Window
+        } else {
+            Area::WithoutSidebar
+        };
+        self.start_viewport_copy(ctx, area);
+    }
+
+    pub(in crate::workspace) fn copy_grid_with_sidebar(&mut self, ctx: &Context) {
+        self.start_viewport_copy(ctx, Area::GridWithSidebar);
+    }
+
+    fn start_viewport_copy(&mut self, ctx: &Context, area: Area) {
         if self.snapshot_busy() {
             self.say(tr!("A snapshot is already being made."), true);
             return;
@@ -99,13 +160,7 @@ impl ChartWorkspace {
         self.context.notice = None;
         self.snapshot.window = Some(WindowCopy {
             viewport: ctx.viewport_id(),
-            area: if sidebar_only {
-                Area::Sidebar
-            } else if self.include_snapshot_sidebar() {
-                Area::Window
-            } else {
-                Area::WithoutSidebar
-            },
+            area,
             crop: None,
             frame: ctx.cumulative_frame_nr(),
             started: Instant::now(),
@@ -114,14 +169,42 @@ impl ChartWorkspace {
         ctx.request_repaint();
     }
 
+    /// Whether any visible grid slot currently displays `PanelKind::OrderChains`.
+    fn has_visible_order_chains(&self) -> bool {
+        use crate::model::panel::{PanelKind, slot::Content};
+        self.columns
+            .iter()
+            .flat_map(|col| col.chart_ids())
+            .any(|&place| {
+                matches!(
+                    self.panels.slots.shown_at(place),
+                    Content::Panel(panel) if panel.kind == PanelKind::OrderChains
+                )
+            })
+    }
+
     /// Unlike a chart export, a viewport already contains every open panel. Respect the
     /// trading privacy switch even if a position appeared after opening the camera menu.
     fn window_has_trading_data(&self, area: Area) -> bool {
+        // Fail closed on store lock contention: if privacy mode cannot be confirmed ON, treat
+        // Order Chains panels as unmasked trading data so private figures never leak.
+        let masked = self
+            .store
+            .try_lock()
+            .is_ok_and(|db| db.privacy_mode())
+            || self
+                .ibkr
+                .as_ref()
+                .is_some_and(|host| host.view().choices.hides_amounts);
+        let unmasked_side_chains = !masked && self.order_chains_panel.is_some();
+        let unmasked_grid_chains = !masked && self.has_visible_order_chains();
         if area == Area::Sidebar {
-            return self.trade.is_sheet_open();
+            return self.trade.is_sheet_open() || unmasked_side_chains;
         }
         self.trade.is_panel_open()
-            || (area == Area::Window && self.trade.is_sheet_open())
+            || (matches!(area, Area::Window | Area::GridWithSidebar)
+                && (self.trade.is_sheet_open() || unmasked_side_chains))
+            || unmasked_grid_chains
             || self.charts.iter().any(|chart| {
                 let card = &chart.chart;
                 !chart.is_market()
@@ -151,10 +234,10 @@ impl ChartWorkspace {
                     if let Some(cropped) = copy.crop.and_then(|crop| crop.apply(copy.area, image)) {
                         ctx.copy_image(cropped);
                         self.say(
-                            if copy.area == Area::Sidebar {
-                                tr!("Sidebar copied")
-                            } else {
-                                tr!("Window copied")
+                            match copy.area {
+                                Area::Sidebar => tr!("Sidebar copied"),
+                                Area::GridWithSidebar => tr!("Charts and sidebar copied"),
+                                Area::Window | Area::WithoutSidebar => tr!("Window copied"),
                             },
                             false,
                         );
@@ -198,6 +281,7 @@ impl ChartWorkspace {
             }
             copy.crop = Some(Crop {
                 viewport: ctx.viewport_rect(),
+                grid: self.snapshot.grid,
                 sidebar: self.snapshot.sidebar,
                 scale: ctx.pixels_per_point(),
             });
@@ -241,6 +325,7 @@ mod tests {
         let image = Arc::new(image);
         let crop = Crop {
             viewport: Rect::from_min_size(pos2(11.0, 3.0), vec2(5.0, 3.0)),
+            grid: None,
             sidebar: Some(Rect::from_min_max(pos2(13.75, 4.0), pos2(16.0, 6.0))),
             scale: 2.0,
         };
@@ -359,7 +444,7 @@ mod tests {
                         .exact_size(100.0)
                         .show(ui, |_| {});
                     let after = ui.available_rect_before_wrap();
-                    desk.remember_sidebar(before, after);
+                    desk.remember_sidebar(before, after, None);
                     assert!(desk.snapshot.sidebar.is_some());
                     if let Some(only) = start {
                         desk.copy_window(&ctx, only);
@@ -399,5 +484,295 @@ mod tests {
         frame(&mut desk, None, false);
         assert!(take(frame(&mut desk, None, true)).is_none());
         assert!(!desk.snapshot_busy());
+    }
+
+    #[test]
+    fn docked_and_overlay_economic_calendar_are_both_tracked_for_sidebar_and_window_copies() {
+        use crate::host::snapshot::SnapshotHost;
+        use crate::ui::render_tests::Clicker;
+
+        let mut desk = empty_workspace(1);
+        desk.calendar = Some(crate::host::calendar::CalendarHost::default());
+        let db = Arc::new(std::sync::Mutex::new(
+            crate::store::Store::open_in_memory().unwrap(),
+        ));
+        desk.snapshots = Some(SnapshotHost::load(db));
+        desk.toggle_calendar();
+        assert!(desk.calendar_panel.is_some());
+
+        let bounds = Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 600.0));
+        let mut clicker = Clicker::new(bounds.size());
+
+        let draw_calendar = |desk: &mut ChartWorkspace, ui: &mut egui::Ui| {
+            let before = ui.available_rect_before_wrap();
+            crate::ui::watchlist::frame::reset_overlay_rect(ui.ctx());
+            desk.show_calendar_panel(ui);
+            let after = ui.available_rect_before_wrap();
+            desk.remember_sidebar(
+                before,
+                after,
+                crate::ui::watchlist::frame::overlay_rect(ui.ctx()),
+            );
+        };
+
+        // 1. Docked Economic Calendar: shrinks available rect and populates snapshot.sidebar.
+        for _ in 0..3 {
+            clicker.frame(vec![], &mut |ui| draw_calendar(&mut desk, ui));
+        }
+        let docked_side = desk
+            .snapshot
+            .sidebar
+            .expect("docked calendar must populate sidebar rect");
+        assert!(
+            docked_side.width() >= 300.0 && docked_side.width() < bounds.width(),
+            "unexpected docked calendar width: {docked_side:?}"
+        );
+
+        let full_img = Arc::new(ColorImage::filled([900, 600], Color32::WHITE));
+        let docked_crop = Crop {
+            viewport: bounds,
+            grid: Some(Rect::from_min_max(
+                pos2(44.0, 44.0),
+                pos2(docked_side.left(), bounds.bottom()),
+            )),
+            sidebar: Some(docked_side),
+            scale: 1.0,
+        };
+        let side_only = docked_crop.apply(Area::Sidebar, full_img.clone()).unwrap();
+        assert!(side_only.width().abs_diff(docked_side.width().round() as usize) <= 2);
+        let win_with = docked_crop.apply(Area::Window, full_img.clone()).unwrap();
+        assert_eq!(win_with.width(), 900);
+        let win_without = docked_crop
+            .apply(Area::WithoutSidebar, full_img.clone())
+            .unwrap();
+        assert!(
+            win_without
+                .width()
+                .abs_diff((900.0 - docked_side.width()).round() as usize)
+                <= 2
+        );
+
+        // 2. Unpin Economic Calendar into Place::Overlay ("Show over chart").
+        clicker.click("Show over chart", &mut |ui| draw_calendar(&mut desk, ui));
+        for _ in 0..2 {
+            clicker.frame(vec![], &mut |ui| draw_calendar(&mut desk, ui));
+        }
+        let overlay_rect = crate::ui::watchlist::frame::overlay_rect(&clicker.context())
+            .expect("overlay calendar must record its painted overlay rect");
+        let overlay_side = desk
+            .snapshot
+            .sidebar
+            .expect("overlay calendar must still populate snapshot.sidebar");
+        assert_eq!(overlay_side, overlay_rect);
+        assert!(
+            overlay_side.width() >= 300.0 && overlay_side.width() < bounds.width(),
+            "unexpected overlay calendar width: {overlay_side:?}"
+        );
+
+        let overlay_crop = Crop {
+            viewport: bounds,
+            grid: Some(Rect::from_min_max(pos2(44.0, 44.0), bounds.max)),
+            sidebar: Some(overlay_side),
+            scale: 1.0,
+        };
+        let ov_side_only = overlay_crop
+            .apply(Area::Sidebar, full_img.clone())
+            .expect("Copy sidebar only must succeed for overlay panel");
+        assert!(
+            ov_side_only
+                .width()
+                .abs_diff(overlay_side.width().round() as usize)
+                <= 2
+        );
+        let ov_without = overlay_crop
+            .apply(Area::WithoutSidebar, full_img.clone())
+            .expect("Copy window (Include sidebar OFF) must crop out overlay panel");
+        assert!(
+            ov_without
+                .width()
+                .abs_diff((900.0 - overlay_side.width()).round() as usize)
+                <= 2
+        );
+        let ov_with = overlay_crop
+            .apply(Area::Window, full_img)
+            .expect("Copy window (Include sidebar ON) includes overlay panel");
+        assert_eq!(ov_with.width(), 900);
+    }
+
+    #[test]
+    fn copy_all_charts_respects_include_sidebar_for_docked_and_overlay_economic_calendar() {
+        use crate::host::snapshot::SnapshotHost;
+        use crate::ui::render_tests::Clicker;
+
+        let mut desk = empty_workspace(1);
+        desk.calendar = Some(crate::host::calendar::CalendarHost::default());
+        let db = Arc::new(std::sync::Mutex::new(
+            crate::store::Store::open_in_memory().unwrap(),
+        ));
+        desk.snapshots = Some(SnapshotHost::load(db));
+        desk.toggle_calendar();
+
+        let bounds = Rect::from_min_size(egui::Pos2::ZERO, vec2(960.0, 620.0));
+        let mut clicker = Clicker::new(bounds.size());
+        let toolbar_h = 44.0;
+        let left_rail_w = 44.0;
+        let right_rail_w = 42.0;
+
+        let draw_frame = |desk: &mut ChartWorkspace, ui: &mut egui::Ui| {
+            // Simulate top toolbar, left drawing rail, right quick-access rail, sidebar, and grid.
+            egui::Panel::top("test_toolbar")
+                .exact_size(toolbar_h)
+                .show(ui, |_| {});
+            egui::Panel::left("test_left_rail")
+                .exact_size(left_rail_w)
+                .show(ui, |_| {});
+            egui::Panel::right("test_right_rail")
+                .exact_size(right_rail_w)
+                .show(ui, |_| {});
+
+            let before = ui.available_rect_before_wrap();
+            crate::ui::watchlist::frame::reset_overlay_rect(ui.ctx());
+            desk.show_calendar_panel(ui);
+            let after = ui.available_rect_before_wrap();
+            desk.remember_sidebar(
+                before,
+                after,
+                crate::ui::watchlist::frame::overlay_rect(ui.ctx()),
+            );
+            let grid_resp = egui::CentralPanel::default().show(ui, |_| {});
+            desk.remember_grid(grid_resp.response.rect);
+        };
+
+        // 1. Docked Economic Calendar + Include sidebar ON:
+        //    Copy all charts queues Area::GridWithSidebar and crops to grid U sidebar
+        //    (excludes top toolbar, left rail, and right quick-access rail).
+        desk.set_snapshot_sidebar(true);
+        for _ in 0..3 {
+            clicker.frame(vec![], &mut |ui| draw_frame(&mut desk, ui));
+        }
+        let grid_rect = desk.snapshot.grid.expect("grid rect recorded");
+        let side_rect = desk.snapshot.sidebar.expect("docked calendar rect recorded");
+        assert!((grid_rect.left() - left_rail_w).abs() <= 2.0);
+        assert!((grid_rect.top() - toolbar_h).abs() <= 2.0);
+        assert!((side_rect.right() - (bounds.width() - right_rail_w)).abs() <= 2.0);
+
+        desk.copy_chart_layout(&clicker.context());
+        let queued = desk
+            .snapshot
+            .window
+            .take()
+            .expect("Copy all charts with Include sidebar ON must queue GridWithSidebar");
+        assert_eq!(queued.area, Area::GridWithSidebar);
+
+        let full_img = Arc::new(ColorImage::filled([960, 620], Color32::WHITE));
+        let docked_crop = Crop {
+            viewport: bounds,
+            grid: Some(grid_rect),
+            sidebar: Some(side_rect),
+            scale: 1.0,
+        };
+        let cropped = docked_crop
+            .apply(Area::GridWithSidebar, full_img.clone())
+            .expect("docked GridWithSidebar crop succeeds");
+        let expected_w = (bounds.width() - left_rail_w - right_rail_w).round() as usize;
+        let expected_h = (bounds.height() - toolbar_h).round() as usize;
+        assert!(
+            cropped.width().abs_diff(expected_w) <= 2,
+            "expected grid+sidebar width ~{expected_w}, got {}",
+            cropped.width()
+        );
+        assert!(
+            cropped.height().abs_diff(expected_h) <= 2,
+            "expected grid+sidebar height ~{expected_h}, got {}",
+            cropped.height()
+        );
+
+        // 2. Unpinned/overlay Economic Calendar + Include sidebar ON:
+        //    Copy all charts ALSO queues Area::GridWithSidebar and includes the overlay panel.
+        clicker.click("Show over chart", &mut |ui| draw_frame(&mut desk, ui));
+        for _ in 0..2 {
+            clicker.frame(vec![], &mut |ui| draw_frame(&mut desk, ui));
+        }
+        let ov_grid = desk.snapshot.grid.expect("overlay grid rect");
+        let ov_side = desk.snapshot.sidebar.expect("overlay calendar rect");
+        desk.copy_chart_layout(&clicker.context());
+        let queued_ov = desk
+            .snapshot
+            .window
+            .take()
+            .expect("Copy all charts with overlay sidebar + Include sidebar ON must queue GridWithSidebar");
+        assert_eq!(queued_ov.area, Area::GridWithSidebar);
+
+        let ov_crop = Crop {
+            viewport: bounds,
+            grid: Some(ov_grid),
+            sidebar: Some(ov_side),
+            scale: 1.0,
+        };
+        let ov_img = ov_crop
+            .apply(Area::GridWithSidebar, full_img)
+            .expect("overlay GridWithSidebar crop succeeds");
+        assert!(ov_img.width().abs_diff(expected_w) <= 2);
+        assert!(ov_img.height().abs_diff(expected_h) <= 2);
+
+        // 3. Include sidebar OFF: Copy all charts does NOT queue a window capture (uses chart renderer).
+        desk.set_snapshot_sidebar(false);
+        desk.copy_chart_layout(&clicker.context());
+        assert!(
+            desk.snapshot.window.is_none(),
+            "Include sidebar OFF must use chart-only layout path, not window capture"
+        );
+
+        // 4. Include sidebar ON but no sidebar open: does NOT queue a window capture.
+        desk.set_snapshot_sidebar(true);
+        desk.calendar_panel = None;
+        for _ in 0..2 {
+            clicker.frame(vec![], &mut |ui| draw_frame(&mut desk, ui));
+        }
+        assert!(desk.snapshot.sidebar.is_none());
+        desk.copy_chart_layout(&clicker.context());
+        assert!(
+            desk.snapshot.window.is_none(),
+            "No open sidebar must use chart-only layout path cleanly"
+        );
+    }
+
+    #[test]
+    fn order_chains_respects_trading_privacy_for_snapshots() {
+        use crate::model::panel::PanelKind;
+        use crate::store::portfolio::PRIVACY_KEY;
+
+        let ctx = Context::default();
+        let mut desk = empty_workspace(1);
+
+        // Open Order Chains in the right sidebar with privacy mode OFF.
+        desk.toggle_order_chains();
+        assert!(desk.window_has_trading_data(Area::Sidebar));
+        assert!(desk.window_has_trading_data(Area::Window));
+        assert!(desk.window_has_trading_data(Area::GridWithSidebar));
+        assert!(!desk.window_has_trading_data(Area::WithoutSidebar));
+
+        // Turning privacy mode ON masks all Order Chains figures so snapshots are allowed.
+        desk.store
+            .lock()
+            .unwrap()
+            .set_setting(PRIVACY_KEY, &true)
+            .unwrap();
+        assert!(!desk.window_has_trading_data(Area::Sidebar));
+        assert!(!desk.window_has_trading_data(Area::Window));
+        assert!(!desk.window_has_trading_data(Area::GridWithSidebar));
+
+        // Close sidebar, open Order Chains in a grid slot, turn privacy mode back OFF.
+        desk.toggle_order_chains();
+        desk.store
+            .lock()
+            .unwrap()
+            .set_setting(PRIVACY_KEY, &false)
+            .unwrap();
+        desk.change_slots(crate::workspace::panel::SlotChange::Add(PanelKind::OrderChains), &ctx);
+        assert!(!desk.window_has_trading_data(Area::Sidebar));
+        assert!(desk.window_has_trading_data(Area::Window));
+        assert!(desk.window_has_trading_data(Area::WithoutSidebar));
+        assert!(desk.window_has_trading_data(Area::GridWithSidebar));
     }
 }

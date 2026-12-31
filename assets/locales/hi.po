@@ -36729,3 +36729,363 @@ msgstr "मध्य"
 msgctxt "option chain column"
 msgid "Spread"
 msgstr "स्प्रेड"
+
+msgid "10-slot grid · Combined right panel"
+msgstr "10-स्लॉट ग्रिड · संयुक्त दायाँ पैनल"
+
+msgid "180d"
+msgstr "180 दिन"
+
+msgid "2×2 linked charts · Screener · News"
+msgstr "2×2 लिंक्ड चार्ट · स्क्रीनर · समाचार"
+
+msgid "30d"
+msgstr "30 दिन"
+
+msgid "4 macro charts · Economic calendar"
+msgstr "4 मैक्रो चार्ट · आर्थिक कैलेंडर"
+
+msgid "60d"
+msgstr "60 दिन"
+
+msgid "Active Trading Desk"
+msgstr "एक्टिव ट्रेडिंग डेस्क"
+
+msgid "Adjust your status, timeframe, or symbol filters to see other order chains."
+msgstr "अन्य ऑर्डर चेन देखने के लिए स्थिति, समयावधि या प्रतीक फ़िल्टर बदलें।"
+
+msgid "Avg Price"
+msgstr "औसत मूल्य"
+
+msgid "Chart · Option chain · Order chains"
+msgstr "चार्ट · ऑप्शन चेन · ऑर्डर चेन्स"
+
+msgid "Collar"
+msgstr "कॉलर"
+
+msgid "Desk layouts"
+msgstr "डेस्क लेआउट"
+
+msgid "Diagonal"
+msgstr "डायगोनल"
+
+msgid "Fees {value}"
+msgstr "शुल्क {value}"
+
+msgid "Filter symbol…"
+msgstr "प्रतीक फ़िल्टर करें…"
+
+msgid "Filter to linked symbol {symbol}"
+msgstr "लिंक्ड प्रतीक {symbol} के लिए फ़िल्टर करें"
+
+msgid "Futures & Macro Desk"
+msgstr "फ़्यूचर्स और मैक्रो डेस्क"
+
+msgid "Gain"
+msgstr "लाभ"
+
+msgid "Iron Butterfly"
+msgstr "आयरन बटरफ़्लाई"
+
+msgid "Iron Condor"
+msgstr "आयरन कोंडोर"
+
+msgid "Long Call"
+msgstr "लॉन्ग कॉल"
+
+msgid "Long Future"
+msgstr "लॉन्ग फ़्यूचर"
+
+msgid "Long Put"
+msgstr "लॉन्ग पुट"
+
+msgid "Long Stock"
+msgstr "लॉन्ग स्टॉक"
+
+msgid "Loss"
+msgstr "हानि"
+
+msgid "Multi-Chart Focus"
+msgstr "मल्टी-चार्ट फ़ोकस"
+
+msgid "No matching chains"
+msgstr "कोई मिलती-जुलती चेन नहीं"
+
+msgid "No order chains yet"
+msgstr "अभी कोई ऑर्डर चेन नहीं"
+
+msgid "Open Order chains in grid"
+msgstr "ग्रिड में ऑर्डर चेन्स खोलें"
+
+msgid "Open positions"
+msgstr "खुली पोजीशन"
+
+msgid "Options Desk"
+msgstr "ऑप्शंस डेस्क"
+
+msgid "Order chains"
+msgstr "ऑर्डर चेन्स"
+
+msgid "Realized {value}"
+msgstr "वास्तविक {value}"
+
+msgid "Reset filters"
+msgstr "फ़िल्टर रीसेट करें"
+
+msgid "Roll & order history"
+msgstr "रोल और ऑर्डर इतिहास"
+
+msgid "Short Call"
+msgstr "शॉर्ट कॉल"
+
+msgid "Short Future"
+msgstr "शॉर्ट फ़्यूचर"
+
+msgid "Short Put"
+msgstr "शॉर्ट पुट"
+
+msgid "Short Stock"
+msgstr "शॉर्ट स्टॉक"
+
+msgid "Show {symbol} on chart"
+msgstr "चार्ट पर {symbol} दिखाएँ"
+
+msgid "Showing chains for linked symbol {symbol}. Click to show all."
+msgstr "लिंक्ड प्रतीक {symbol} की चेन दिखाई जा रही हैं। सभी देखने के लिए क्लिक करें।"
+
+msgid "Stock + Calls"
+msgstr "स्टॉक + कॉल्स"
+
+msgid "Stock + Puts"
+msgstr "स्टॉक + पुट्स"
+
+msgid "Trades from Paper Trading and connected read-only IBKR accounts group here automatically by underlying and roll lineage."
+msgstr "पेपर ट्रेडिंग और कनेक्टेड रीड-ओनली IBKR खातों के ट्रेड यहाँ अंडरलाइंग और रोल श्रृंखला के अनुसार स्वतः समूहित हो जाते हैं।"
+
+msgid "Underlying"
+msgstr "अंडरलाइंग"
+
+msgid "Unrealized {value}"
+msgstr "अवास्तविक {value}"
+
+msgid "{open} open · {closed} closed"
+msgstr "{open} खुली · {closed} बंद"
+
+msgid "{count} chain"
+msgid_plural "{count} chains"
+msgstr[0] "{count} चेन"
+msgstr[1] "{count} चेन"
+
+msgid "{count} roll"
+msgid_plural "{count} rolls"
+msgstr[0] "{count} रोल"
+msgstr[1] "{count} रोल"
+
+msgid "Applies to Copy all charts and Copy window. Includes docked and floating side panels."
+msgstr "सभी चार्ट कॉपी करें और विंडो कॉपी करें पर लागू होता है। डॉक किए गए और फ़्लोटिंग साइड पैनल शामिल करता है।"
+
+msgid "Charts and sidebar copied"
+msgstr "चार्ट और साइडबार कॉपी किए गए"
+
+msgid "Copies all charts with all visible side panels."
+msgstr "सभी दृश्यमान साइड पैनल के साथ सभी चार्ट कॉपी करता है।"
+
+msgid "API keys"
+msgstr "API कुंजियाँ"
+
+msgid "Agriculture"
+msgstr "कृषि"
+
+msgid "Agriculture & Forestry"
+msgstr "कृषि और वानिकी"
+
+msgid "All commodities"
+msgstr "सभी कमोडिटीज़"
+
+msgid "All industries"
+msgstr "सभी उद्योग"
+
+msgid "All series and categories are visible. Right-click any row or click its eye icon to hide it."
+msgstr "सभी शृंखलाएँ और श्रेणियाँ दृश्यमान हैं। किसी पंक्ति को छिपाने के लिए उस पर राइट-क्लिक करें या आँख आइकन पर क्लिक करें।"
+
+msgid "Benchmarks"
+msgstr "बेंचमार्क"
+
+msgid "Commodities"
+msgstr "कमोडिटीज़"
+
+msgid "Compare %"
+msgstr "तुलना %"
+
+msgid "Compare on graph (%)"
+msgstr "ग्राफ़ पर तुलना करें (%)"
+
+msgid "Configure key"
+msgstr "कुंजी सेट करें"
+
+msgid "Configured"
+msgstr "सेट है"
+
+msgid "Could not load series"
+msgstr "शृंखला लोड नहीं हो सकी"
+
+msgid "Crypto & On-Chain"
+msgstr "क्रिप्टो और ऑन-चेन"
+
+msgid "Dairy"
+msgstr "डेयरी"
+
+msgid "Energy & Power"
+msgstr "ऊर्जा और बिजली"
+
+msgid "Enter new key to replace…"
+msgstr "बदलने के लिए नई कुंजी दर्ज करें…"
+
+msgid "Filter series…"
+msgstr "शृंखलाएँ फ़िल्टर करें…"
+
+msgid "Food & Staples"
+msgstr "खाद्य और आवश्यक वस्तुएँ"
+
+msgid "Forestry"
+msgstr "वानिकी"
+
+msgid "Free U.S. Energy Information Administration key for weekly crude and gas storage."
+msgstr "साप्ताहिक क्रूड और गैस भंडारण के लिए मुफ़्त U.S. EIA कुंजी।"
+
+msgid "Grains & Oilseeds"
+msgstr "अनाज और तिलहन"
+
+msgid "Graph"
+msgstr "ग्राफ़"
+
+msgid "HBM3E, DDR5, NAND and enterprise SSD spot memory benchmarks."
+msgstr "HBM3E, DDR5, NAND और एंटरप्राइज़ SSD स्पॉट मेमोरी बेंचमार्क।"
+
+msgid "Hidden ({count})"
+msgstr "छिपे हुए ({count})"
+
+msgid "Hidden categories"
+msgstr "छिपी श्रेणियाँ"
+
+msgid "Hidden series (click to restore)"
+msgstr "छिपी शृंखलाएँ (पुनर्स्थापित करने के लिए क्लिक करें)"
+
+msgid "Hide category"
+msgstr "श्रेणी छिपाएँ"
+
+msgid "Hide series"
+msgstr "शृंखला छिपाएँ"
+
+msgid "Industrial Metals"
+msgstr "औद्योगिक धातुएँ"
+
+msgid "Industries (click to hide or show an entire industry)"
+msgstr "उद्योग (पूरे उद्योग को छिपाने या दिखाने के लिए क्लिक करें)"
+
+msgid "Key optional"
+msgstr "कुंजी वैकल्पिक"
+
+msgid "Keys ({count})"
+msgstr "कुंजियाँ ({count})"
+
+msgid "Livestock"
+msgstr "पशुधन"
+
+msgid "Loading historical series…"
+msgstr "ऐतिहासिक शृंखला लोड हो रही है…"
+
+msgid "Macro"
+msgstr "मैक्रो"
+
+msgid "Macro & Rates"
+msgstr "मैक्रो और दरें"
+
+msgid "Manage items"
+msgstr "आइटम प्रबंधित करें"
+
+msgid "Manage visible items & categories"
+msgstr "दृश्यमान आइटम और श्रेणियाँ प्रबंधित करें"
+
+msgid "Metals & Mining"
+msgstr "धातु और खनन"
+
+msgid "No benchmarks match your current filter."
+msgstr "वर्तमान फ़िल्टर से कोई बेंचमार्क मेल नहीं खाता।"
+
+msgid "No historical data available yet."
+msgstr "अभी तक कोई ऐतिहासिक डेटा उपलब्ध नहीं है।"
+
+msgid "Normalized %:"
+msgstr "सामान्यीकृत %:"
+
+msgid "Official St. Louis Fed API for ICE BofA credit spreads, Case-Shiller and LME metals."
+msgstr "ICE BofA क्रेडिट स्प्रेड, Case-Shiller और LME धातुओं के लिए आधिकारिक St. Louis Fed API।"
+
+msgid "Open Benchmarks in grid"
+msgstr "ग्रिड में बेंचमार्क खोलें"
+
+msgid "Optional API key required"
+msgstr "वैकल्पिक API कुंजी आवश्यक है"
+
+msgid "Optional key for full historical transacted GPU compute pricing."
+msgstr "पूर्ण ऐतिहासिक GPU कंप्यूट मूल्य निर्धारण के लिए वैकल्पिक कुंजी।"
+
+msgid "Optional local API keys"
+msgstr "वैकल्पिक स्थानीय API कुंजियाँ"
+
+msgid "Paste local API key…"
+msgstr "स्थानीय API कुंजी पेस्ट करें…"
+
+msgid "Precious Metals"
+msgstr "कीमती धातुएँ"
+
+msgid "Refresh benchmarks"
+msgstr "बेंचमार्क रीफ़्रेश करें"
+
+msgid "Remove from overlay"
+msgstr "ओवरले से हटाएँ"
+
+msgid "Removed local key."
+msgstr "स्थानीय कुंजी हटाई गई।"
+
+msgid "Restore all"
+msgstr "सभी पुनर्स्थापित करें"
+
+msgid "Saved locally."
+msgstr "स्थानीय रूप से सहेजा गया।"
+
+msgid "Select a series to view its historical chart."
+msgstr "ऐतिहासिक चार्ट देखने के लिए कोई शृंखला चुनें।"
+
+msgid "Semiconductors & AI"
+msgstr "सेमीकंडक्टर और AI"
+
+msgid "Semis & AI"
+msgstr "चिप्स और AI"
+
+msgid "Series"
+msgstr "शृंखला"
+
+msgid "Shipping"
+msgstr "शिपिंग"
+
+msgid "Shipping & Freight"
+msgstr "शिपिंग और माल ढुलाई"
+
+msgid "Softs"
+msgstr "सॉफ़्ट्स"
+
+msgid "Spreads & Ratios"
+msgstr "स्प्रेड और अनुपात"
+
+msgid "Stored strictly locally in your OS credential store, never synced, and sent only to each provider's own endpoint."
+msgstr "केवल आपके OS क्रेडेंशियल स्टोर में स्थानीय रूप से सहेजा जाता है, कभी सिंक नहीं होता और केवल संबंधित प्रदाता के एंडपॉइंट पर भेजा जाता है।"
+
+msgid "View in graph"
+msgstr "ग्राफ़ में देखें"
+
+msgid "Updating {count} series…"
+msgid_plural "Updating {count} series…"
+msgstr[0] "{count} शृंखला अपडेट हो रही है…"
+msgstr[1] "{count} शृंखलाएँ अपडेट हो रही हैं…"

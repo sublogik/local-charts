@@ -6,6 +6,7 @@
 //! no chart. The tab keeps every chart itself; a slot names the charts stacked in it by id.
 
 mod change;
+mod desk;
 mod draw;
 mod home;
 mod link;
@@ -383,6 +384,8 @@ impl ChartWorkspace {
     }
 }
 
+#[cfg(test)]
+mod benchmarks_tests;
 #[cfg(test)]
 mod options_tests;
 #[cfg(test)]

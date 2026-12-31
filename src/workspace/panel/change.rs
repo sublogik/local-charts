@@ -9,6 +9,7 @@ use super::{ChartWorkspace, Parcel};
 use crate::clock::now_ms;
 use crate::host::news::Saved as SavedNews;
 use crate::i18n::tr;
+use crate::model::panel::desk::DeskPreset;
 use crate::model::panel::slot::{Arrangement, Content, Slot, SlotLink, SpanDirection};
 use crate::model::panel::{Panel, PanelKind, RightSlotSpan};
 use crate::model::watchlist::new_id;
@@ -69,6 +70,8 @@ pub(in crate::workspace) enum SlotChange {
         span: RightSlotSpan,
         news_saved: Option<SavedNews>,
     },
+    /// Apply one of the 4 curated Trading Desk starting layouts with lossless Undo/Redo.
+    ApplyDesk(DeskPreset),
 }
 
 /// A change that waits for an answer.
@@ -104,6 +107,7 @@ impl ChartWorkspace {
         let keeps = match change {
             SlotChange::Link { link, .. } => link.is_as_tab(),
             SlotChange::Receive { plain, .. } => *plain,
+            SlotChange::ApplyDesk(DeskPreset::FuturesMacro) => true,
             _ => false,
         };
         self.layout.is_charts_only() && self.panels.slots.is_plain() && !keeps
@@ -177,6 +181,10 @@ impl ChartWorkspace {
                 news_saved,
             } => {
                 self.apply_set_right_slot(kind, span, news_saved, ctx);
+                return;
+            }
+            SlotChange::ApplyDesk(preset) => {
+                self.apply_desk_preset_now(preset, ctx);
                 return;
             }
         }

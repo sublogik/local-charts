@@ -20,6 +20,8 @@ pub(crate) enum Tool {
     Screener,
     Calendar,
     OptionChain,
+    OrderChains,
+    Benchmarks,
     Portfolio,
     Account(Page),
     News,
@@ -40,11 +42,13 @@ impl Tool {
     /// it emits a launch, carrying the page the person chose.
     pub(crate) const ACCOUNT: Self = Account(Page::Positions);
 
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 21] = [
         Watchlist,
         Alerts,
         News,
         OptionChain,
+        OrderChains,
+        Benchmarks,
         Tree,
         Data,
         Assistant,
@@ -72,6 +76,8 @@ impl Tool {
             Screener => tr!("Stock screener"),
             Calendar => tr!("Economic calendar"),
             OptionChain => tr!("Option chain"),
+            OrderChains => tr!("Order chains"),
+            Benchmarks => tr!("Benchmarks"),
             Portfolio => tr!("Portfolio Tracker"),
             Account(_) => tr!("IBKR account"),
             News => tr!("News"),
@@ -96,6 +102,8 @@ impl Tool {
             Screener => Icon::Screener,
             Calendar => Icon::Calendar,
             OptionChain => Icon::ChainLinked,
+            OrderChains => Icon::Repeat,
+            Benchmarks => Icon::BarChart,
             Portfolio => Icon::Briefcase,
             Account(_) => Icon::IbkrMark,
             News => Icon::News,
@@ -120,6 +128,8 @@ impl Tool {
             Screener => "screener",
             Calendar => "calendar",
             OptionChain => "option_chain",
+            OrderChains => "order_chains",
+            Benchmarks => "benchmarks",
             Portfolio => "portfolio",
             Account(_) => "account",
             News => "news",
@@ -137,7 +147,15 @@ impl Tool {
     fn top(self) -> bool {
         matches!(
             self,
-            Watchlist | Alerts | News | OptionChain | Tree | Data | Calendar
+            Watchlist
+                | Alerts
+                | News
+                | OptionChain
+                | OrderChains
+                | Benchmarks
+                | Tree
+                | Data
+                | Calendar
         )
     }
 
@@ -174,6 +192,8 @@ impl Default for Preferences {
                 Alerts,
                 News,
                 OptionChain,
+                OrderChains,
+                Benchmarks,
                 Tree,
                 Data,
                 Calendar,
@@ -353,7 +373,9 @@ fn menu(
         let limit =
             (ui.ctx().content_rect().height() - 72. - controls.len() as f32 * kit::MENU_ROW_HEIGHT)
                 .max(62.);
+        let height = (tools.len() as f32 * kit::MENU_ROW_HEIGHT).min(limit);
         egui::ScrollArea::vertical()
+            .min_scrolled_height(height)
             .max_height(limit)
             .auto_shrink([false, true])
             .show(ui, |ui| {

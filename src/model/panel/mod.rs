@@ -3,7 +3,10 @@
 //! Pure: which kinds there are, how slots hold and stack them ([`slot`]), how layouts that use them
 //! are written ([`record`]) and what a hidden one keeps ([`sleep`]). See `docs/panels.md`.
 
+pub mod benchmarks;
+pub mod desk;
 pub mod options;
+pub mod order_chains;
 pub mod record;
 pub mod sleep;
 pub mod slot;
@@ -33,6 +36,7 @@ pub enum PanelKind {
     Balances,
     OrderTicket,
     OptionChain,
+    OrderChains,
     BookTrader,
     Depth,
     TimeAndSales,
@@ -41,6 +45,7 @@ pub enum PanelKind {
     Performance,
     Watchlist,
     Screener,
+    Benchmarks,
     /// A kind a newer version made: kept as it is, and shown as not supported here.
     Unknown(String),
 }
@@ -54,6 +59,8 @@ impl PanelKind {
         Self::Performance,
         Self::News,
         Self::OptionChain,
+        Self::OrderChains,
+        Self::Benchmarks,
     ];
 
     pub fn key(&self) -> &str {
@@ -64,6 +71,7 @@ impl PanelKind {
             Self::Balances => "balances",
             Self::OrderTicket => "order_ticket",
             Self::OptionChain => "option_chain",
+            Self::OrderChains => "order_chains",
             Self::BookTrader => "book_trader",
             Self::Depth => "depth",
             Self::TimeAndSales => "time_and_sales",
@@ -72,6 +80,7 @@ impl PanelKind {
             Self::Performance => "performance",
             Self::Watchlist => "watchlist",
             Self::Screener => "screener",
+            Self::Benchmarks => "benchmarks",
             Self::Unknown(key) => key,
         }
     }
@@ -84,7 +93,11 @@ impl PanelKind {
     pub fn has_market(&self) -> bool {
         matches!(
             self,
-            Self::Watchlist | Self::Screener | Self::News | Self::OptionChain
+            Self::Watchlist
+                | Self::Screener
+                | Self::News
+                | Self::OptionChain
+                | Self::OrderChains
         )
     }
 
@@ -95,6 +108,8 @@ impl PanelKind {
             Self::Performance => tr!("Performance"),
             Self::News => tr!("News"),
             Self::OptionChain => tr!("Option chain"),
+            Self::OrderChains => tr!("Order chains"),
+            Self::Benchmarks => tr!("Benchmarks"),
             _ => tr!("Unsupported panel"),
         }
     }
@@ -109,6 +124,7 @@ impl From<String> for PanelKind {
             "balances" => Self::Balances,
             "order_ticket" => Self::OrderTicket,
             "option_chain" => Self::OptionChain,
+            "order_chains" => Self::OrderChains,
             "book_trader" => Self::BookTrader,
             "depth" => Self::Depth,
             "time_and_sales" => Self::TimeAndSales,
@@ -117,6 +133,7 @@ impl From<String> for PanelKind {
             "performance" => Self::Performance,
             "watchlist" => Self::Watchlist,
             "screener" => Self::Screener,
+            "benchmarks" => Self::Benchmarks,
             _ => Self::Unknown(key),
         }
     }

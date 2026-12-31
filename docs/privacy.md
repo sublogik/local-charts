@@ -86,7 +86,7 @@ When you leave the app, it makes no new connections. A sync upload that has alre
 
 **It keeps on the phone**
 
-- Favorites, up to 25 recent symbols, chart settings and saved layouts
+- Favorites, saved layouts, chart settings, and up to 25 recent symbols
 - recent candles for about 64 charts, so they open faster
 - the encrypted pairing file and a cache of encrypted sync files, if you paired
 - your computer's addresses and this phone's key for it, and the Tailscale keys if you signed in, encrypted with an Android Keystore key. **Remove this PC** deletes them, with the saved Interactive Brokers candles and names, and says so if your computer's key could not be deleted

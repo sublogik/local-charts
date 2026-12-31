@@ -10,8 +10,40 @@ use crate::ui::{
 use eframe::egui::{self, Align, Id, Layout, Rect, Sense, Ui, Vec2, pos2, vec2};
 
 const TAG: &str = "right-side-panel";
+const OVERLAY_RECT_TAG: &str = "right-side-panel-overlay-rect";
 const HEADER: f32 = 40.;
 const BUTTON: f32 = 25.;
+
+fn overlay_rect_key(parent: egui::ViewportId) -> Id {
+    Id::unique((OVERLAY_RECT_TAG, parent))
+}
+
+/// Clears the recorded overlay sidebar rect for this viewport before drawing right-side panels.
+pub(crate) fn reset_overlay_rect(ctx: &egui::Context) {
+    let key = overlay_rect_key(ctx.viewport_id());
+    ctx.data_mut(|data| data.remove::<Rect>(key));
+}
+
+/// Returns the union of all right-side overlay panel rects painted in this viewport during the
+/// current frame, if any.
+pub(crate) fn overlay_rect(ctx: &egui::Context) -> Option<Rect> {
+    let key = overlay_rect_key(ctx.viewport_id());
+    ctx.data(|data| data.get_temp::<Rect>(key))
+}
+
+fn record_overlay_rect(ctx: &egui::Context, rect: Rect) {
+    if !rect.is_positive() {
+        return;
+    }
+    let key = overlay_rect_key(ctx.viewport_id());
+    ctx.data_mut(|data| {
+        let merged = match data.get_temp::<Rect>(key) {
+            Some(existing) => existing.union(rect),
+            None => rect,
+        };
+        data.insert_temp(key, merged);
+    });
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Place {
@@ -198,7 +230,7 @@ pub(crate) fn panel_with_width<R>(
         child.set_min_size(child.available_size());
         body(&mut child)
     };
-    let (inner, escaped, measured_width) = match host.place {
+    let (inner, escaped, measured_width, overlay_bounds) = match host.place {
         Place::Docked | Place::Window => {
             let mut panel = dock(id, sizes);
             if let Some(width) = exact_width {
@@ -210,7 +242,7 @@ pub(crate) fn panel_with_width<R>(
                 ui.take_available_width();
                 draw(ui)
             });
-            (out.inner, false, Some(out.response.rect.width()))
+            (out.inner, false, Some(out.response.rect.width()), None)
         }
         Place::Overlay => {
             let bounds = ui.available_rect_before_wrap();
@@ -218,11 +250,13 @@ pub(crate) fn panel_with_width<R>(
                 sizes[0].max(340.).min(bounds.width().max(1.)),
                 bounds.height().max(1.),
             );
+            let origin = bounds.right_top() - vec2(size.x, 0.);
+            let area_rect = Rect::from_min_size(origin, size);
             let area = egui::Area::new(key.with("overlay"))
                 .order(egui::Order::Middle)
                 .movable(false)
                 .constrain(false)
-                .fixed_pos(bounds.right_top() - vec2(size.x, 0.))
+                .fixed_pos(origin)
                 .default_size(size);
             // egui releases text focus at the start of the Escape frame.
             // A focused field, menu or dialog gets the first Escape.
@@ -250,7 +284,7 @@ pub(crate) fn panel_with_width<R>(
             ctx.data_mut(|d| d.insert_temp(focus, busy));
             let escaped = can_escape
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-            (out.inner, escaped, None)
+            (out.inner, escaped, None, Some(area_rect))
         }
     };
     if host.take_transition(&ctx) == Some(Transition::Detach) {
@@ -262,6 +296,9 @@ pub(crate) fn panel_with_width<R>(
         host.select(&ctx, Place::Docked);
         (Outcome::Closed, None)
     } else {
+        if let Some(rect) = overlay_bounds {
+            record_overlay_rect(&ctx, rect);
+        }
         (Outcome::Shown(inner), measured_width)
     }
 }

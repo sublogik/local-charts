@@ -36647,3 +36647,363 @@ msgstr "Medio"
 msgctxt "option chain column"
 msgid "Spread"
 msgstr "Spread"
+
+msgid "10-slot grid · Combined right panel"
+msgstr "Cuadrícula de 10 espacios · Panel derecho combinado"
+
+msgid "180d"
+msgstr "180d"
+
+msgid "2×2 linked charts · Screener · News"
+msgstr "Gráficos 2×2 enlazados · Screener · Noticias"
+
+msgid "30d"
+msgstr "30d"
+
+msgid "4 macro charts · Economic calendar"
+msgstr "4 gráficos macro · Calendario económico"
+
+msgid "60d"
+msgstr "60d"
+
+msgid "Active Trading Desk"
+msgstr "Mesa de trading activo"
+
+msgid "Adjust your status, timeframe, or symbol filters to see other order chains."
+msgstr "Ajusta los filtros de estado, periodo o símbolo para ver otras cadenas de órdenes."
+
+msgid "Avg Price"
+msgstr "Precio medio"
+
+msgid "Chart · Option chain · Order chains"
+msgstr "Gráfico · Cadena de opciones · Cadenas de órdenes"
+
+msgid "Collar"
+msgstr "Collar"
+
+msgid "Desk layouts"
+msgstr "Diseños de mesa"
+
+msgid "Diagonal"
+msgstr "Diagonal"
+
+msgid "Fees {value}"
+msgstr "Comisiones {value}"
+
+msgid "Filter symbol…"
+msgstr "Filtrar símbolo…"
+
+msgid "Filter to linked symbol {symbol}"
+msgstr "Filtrar por el símbolo enlazado {symbol}"
+
+msgid "Futures & Macro Desk"
+msgstr "Mesa de futuros y macro"
+
+msgid "Gain"
+msgstr "Ganancia"
+
+msgid "Iron Butterfly"
+msgstr "Iron Butterfly"
+
+msgid "Iron Condor"
+msgstr "Iron Condor"
+
+msgid "Long Call"
+msgstr "Long Call"
+
+msgid "Long Future"
+msgstr "Long futuro"
+
+msgid "Long Put"
+msgstr "Long Put"
+
+msgid "Long Stock"
+msgstr "Long acción"
+
+msgid "Loss"
+msgstr "Pérdida"
+
+msgid "Multi-Chart Focus"
+msgstr "Enfoque multigráfico"
+
+msgid "No matching chains"
+msgstr "Sin cadenas coincidentes"
+
+msgid "No order chains yet"
+msgstr "Aún no hay cadenas de órdenes"
+
+msgid "Open Order chains in grid"
+msgstr "Abrir Cadenas de órdenes en la cuadrícula"
+
+msgid "Open positions"
+msgstr "Posiciones abiertas"
+
+msgid "Options Desk"
+msgstr "Mesa de opciones"
+
+msgid "Order chains"
+msgstr "Cadenas de órdenes"
+
+msgid "Realized {value}"
+msgstr "Realizado {value}"
+
+msgid "Reset filters"
+msgstr "Restablecer filtros"
+
+msgid "Roll & order history"
+msgstr "Historial de rolls y órdenes"
+
+msgid "Short Call"
+msgstr "Short Call"
+
+msgid "Short Future"
+msgstr "Short futuro"
+
+msgid "Short Put"
+msgstr "Short Put"
+
+msgid "Short Stock"
+msgstr "Short acción"
+
+msgid "Show {symbol} on chart"
+msgstr "Mostrar {symbol} en el gráfico"
+
+msgid "Showing chains for linked symbol {symbol}. Click to show all."
+msgstr "Mostrando cadenas del símbolo enlazado {symbol}. Pulsa para ver todas."
+
+msgid "Stock + Calls"
+msgstr "Acción + Calls"
+
+msgid "Stock + Puts"
+msgstr "Acción + Puts"
+
+msgid "Trades from Paper Trading and connected read-only IBKR accounts group here automatically by underlying and roll lineage."
+msgstr "Las operaciones de Paper Trading y cuentas IBKR de solo lectura conectadas se agrupan aquí automáticamente por subyacente e historial de rolls."
+
+msgid "Underlying"
+msgstr "Subyacente"
+
+msgid "Unrealized {value}"
+msgstr "No realizado {value}"
+
+msgid "{open} open · {closed} closed"
+msgstr "{open} abiertas · {closed} cerradas"
+
+msgid "{count} chain"
+msgid_plural "{count} chains"
+msgstr[0] "{count} cadena"
+msgstr[1] "{count} cadenas"
+
+msgid "{count} roll"
+msgid_plural "{count} rolls"
+msgstr[0] "{count} roll"
+msgstr[1] "{count} rolls"
+
+msgid "Applies to Copy all charts and Copy window. Includes docked and floating side panels."
+msgstr "Se aplica a Copiar todos los gráficos y Copiar ventana. Incluye paneles laterales acoplados y flotantes."
+
+msgid "Charts and sidebar copied"
+msgstr "Gráficos y barra lateral copiados"
+
+msgid "Copies all charts with all visible side panels."
+msgstr "Copia todos los gráficos junto con los paneles laterales visibles."
+
+msgid "API keys"
+msgstr "Claves API"
+
+msgid "Agriculture"
+msgstr "Agricultura"
+
+msgid "Agriculture & Forestry"
+msgstr "Agricultura y silvicultura"
+
+msgid "All commodities"
+msgstr "Todas las materias primas"
+
+msgid "All industries"
+msgstr "Todas las industrias"
+
+msgid "All series and categories are visible. Right-click any row or click its eye icon to hide it."
+msgstr "Todas las series y categorías están visibles. Haz clic derecho en cualquier fila o pulsa su icono de ojo para ocultarla."
+
+msgid "Benchmarks"
+msgstr "Referencias"
+
+msgid "Commodities"
+msgstr "Materias primas"
+
+msgid "Compare %"
+msgstr "Comparar %"
+
+msgid "Compare on graph (%)"
+msgstr "Comparar en el gráfico (%)"
+
+msgid "Configure key"
+msgstr "Configurar clave"
+
+msgid "Configured"
+msgstr "Configurada"
+
+msgid "Could not load series"
+msgstr "No se pudo cargar la serie"
+
+msgid "Crypto & On-Chain"
+msgstr "Cripto y On-Chain"
+
+msgid "Dairy"
+msgstr "Lácteos"
+
+msgid "Energy & Power"
+msgstr "Energía y electricidad"
+
+msgid "Enter new key to replace…"
+msgstr "Introduce una nueva clave para reemplazar…"
+
+msgid "Filter series…"
+msgstr "Filtrar series…"
+
+msgid "Food & Staples"
+msgstr "Alimentación y básicos"
+
+msgid "Forestry"
+msgstr "Silvicultura"
+
+msgid "Free U.S. Energy Information Administration key for weekly crude and gas storage."
+msgstr "Clave gratuita de la EIA de EE. UU. para inventarios semanales de crudo y gas."
+
+msgid "Grains & Oilseeds"
+msgstr "Granos y oleaginosas"
+
+msgid "Graph"
+msgstr "Gráfico"
+
+msgid "HBM3E, DDR5, NAND and enterprise SSD spot memory benchmarks."
+msgstr "Referencias spot de memoria para HBM3E, DDR5, NAND y SSD empresariales."
+
+msgid "Hidden ({count})"
+msgstr "Ocultos ({count})"
+
+msgid "Hidden categories"
+msgstr "Categorías ocultas"
+
+msgid "Hidden series (click to restore)"
+msgstr "Series ocultas (pulsa para restaurar)"
+
+msgid "Hide category"
+msgstr "Ocultar categoría"
+
+msgid "Hide series"
+msgstr "Ocultar serie"
+
+msgid "Industrial Metals"
+msgstr "Metales industriales"
+
+msgid "Industries (click to hide or show an entire industry)"
+msgstr "Industrias (pulsa para ocultar o mostrar una industria completa)"
+
+msgid "Key optional"
+msgstr "Clave opcional"
+
+msgid "Keys ({count})"
+msgstr "Claves ({count})"
+
+msgid "Livestock"
+msgstr "Ganadería"
+
+msgid "Loading historical series…"
+msgstr "Cargando serie histórica…"
+
+msgid "Macro"
+msgstr "Macro"
+
+msgid "Macro & Rates"
+msgstr "Macro y tipos"
+
+msgid "Manage items"
+msgstr "Gestionar elementos"
+
+msgid "Manage visible items & categories"
+msgstr "Gestionar elementos y categorías visibles"
+
+msgid "Metals & Mining"
+msgstr "Metales y minería"
+
+msgid "No benchmarks match your current filter."
+msgstr "Ninguna referencia coincide con el filtro actual."
+
+msgid "No historical data available yet."
+msgstr "Aún no hay datos históricos disponibles."
+
+msgid "Normalized %:"
+msgstr "Normalizado %:"
+
+msgid "Official St. Louis Fed API for ICE BofA credit spreads, Case-Shiller and LME metals."
+msgstr "API oficial de la Fed de San Luis para diferenciales ICE BofA, Case-Shiller y metales LME."
+
+msgid "Open Benchmarks in grid"
+msgstr "Abrir Referencias en la cuadrícula"
+
+msgid "Optional API key required"
+msgstr "Se requiere clave API opcional"
+
+msgid "Optional key for full historical transacted GPU compute pricing."
+msgstr "Clave opcional para el historial completo de precios de cómputo GPU."
+
+msgid "Optional local API keys"
+msgstr "Claves API locales opcionales"
+
+msgid "Paste local API key…"
+msgstr "Pega la clave API local…"
+
+msgid "Precious Metals"
+msgstr "Metales preciosos"
+
+msgid "Refresh benchmarks"
+msgstr "Actualizar referencias"
+
+msgid "Remove from overlay"
+msgstr "Quitar de la superposición"
+
+msgid "Removed local key."
+msgstr "Clave local eliminada."
+
+msgid "Restore all"
+msgstr "Restaurar todo"
+
+msgid "Saved locally."
+msgstr "Guardada localmente."
+
+msgid "Select a series to view its historical chart."
+msgstr "Selecciona una serie para ver su gráfico histórico."
+
+msgid "Semiconductors & AI"
+msgstr "Semiconductores e IA"
+
+msgid "Semis & AI"
+msgstr "Chips e IA"
+
+msgid "Series"
+msgstr "Serie"
+
+msgid "Shipping"
+msgstr "Transporte marítimo"
+
+msgid "Shipping & Freight"
+msgstr "Transporte marítimo y fletes"
+
+msgid "Softs"
+msgstr "Blandos"
+
+msgid "Spreads & Ratios"
+msgstr "Spreads y ratios"
+
+msgid "Stored strictly locally in your OS credential store, never synced, and sent only to each provider's own endpoint."
+msgstr "Se guarda únicamente en el almacén local de credenciales del sistema, nunca se sincroniza y solo se envía al servidor de su proveedor."
+
+msgid "View in graph"
+msgstr "Ver en gráfico"
+
+msgid "Updating {count} series…"
+msgid_plural "Updating {count} series…"
+msgstr[0] "Actualizando {count} serie…"
+msgstr[1] "Actualizando {count} series…"

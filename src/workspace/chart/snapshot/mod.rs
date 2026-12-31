@@ -97,6 +97,7 @@ struct AwaitingRetry {
 pub(in crate::workspace) struct SnapshotState {
     running: Option<Running>,
     window: Option<window::WindowCopy>,
+    pub(in crate::workspace) grid: Option<egui::Rect>,
     pub(in crate::workspace) sidebar: Option<egui::Rect>,
     consent: Option<AwaitingConsent>,
     retry: Option<AwaitingRetry>,

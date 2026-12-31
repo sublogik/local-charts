@@ -3,6 +3,7 @@
 
 use super::{LauncherTool, LayoutSummary};
 use crate::i18n::{tr, tr_n};
+use crate::model::panel::desk::DeskPreset;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
@@ -98,6 +99,117 @@ pub fn section_heading(ui: &mut Ui, title: &str, trailing: Option<&str>) -> bool
         }
     });
     clicked
+}
+
+/// Measures the widest desk-layout card so neither English nor longer locales (including the
+/// pseudo-locale) ever truncate titles or subtitles.
+pub fn desk_min_width(ui: &Ui) -> f32 {
+    let widest = DeskPreset::ALL
+        .into_iter()
+        .map(|preset| {
+            let title_w = kit::galley(
+                ui,
+                preset.title(),
+                size::BODY,
+                SEMIBOLD,
+                theme::text_primary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x;
+            let sub_w = kit::galley(
+                ui,
+                preset.subtitle(),
+                size::CAPTION + 0.5,
+                REGULAR,
+                theme::text_secondary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x;
+            title_w.max(sub_w)
+        })
+        .fold(0.0_f32, f32::max);
+    // Left inset (38) + text + gap (10) + chevron area (20).
+    (widest + 70.0).max(236.0)
+}
+
+/// One curated Trading Desk starting layout card: bare icon, title, composition summary, chevron.
+pub fn desk_card(ui: &mut Ui, rect: Rect, preset: DeskPreset) -> Response {
+    let title = preset.title();
+    let subtitle = preset.subtitle();
+    let response = ui
+        .interact(
+            rect,
+            Id::unique(("empty-desk", preset.id_salt())),
+            Sense::click(),
+        )
+        .on_hover_text(subtitle)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = crate::ui::accessibility::label(
+        response,
+        tr!("{layout}, {subtitle}", layout = title, subtitle = subtitle),
+    );
+    let hovered = response.hovered() || response.has_focus();
+    surface(ui, rect, 8.0, hovered, false);
+
+    let icon = match preset {
+        DeskPreset::OptionsDesk => Icon::ChainLinked,
+        DeskPreset::ActiveTrading => Icon::Screener,
+        DeskPreset::FuturesMacro => Icon::Calendar,
+        DeskPreset::MultiChartFocus => Icon::ChartGrid,
+    };
+    let icon_center = pos2(rect.left() + 20.0, rect.center().y);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(icon_center, Vec2::splat(15.0)),
+        icon,
+        if hovered {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        },
+    );
+    let chevron = Rect::from_center_size(
+        pos2(rect.right() - 15.0, rect.center().y),
+        Vec2::splat(10.0),
+    );
+    icons::paint(
+        ui.painter(),
+        chevron,
+        Icon::ChevronRight,
+        theme::text_tertiary(),
+    );
+
+    let left = rect.left() + 38.0;
+    let max_width = (chevron.left() - left - 10.0).max(20.0);
+    let name = kit::galley(
+        ui,
+        title,
+        size::BODY,
+        SEMIBOLD,
+        theme::text_primary(),
+        max_width,
+    );
+    let detail = kit::galley(
+        ui,
+        subtitle,
+        size::CAPTION + 0.5,
+        REGULAR,
+        theme::text_secondary(),
+        max_width,
+    );
+    let total_height = name.size().y + 2.0 + detail.size().y;
+    let top = rect.center().y - total_height / 2.0;
+    let name_height = name.size().y;
+    ui.painter()
+        .galley(pos2(left, top), name, theme::text_primary());
+    ui.painter().galley(
+        pos2(left, top + name_height + 2.0),
+        detail,
+        theme::text_secondary(),
+    );
+    response
 }
 
 /// One saved layout card: bare native grid icon, name, chart count / timeframe / preview tickers,

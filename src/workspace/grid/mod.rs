@@ -280,7 +280,12 @@ impl ChartWorkspace {
                                 ui.multiply_opacity(0.35);
                             }
                             card::show(ui, slot, None, |ui| {
-                                self.draw_panel(ui, panel.id, &mut slot_asks);
+                                self.draw_panel(
+                                    ui,
+                                    panel.id,
+                                    Some((paper_host.snapshot(), paper_host.revision())),
+                                    &mut slot_asks,
+                                );
                             });
                         });
                         continue;

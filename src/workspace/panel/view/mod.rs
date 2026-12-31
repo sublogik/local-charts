@@ -1,7 +1,9 @@
 //! What every panel is to the tab that holds it, and the panels there are.
 
+pub(crate) mod benchmarks;
 pub(super) mod news;
 pub(crate) mod options;
+mod order_chains;
 mod performance;
 mod screener;
 mod watchlist;
@@ -32,6 +34,7 @@ pub(in crate::workspace) struct Snapshots<'a> {
     pub(in crate::workspace) quotes: &'a WatchlistQuoteBook,
     pub(in crate::workspace) coordinator: &'a WatchlistQuoteCoordinator,
     pub(in crate::workspace) account: Option<&'a crate::host::account::AccountHost>,
+    pub(in crate::workspace) paper: Option<(&'a crate::model::paper::PaperTradingSnapshot, u64)>,
     pub(in crate::workspace) alerts: &'a Arc<[crate::model::alert::PriceAlert]>,
     pub(in crate::workspace) rates: &'a crate::model::alert::FxRates,
     pub(in crate::workspace) news: Option<&'a NewsHost>,
@@ -148,6 +151,11 @@ pub(super) fn open(
         PanelKind::Performance => Some(Box::new(performance::PerformancePanel::new(panel))),
         PanelKind::News => Some(Box::new(news::NewsPanel::new(panel))),
         PanelKind::OptionChain => Some(Box::new(options::OptionChainPanel::new(
+            panel,
+            store.clone(),
+        ))),
+        PanelKind::OrderChains => Some(Box::new(order_chains::OrderChainsPanel::new(panel))),
+        PanelKind::Benchmarks => Some(Box::new(benchmarks::BenchmarksPanel::new(
             panel,
             store.clone(),
         ))),

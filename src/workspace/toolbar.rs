@@ -161,6 +161,7 @@ impl ChartWorkspace {
                     self.set_focused_chart_type(chart_type);
                 }
                 ToolbarAction::ApplyPreset(preset) => self.pick_preset(preset, ctx),
+                ToolbarAction::ApplyDesk(preset) => self.apply_desk_preset(preset, ctx),
                 ToolbarAction::AddPanel(kind) => {
                     self.change_slots(SlotChange::Add(kind.clone()), ctx)
                 }

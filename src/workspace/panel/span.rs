@@ -321,6 +321,18 @@ impl ChartWorkspace {
             return;
         }
         let before = self.grid_snapshot();
+        self.apply_set_right_slot_inner(kind, target_span, news_saved);
+        if self.columns != before.columns || self.panels.slots != before.slots {
+            self.finish_span_mutation(before, Some(ctx));
+        }
+    }
+
+    pub(super) fn apply_set_right_slot_inner(
+        &mut self,
+        kind: PanelKind,
+        target_span: RightSlotSpan,
+        news_saved: Option<Saved>,
+    ) {
         let Some(&top_place) = self
             .columns
             .last()
@@ -377,10 +389,6 @@ impl ChartWorkspace {
                     self.combine_in_direction(active_place, SpanDirection::NextInColumn);
                 }
             }
-        }
-
-        if self.columns != before.columns || self.panels.slots != before.slots {
-            self.finish_span_mutation(before, Some(ctx));
         }
     }
 
@@ -475,7 +483,7 @@ impl ChartWorkspace {
 
     /// Makes a newly placed Watchlist or Screener panel live immediately instead of showing
     /// "It is open at the side. [Show here]".
-    fn promote_panel_live(&mut self, kind: &PanelKind, panel_id: u64) {
+    pub(super) fn promote_panel_live(&mut self, kind: &PanelKind, panel_id: u64) {
         match kind {
             PanelKind::Watchlist => {
                 self.watchlist_pane.set_visible(false);

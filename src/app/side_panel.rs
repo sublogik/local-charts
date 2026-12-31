@@ -21,9 +21,11 @@ use crate::ui::chart::symbol_picker::{self, SymbolPicker};
 use crate::ui::icons::Icon;
 use crate::ui::watchlist::frame::{self, WindowOutcome};
 use crate::workspace::{
-    DetachedPanel, DetachedWatchlistInput, OptionChainDock, OptionChainEffect, ReclaimPanel,
-    WatchlistEffect, WatchlistPane, show_detached_alert_dock, show_detached_calendar_panel,
-    show_detached_option_chain_panel, show_detached_watchlist_panel,
+    BenchmarksDock, BenchmarksEffect, DetachedPanel, DetachedWatchlistInput, OptionChainDock,
+    OptionChainEffect, OrderChainsDock, OrderChainsEffect, ReclaimPanel, WatchlistEffect,
+    WatchlistPane, show_detached_alert_dock, show_detached_benchmarks_panel,
+    show_detached_calendar_panel, show_detached_option_chain_panel,
+    show_detached_order_chains_panel, show_detached_watchlist_panel,
 };
 use eframe::egui;
 use local_charts_market_core::InstrumentId;
@@ -37,6 +39,8 @@ const INITIAL_WINDOW_SIZE: egui::Vec2 = egui::vec2(460.0, 680.0);
 /// Initial size for a detached Option Chain `TabWindow`: wide enough for the full mirrored
 /// straddle table and Strategy Builder drawer.
 const OPTIONS_WINDOW_SIZE: egui::Vec2 = egui::vec2(960.0, 660.0);
+/// Initial size for a detached Benchmarks & Commodities `TabWindow`: wide enough for Split view.
+const BENCHMARKS_WINDOW_SIZE: egui::Vec2 = egui::vec2(1040.0, 680.0);
 
 /// Queue of side-panel tab transitions emitted from window callbacks and processed on the root
 /// frame where no tab locks are held.
@@ -72,6 +76,8 @@ enum Kind {
     Alerts,
     Calendar,
     OptionChain,
+    OrderChains,
+    Benchmarks,
     ObjectTree { tab: u64 },
     DataWindow { tab: u64 },
 }
@@ -130,6 +136,14 @@ enum State {
         source_tab: u64,
         dock: Box<OptionChainDock>,
     },
+    OrderChains {
+        source_tab: u64,
+        dock: Box<OrderChainsDock>,
+    },
+    Benchmarks {
+        source_tab: u64,
+        dock: Option<Box<BenchmarksDock>>,
+    },
     ObjectTree {
         tab: u64,
         chart_id: u64,
@@ -161,6 +175,11 @@ impl SidePanelTab {
                 reminders: Default::default(),
             },
             DetachedPanel::OptionChain(dock) => State::OptionChain { source_tab, dock },
+            DetachedPanel::OrderChains(dock) => State::OrderChains { source_tab, dock },
+            DetachedPanel::Benchmarks(dock) => State::Benchmarks {
+                source_tab,
+                dock: Some(dock),
+            },
             DetachedPanel::ObjectTree { chart_id } => State::ObjectTree {
                 tab: source_tab,
                 chart_id,
@@ -180,6 +199,8 @@ impl SidePanelTab {
             State::Alerts { .. } => tr!("Alerts").to_owned(),
             State::Calendar { .. } => tr!("Economic calendar").to_owned(),
             State::OptionChain { .. } => tr!("Option chain").to_owned(),
+            State::OrderChains { .. } => tr!("Order chains").to_owned(),
+            State::Benchmarks { .. } => tr!("Benchmarks").to_owned(),
             State::ObjectTree { .. } => tr!("Object tree").to_owned(),
             State::DataWindow { .. } => tr!("Data window").to_owned(),
         }
@@ -191,6 +212,8 @@ impl SidePanelTab {
             State::Alerts { .. } => Icon::Bell,
             State::Calendar { .. } => Icon::Calendar,
             State::OptionChain { .. } => Icon::ChainLinked,
+            State::OrderChains { .. } => Icon::Repeat,
+            State::Benchmarks { .. } => Icon::BarChart,
             State::ObjectTree { .. } => Icon::Layers,
             State::DataWindow { .. } => Icon::DocText,
         }
@@ -202,6 +225,8 @@ impl SidePanelTab {
             State::Alerts { .. } => Kind::Alerts,
             State::Calendar { .. } => Kind::Calendar,
             State::OptionChain { .. } => Kind::OptionChain,
+            State::OrderChains { .. } => Kind::OrderChains,
+            State::Benchmarks { .. } => Kind::Benchmarks,
             State::ObjectTree { tab, .. } => Kind::ObjectTree { tab: *tab },
             State::DataWindow { tab } => Kind::DataWindow { tab: *tab },
         }
@@ -214,7 +239,9 @@ impl SidePanelTab {
             State::Watchlist(_)
             | State::Alerts { .. }
             | State::Calendar { .. }
-            | State::OptionChain { .. } => None,
+            | State::OptionChain { .. }
+            | State::OrderChains { .. }
+            | State::Benchmarks { .. } => None,
             State::ObjectTree { tab, .. } | State::DataWindow { tab } => Some(*tab),
         }
     }
@@ -247,6 +274,8 @@ impl SidePanelTab {
                 | (State::Alerts { .. }, ReclaimPanel::Alerts)
                 | (State::Calendar { .. }, ReclaimPanel::Calendar { .. })
                 | (State::OptionChain { .. }, ReclaimPanel::OptionChain)
+                | (State::OrderChains { .. }, ReclaimPanel::OrderChains)
+                | (State::Benchmarks { .. }, ReclaimPanel::Benchmarks)
         ) || matches!(
             (&self.state, reclaim),
             (State::ObjectTree { tab: bound, .. }, ReclaimPanel::ObjectTree)
@@ -260,6 +289,12 @@ impl SidePanelTab {
             wl.release_quotes();
         }
         if let State::OptionChain { dock, .. } = &mut self.state {
+            dock.sleep();
+        }
+        if let State::OrderChains { dock, .. } = &mut self.state {
+            dock.sleep();
+        }
+        if let State::Benchmarks { dock: Some(dock), .. } = &mut self.state {
             dock.sleep();
         }
         self.state = Self::new(self.id, source_tab, panel).state;
@@ -662,6 +697,133 @@ impl SidePanelTab {
                     push_action(ui.ctx(), env, SidePanelAction::Dock { panel_tab });
                 }
             }
+            State::OrderChains { source_tab, dock } => {
+                if !ui.is_visible() || ui.input(|i| i.viewport().minimized == Some(true)) {
+                    dock.sleep();
+                    return;
+                }
+                let target_tab = chart_tab_for_dock(&env.tabs, panel_tab, *source_tab);
+                let focused_market = target_tab
+                    .and_then(|tab| env.tabs.content(tab))
+                    .and_then(|content| {
+                        let guard = content.try_lock().ok()?;
+                        match &*guard {
+                            TabContent::Chart(ws) => ws.focused_instrument(),
+                            _ => None,
+                        }
+                    });
+                let outcome = frame::window(
+                    ui,
+                    egui::Id::unique(("order_chains-tab", panel_tab)),
+                    |ui| {
+                        show_detached_order_chains_panel(
+                            ui,
+                            dock,
+                            &env.store,
+                            &env.paper_host,
+                            Some(&env.account),
+                            &env.quote_book,
+                            focused_market.as_ref(),
+                        )
+                    },
+                );
+                let (effects, want_dock) = match outcome {
+                    WindowOutcome::Shown(effects) => (effects, false),
+                    WindowOutcome::Dock(effects) => (effects, true),
+                };
+                for effect in effects {
+                    match effect {
+                        OrderChainsEffect::Close => {
+                            dock.sleep();
+                            push_action(ui.ctx(), env, SidePanelAction::Close { panel_tab });
+                            return;
+                        }
+                        OrderChainsEffect::OpenUnderlying(item) => {
+                            lock(&env.app_actions).push(AppAction::WatchlistOpen {
+                                panel_tab,
+                                source_tab: *source_tab,
+                                item,
+                                how: WatchlistOpenHow::FocusedChart,
+                            });
+                            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                        }
+                    }
+                }
+                if want_dock {
+                    push_action(ui.ctx(), env, SidePanelAction::Dock { panel_tab });
+                }
+            }
+            State::Benchmarks { source_tab, dock } => {
+                let Some(dock) = dock.as_mut() else {
+                    push_action(ui.ctx(), env, SidePanelAction::Close { panel_tab });
+                    return;
+                };
+                if !ui.is_visible() || ui.input(|i| i.viewport().minimized == Some(true)) {
+                    dock.sleep();
+                    return;
+                }
+                dock.wake();
+                let target_tab = chart_tab_for_dock(&env.tabs, panel_tab, *source_tab);
+                let outcome = frame::window(
+                    ui,
+                    egui::Id::unique(("benchmarks-tab", panel_tab)),
+                    |ui| show_detached_benchmarks_panel(ui, dock),
+                );
+                let (effects, want_dock) = match outcome {
+                    WindowOutcome::Shown(effects) => (effects, false),
+                    WindowOutcome::Dock(effects) => (effects, true),
+                };
+                for effect in effects {
+                    match effect {
+                        BenchmarksEffect::Close => {
+                            dock.sleep();
+                            push_action(ui.ctx(), env, SidePanelAction::Close { panel_tab });
+                            return;
+                        }
+                        BenchmarksEffect::Open(item) => {
+                            lock(&env.app_actions).push(AppAction::WatchlistOpen {
+                                panel_tab,
+                                source_tab: *source_tab,
+                                item,
+                                how: WatchlistOpenHow::FocusedChart,
+                            });
+                            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                        }
+                        BenchmarksEffect::OpenInNewTab(item) => {
+                            lock(&env.app_actions).push(AppAction::WatchlistOpen {
+                                panel_tab,
+                                source_tab: *source_tab,
+                                item,
+                                how: WatchlistOpenHow::NewTab,
+                            });
+                            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                        }
+                        BenchmarksEffect::AddChart(item) => {
+                            lock(&env.app_actions).push(AppAction::WatchlistOpen {
+                                panel_tab,
+                                source_tab: *source_tab,
+                                item,
+                                how: WatchlistOpenHow::AddChart,
+                            });
+                            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                        }
+                        BenchmarksEffect::AddToWatchlist(item) => {
+                            if let Some(tab) = target_tab
+                                && let Some(content) = env.tabs.content(tab)
+                                && let Ok(mut guard) = content.try_lock()
+                                && let TabContent::Chart(ws) = &mut *guard
+                            {
+                                ws.add_option_to_favorites(item, ui.ctx());
+                                drop(guard);
+                                repaint_tab_window(ui.ctx(), &env.tabs, tab, false, false);
+                            }
+                        }
+                    }
+                }
+                if want_dock {
+                    push_action(ui.ctx(), env, SidePanelAction::Dock { panel_tab });
+                }
+            }
             State::ObjectTree { tab, chart_id } => {
                 let tab = *tab;
                 let Some(content) = env.tabs.content(tab) else {
@@ -937,6 +1099,14 @@ enum DockPayload {
         source_tab: u64,
         dock: Box<OptionChainDock>,
     },
+    OrderChains {
+        source_tab: u64,
+        dock: Box<OrderChainsDock>,
+    },
+    Benchmarks {
+        source_tab: u64,
+        dock: Box<BenchmarksDock>,
+    },
     ObjectTree {
         tab: u64,
         chart_id: u64,
@@ -976,13 +1146,15 @@ impl TabState {
             DetachedPanel::Alerts(_) => Kind::Alerts,
             DetachedPanel::Calendar(_) => Kind::Calendar,
             DetachedPanel::OptionChain(_) => Kind::OptionChain,
+            DetachedPanel::OrderChains(_) => Kind::OrderChains,
+            DetachedPanel::Benchmarks(_) => Kind::Benchmarks,
             DetachedPanel::ObjectTree { .. } => Kind::ObjectTree { tab: source_tab },
             DetachedPanel::DataWindow => Kind::DataWindow { tab: source_tab },
         };
-        let window_size = if want == Kind::OptionChain {
-            OPTIONS_WINDOW_SIZE
-        } else {
-            INITIAL_WINDOW_SIZE
+        let window_size = match want {
+            Kind::OptionChain | Kind::OrderChains => OPTIONS_WINDOW_SIZE,
+            Kind::Benchmarks => BENCHMARKS_WINDOW_SIZE,
+            _ => INITIAL_WINDOW_SIZE,
         };
         if want == Kind::Watchlist {
             self.shared().set_watchlist_detached(true);
@@ -1069,6 +1241,19 @@ impl TabState {
                         dock: std::mem::replace(dock, placeholder),
                     })
                 }
+                (State::OrderChains { dock, .. }, ReclaimPanel::OrderChains) => {
+                    let placeholder = Box::new(OrderChainsDock::new());
+                    Some(DockPayload::OrderChains {
+                        source_tab: tab,
+                        dock: std::mem::replace(dock, placeholder),
+                    })
+                }
+                (State::Benchmarks { dock, .. }, ReclaimPanel::Benchmarks) => {
+                    dock.take().map(|dock| DockPayload::Benchmarks {
+                        source_tab: tab,
+                        dock,
+                    })
+                }
                 _ => None,
             }
         });
@@ -1089,6 +1274,8 @@ impl TabState {
                 Some(DockPayload::Alerts { state, .. }) => ws.dock_alerts(state),
                 Some(DockPayload::Calendar { state, .. }) => ws.dock_calendar(state),
                 Some(DockPayload::OptionChain { dock, .. }) => ws.dock_option_chain(*dock),
+                Some(DockPayload::OrderChains { dock, .. }) => ws.dock_order_chains(*dock),
+                Some(DockPayload::Benchmarks { dock, .. }) => ws.dock_benchmarks(*dock),
                 _ => {}
             }
             if reclaim == ReclaimPanel::DataWindow {
@@ -1132,6 +1319,22 @@ impl TabState {
                         dock: std::mem::replace(dock, placeholder),
                     }
                 }
+                State::OrderChains { source_tab, dock } => {
+                    let placeholder = Box::new(OrderChainsDock::new());
+                    DockPayload::OrderChains {
+                        source_tab: *source_tab,
+                        dock: std::mem::replace(dock, placeholder),
+                    }
+                }
+                State::Benchmarks { source_tab, dock } => {
+                    let Some(dock) = dock.take() else {
+                        return;
+                    };
+                    DockPayload::Benchmarks {
+                        source_tab: *source_tab,
+                        dock,
+                    }
+                }
                 State::ObjectTree { tab, chart_id } => DockPayload::ObjectTree {
                     tab: *tab,
                     chart_id: *chart_id,
@@ -1143,7 +1346,9 @@ impl TabState {
             DockPayload::Watchlist { source_tab, .. }
             | DockPayload::Alerts { source_tab, .. }
             | DockPayload::Calendar { source_tab, .. }
-            | DockPayload::OptionChain { source_tab, .. } => {
+            | DockPayload::OptionChain { source_tab, .. }
+            | DockPayload::OrderChains { source_tab, .. }
+            | DockPayload::Benchmarks { source_tab, .. } => {
                 chart_tab_for_dock(self.shared(), panel_tab, *source_tab)
             }
             DockPayload::ObjectTree { tab, .. } | DockPayload::DataWindow { tab } => {
@@ -1170,6 +1375,18 @@ impl TabState {
                     ) => {
                         *slot = dock;
                     }
+                    (
+                        State::OrderChains { dock: slot, .. },
+                        DockPayload::OrderChains { dock, .. },
+                    ) => {
+                        *slot = dock;
+                    }
+                    (
+                        State::Benchmarks { dock: slot, .. },
+                        DockPayload::Benchmarks { dock, .. },
+                    ) => {
+                        *slot = Some(dock);
+                    }
                     _ => {}
                 }
             }
@@ -1187,6 +1404,8 @@ impl TabState {
                 DockPayload::Alerts { state, .. } => ws.dock_alerts(state),
                 DockPayload::Calendar { state, .. } => ws.dock_calendar(state),
                 DockPayload::OptionChain { dock, .. } => ws.dock_option_chain(*dock),
+                DockPayload::OrderChains { dock, .. } => ws.dock_order_chains(*dock),
+                DockPayload::Benchmarks { dock, .. } => ws.dock_benchmarks(*dock),
                 DockPayload::ObjectTree { chart_id, .. } => ws.dock_object_tree(chart_id),
                 DockPayload::DataWindow { .. } => ws.dock_data_window(),
             }

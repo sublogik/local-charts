@@ -38342,3 +38342,366 @@ msgstr "Средн."
 msgctxt "option chain column"
 msgid "Spread"
 msgstr "Спред"
+
+msgid "10-slot grid · Combined right panel"
+msgstr "Сетка на 10 слотов · Объединённая правая панель"
+
+msgid "180d"
+msgstr "180д"
+
+msgid "2×2 linked charts · Screener · News"
+msgstr "2×2 связанных графика · Скринер · Новости"
+
+msgid "30d"
+msgstr "30д"
+
+msgid "4 macro charts · Economic calendar"
+msgstr "4 макрографика · Экономический календарь"
+
+msgid "60d"
+msgstr "60д"
+
+msgid "Active Trading Desk"
+msgstr "Стол активной торговли"
+
+msgid "Adjust your status, timeframe, or symbol filters to see other order chains."
+msgstr "Измените фильтры статуса, периода или тикера, чтобы увидеть другие цепочки ордеров."
+
+msgid "Avg Price"
+msgstr "Сред. цена"
+
+msgid "Chart · Option chain · Order chains"
+msgstr "График · Цепочка опционов · Цепочки ордеров"
+
+msgid "Collar"
+msgstr "Коллар"
+
+msgid "Desk layouts"
+msgstr "Макеты стола"
+
+msgid "Diagonal"
+msgstr "Диагональ"
+
+msgid "Fees {value}"
+msgstr "Комиссия {value}"
+
+msgid "Filter symbol…"
+msgstr "Фильтр по тикеру…"
+
+msgid "Filter to linked symbol {symbol}"
+msgstr "Фильтровать по связанному тикеру {symbol}"
+
+msgid "Futures & Macro Desk"
+msgstr "Стол фьючерсов и макро"
+
+msgid "Gain"
+msgstr "Прибыль"
+
+msgid "Iron Butterfly"
+msgstr "Железная бабочка"
+
+msgid "Iron Condor"
+msgstr "Железный кондор"
+
+msgid "Long Call"
+msgstr "Лонг колл"
+
+msgid "Long Future"
+msgstr "Лонг фьючерс"
+
+msgid "Long Put"
+msgstr "Лонг пут"
+
+msgid "Long Stock"
+msgstr "Лонг акции"
+
+msgid "Loss"
+msgstr "Убыток"
+
+msgid "Multi-Chart Focus"
+msgstr "Фокус на графиках"
+
+msgid "No matching chains"
+msgstr "Нет подходящих цепочек"
+
+msgid "No order chains yet"
+msgstr "Цепочек ордеров пока нет"
+
+msgid "Open Order chains in grid"
+msgstr "Открыть «Цепочки ордеров» в сетке"
+
+msgid "Open positions"
+msgstr "Открытые позиции"
+
+msgid "Options Desk"
+msgstr "Опционный стол"
+
+msgid "Order chains"
+msgstr "Цепочки ордеров"
+
+msgid "Realized {value}"
+msgstr "Реализовано {value}"
+
+msgid "Reset filters"
+msgstr "Сбросить фильтры"
+
+msgid "Roll & order history"
+msgstr "История роллов и ордеров"
+
+msgid "Short Call"
+msgstr "Шорт колл"
+
+msgid "Short Future"
+msgstr "Шорт фьючерс"
+
+msgid "Short Put"
+msgstr "Шорт пут"
+
+msgid "Short Stock"
+msgstr "Шорт акции"
+
+msgid "Show {symbol} on chart"
+msgstr "Показать {symbol} на графике"
+
+msgid "Showing chains for linked symbol {symbol}. Click to show all."
+msgstr "Показаны цепочки для связанного тикера {symbol}. Нажмите, чтобы показать все."
+
+msgid "Stock + Calls"
+msgstr "Акции + Коллы"
+
+msgid "Stock + Puts"
+msgstr "Акции + Путы"
+
+msgid "Trades from Paper Trading and connected read-only IBKR accounts group here automatically by underlying and roll lineage."
+msgstr "Сделки из Paper Trading и подключённых счетов IBKR только для чтения автоматически группируются здесь по базовому активу и цепочке роллов."
+
+msgid "Underlying"
+msgstr "Базовый актив"
+
+msgid "Unrealized {value}"
+msgstr "Нереализовано {value}"
+
+msgid "{open} open · {closed} closed"
+msgstr "{open} откр. · {closed} закр."
+
+msgid "{count} chain"
+msgid_plural "{count} chains"
+msgstr[0] "{count} цепочка"
+msgstr[1] "{count} цепочки"
+msgstr[2] "{count} цепочек"
+
+msgid "{count} roll"
+msgid_plural "{count} rolls"
+msgstr[0] "{count} ролл"
+msgstr[1] "{count} ролла"
+msgstr[2] "{count} роллов"
+
+msgid "Applies to Copy all charts and Copy window. Includes docked and floating side panels."
+msgstr "Применяется к «Копировать все графики» и «Копировать окно». Включает закреплённые и плавающие боковые панели."
+
+msgid "Charts and sidebar copied"
+msgstr "Графики и боковая панель скопированы"
+
+msgid "Copies all charts with all visible side panels."
+msgstr "Копирует все графики вместе со всеми видимыми боковыми панелями."
+
+msgid "API keys"
+msgstr "API-ключи"
+
+msgid "Agriculture"
+msgstr "Агро"
+
+msgid "Agriculture & Forestry"
+msgstr "Агро и лесное хозяйство"
+
+msgid "All commodities"
+msgstr "Все сырьевые товары"
+
+msgid "All industries"
+msgstr "Все отрасли"
+
+msgid "All series and categories are visible. Right-click any row or click its eye icon to hide it."
+msgstr "Все ряды и категории видны. Щёлкните правой кнопкой по любой строке или нажмите на значок глаза, чтобы скрыть её."
+
+msgid "Benchmarks"
+msgstr "Бенчмарки"
+
+msgid "Commodities"
+msgstr "Сырьё"
+
+msgid "Compare %"
+msgstr "Сравнить %"
+
+msgid "Compare on graph (%)"
+msgstr "Сравнить на графике (%)"
+
+msgid "Configure key"
+msgstr "Настроить ключ"
+
+msgid "Configured"
+msgstr "Настроен"
+
+msgid "Could not load series"
+msgstr "Не удалось загрузить ряд"
+
+msgid "Crypto & On-Chain"
+msgstr "Крипто и On-Chain"
+
+msgid "Dairy"
+msgstr "Молочные продукты"
+
+msgid "Energy & Power"
+msgstr "Энергетика и топливо"
+
+msgid "Enter new key to replace…"
+msgstr "Введите новый ключ для замены…"
+
+msgid "Filter series…"
+msgstr "Фильтр рядов…"
+
+msgid "Food & Staples"
+msgstr "Продукты и потребительские товары"
+
+msgid "Forestry"
+msgstr "Лесное хозяйство"
+
+msgid "Free U.S. Energy Information Administration key for weekly crude and gas storage."
+msgstr "Бесплатный ключ U.S. EIA для еженедельных запасов нефти и газа."
+
+msgid "Grains & Oilseeds"
+msgstr "Зерновые и масличные"
+
+msgid "Graph"
+msgstr "График"
+
+msgid "HBM3E, DDR5, NAND and enterprise SSD spot memory benchmarks."
+msgstr "Спотовые бенчмарки памяти HBM3E, DDR5, NAND и корпоративных SSD."
+
+msgid "Hidden ({count})"
+msgstr "Скрыто ({count})"
+
+msgid "Hidden categories"
+msgstr "Скрытые категории"
+
+msgid "Hidden series (click to restore)"
+msgstr "Скрытые ряды (нажмите, чтобы вернуть)"
+
+msgid "Hide category"
+msgstr "Скрыть категорию"
+
+msgid "Hide series"
+msgstr "Скрыть ряд"
+
+msgid "Industrial Metals"
+msgstr "Промышленные металлы"
+
+msgid "Industries (click to hide or show an entire industry)"
+msgstr "Отрасли (нажмите, чтобы скрыть или показать целую отрасль)"
+
+msgid "Key optional"
+msgstr "Ключ опционален"
+
+msgid "Keys ({count})"
+msgstr "Ключи ({count})"
+
+msgid "Livestock"
+msgstr "Животноводство"
+
+msgid "Loading historical series…"
+msgstr "Загрузка исторического ряда…"
+
+msgid "Macro"
+msgstr "Макро"
+
+msgid "Macro & Rates"
+msgstr "Макро и ставки"
+
+msgid "Manage items"
+msgstr "Управление рядами"
+
+msgid "Manage visible items & categories"
+msgstr "Управление видимыми рядами и категориями"
+
+msgid "Metals & Mining"
+msgstr "Металлы и добыча"
+
+msgid "No benchmarks match your current filter."
+msgstr "Нет бенчмарков, соответствующих текущему фильтру."
+
+msgid "No historical data available yet."
+msgstr "Исторические данные пока недоступны."
+
+msgid "Normalized %:"
+msgstr "Нормализовано %:"
+
+msgid "Official St. Louis Fed API for ICE BofA credit spreads, Case-Shiller and LME metals."
+msgstr "Официальный API ФРБ Сент-Луиса для кредитных спредов ICE BofA, Case-Shiller и металлов LME."
+
+msgid "Open Benchmarks in grid"
+msgstr "Открыть бенчмарки в сетке"
+
+msgid "Optional API key required"
+msgstr "Требуется опциональный API-ключ"
+
+msgid "Optional key for full historical transacted GPU compute pricing."
+msgstr "Опциональный ключ для полной истории цен на вычислительные мощности GPU."
+
+msgid "Optional local API keys"
+msgstr "Опциональные локальные API-ключи"
+
+msgid "Paste local API key…"
+msgstr "Вставьте локальный API-ключ…"
+
+msgid "Precious Metals"
+msgstr "Драгоценные металлы"
+
+msgid "Refresh benchmarks"
+msgstr "Обновить бенчмарки"
+
+msgid "Remove from overlay"
+msgstr "Убрать из наложения"
+
+msgid "Removed local key."
+msgstr "Локальный ключ удалён."
+
+msgid "Restore all"
+msgstr "Восстановить все"
+
+msgid "Saved locally."
+msgstr "Сохранено локально."
+
+msgid "Select a series to view its historical chart."
+msgstr "Выберите ряд, чтобы увидеть его исторический график."
+
+msgid "Semiconductors & AI"
+msgstr "Полупроводники и ИИ"
+
+msgid "Semis & AI"
+msgstr "Чипы и ИИ"
+
+msgid "Series"
+msgstr "Ряд"
+
+msgid "Shipping"
+msgstr "Фрахт"
+
+msgid "Shipping & Freight"
+msgstr "Судоходство и фрахт"
+
+msgid "Softs"
+msgstr "Мягкие товары"
+
+msgid "Spreads & Ratios"
+msgstr "Спреды и соотношения"
+
+msgid "Stored strictly locally in your OS credential store, never synced, and sent only to each provider's own endpoint."
+msgstr "Хранится строго локально в системном хранилище учётных данных, не синхронизируется и отправляется только на сервер соответствующего провайдера."
+
+msgid "View in graph"
+msgstr "Показать на графике"
+
+msgid "Updating {count} series…"
+msgid_plural "Updating {count} series…"
+msgstr[0] "Обновление {count} ряда…"
+msgstr[1] "Обновление {count} рядов…"
+msgstr[2] "Обновление {count} рядов…"

@@ -5,7 +5,10 @@
 //! shown again. Only Stop, a changed request or quitting ends a scan; a changed request drops its
 //! worker, so results for another period or another account can never land in the table. Results
 //! are never written down, and nothing starts a scan but the person.
+use super::panel::view::benchmarks::benchmark_instrument;
 use super::{ChartWorkspace, WorkspaceAction};
+use crate::clock::now_ms;
+use crate::host::benchmarks::BenchmarksHost;
 use crate::i18n::{tr, tr_n};
 use crate::model::panel::sleep::Kept;
 use crate::model::screener::place::{self, Destination, Fit, Place, Placement, Target};
@@ -21,6 +24,10 @@ use crate::service::system::file_dialog;
 use crate::service::work_queue::{self, Pending};
 use crate::store::SharedStore;
 use crate::store::watchlist::WatchlistStore;
+use crate::ui::icons::{self, Icon};
+use crate::ui::kit;
+use crate::ui::panel::benchmarks::{BenchmarksEvent, BenchmarksView};
+use crate::ui::theme;
 use crate::ui::workspace::screener::{
     Action, Input, ScanDiff, ScanMembership, Spot, View, screens,
 };
@@ -46,8 +53,22 @@ enum TemplateResult {
     IoError,
 }
 
+/// Top-level Screener universe: Stocks/Equities are kept strictly separate from Commodities.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum ScreenerUniverse {
+    #[default]
+    Stocks,
+    Commodities,
+}
+
 #[derive(Default)]
 struct Panel {
+    /// Active top-level universe tab (`Stocks` vs dedicated `Commodities`).
+    universe_tab: ScreenerUniverse,
+    /// Lazy host backing the dedicated Commodities screener tab.
+    commodities_host: Option<BenchmarksHost>,
+    /// Pure view state for the dedicated Commodities screener tab.
+    commodities_view: BenchmarksView,
     /// It belongs to a panel of a layout, which keeps its choices: the app's own are neither read
     /// nor written.
     own_choices: bool,
@@ -913,6 +934,40 @@ impl Screener {
         panel.prefs.ma_dollars = dollars;
     }
 
+    /// Active Screener universe (`Stocks` vs dedicated `Commodities`).
+    #[cfg(test)]
+    pub fn universe(&self) -> ScreenerUniverse {
+        lock(&self.panel).universe_tab
+    }
+
+    /// Switches Screener between `Stocks` and dedicated `Commodities` without mixing universes.
+    #[cfg(test)]
+    pub fn set_universe(&self, tab: ScreenerUniverse) {
+        let mut panel = lock(&self.panel);
+        panel.universe_tab = tab;
+        if tab == ScreenerUniverse::Commodities {
+            panel.commodities_view.section =
+                crate::model::panel::benchmarks::SectionTab::Commodities;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_commodities(
+        &self,
+        histories: std::collections::BTreeMap<
+            &'static str,
+            crate::model::panel::benchmarks::SeriesHistory,
+        >,
+        now_ms: i64,
+    ) {
+        let mut panel = lock(&self.panel);
+        let host = panel
+            .commodities_host
+            .get_or_insert_with(|| BenchmarksHost::new(self.store.clone()));
+        host.seed_histories(histories, now_ms);
+        panel.commodities_view = BenchmarksView::commodities_default();
+    }
+
     /// Draws it over all the room `ui` has left.
     pub fn show(&self, ui: &mut egui::Ui, seat: Seat<'_>) -> Option<Outcome> {
         let mut guard = lock(&self.panel);
@@ -920,6 +975,141 @@ impl Screener {
         if !panel.loaded {
             panel.load(&self.store, seat.feed);
         }
+
+        // Top-level universe switcher (`Stocks` | `Commodities`): cleanly separates commodities
+        // from equities in both docked and tabbed/window screener views.
+        let mut commodity_bar_outcome: Option<Outcome> = None;
+        let prev_tab = panel.universe_tab;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        egui::Frame::new()
+            .fill(theme::background())
+            .inner_margin(egui::Margin::symmetric(12, 2))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    kit::segmented(
+                        ui,
+                        ui.scope_id().with("screener-universe-tab"),
+                        &[
+                            (ScreenerUniverse::Stocks, tr!("Stocks")),
+                            (ScreenerUniverse::Commodities, tr!("Commodities")),
+                        ],
+                        &mut panel.universe_tab,
+                    );
+                    if panel.universe_tab == ScreenerUniverse::Commodities {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if seat.spot.place == Place::Docked && !seat.spot.in_panel {
+                                if icons::button(
+                                    ui,
+                                    Icon::Xmark,
+                                    24.0,
+                                    theme::text_secondary(),
+                                    tr!("Close"),
+                                )
+                                .clicked()
+                                {
+                                    commodity_bar_outcome = Some(Outcome::Close);
+                                }
+                                if icons::button(
+                                    ui,
+                                    Icon::ArrowUpRightSquare,
+                                    24.0,
+                                    theme::text_secondary(),
+                                    tr!("Open in a window"),
+                                )
+                                .clicked()
+                                {
+                                    commodity_bar_outcome =
+                                        Some(Outcome::Ask(Request::Move(Destination::Window)));
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+        kit::divider(ui);
+
+        if panel.universe_tab != prev_tab && panel.universe_tab == ScreenerUniverse::Commodities {
+            panel.commodities_view.section =
+                crate::model::panel::benchmarks::SectionTab::Commodities;
+        }
+        if let Some(outcome) = commodity_bar_outcome {
+            return Some(outcome);
+        }
+
+        if panel.universe_tab == ScreenerUniverse::Commodities {
+            let host = panel
+                .commodities_host
+                .get_or_insert_with(|| BenchmarksHost::new(self.store.clone()));
+            host.wake();
+            host.sync_prefs();
+            let ids = panel.commodities_view.active_fetch_ids(host.snapshot(), true);
+            host.poll(ui.ctx(), &ids, now_ms());
+            let events = panel.commodities_view.show(ui, host.snapshot(), true);
+            let mut outcome = None;
+            let mut add_favorites: Vec<WatchlistInstrument> = Vec::new();
+            for event in events {
+                match event {
+                    BenchmarksEvent::HideSeries(id) => host.hide_series(id),
+                    BenchmarksEvent::ShowSeries(id) => host.show_series(id),
+                    BenchmarksEvent::HideCategory(ind, cat) => host.hide_category(ind, cat),
+                    BenchmarksEvent::ShowCategory(ind, cat) => host.show_category(ind, cat),
+                    BenchmarksEvent::HideIndustry(ind) => host.hide_industry(ind),
+                    BenchmarksEvent::ShowIndustry(ind) => host.show_industry(ind),
+                    BenchmarksEvent::RestoreAllHidden => host.restore_all_hidden(),
+                    BenchmarksEvent::SaveOptionalKey(provider, key) => {
+                        match host.set_optional_key(provider, &key) {
+                            Ok(true) => panel.commodities_view.set_key_feedback(
+                                provider,
+                                tr!("Saved locally.").to_owned(),
+                                false,
+                            ),
+                            Ok(false) => panel.commodities_view.set_key_feedback(
+                                provider,
+                                tr!("Removed local key.").to_owned(),
+                                false,
+                            ),
+                            Err(err) => panel.commodities_view.set_key_feedback(provider, err, true),
+                        }
+                        ui.ctx().request_repaint();
+                    }
+                    BenchmarksEvent::Refresh(refresh_ids) => {
+                        host.force_refresh(&refresh_ids);
+                        ui.ctx().request_repaint();
+                    }
+                    BenchmarksEvent::OpenChart { symbol, name } => {
+                        outcome = Some(Outcome::Ask(Request::Open(Pick {
+                            item: benchmark_instrument(symbol, name),
+                            how: How::Show,
+                        })));
+                    }
+                    BenchmarksEvent::OpenInNewTab { symbol, name } => {
+                        outcome = Some(Outcome::Ask(Request::Open(Pick {
+                            item: benchmark_instrument(symbol, name),
+                            how: How::NewTab,
+                        })));
+                    }
+                    BenchmarksEvent::AddChart { symbol, name } => {
+                        outcome = Some(Outcome::Ask(Request::Open(Pick {
+                            item: benchmark_instrument(symbol, name),
+                            how: How::Add,
+                        })));
+                    }
+                    BenchmarksEvent::AddToWatchlist { symbol, name } => {
+                        add_favorites.push(benchmark_instrument(symbol, name));
+                    }
+                }
+            }
+            drop(guard);
+            if !add_favorites.is_empty() {
+                let mut wl = lock(&self.watchlist);
+                let fav = wl.favorites();
+                for item in add_favorites {
+                    let _ = wl.add_to_list(fav, item);
+                }
+            }
+            return outcome;
+        }
+
         panel.poll_template(&self.store);
         let before = panel.prefs.clone();
         let action = {

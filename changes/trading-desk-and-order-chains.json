@@ -1,0 +1,44 @@
+[
+  {
+    "kind": "new",
+    "rank": 8,
+    "text": {
+      "en": "Order Chains panel groups Paper Trading and read-only Interactive Brokers rolls, spreads, and adjustments by underlying, tracking cumulative P&L, average trade price, mark, cost basis, and BTO/STO/BTC/STC history across grid cells, sidebars, and detached windows.",
+      "de": "Das Order-Chains-Panel gruppiert Rolls, Spreads und Anpassungen aus Paper Trading und schreibgeschützten Interactive-Brokers-Konten nach Basiswert und zeigt kumulierten G&V, durchschnittlichen Handelspreis, Mark, Kostenbasis und BTO/STO/BTC/STC-Verlauf in Rasterzellen, Seitenleisten und eigenen Fenstern.",
+      "es": "El panel Cadenas de órdenes agrupa rolls, spreads y ajustes de Paper Trading y cuentas de Interactive Brokers de solo lectura por subyacente, con P&L acumulado, precio medio, mark, base de coste e historial BTO/STO/BTC/STC en celdas de cuadrícula, barras laterales y ventanas independientes.",
+      "hi": "ऑर्डर चेन्स पैनल पेपर ट्रेडिंग और रीड-ओनली Interactive Brokers के रोल्स, स्प्रेड्स और समायोजनों को अंडरलाइंग के अनुसार समूहित करता है, और ग्रिड सेल, साइडबार तथा अलग विंडो में कुल P&L, औसत ट्रेड मूल्य, मार्क, कॉस्ट बेसिस व BTO/STO/BTC/STC इतिहास दिखाता है।",
+      "pl": "Panel Łańcuchy zleceń grupuje rolowania, spready i korekty z Paper Trading oraz kont Interactive Brokers tylko do odczytu według instrumentu bazowego, śledząc łączny P&L, średnią cenę, mark, bazę kosztową i historię BTO/STO/BTC/STC w komórkach siatki, pasku bocznym i osobnych oknach.",
+      "ru": "Панель «Цепочки ордеров» группирует роллы, спреды и корректировки из Paper Trading и счетов Interactive Brokers только для чтения по базовому активу, отслеживая общий P&L, среднюю цену, mark, себестоимость и историю BTO/STO/BTC/STC в ячейках сетки, боковой панели и отдельных окнах.",
+      "zh": "订单链面板按标的资产归类模拟交易与只读 Interactive Brokers 账户的展期、价差与调整，在网格槽位、侧边栏和独立窗口中跟踪累计盈亏、均价、标记价、成本基础以及 BTO/STO/BTC/STC 历史。",
+      "zh-Hant": "委託單鏈面板依標的資產歸類模擬交易與唯讀 Interactive Brokers 帳戶的轉倉、價差與調整，在網格槽位、側邊欄與獨立視窗中追蹤累計損益、均價、標記價、成本基礎以及 BTO/STO/BTC/STC 歷史紀錄。"
+    }
+  },
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "Four one-click Trading Desk starting layouts (Options Desk, Active Trading Desk, Futures & Macro Desk, and 10-slot Multi-Chart Focus) open from the grid menu and New tab with full Undo and Redo support.",
+      "de": "Vier fertige Trading-Desk-Startlayouts (Options Desk, Active Trading Desk, Futures & Macro Desk und 10-Slot Multi-Chart Focus) lassen sich mit einem Klick über das Rastermenü und Neuer Tab öffnen — mit vollständigem Rückgängig und Wiederholen.",
+      "es": "Cuatro diseños iniciales de mesa de trading en un clic (Options Desk, Active Trading Desk, Futures & Macro Desk y Multi-Chart Focus de 10 espacios) se abren desde el menú de cuadrícula y Nueva pestaña con soporte completo de deshacer y rehacer.",
+      "hi": "चार वन-क्लिक ट्रेडिंग डेस्क शुरुआती लेआउट (Options Desk, Active Trading Desk, Futures & Macro Desk और 10-स्लॉट Multi-Chart Focus) ग्रिड मेनू और नए टैब से पूर्ण Undo और Redo समर्थन के साथ खुलते हैं।",
+      "pl": "Cztery gotowe układy startowe stanowiska (Options Desk, Active Trading Desk, Futures & Macro Desk oraz 10-slotowy Multi-Chart Focus) otwierają się jednym kliknięciem z menu siatki i Nowej karty z pełną obsługą Cofnij i Ponów.",
+      "ru": "Четыре стартовых макета торгового стола в один клик (Options Desk, Active Trading Desk, Futures & Macro Desk и Multi-Chart Focus на 10 слотов) открываются из меню сетки и новой вкладки с полной поддержкой отмены и повтора.",
+      "zh": "四个一键交易台起始布局（期权交易台、活跃交易台、期货与宏观交易台和 10 槽位多图聚焦）可从网格菜单和新建标签页直接打开，并完整支持撤销与重做。",
+      "zh-Hant": "四個一鍵交易台起始版面（選擇權交易台、主動交易台、期貨與總經交易台及 10 槽位多圖聚焦）可從網格選單與新分頁直接開啟，並完整支援復原與重做。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "Include sidebar in the Snapshot menu now works for both Copy all charts and Copy window, and covers both docked and unpinned floating side panels such as the Economic Calendar.",
+      "de": "„Seitenleiste einschließen“ im Schnappschuss-Menü funktioniert nun sowohl für „Alle Charts kopieren“ als auch für „Fenster kopieren“ und erfasst angedockte sowie schwebende Seitenpanels wie den Wirtschaftskalender.",
+      "es": "Incluir barra lateral en el menú de capturas ahora funciona tanto en Copiar todos los gráficos como en Copiar ventana, e incluye paneles laterales acoplados y flotantes como el Calendario económico.",
+      "hi": "स्नैपशॉट मेनू में साइडबार शामिल करें अब सभी चार्ट कॉपी करें और विंडो कॉपी करें दोनों के लिए काम करता है, और आर्थिक कैलेंडर जैसे डॉक व फ़्लोटिंग साइड पैनल दोनों को शामिल करता है।",
+      "pl": "Opcja Uwzględnij pasek boczny w menu zrzutów działa teraz zarówno dla Kopiuj wszystkie wykresy, jak i Kopiuj okno oraz obejmuje zadokowane i pływające panele boczne, w tym Kalendarz ekonomiczny.",
+      "ru": "Опция «Включить боковую панель» в меню снимков теперь работает и для «Копировать все графики», и для «Копировать окно», включая закреплённые и плавающие панели, такие как Экономический календарь.",
+      "zh": "快照菜单中的“包含侧边栏”现在同时适用于“复制所有图表”和“复制窗口”，并覆盖停靠及浮动的侧边面板（如经济日历）。",
+      "zh-Hant": "快照選單中的「包含側邊欄」現在同時適用於「複製所有圖表」與「複製視窗」，並涵蓋停靠及浮動的側邊面板（例如經濟日曆）。"
+    }
+  }
+]

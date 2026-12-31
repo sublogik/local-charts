@@ -24,11 +24,17 @@ use std::time::{Duration, Instant};
 const STEP_LIMIT: usize = 200;
 
 /// A reversible change of the grid's columns, sizes and panel slots.
-#[derive(Clone, Debug, PartialEq)]
 pub(in crate::workspace) struct GridSnapshot {
     pub(in crate::workspace) columns: Vec<ChartColumn>,
     pub(in crate::workspace) slots: Arrangement,
     pub(in crate::workspace) focused: Option<u64>,
+    pub(in crate::workspace) sync: Option<crate::model::ChartSyncSettings>,
+    pub(in crate::workspace) calendar_open: Option<bool>,
+    /// Live charts parked by a desk-layout transition so Undo restores them verbatim with zero
+    /// drawing, indicator, or script loss.
+    pub(in crate::workspace) stashed_charts: Vec<Chart>,
+    /// Chart IDs created by a desk-layout transition; stashed out on Undo and restored on Redo.
+    pub(in crate::workspace) added_charts: Vec<u64>,
 }
 
 /// A reversible change: what each chart it touched held before, or a grid/slot arrangement change,
@@ -786,11 +792,55 @@ impl ChartWorkspace {
             columns: self.columns.clone(),
             slots: self.panels.slots.clone(),
             focused: self.focused,
+            sync: None,
+            calendar_open: None,
+            stashed_charts: Vec::new(),
+            added_charts: Vec::new(),
         }
     }
 
-    fn apply_grid_snapshot(&mut self, snapshot: GridSnapshot, ctx: &egui::Context) -> GridSnapshot {
-        let after = self.grid_snapshot();
+    fn apply_grid_snapshot(&mut self, mut snapshot: GridSnapshot, ctx: &egui::Context) -> GridSnapshot {
+        let mut after = self.grid_snapshot();
+        if snapshot.sync.is_some() {
+            after.sync = Some(self.sync);
+        }
+        if snapshot.calendar_open.is_some() {
+            after.calendar_open = Some(self.calendar_panel.is_some());
+        }
+        // Swap any desk-layout chart additions / stashes so Undo and Redo are both 100% lossless.
+        let restored_ids: Vec<u64> = snapshot.stashed_charts.iter().map(|c| c.id).collect();
+        let mut removed_ids = Vec::new();
+        if !snapshot.added_charts.is_empty() {
+            let remove_set: std::collections::HashSet<u64> =
+                snapshot.added_charts.iter().copied().collect();
+            let mut kept = Vec::with_capacity(self.charts.len());
+            for chart in std::mem::take(&mut self.charts) {
+                if remove_set.contains(&chart.id) {
+                    removed_ids.push(chart.id);
+                    after.stashed_charts.push(chart);
+                } else {
+                    kept.push(chart);
+                }
+            }
+            self.charts = kept;
+        }
+        if !snapshot.stashed_charts.is_empty() {
+            self.charts.append(&mut snapshot.stashed_charts);
+            after.added_charts = restored_ids;
+        }
+        if !removed_ids.is_empty() {
+            self.prune_stale_chart_refs(&removed_ids);
+        }
+        if let Some(sync) = snapshot.sync {
+            self.sync = sync;
+        }
+        if let Some(cal_open) = snapshot.calendar_open {
+            if cal_open && self.calendar_panel.is_none() {
+                self.toggle_calendar();
+            } else if !cal_open && self.calendar_panel.is_some() {
+                self.calendar_panel = None;
+            }
+        }
         let chart_ids: Vec<u64> = self.charts.iter().map(|chart| chart.id).collect();
         self.panels.slots = snapshot.slots;
         let places = self.panels.slots.repair(&chart_ids);

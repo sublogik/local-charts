@@ -20,12 +20,15 @@ that opened the menu. Window and sidebar copies use the current egui viewport's 
 frame, after the camera menu is gone. The capture never requests the desktop or another
 application. On a tab change, focus loss, size mismatch or failure, discard the request.
 
-The entire right panel stack is excluded by default. A screener docked beside the charts is part of
-that stack; one shown over the charts covers them in the copy too. The camera's Include sidebar switch is
-saved with snapshot preferences and read by Copy window on every invocation. Copy sidebar only
-requires an open sidebar. Both captures are local clipboard operations. Hosted actions remain
-separate and always use the chart pipeline. An account panel prevents a window capture when
-trading data is excluded. Copy all charts is the clean alternative for that situation.
+The entire right panel stack (both docked and unpinned floating overlay panels) is excluded by
+default. A screener docked beside the charts is part of that stack; one shown over the charts
+covers them in the copy too. The camera's Include sidebar switch is saved with snapshot
+preferences and read by both Copy all charts (when a right sidebar is open, cropping tightly to
+the chart grid plus the right sidebar without toolbars or rails) and Copy window on every
+invocation. Copy sidebar only requires an open sidebar (docked or floating overlay). Both captures
+are local clipboard operations. Hosted actions remain separate and always use the chart pipeline.
+An account panel prevents a window capture when trading data is excluded. Copy all charts with
+Include sidebar off is the clean alternative for that situation.
 
 ## Pipeline
 

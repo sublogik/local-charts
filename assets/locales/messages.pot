@@ -185,6 +185,10 @@ msgstr ""
 msgid "1-contract margin (for your account)"
 msgstr ""
 
+#: src/model/panel/desk.rs
+msgid "10-slot grid · Combined right panel"
+msgstr ""
+
 #: src/model/chart/time_format.rs
 msgid "12-hour"
 msgstr ""
@@ -195,6 +199,10 @@ msgstr ""
 
 #: src/service/snapshot/providers/imgbb.rs
 msgid "180 days"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "180d"
 msgstr ""
 
 #: src/ui/watchlist/sidebar/detail/mod.rs
@@ -253,6 +261,10 @@ msgstr ""
 msgid "24h volume"
 msgstr ""
 
+#: src/model/panel/desk.rs
+msgid "2×2 linked charts · Screener · News"
+msgstr ""
+
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "3  Symbols"
 msgstr ""
@@ -269,6 +281,14 @@ msgstr ""
 
 #: src/ui/chart/cmc_gauge.rs
 msgid "30D Range"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "30d"
+msgstr ""
+
+#: src/model/panel/desk.rs
+msgid "4 macro charts · Economic calendar"
 msgstr ""
 
 #: src/ui/watchlist/sidebar/detail/prices.rs
@@ -316,6 +336,10 @@ msgstr ""
 
 #: src/pine_studio/drawer/simulation.rs
 msgid "5th percentile"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "60d"
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -963,6 +987,10 @@ msgstr ""
 msgid "API key saved"
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+msgid "API keys"
+msgstr ""
+
 #: src/ui/setup/words.rs
 msgid "API keys are never synced"
 msgstr ""
@@ -1122,6 +1150,10 @@ msgstr ""
 #: src/ui/alert/script_list.rs
 #: src/ui/settings/provider_card.rs
 msgid "Active"
+msgstr ""
+
+#: src/model/panel/desk.rs
+msgid "Active Trading Desk"
 msgstr ""
 
 #: src/ui/workspace/help/mod.rs
@@ -1390,6 +1422,7 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/detail/action.rs
 #: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/panel/benchmarks/table.rs
 msgid "Add chart"
 msgstr ""
 
@@ -1620,6 +1653,7 @@ msgstr ""
 #: src/ui/chart/symbol_picker/list.rs
 #: src/ui/futures/details.rs
 #: src/ui/futures/interaction.rs
+#: src/ui/panel/benchmarks/table.rs
 #: src/ui/shortcut/custom.rs
 msgid "Add to watchlist"
 msgstr ""
@@ -1805,6 +1839,11 @@ msgid ""
 "original prices."
 msgstr ""
 
+#: src/ui/panel/order_chains/mod.rs
+msgid ""
+"Adjust your status, timeframe, or symbol filters to see other order chains."
+msgstr ""
+
 #: src/ui/workspace/bottom_bar/popovers/chart.rs
 msgid "Adjusted for dividends"
 msgstr ""
@@ -1877,6 +1916,14 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Aggregate"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Agriculture"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Agriculture & Forestry"
 msgstr ""
 
 #: src/ui/portfolio/transactions.rs
@@ -1999,6 +2046,7 @@ msgstr ""
 msgid "Alignment"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/account/balances.rs
 #: src/ui/alert/center.rs
 #: src/ui/alert/dock/mod.rs
@@ -2009,6 +2057,7 @@ msgstr ""
 #: src/ui/chart/scope/mod.rs
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/news/controls.rs
+#: src/ui/panel/benchmarks/controls.rs
 #: src/ui/panel/options/controls/filters.rs
 #: src/ui/panel/options/controls/mod.rs
 #: src/ui/tradingview/choose/symbols.rs
@@ -2047,6 +2096,7 @@ msgid "All bars"
 msgstr ""
 
 #: src/ui/calendar/panel/filters.rs
+#: src/ui/panel/benchmarks/controls.rs
 msgid "All categories"
 msgstr ""
 
@@ -2057,6 +2107,10 @@ msgstr ""
 #: src/ui/portfolio/holdings/mod.rs
 #: src/ui/workspace/screener/table.rs
 msgid "All columns"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "All commodities"
 msgstr ""
 
 #: src/ui/alert/editor/options.rs
@@ -2090,6 +2144,10 @@ msgstr ""
 #: src/ui/chart/indicator_host/mod.rs
 #: src/ui/indicator_picker/sections.rs
 msgid "All indicators"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "All industries"
 msgstr ""
 
 #: src/ui/calendar/panel/breakdown.rs
@@ -2132,6 +2190,12 @@ msgstr ""
 
 #: src/pine_studio/library/picker.rs
 msgid "All scripts"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid ""
+"All series and categories are visible. Right-click any row or click its eye "
+"icon to hide it."
 msgstr ""
 
 #: src/ui/chart/scope/strip.rs
@@ -2850,6 +2914,12 @@ msgid ""
 "more false ones."
 msgstr ""
 
+#: src/ui/workspace/snapshot_menu.rs
+msgid ""
+"Applies to Copy all charts and Copy window. Includes docked and floating side "
+"panels."
+msgstr ""
+
 #: src/ui/paper/account_sheet.rs
 msgid "Applies to every market. 1× means no borrowing."
 msgstr ""
@@ -3508,11 +3578,16 @@ msgid "Averaged over the market's bars, as of the newest."
 msgstr ""
 
 #: src/ui/chart/positions/layout.rs
+#: src/ui/panel/order_chains/rows.rs
 msgid "Avg"
 msgstr ""
 
 #: src/ui/portfolio/holdings/mod.rs
 msgid "Avg Cost"
+msgstr ""
+
+#: src/ui/panel/order_chains/rows.rs
+msgid "Avg Price"
 msgstr ""
 
 #: src/ui/account/positions.rs
@@ -3894,6 +3969,15 @@ msgstr ""
 msgid "Below Code"
 msgstr ""
 
+#: src/app/side_panel.rs
+#: src/model/panel/benchmarks/mod.rs
+#: src/model/panel/mod.rs
+#: src/ui/workspace/empty_state/mod.rs
+#: src/ui/workspace/quick_access.rs
+#: src/workspace/benchmarks.rs
+msgid "Benchmarks"
+msgstr ""
+
 #: src/ui/portfolio/overview/summary.rs
 msgid "Best Performer"
 msgstr ""
@@ -4114,7 +4198,9 @@ msgstr ""
 
 #: src/ui/news/tab.rs
 #: src/ui/workspace/grid/menu.rs
+#: src/workspace/benchmarks.rs
 #: src/workspace/options.rs
+#: src/workspace/order_chains.rs
 msgid "Both right-hand slots"
 msgstr ""
 
@@ -4375,6 +4461,7 @@ msgstr ""
 msgid "Bunched trade"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/panel/options/words.rs
 msgid "Butterfly"
 msgstr ""
@@ -4568,6 +4655,7 @@ msgstr ""
 msgid "Calculating…"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/panel/options/words.rs
 msgid "Calendar"
 msgstr ""
@@ -5398,6 +5486,10 @@ msgstr[1] ""
 msgid "Chart {timeframe}"
 msgstr ""
 
+#: src/model/panel/desk.rs
+msgid "Chart · Option chain · Order chains"
+msgstr ""
+
 #: src/ui/chart/card/overlay_card.rs
 #: src/ui/chart/settings/overlay.rs
 msgid "Chart's scale"
@@ -5430,6 +5522,10 @@ msgid ""
 "Charts and prices of your broker's symbols, from the terminal running on this "
 "computer. Local Charts only reads: it never signs in, starts the terminal or "
 "places orders."
+msgstr ""
+
+#: src/workspace/chart/snapshot/window.rs
+msgid "Charts and sidebar copied"
 msgstr ""
 
 #: src/ui/settings/ibkr_desktop.rs
@@ -6403,6 +6499,7 @@ msgstr ""
 #: src/ui/indicator_picker/footer.rs
 #: src/ui/kit/dialog/mod.rs
 #: src/ui/news/tab.rs
+#: src/ui/panel/benchmarks/controls.rs
 #: src/ui/paper/chart_trading.rs
 #: src/ui/paper/tables.rs
 #: src/ui/pine/settings_popover/mod.rs
@@ -6423,7 +6520,10 @@ msgstr ""
 #: src/ui/workspace/screener/controls/place.rs
 #: src/ui/workspace/studies/profile/mod.rs
 #: src/ui/workspace/studies/view.rs
+#: src/workspace/benchmarks.rs
 #: src/workspace/options.rs
+#: src/workspace/order_chains.rs
+#: src/workspace/screener/mod.rs
 msgid "Close"
 msgstr ""
 
@@ -6590,8 +6690,10 @@ msgstr ""
 msgid "Close {title}"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/chart/card/market_hours.rs
 #: src/ui/chart/symbol_picker/cells.rs
+#: src/ui/panel/order_chains/controls.rs
 #: src/ui/paper/tables.rs
 #: src/ui/workspace/bottom_bar/strip.rs
 msgid "Closed"
@@ -6704,6 +6806,10 @@ msgstr ""
 
 #: src/ui/watchlist/sidebar/header.rs
 msgid "Collapse watchlist"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Collar"
 msgstr ""
 
 #: src/model/session_stats/mod.rs
@@ -6871,6 +6977,11 @@ msgstr ""
 msgid "Committed to open orders"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+#: src/workspace/screener/mod.rs
+msgid "Commodities"
+msgstr ""
+
 #: src/ui/chart/symbol_info.rs
 msgid "Commodity"
 msgstr ""
@@ -6960,6 +7071,10 @@ msgstr ""
 msgid "Compare"
 msgstr ""
 
+#: src/ui/panel/benchmarks/graph.rs
+msgid "Compare %"
+msgstr ""
+
 #: src/pine_studio/editor/gutter/changes.rs
 msgid "Compare Changes"
 msgstr ""
@@ -6975,6 +7090,10 @@ msgstr ""
 #: src/model/study_templates/presets.rs
 msgid ""
 "Compare momentum, range and trend strength with 14-period RSI, ATR and ADX."
+msgstr ""
+
+#: src/ui/panel/benchmarks/table.rs
+msgid "Compare on graph (%)"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/list.rs
@@ -7118,11 +7237,20 @@ msgstr ""
 msgid "Configure Themes…"
 msgstr ""
 
+#: src/ui/panel/benchmarks/graph.rs
+#: src/ui/panel/benchmarks/table.rs
+msgid "Configure key"
+msgstr ""
+
 #: src/ui/settings/network/tests.rs
 #: src/ui/settings/window.rs
 msgid ""
 "Configure the proxy and DNS resolver Local Charts uses for network "
 "connections."
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Configured"
 msgstr ""
 
 #: src/ui/trade/ticket/panel.rs
@@ -7547,6 +7675,10 @@ msgid "Copied."
 msgstr ""
 
 #: src/ui/workspace/snapshot_menu.rs
+msgid "Copies all charts with all visible side panels."
+msgstr ""
+
+#: src/ui/workspace/snapshot_menu.rs
 msgid "Copies the chart grid without toolbars or side panels."
 msgstr ""
 
@@ -7903,6 +8035,7 @@ msgstr ""
 msgid "Corrected"
 msgstr ""
 
+#: src/ui/panel/order_chains/rows.rs
 #: src/ui/portfolio/empty.rs
 #: src/ui/portfolio/overview/hero.rs
 #: src/ui/portfolio/statistics/mod.rs
@@ -8027,6 +8160,10 @@ msgstr ""
 
 #: src/ui/workspace/bottom_bar/popovers/markets.rs
 msgid "Could not load events."
+msgstr ""
+
+#: src/ui/panel/benchmarks/graph.rs
+msgid "Could not load series"
 msgstr ""
 
 #: src/host/link/claim.rs
@@ -8810,11 +8947,16 @@ msgstr ""
 msgid "Crude oil inventories"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/chart/symbol_info.rs
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/futures/words.rs
 #: src/ui/portfolio/asset_picker.rs
 msgid "Crypto"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Crypto & On-Chain"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/results.rs
@@ -8982,6 +9124,7 @@ msgstr ""
 msgid "Curve"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/alert/pine_editor.rs
 #: src/ui/chart/settings/overlay.rs
 #: src/ui/chart/symbol_info.rs
@@ -9108,6 +9251,7 @@ msgstr ""
 msgid "DRAWINGS"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/futures/cells.rs
 #: src/ui/futures/gallery.rs
 #: src/ui/settings/desktop_preferences.rs
@@ -9181,6 +9325,10 @@ msgstr ""
 msgid ""
 "Daily, weekly and monthly averages keep their own periods as you zoom. The "
 "profile follows the visible bars."
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Dairy"
 msgstr ""
 
 #: src/model/app_theme/builtin.rs
@@ -9830,6 +9978,11 @@ msgstr ""
 msgid "Descriptions are at most {max} characters."
 msgstr ""
 
+#: src/ui/workspace/empty_state/mod.rs
+#: src/ui/workspace/grid/menu.rs
+msgid "Desk layouts"
+msgstr ""
+
 #: src/ui/alert/center.rs
 msgid "Desktop notification delivered"
 msgstr ""
@@ -9890,6 +10043,10 @@ msgstr ""
 #: src/model/editor_theme/roles.rs
 #: src/ui/workspace/help/topics.rs
 msgid "Diagnostics"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Diagonal"
 msgstr ""
 
 #: src/ui/fundamentals/labels.rs
@@ -11217,11 +11374,16 @@ msgstr ""
 msgid "Ends"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/calendar/panel/breakdown.rs
 #: src/ui/futures/navigation_tests.rs
 #: src/ui/futures/words.rs
 #: src/ui/workspace/bottom_bar/tray/markets.rs
 msgid "Energy"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Energy & Power"
 msgstr ""
 
 #: src/native_bridge/mod.rs
@@ -11361,6 +11523,10 @@ msgstr ""
 #: src/service/snapshot/providers/self_hosted.rs
 msgid ""
 "Enter its upload address below. Add the access token if the host asks for one."
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Enter new key to replace…"
 msgstr ""
 
 #: src/ui/settings/sync/device/mod.rs
@@ -12259,6 +12425,10 @@ msgstr ""
 msgid "Fees paid · {amount}"
 msgstr ""
 
+#: src/ui/panel/order_chains/rows.rs
+msgid "Fees {value}"
+msgstr ""
+
 #: src/ui/account/bands.rs
 msgid "Fetch Flex Report"
 msgstr ""
@@ -12388,6 +12558,7 @@ msgid "Filings"
 msgstr ""
 
 #: src/ui/drawing/properties/style.rs
+#: src/ui/panel/order_chains/rows.rs
 msgid "Fill"
 msgstr ""
 
@@ -12499,6 +12670,10 @@ msgstr ""
 msgid "Filter sentiment charts and portfolio views"
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Filter series…"
+msgstr ""
+
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Filter strikes of {symbol}"
 msgstr ""
@@ -12507,8 +12682,16 @@ msgstr ""
 msgid "Filter symbols"
 msgstr ""
 
+#: src/ui/panel/order_chains/controls.rs
+msgid "Filter symbol…"
+msgstr ""
+
 #: src/ui/watchlist/sidebar/header.rs
 msgid "Filter this watchlist"
+msgstr ""
+
+#: src/ui/panel/order_chains/controls.rs
+msgid "Filter to linked symbol {symbol}"
 msgstr ""
 
 #: src/pine_studio/debug/panel/mod.rs
@@ -12924,8 +13107,13 @@ msgid ""
 " it does not set uses your own editor setting."
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/calendar/panel/breakdown.rs
 msgid "Food"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Food & Staples"
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/request.rs
@@ -12972,6 +13160,10 @@ msgstr ""
 
 #: src/ui/settings/window.rs
 msgid "Foreground only"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Forestry"
 msgstr ""
 
 #: src/ui/chart/symbol_info.rs
@@ -13037,6 +13229,12 @@ msgstr ""
 
 #: src/ui/setup/words.rs
 msgid "Free Basic plan"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid ""
+"Free U.S. Energy Information Administration key for weekly crude and gas "
+"storage."
 msgstr ""
 
 #: src/ui/setup/words.rs
@@ -13189,6 +13387,10 @@ msgstr ""
 msgid "Futures"
 msgstr ""
 
+#: src/model/panel/desk.rs
+msgid "Futures & Macro Desk"
+msgstr ""
+
 #: src/ui/settings/data_sources/words.rs
 msgid "Futures day"
 msgstr ""
@@ -13216,6 +13418,10 @@ msgstr ""
 #: src/ui/settings/graphics.rs
 #: src/ui/settings/search/index.rs
 msgid "GPU"
+msgstr ""
+
+#: src/ui/panel/order_chains/controls.rs
+msgid "Gain"
 msgstr ""
 
 #: src/ui/workspace/bottom_bar/editor.rs
@@ -13489,8 +13695,16 @@ msgstr ""
 msgid "Grains"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Grains & Oilseeds"
+msgstr ""
+
 #: src/model/pattern/elliott.rs
 msgid "Grand Supercycle"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Graph"
 msgstr ""
 
 #: src/ui/settings/window.rs
@@ -13608,6 +13822,10 @@ msgstr ""
 
 #: src/model/editor_theme/roles.rs
 msgid "Gutter separator"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "HBM3E, DDR5, NAND and enterprise SSD spot memory benchmarks."
 msgstr ""
 
 #: src/model/labels.rs
@@ -13743,6 +13961,14 @@ msgstr ""
 msgid "Hidden"
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Hidden ({count})"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Hidden categories"
+msgstr ""
+
 #: src/ui/chart/legend/mod.rs
 #: src/workspace/pine/setup/mod.rs
 msgid "Hidden on this timeframe"
@@ -13750,6 +13976,10 @@ msgstr ""
 
 #: src/ui/chart/legend/mod.rs
 msgid "Hidden on this timeframe. Script alerts stay active."
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Hidden series (click to restore)"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
@@ -13819,6 +14049,10 @@ msgstr ""
 msgid "Hide amounts and account numbers"
 msgstr ""
 
+#: src/ui/panel/benchmarks/table.rs
+msgid "Hide category"
+msgstr ""
+
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Hide choices"
 msgstr ""
@@ -13878,6 +14112,10 @@ msgstr ""
 
 #: src/ui/trade/ticket/chart/menus.rs
 msgid "Hide quick buttons on all charts"
+msgstr ""
+
+#: src/ui/panel/benchmarks/table.rs
+msgid "Hide series"
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
@@ -15174,8 +15412,16 @@ msgstr ""
 msgid "Indices"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Industrial Metals"
+msgstr ""
+
 #: src/ui/workspace/bottom_bar/tray/markets.rs
 msgid "Industrials"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Industries (click to hide or show an entire industry)"
 msgstr ""
 
 #: src/ui/chart/symbol_info.rs
@@ -15409,6 +15655,14 @@ msgstr ""
 
 #: src/ui/chart/scope/groups.rs
 msgid "Invert selection"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Iron Butterfly"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Iron Condor"
 msgstr ""
 
 #: src/ui/panel/options/words.rs
@@ -15883,6 +16137,11 @@ msgstr ""
 msgid "Key in the address"
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+#: src/ui/panel/benchmarks/table.rs
+msgid "Key optional"
+msgstr ""
+
 #: src/ui/settings/data_sources/sheet/request.rs
 msgid "Key or token"
 msgstr ""
@@ -15904,6 +16163,10 @@ msgstr ""
 #: src/ui/settings/window.rs
 #: src/ui/workspace/help/topics.rs
 msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Keys ({count})"
 msgstr ""
 
 #: src/ui/settings/api_keys.rs
@@ -16030,6 +16293,7 @@ msgstr ""
 #: src/ui/chart/symbol_picker/markets.rs
 #: src/ui/futures/columns.rs
 #: src/ui/futures/details.rs
+#: src/ui/panel/benchmarks/table.rs
 #: src/ui/portfolio/overview/top_holdings.rs
 #: src/ui/workspace/bottom_bar/tray/movers.rs
 #: src/ui/workspace/bottom_bar/tray/positions.rs
@@ -16887,6 +17151,7 @@ msgid ""
 "asking."
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/model/watchlist/quote.rs
 #: src/ui/alert/dock/mod.rs
 #: src/ui/alert/editor/mod.rs
@@ -17038,6 +17303,10 @@ msgid ""
 "Live: sell at {broker}. Opens the order ticket; nothing is sent from here."
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Livestock"
+msgstr ""
+
 #: src/ui/replay/date_sheet.rs
 #: src/workspace/chart/context/paste.rs
 #: src/workspace/drawing/content.rs
@@ -17076,6 +17345,10 @@ msgstr ""
 #: src/ui/fundamentals/financials/mod.rs
 #: src/ui/fundamentals/summary/mod.rs
 msgid "Loading filings…"
+msgstr ""
+
+#: src/ui/panel/benchmarks/graph.rs
+msgid "Loading historical series…"
 msgstr ""
 
 #: src/ui/replay/bar.rs
@@ -17415,12 +17688,29 @@ msgstr ""
 msgid "London"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/pine_studio/drawer/trades.rs
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/market_flow/mod.rs
 #: src/ui/pine/report.rs
 #: src/ui/trade/ticket/chart/captions.rs
 msgid "Long"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Long Call"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Long Future"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Long Put"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Long Stock"
 msgstr ""
 
 #: src/ui/settings/appearance.rs
@@ -17525,6 +17815,10 @@ msgstr ""
 msgid "Losers"
 msgstr ""
 
+#: src/ui/panel/order_chains/controls.rs
+msgid "Loss"
+msgstr ""
+
 #: src/ui/drawing/properties/forecast_pages.rs
 #: src/ui/drawing/properties/tests.rs
 msgid "Lot size"
@@ -17625,6 +17919,14 @@ msgstr ""
 msgid "MOEX markets are written like SBER or GAZP"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Macro"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Macro & Rates"
+msgstr ""
+
 #: src/ui/settings/mcp/security.rs
 msgid "Made when you apply an address"
 msgstr ""
@@ -17719,12 +18021,21 @@ msgstr ""
 msgid "Manage alerts"
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+#: src/ui/panel/benchmarks/table.rs
+msgid "Manage items"
+msgstr ""
+
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 msgid "Manage layouts"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
 msgid "Manage templates…"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Manage visible items & categories"
 msgstr ""
 
 #: src/model/watchlist/mod.rs
@@ -17784,6 +18095,7 @@ msgstr ""
 msgid "Margins"
 msgstr ""
 
+#: src/ui/panel/order_chains/rows.rs
 #: src/ui/paper/tables.rs
 msgid "Mark"
 msgstr ""
@@ -18246,8 +18558,13 @@ msgid ""
 "candles show at the wrong hour."
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/futures/words.rs
 msgid "Metals"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Metals & Mining"
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/request.rs
@@ -18414,6 +18731,7 @@ msgstr ""
 msgid "Month's interest"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/fundamentals/labels.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
 msgid "Monthly"
@@ -18725,6 +19043,10 @@ msgstr ""
 
 #: src/ui/futures/details.rs
 msgid "Mult {multiplier}"
+msgstr ""
+
+#: src/model/panel/desk.rs
+msgid "Multi-Chart Focus"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -19573,6 +19895,10 @@ msgstr ""
 msgid "No bars to show yet"
 msgstr ""
 
+#: src/ui/panel/benchmarks/table.rs
+msgid "No benchmarks match your current filter."
+msgstr ""
+
 #: src/pine_studio/debug/panel/lists.rs
 msgid "No breakpoints"
 msgstr ""
@@ -19776,6 +20102,10 @@ msgstr ""
 msgid "No headlines yet"
 msgstr ""
 
+#: src/ui/panel/benchmarks/graph.rs
+msgid "No historical data available yet."
+msgstr ""
+
 #: src/ui/chart/symbol_picker/results.rs
 msgid "No index or portfolio view matches “{query}”."
 msgstr ""
@@ -19862,6 +20192,10 @@ msgstr ""
 msgid "No matches"
 msgstr ""
 
+#: src/ui/panel/order_chains/mod.rs
+msgid "No matching chains"
+msgstr ""
+
 #: src/ui/chart/type_menu.rs
 msgid "No matching chart type"
 msgstr ""
@@ -19927,6 +20261,10 @@ msgstr ""
 #: src/ui/book/depth.rs
 #: src/ui/market_flow/book/mod.rs
 msgid "No order book"
+msgstr ""
+
+#: src/ui/panel/order_chains/mod.rs
+msgid "No order chains yet"
 msgstr ""
 
 #: src/ui/paper/tables.rs
@@ -20221,6 +20559,10 @@ msgstr ""
 #: src/ui/chart/settings/templates/manager.rs
 #: src/ui/chart/settings/templates/mod.rs
 msgid "None saved yet"
+msgstr ""
+
+#: src/ui/panel/benchmarks/graph.rs
+msgid "Normalized %:"
 msgstr ""
 
 #: src/ui/settings/sync/mod.rs
@@ -20882,6 +21224,12 @@ msgstr ""
 msgid "Off: this credential works from this computer only."
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid ""
+"Official St. Louis Fed API for ICE BofA credit spreads, Case-Shiller and LME "
+"metals."
+msgstr ""
+
 #: src/ui/trade/ticket/chart/captions.rs
 msgid "Offline"
 msgstr ""
@@ -21287,8 +21635,11 @@ msgstr ""
 msgid "Opacity percent"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/pine_studio/library/picker.rs
 #: src/ui/drawing/layer/menu.rs
+#: src/ui/panel/order_chains/controls.rs
+#: src/ui/panel/order_chains/rows.rs
 #: src/ui/settings/data_sources/words.rs
 #: src/ui/tradingview/done.rs
 #: src/ui/watchlist/sidebar/detail/prices.rs
@@ -21310,6 +21661,10 @@ msgstr ""
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "Open Alpaca Connect"
+msgstr ""
+
+#: src/workspace/benchmarks.rs
+msgid "Open Benchmarks in grid"
 msgstr ""
 
 #: src/ui/settings/api_keys.rs
@@ -21389,6 +21744,10 @@ msgstr ""
 
 #: src/workspace/options.rs
 msgid "Open Option chain in grid"
+msgstr ""
+
+#: src/workspace/order_chains.rs
+msgid "Open Order chains in grid"
 msgstr ""
 
 #: src/pine_studio/drawer/figures.rs
@@ -21487,6 +21846,7 @@ msgid "Open calendar"
 msgstr ""
 
 #: src/ui/account/list.rs
+#: src/ui/panel/benchmarks/graph.rs
 #: src/ui/workspace/bottom_bar/popovers/markets.rs
 #: src/ui/workspace/bottom_bar/tests.rs
 msgid "Open chart"
@@ -21513,6 +21873,7 @@ msgstr ""
 
 #: src/ui/watchlist/frame.rs
 #: src/ui/workspace/screener/controls/place.rs
+#: src/workspace/screener/mod.rs
 msgid "Open in a window"
 msgstr ""
 
@@ -21525,6 +21886,7 @@ msgstr ""
 msgid "Open in browser"
 msgstr ""
 
+#: src/ui/panel/benchmarks/table.rs
 #: src/ui/panel/options/table/mod.rs
 msgid "Open in chart"
 msgstr ""
@@ -21542,6 +21904,7 @@ msgid "Open in new chart tab"
 msgstr ""
 
 #: src/model/chart/snapshot/mod.rs
+#: src/ui/panel/benchmarks/table.rs
 #: src/ui/panel/options/table/mod.rs
 msgid "Open in new tab"
 msgstr ""
@@ -21590,6 +21953,10 @@ msgstr ""
 
 #: src/ui/futures/details.rs
 msgid "Open position"
+msgstr ""
+
+#: src/ui/panel/order_chains/rows.rs
+msgid "Open positions"
 msgstr ""
 
 #: src/ui/settings/api_keys.rs
@@ -21733,6 +22100,18 @@ msgstr ""
 msgid "Optional"
 msgstr ""
 
+#: src/ui/panel/benchmarks/graph.rs
+msgid "Optional API key required"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Optional key for full historical transacted GPU compute pricing."
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Optional local API keys"
+msgstr ""
+
 #: src/ui/account/balances.rs
 #: src/ui/account/trades.rs
 #: src/ui/workspace/bottom_bar/editor.rs
@@ -21744,6 +22123,10 @@ msgstr ""
 #: src/ui/workspace/bottom_bar/tray/gallery.rs
 #: src/ui/workspace/bottom_bar/tray/tests.rs
 msgid "Options"
+msgstr ""
+
+#: src/model/panel/desk.rs
+msgid "Options Desk"
 msgstr ""
 
 #: src/host/options/mod.rs
@@ -21789,6 +22172,14 @@ msgstr ""
 
 #: src/model/paper/mod.rs
 msgid "Order cannot be simulated reliably because market data is stale."
+msgstr ""
+
+#: src/app/side_panel.rs
+#: src/model/panel/mod.rs
+#: src/ui/workspace/empty_state/mod.rs
+#: src/ui/workspace/quick_access.rs
+#: src/workspace/order_chains.rs
+msgid "Order chains"
 msgstr ""
 
 #: src/ui/trade/ticket/labels.rs
@@ -22176,6 +22567,7 @@ msgstr ""
 msgid "Panning one chart moves the others to the same point in time."
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/book/ladder/controls.rs
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 #: src/ui/workspace/bottom_bar/strip.rs
@@ -22353,6 +22745,10 @@ msgstr ""
 
 #: src/ui/settings/api_keys.rs
 msgid "Paste it here."
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Paste local API key…"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -23346,6 +23742,10 @@ msgstr ""
 
 #: src/ui/settings/about.rs
 msgid "Pre-release channel"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Precious Metals"
 msgstr ""
 
 #: src/ui/drawing/properties/levels.rs
@@ -24540,6 +24940,10 @@ msgstr ""
 msgid "Realized gross P&L {amount} before commission"
 msgstr ""
 
+#: src/ui/panel/order_chains/rows.rs
+msgid "Realized {value}"
+msgstr ""
+
 #: src/pine_studio/debug/panel/mod.rs
 msgid "Realtime"
 msgstr ""
@@ -24696,6 +25100,10 @@ msgstr ""
 #: src/ui/watchlist/sidebar/stock.rs
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Refresh"
+msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Refresh benchmarks"
 msgstr ""
 
 #: src/ui/calendar/panel/breakdown.rs
@@ -24869,6 +25277,7 @@ msgstr ""
 #: src/ui/chart/symbol_picker/footer.rs
 #: src/ui/drawing/content/post_text.rs
 #: src/ui/kit/timeframe_picker/chip_menu.rs
+#: src/ui/panel/benchmarks/controls.rs
 #: src/ui/panel/options/builder/legs.rs
 #: src/ui/panel/options/tests/interactions.rs
 #: src/ui/settings/data_sources/mod.rs
@@ -25046,6 +25455,10 @@ msgstr ""
 msgid "Remove from favorites"
 msgstr ""
 
+#: src/ui/panel/benchmarks/table.rs
+msgid "Remove from overlay"
+msgstr ""
+
 #: src/ui/chart/card/header.rs
 #: src/ui/futures/details.rs
 #: src/ui/futures/gallery.rs
@@ -25180,6 +25593,12 @@ msgstr ""
 
 #: src/ui/settings/sync/mod.rs
 msgid "Removed from iCloud"
+msgstr ""
+
+#: src/workspace/benchmarks.rs
+#: src/workspace/panel/view/benchmarks.rs
+#: src/workspace/screener/mod.rs
+msgid "Removed local key."
 msgstr ""
 
 #: src/ui/settings/sync/mod.rs
@@ -25615,6 +26034,10 @@ msgstr ""
 msgid "Reset colors"
 msgstr ""
 
+#: src/ui/panel/order_chains/mod.rs
+msgid "Reset filters"
+msgstr ""
+
 #: src/ui/chart/settings/appearance.rs
 msgid "Reset labels"
 msgstr ""
@@ -25765,6 +26188,10 @@ msgstr ""
 msgid "Restore Lines"
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Restore all"
+msgstr ""
+
 #: src/ui/settings/shortcuts.rs
 msgid "Restore all keyboard shortcuts?"
 msgstr ""
@@ -25792,7 +26219,9 @@ msgstr ""
 #: src/ui/news/tab.rs
 #: src/ui/panel/bar.rs
 #: src/ui/workspace/grid/menu.rs
+#: src/workspace/benchmarks.rs
 #: src/workspace/options.rs
+#: src/workspace/order_chains.rs
 msgid "Restore original charts"
 msgstr ""
 
@@ -25897,6 +26326,7 @@ msgstr ""
 #: src/ui/book/sales.rs
 #: src/ui/calendar/panel/breakdown.rs
 #: src/ui/news/reader.rs
+#: src/ui/panel/benchmarks/graph.rs
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 #: src/ui/workspace/bottom_bar/strip.rs
 msgid "Retry"
@@ -26231,7 +26661,12 @@ msgid "Robinhood markets are written BASE-QUOTE, like BTC-USD"
 msgstr ""
 
 #: src/ui/futures/cells.rs
+#: src/ui/panel/order_chains/rows.rs
 msgid "Roll"
+msgstr ""
+
+#: src/ui/panel/order_chains/rows.rs
+msgid "Roll & order history"
 msgstr ""
 
 #: src/ui/futures/cells.rs
@@ -26471,6 +26906,7 @@ msgstr ""
 #: src/ui/chart/settings/templates/mod.rs
 #: src/ui/drawing/content/post_text.rs
 #: src/ui/drawing/properties/templates.rs
+#: src/ui/panel/benchmarks/controls.rs
 #: src/ui/pine/settings_popover/presets/mod.rs
 #: src/ui/trade/ticket/panel.rs
 #: src/ui/watchlist/sidebar/editor.rs
@@ -26691,6 +27127,12 @@ msgstr ""
 #: src/ui/workspace/empty_state/mod.rs
 #: src/ui/workspace/layout_switcher/list.rs
 msgid "Saved layouts"
+msgstr ""
+
+#: src/workspace/benchmarks.rs
+#: src/workspace/panel/view/benchmarks.rs
+#: src/workspace/screener/mod.rs
+msgid "Saved locally."
 msgstr ""
 
 #: src/ui/chart/settings/templates/manager.rs
@@ -27354,6 +27796,10 @@ msgstr ""
 msgid "Select a preset to load it. Star one for new copies of this indicator."
 msgstr ""
 
+#: src/ui/panel/benchmarks/graph.rs
+msgid "Select a series to view its historical chart."
+msgstr ""
+
 #: src/ui/trade/ticket/labels.rs
 msgid "Select a tradable contract with a real expiry."
 msgstr ""
@@ -27544,6 +27990,14 @@ msgstr ""
 msgid "Semiannual"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Semiconductors & AI"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Semis & AI"
+msgstr ""
+
 #: src/pine_studio/ai/panel.rs
 #: src/ui/doji/composer.rs
 msgid "Send"
@@ -27704,6 +28158,10 @@ msgstr ""
 #: src/model/app_theme/color.rs
 #: src/ui/watchlist/sidebar/editor.rs
 msgid "Separators"
+msgstr ""
+
+#: src/ui/panel/benchmarks/table.rs
+msgid "Series"
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/database.rs
@@ -28024,12 +28482,37 @@ msgstr ""
 msgid "Shift+drag to move linked exits"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Shipping"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Shipping & Freight"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
 #: src/pine_studio/drawer/trades.rs
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/market_flow/mod.rs
 #: src/ui/pine/report.rs
 #: src/ui/trade/ticket/chart/captions.rs
 msgid "Short"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Short Call"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Short Future"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Short Put"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Short Stock"
 msgstr ""
 
 #: src/model/drawings/tool.rs
@@ -28413,6 +28896,14 @@ msgstr ""
 
 #: src/ui/pine/style_view.rs
 msgid "Show {output}"
+msgstr ""
+
+#: src/ui/panel/order_chains/rows.rs
+msgid "Show {symbol} on chart"
+msgstr ""
+
+#: src/ui/panel/order_chains/controls.rs
+msgid "Showing chains for linked symbol {symbol}. Click to show all."
 msgstr ""
 
 #: src/ui/pine/logs_view/mod.rs
@@ -28905,6 +29396,10 @@ msgstr ""
 msgid "Snowman"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
+msgid "Softs"
+msgstr ""
+
 #: src/ui/account/trades.rs
 msgid "Sold"
 msgstr ""
@@ -29040,6 +29535,7 @@ msgstr ""
 msgid "Spend an amount of {unit}"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/chart/card/events.rs
 #: src/ui/fundamentals/event_popover.rs
 #: src/workspace/bottom_bar/company.rs
@@ -29080,6 +29576,10 @@ msgstr ""
 
 #: src/ui/market_flow/book/ladder.rs
 msgid "Spread {spread}"
+msgstr ""
+
+#: src/model/panel/benchmarks/mod.rs
+msgid "Spreads & Ratios"
 msgstr ""
 
 #: src/ui/drawing/properties/text.rs
@@ -29361,11 +29861,13 @@ msgstr ""
 #: src/ui/account/orders.rs
 #: src/ui/alert/dock/rows.rs
 #: src/ui/broker/panel/mod.rs
+#: src/ui/panel/order_chains/rows.rs
 #: src/ui/settings/mcp/server.rs
 #: src/ui/settings/search/index.rs
 #: src/ui/settings/sync/mod.rs
 #: src/ui/settings/window.rs
 #: src/ui/trade/tables.rs
+#: src/workspace/panel/view/order_chains.rs
 msgid "Status"
 msgstr ""
 
@@ -29440,6 +29942,14 @@ msgstr ""
 msgid "Stock"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
+msgid "Stock + Calls"
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "Stock + Puts"
+msgstr ""
+
 #: src/pine_studio/preview/chart.rs
 msgid ""
 "Stock candles come from Alpaca. Add your keys in Settings to test on stocks."
@@ -29468,6 +29978,7 @@ msgstr ""
 #: src/ui/account/trades.rs
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/portfolio/asset_picker.rs
+#: src/workspace/screener/mod.rs
 msgid "Stocks"
 msgstr ""
 
@@ -29640,10 +30151,18 @@ msgstr ""
 msgid "Stored in your Mac's Keychain, never in a file."
 msgstr ""
 
+#: src/ui/panel/benchmarks/controls.rs
+msgid ""
+"Stored strictly locally in your OS credential store, never synced, and sent "
+"only to each provider's own endpoint."
+msgstr ""
+
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/panel/options/words.rs
 msgid "Straddle"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/panel/options/words.rs
 msgid "Strangle"
 msgstr ""
@@ -29656,6 +30175,8 @@ msgstr ""
 #: src/ui/chart/settings/scripts/rows.rs
 #: src/ui/panel/options/controls/mod.rs
 #: src/ui/panel/options/tests/mod.rs
+#: src/ui/panel/order_chains/rows.rs
+#: src/workspace/panel/view/order_chains.rs
 msgid "Strategy"
 msgstr ""
 
@@ -30104,6 +30625,7 @@ msgid "Tab-separated text"
 msgstr ""
 
 #: src/model/drawings/tool.rs
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Table"
 msgstr ""
@@ -33491,7 +34013,9 @@ msgstr ""
 
 #: src/ui/news/tab.rs
 #: src/ui/workspace/grid/menu.rs
+#: src/workspace/benchmarks.rs
 #: src/workspace/options.rs
+#: src/workspace/order_chains.rs
 msgid "Top-right slot"
 msgstr ""
 
@@ -33526,8 +34050,11 @@ msgstr ""
 msgid "Total ({currency})"
 msgstr ""
 
+#: src/ui/panel/order_chains/controls.rs
+#: src/ui/panel/order_chains/rows.rs
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/portfolio/statistics/hero.rs
+#: src/workspace/panel/view/order_chains.rs
 msgid "Total P&L"
 msgstr ""
 
@@ -33685,6 +34212,12 @@ msgstr ""
 
 #: src/ui/chart/card/market_hours.rs
 msgid "Trades around the clock. Feed availability may vary."
+msgstr ""
+
+#: src/ui/panel/order_chains/mod.rs
+msgid ""
+"Trades from Paper Trading and connected read-only IBKR accounts group here "
+"automatically by underlying and roll lineage."
 msgstr ""
 
 #: src/ui/settings/brokers.rs
@@ -33849,6 +34382,7 @@ msgstr ""
 
 #: src/model/indicators/catalog.rs
 #: src/ui/futures/columns.rs
+#: src/ui/panel/benchmarks/table.rs
 msgid "Trend"
 msgstr ""
 
@@ -34311,6 +34845,11 @@ msgstr ""
 msgid "Underemployment (U-6)"
 msgstr ""
 
+#: src/ui/panel/order_chains/rows.rs
+#: src/workspace/panel/view/order_chains.rs
+msgid "Underlying"
+msgstr ""
+
 #: src/pine_studio/menu_bar/edit.rs
 #: src/ui/panel/options/builder/mod.rs
 #: src/ui/settings/desktop_preferences.rs
@@ -34474,6 +35013,10 @@ msgstr ""
 #: src/ui/portfolio/holdings/mod.rs
 #: src/ui/watchlist/appearance.rs
 msgid "Unrealized P&L"
+msgstr ""
+
+#: src/ui/panel/order_chains/rows.rs
+msgid "Unrealized {value}"
 msgstr ""
 
 #: src/ui/book/sales.rs
@@ -34669,6 +35212,12 @@ msgstr ""
 #: src/ui/settings/about.rs
 msgid "Updating Local Charts…"
 msgstr ""
+
+#: src/ui/panel/benchmarks/controls.rs
+msgid "Updating {count} series…"
+msgid_plural "Updating {count} series…"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/window/update_indicator.rs
 msgid "Updating {percent}%"
@@ -35259,6 +35808,7 @@ msgstr ""
 msgid "Version {version} - {date}"
 msgstr ""
 
+#: src/model/panel/order_chains/mod.rs
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/text.rs
 #: src/ui/panel/options/words.rs
@@ -35344,6 +35894,10 @@ msgstr ""
 
 #: src/ui/settings/brokers.rs
 msgid "View balances and orders"
+msgstr ""
+
+#: src/ui/panel/benchmarks/table.rs
+msgid "View in graph"
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -35928,6 +36482,7 @@ msgstr ""
 msgid "Webhooks {delivered}/{total} delivered"
 msgstr ""
 
+#: src/model/panel/benchmarks/mod.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
 msgid "Weekly"
 msgstr ""
@@ -37710,6 +38265,12 @@ msgid_plural "{count} candles missing"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/panel/order_chains/controls.rs
+msgid "{count} chain"
+msgid_plural "{count} chains"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/pine_studio/ai/panel.rs
 #: src/ui/settings/sync/mod.rs
 msgid "{count} change"
@@ -38305,6 +38866,12 @@ msgstr[1] ""
 #: src/ui/mcp/activity.rs
 msgid "{count} request from {peer} refused within a minute"
 msgid_plural "{count} requests from {peer} refused within a minute"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/model/panel/order_chains/mod.rs
+msgid "{count} roll"
+msgid_plural "{count} rolls"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -39241,6 +39808,10 @@ msgstr ""
 
 #: src/ui/futures/words.rs
 msgid "{n}s"
+msgstr ""
+
+#: src/ui/panel/order_chains/controls.rs
+msgid "{open} open · {closed} closed"
 msgstr ""
 
 #: src/ui/trade/tables.rs

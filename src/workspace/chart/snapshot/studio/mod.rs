@@ -367,9 +367,15 @@ impl ChartWorkspace {
     }
 
     /// Copy the visible markets, at the configured scale, with no account panels or Studio styling.
+    /// When `Include sidebar` is enabled and a right-side panel is open (docked or floating
+    /// overlay), captures the chart grid unioned with the right sidebar on the next clean frame.
     pub(in crate::workspace) fn copy_chart_layout(&mut self, ctx: &Context) {
         if self.snapshot_busy() {
             self.say(tr!("A snapshot is already being made."), true);
+            return;
+        }
+        if self.include_snapshot_sidebar() && self.snapshot.sidebar.is_some() {
+            self.copy_grid_with_sidebar(ctx);
             return;
         }
         match self.capture_layout(ctx) {

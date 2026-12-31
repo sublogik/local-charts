@@ -518,6 +518,46 @@ pub const TIINGO_KEY: ApiKeyItem = ApiKeyItem(Scope {
     shared_group: false,
 });
 
+/// Optional local MemoryIndex.io API key for HBM/DRAM/NAND/eSSD spot benchmarks.
+pub const MEMORY_INDEX_KEY: ApiKeyItem = ApiKeyItem(Scope {
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.MemoryIndex"
+    } else {
+        "es.nico.degenview.memory-index"
+    },
+    shared_group: false,
+});
+
+/// Optional local FRED official API key (St. Louis Fed) for ICE BofA / Case-Shiller / LME series.
+pub const FRED_KEY: ApiKeyItem = ApiKeyItem(Scope {
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.Fred"
+    } else {
+        "es.nico.degenview.fred"
+    },
+    shared_group: false,
+});
+
+/// Optional local U.S. EIA API v2 key for weekly crude oil & natural gas inventories.
+pub const EIA_KEY: ApiKeyItem = ApiKeyItem(Scope {
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.Eia"
+    } else {
+        "es.nico.degenview.eia"
+    },
+    shared_group: false,
+});
+
+/// Optional local Ornn OCPI API key for full historical transacted GPU pricing.
+pub const ORNN_KEY: ApiKeyItem = ApiKeyItem(Scope {
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.Ornn"
+    } else {
+        "es.nico.degenview.ornn"
+    },
+    shared_group: false,
+});
+
 #[derive(Default)]
 struct KeyCache {
     loaded: bool,
@@ -593,6 +633,30 @@ impl ApiKeyStore {
     pub(in crate::service) fn schwab() -> &'static Self {
         static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
         STORE.get_or_init(|| Self::with_backend(SCHWAB_OAUTH, default_backend()))
+    }
+
+    /// Optional local MemoryIndex.io key (never synced; sent only to `memoryindex.io`).
+    pub fn memory_index() -> &'static Self {
+        static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
+        STORE.get_or_init(|| Self::with_backend(MEMORY_INDEX_KEY, default_backend()))
+    }
+
+    /// Optional local FRED official API key (never synced; sent only to `api.stlouisfed.org`).
+    pub fn fred() -> &'static Self {
+        static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
+        STORE.get_or_init(|| Self::with_backend(FRED_KEY, default_backend()))
+    }
+
+    /// Optional local EIA v2 API key (never synced; sent only to `api.eia.gov`).
+    pub fn eia() -> &'static Self {
+        static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
+        STORE.get_or_init(|| Self::with_backend(EIA_KEY, default_backend()))
+    }
+
+    /// Optional local Ornn OCPI API key (never synced; sent only to `api.ornnai.com`).
+    pub fn ornn() -> &'static Self {
+        static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
+        STORE.get_or_init(|| Self::with_backend(ORNN_KEY, default_backend()))
     }
 
     /// The saved key. The first read may prompt for Keychain access.

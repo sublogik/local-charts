@@ -388,7 +388,7 @@ pub(super) fn header(
     view: &mut View,
 ) -> Option<Action> {
     let hidden = &mut view.filters_hidden;
-    let bar = strip(ui, 60.0);
+    let bar = strip(ui, 40.0);
     let mut action = None;
     let y = bar.center().y;
     let run = if data.busy {
@@ -729,12 +729,12 @@ pub(super) fn header(
             data,
         );
     } else {
-        let row = strip(ui, 38.0).shrink2(vec2(14.0, 0.0));
+        let row = strip(ui, 32.0).shrink2(vec2(14.0, 0.0));
         let line = at(
             row.left(),
-            row.center().y - 4.0,
+            row.center().y - 1.0,
             row.width().min(500.0),
-            32.0,
+            30.0,
         );
         sources(ui, line, !hours_in_menu, prefs, data);
     }
@@ -927,7 +927,7 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
     };
     let toggle_width = (size(ui, mode, 13., kit::MEDIUM) + 39.).min(width * 0.46);
     let narrow = width < tab_width + 420.0 + toggle_width;
-    let row = strip(ui, 44.0);
+    let row = strip(ui, 36.0);
     let y = row.center().y;
     let toggle = at(row.left() + 9., y, toggle_width, 30.);
     let response = hit(ui, toggle, "screener-mode", mode);

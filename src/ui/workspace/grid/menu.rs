@@ -2,6 +2,7 @@
 
 use crate::i18n::{tr, tr_n};
 use crate::model::ChartSyncSettings;
+use crate::model::panel::desk::DeskPreset;
 use crate::model::panel::{PanelKind, RightSlotSpan};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
@@ -39,6 +40,8 @@ pub struct Linking {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Pick {
     Preset(grid::Preset),
+    /// One of the 4 curated Trading Desk starting layouts.
+    Desk(DeskPreset),
     Sync(ChartSyncSettings),
     /// A panel in a place of its own.
     Panel(&'static PanelKind),
@@ -89,9 +92,15 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
     } else {
         0.0
     };
+    let desk_rows: Vec<(&str, Option<&str>)> = DeskPreset::ALL
+        .into_iter()
+        .map(|preset| (preset.title(), None))
+        .collect();
+    let desk_width = kit::menu_width_for_rows(ui, &desk_rows, 0.0);
     let width = (label_width + choices as f32 * 33.0 + 4.0)
         .max(link_charts::width(ui))
         .max(right_slot_width)
+        .max(desk_width)
         .min((ui.ctx().content_rect().width() - 32.0).max(label_width + 200.0));
     let popup = kit::menu_popup(response)
         .align(egui::RectAlign::BOTTOM)
@@ -279,6 +288,28 @@ pub fn show(ui: &Ui, response: &Response, menu: &GridMenu) -> Option<Pick> {
                 if menu.most > 0 || menu.link.is_some() {
                     kit::menu_separator(ui);
                 }
+                kit::menu_heading(ui, tr!("Desk layouts"));
+                for preset in DeskPreset::ALL {
+                    let icon = match preset {
+                        DeskPreset::OptionsDesk => Icon::ChainLinked,
+                        DeskPreset::ActiveTrading => Icon::Screener,
+                        DeskPreset::FuturesMacro => Icon::Calendar,
+                        DeskPreset::MultiChartFocus => Icon::ChartGrid,
+                    };
+                    let row = kit::menu_row(
+                        ui,
+                        kit::MenuRow {
+                            icon: Some(icon),
+                            ..kit::MenuRow::new(preset.title())
+                        },
+                    )
+                    .on_hover_text(preset.subtitle());
+                    if row.clicked() {
+                        pick = Some(Pick::Desk(preset));
+                        ui.close();
+                    }
+                }
+                kit::menu_separator(ui);
                 kit::menu_heading(ui, tr!("Add panel"));
                 if let Some(kind) = crate::ui::panel::bar::kinds(ui) {
                     pick = Some(Pick::Panel(kind));

@@ -36395,3 +36395,360 @@ msgstr "中间价"
 msgctxt "option chain column"
 msgid "Spread"
 msgstr "价差"
+
+msgid "10-slot grid · Combined right panel"
+msgstr "10 格网格 · 合并右侧面板"
+
+msgid "180d"
+msgstr "180 天"
+
+msgid "2×2 linked charts · Screener · News"
+msgstr "2×2 联动图表 · 选股器 · 新闻"
+
+msgid "30d"
+msgstr "30 天"
+
+msgid "4 macro charts · Economic calendar"
+msgstr "4 个宏观图表 · 经济日历"
+
+msgid "60d"
+msgstr "60 天"
+
+msgid "Active Trading Desk"
+msgstr "活跃交易台"
+
+msgid "Adjust your status, timeframe, or symbol filters to see other order chains."
+msgstr "调整状态、时间范围或标的筛选条件以查看其他订单链。"
+
+msgid "Avg Price"
+msgstr "均价"
+
+msgid "Chart · Option chain · Order chains"
+msgstr "图表 · 期权链 · 订单链"
+
+msgid "Collar"
+msgstr "领口策略"
+
+msgid "Desk layouts"
+msgstr "交易台布局"
+
+msgid "Diagonal"
+msgstr "对角价差"
+
+msgid "Fees {value}"
+msgstr "费用 {value}"
+
+msgid "Filter symbol…"
+msgstr "筛选标的…"
+
+msgid "Filter to linked symbol {symbol}"
+msgstr "按联动标的 {symbol} 筛选"
+
+msgid "Futures & Macro Desk"
+msgstr "期货与宏观交易台"
+
+msgid "Gain"
+msgstr "盈利"
+
+msgid "Iron Butterfly"
+msgstr "铁对称价差"
+
+msgid "Iron Condor"
+msgstr "铁鹰式"
+
+msgid "Long Call"
+msgstr "买入看涨"
+
+msgid "Long Future"
+msgstr "做多期货"
+
+msgid "Long Put"
+msgstr "买入看跌"
+
+msgid "Long Stock"
+msgstr "做多股票"
+
+msgid "Loss"
+msgstr "亏损"
+
+msgid "Multi-Chart Focus"
+msgstr "多图聚焦"
+
+msgid "No matching chains"
+msgstr "无匹配的订单链"
+
+msgid "No order chains yet"
+msgstr "暂无订单链"
+
+msgid "Open Order chains in grid"
+msgstr "在网格中打开订单链"
+
+msgid "Open positions"
+msgstr "当前持仓"
+
+msgid "Options Desk"
+msgstr "期权交易台"
+
+msgid "Order chains"
+msgstr "订单链"
+
+msgid "Realized {value}"
+msgstr "已实现 {value}"
+
+msgid "Reset filters"
+msgstr "重置筛选"
+
+msgid "Roll & order history"
+msgstr "展期与订单历史"
+
+msgid "Short Call"
+msgstr "卖出看涨"
+
+msgid "Short Future"
+msgstr "做空期货"
+
+msgid "Short Put"
+msgstr "卖出看跌"
+
+msgid "Short Stock"
+msgstr "做空股票"
+
+msgid "Show {symbol} on chart"
+msgstr "在图表中显示 {symbol}"
+
+msgid "Showing chains for linked symbol {symbol}. Click to show all."
+msgstr "正在显示联动标的 {symbol} 的订单链。点击显示全部。"
+
+msgid "Stock + Calls"
+msgstr "正股 + 看涨"
+
+msgid "Stock + Puts"
+msgstr "正股 + 看跌"
+
+msgid "Trades from Paper Trading and connected read-only IBKR accounts group here automatically by underlying and roll lineage."
+msgstr "来自模拟交易和已连接的只读 IBKR 账户的交易会在此按标的资产与展期记录自动分组。"
+
+msgid "Underlying"
+msgstr "标的"
+
+msgid "Unrealized {value}"
+msgstr "未实现 {value}"
+
+msgid "{open} open · {closed} closed"
+msgstr "{open} 持仓中 · {closed} 已平仓"
+
+msgid "{count} chain"
+msgid_plural "{count} chains"
+msgstr[0] "{count} 条订单链"
+
+msgid "{count} roll"
+msgid_plural "{count} rolls"
+msgstr[0] "{count} 次展期"
+
+msgid "Applies to Copy all charts and Copy window. Includes docked and floating side panels."
+msgstr "适用于“复制所有图表”和“复制窗口”。包含停靠和浮动的侧边面板。"
+
+msgid "Charts and sidebar copied"
+msgstr "已复制图表和侧边栏"
+
+msgid "Copies all charts with all visible side panels."
+msgstr "复制所有图表以及所有可见的侧边面板。"
+
+msgid "API keys"
+msgstr "API 密钥"
+
+msgid "Agriculture"
+msgstr "农业"
+
+msgid "Agriculture & Forestry"
+msgstr "农业与林业"
+
+msgid "All commodities"
+msgstr "全部商品"
+
+msgid "All industries"
+msgstr "全部行业"
+
+msgid "All series and categories are visible. Right-click any row or click its eye icon to hide it."
+msgstr "所有系列与分类均已显示。右键点击任意行或点击其眼睛图标即可隐藏。"
+
+msgid "Benchmarks"
+msgstr "行业基准"
+
+msgid "Commodities"
+msgstr "商品"
+
+msgid "Compare %"
+msgstr "对比 %"
+
+msgid "Compare on graph (%)"
+msgstr "在图表中对比 (%)"
+
+msgid "Configure key"
+msgstr "配置密钥"
+
+msgid "Configured"
+msgstr "已配置"
+
+msgid "Could not load series"
+msgstr "无法加载数据系列"
+
+msgid "Crypto & On-Chain"
+msgstr "加密与链上"
+
+msgid "Dairy"
+msgstr "日常农产"
+
+msgid "Energy & Power"
+msgstr "能源与电力"
+
+msgid "Enter new key to replace…"
+msgstr "输入新密钥以替换…"
+
+msgid "Filter series…"
+msgstr "筛选系列…"
+
+msgid "Food & Staples"
+msgstr "消费品"
+
+msgid "Forestry"
+msgstr "林业"
+
+msgid "Free U.S. Energy Information Administration key for weekly crude and gas storage."
+msgstr "免费美国能源信息署 (EIA) 密钥，用于获取每周原油与天然气库存。"
+
+msgid "Grains & Oilseeds"
+msgstr "谷物与油料"
+
+msgid "Graph"
+msgstr "图表"
+
+msgid "HBM3E, DDR5, NAND and enterprise SSD spot memory benchmarks."
+msgstr "HBM3E、DDR5、NAND 及企业级 SSD 现货内存基准。"
+
+msgid "Hidden ({count})"
+msgstr "已隐藏 ({count})"
+
+msgid "Hidden categories"
+msgstr "已隐藏分类"
+
+msgid "Hidden series (click to restore)"
+msgstr "已隐藏系列（点击恢复）"
+
+msgid "Hide category"
+msgstr "隐藏分类"
+
+msgid "Hide series"
+msgstr "隐藏系列"
+
+msgid "Industrial Metals"
+msgstr "工业金属"
+
+msgid "Industries (click to hide or show an entire industry)"
+msgstr "行业（点击隐藏或显示整个行业）"
+
+msgid "Key optional"
+msgstr "可选密钥"
+
+msgid "Keys ({count})"
+msgstr "密钥 ({count})"
+
+msgid "Livestock"
+msgstr "活物农产"
+
+msgid "Loading historical series…"
+msgstr "正在加载历史数据…"
+
+msgid "Macro"
+msgstr "宏观"
+
+msgid "Macro & Rates"
+msgstr "宏观与利率"
+
+msgid "Manage items"
+msgstr "管理条目"
+
+msgid "Manage visible items & categories"
+msgstr "管理可见条目与分类"
+
+msgid "Metals & Mining"
+msgstr "金属与矿业"
+
+msgid "No benchmarks match your current filter."
+msgstr "没有符合当前筛选条件的基准。"
+
+msgid "No historical data available yet."
+msgstr "暂无历史数据。"
+
+msgid "Normalized %:"
+msgstr "归一化 %："
+
+msgid "Official St. Louis Fed API for ICE BofA credit spreads, Case-Shiller and LME metals."
+msgstr "圣路易斯联储官方 API，用于获取 ICE BofA 信用利差、Case-Shiller 与 LME 金属数据。"
+
+msgid "Open Benchmarks in grid"
+msgstr "在网格中打开行业基准"
+
+msgid "Optional API key required"
+msgstr "需要可选 API 密钥"
+
+msgid "Optional key for full historical transacted GPU compute pricing."
+msgstr "可选密钥，用于获取完整的 GPU 算力成交历史价格。"
+
+msgid "Optional local API keys"
+msgstr "可选本地 API 密钥"
+
+msgid "Paste local API key…"
+msgstr "粘贴本地 API 密钥…"
+
+msgid "Precious Metals"
+msgstr "贵金属"
+
+msgid "Refresh benchmarks"
+msgstr "刷新行业基准"
+
+msgid "Remove from overlay"
+msgstr "从叠加对比中移除"
+
+msgid "Removed local key."
+msgstr "已移除本地密钥。"
+
+msgid "Restore all"
+msgstr "全部恢复"
+
+msgid "Saved locally."
+msgstr "已在本地保存。"
+
+msgid "Select a series to view its historical chart."
+msgstr "选择一个系列以查看其历史图表。"
+
+msgid "Semiconductors & AI"
+msgstr "半导体与 AI"
+
+msgid "Semis & AI"
+msgstr "半导体与 AI"
+
+msgid "Series"
+msgstr "系列"
+
+msgid "Shipping"
+msgstr "航运"
+
+msgid "Shipping & Freight"
+msgstr "航运与货运"
+
+msgid "Softs"
+msgstr "软商品"
+
+msgid "Spreads & Ratios"
+msgstr "价差与比率"
+
+msgid "Stored strictly locally in your OS credential store, never synced, and sent only to each provider's own endpoint."
+msgstr "仅保存在本机系统凭据库中，绝不同步，且仅发送至对应数据源自己的服务器。"
+
+msgid "View in graph"
+msgstr "在图表中查看"
+
+msgid "Updating {count} series…"
+msgid_plural "Updating {count} series…"
+msgstr[0] "正在更新 {count} 个系列…"

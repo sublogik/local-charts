@@ -83,6 +83,8 @@ impl ChartWorkspace {
                 screener: self.screener.docked_in(self.id),
                 news: self.news_dock_open,
                 option_chain: self.option_chain_panel.is_some(),
+                order_chains: self.order_chains_panel.is_some(),
+                benchmarks: self.benchmarks_panel.is_some(),
                 alerts: self.alert_dock.is_open(),
                 calendar: self.calendar_panel.is_some(),
             },
@@ -126,6 +128,7 @@ impl ChartWorkspace {
                     self.store_recents(&page.recents);
                 }
                 EmptyStateAction::OpenLayout(id) => self.request_open_saved_view(id, &ctx),
+                EmptyStateAction::ApplyDesk(preset) => self.apply_desk_preset(preset, &ctx),
                 EmptyStateAction::OpenTool(tool) => {
                     let mut out = Vec::new();
                     let mapped = match tool {
@@ -133,6 +136,8 @@ impl ChartWorkspace {
                         LauncherTool::Screener => Tool::Screener,
                         LauncherTool::News => Tool::News,
                         LauncherTool::OptionChain => Tool::OptionChain,
+                        LauncherTool::OrderChains => Tool::OrderChains,
+                        LauncherTool::Benchmarks => Tool::Benchmarks,
                         LauncherTool::Alerts => Tool::Alerts,
                         LauncherTool::Calendar => Tool::Calendar,
                         LauncherTool::Portfolio => Tool::Portfolio,

@@ -19,6 +19,7 @@ fn every_kind_reads_back_as_itself_and_an_unknown_one_keeps_its_name() {
         "balances",
         "order_ticket",
         "option_chain",
+        "order_chains",
         "book_trader",
         "depth",
         "time_and_sales",
@@ -27,6 +28,7 @@ fn every_kind_reads_back_as_itself_and_an_unknown_one_keeps_its_name() {
         "performance",
         "watchlist",
         "screener",
+        "benchmarks",
     ] {
         let kind = PanelKind::from(key.to_owned());
         assert!(!matches!(kind, PanelKind::Unknown(_)), "{key}");
@@ -45,7 +47,15 @@ fn only_kinds_with_a_view_are_offered() {
     let offered: Vec<_> = PanelKind::OFFERED.iter().map(PanelKind::key).collect();
     assert_eq!(
         offered,
-        ["watchlist", "screener", "performance", "news", "option_chain"]
+        [
+            "watchlist",
+            "screener",
+            "performance",
+            "news",
+            "option_chain",
+            "order_chains",
+            "benchmarks"
+        ]
     );
     assert!(!PanelKind::Orders.is_offered());
 }

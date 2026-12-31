@@ -3,9 +3,11 @@
 //! state and acts on what they report.
 
 pub mod bar;
+pub mod benchmarks;
 pub mod kept;
 pub mod link;
 pub mod options;
+pub mod order_chains;
 pub mod question;
 
 use crate::model::panel::PanelKind;
@@ -18,6 +20,8 @@ pub fn icon(kind: &PanelKind) -> Icon {
         PanelKind::Performance => Icon::ChartUptrend,
         PanelKind::News => Icon::News,
         PanelKind::OptionChain => Icon::ChainLinked,
+        PanelKind::OrderChains => Icon::Repeat,
+        PanelKind::Benchmarks => Icon::BarChart,
         PanelKind::Positions
         | PanelKind::Orders
         | PanelKind::Trades

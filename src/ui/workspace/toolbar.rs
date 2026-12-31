@@ -6,6 +6,7 @@
 //! chart settings act on the focused chart.
 
 use crate::i18n::tr;
+use crate::model::panel::desk::DeskPreset;
 use crate::model::panel::{PanelKind, RightSlotSpan};
 use crate::model::{ChartSyncSettings, ChartType};
 use crate::store::timeframe_picker::TimeframeEdit;
@@ -119,6 +120,8 @@ pub enum ToolbarAction {
     /// A type picked from the chart-type menu, for the focused chart.
     SetChartType(ChartType),
     ApplyPreset(grid::Preset),
+    /// Apply one of the 4 curated Trading Desk starting layouts.
+    ApplyDesk(DeskPreset),
     /// A panel in a place of its own.
     AddPanel(&'static PanelKind),
     /// A panel on top of the chart in use.
@@ -239,6 +242,9 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                 {
                     Some(grid_menu::Pick::Preset(preset)) => {
                         actions.push(ToolbarAction::ApplyPreset(preset));
+                    }
+                    Some(grid_menu::Pick::Desk(preset)) => {
+                        actions.push(ToolbarAction::ApplyDesk(preset));
                     }
                     Some(grid_menu::Pick::Panel(kind)) => {
                         actions.push(ToolbarAction::AddPanel(kind));

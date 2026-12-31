@@ -215,9 +215,11 @@ pub fn menu(ui: &mut egui::Ui, response: &egui::Response, menu: &SnapshotMenu) -
                     tr!("Copies this window without the right sidebar.")
                 });
             } else if row == Row::CopyLayout {
-                item.on_hover_text(tr!(
-                    "Copies the chart grid without toolbars or side panels."
-                ));
+                item.on_hover_text(if menu.include_sidebar {
+                    tr!("Copies all charts with all visible side panels.")
+                } else {
+                    tr!("Copies the chart grid without toolbars or side panels.")
+                });
             }
             if row == Row::CopyWindow {
                 let switch = |painter: &egui::Painter, rect: egui::Rect, _| {
@@ -234,7 +236,10 @@ pub fn menu(ui: &mut egui::Ui, response: &egui::Response, menu: &SnapshotMenu) -
                         glyph: Some(&switch),
                         ..kit::MenuRow::new(tr!("Include sidebar"))
                     },
-                );
+                )
+                .on_hover_text(tr!(
+                    "Applies to Copy all charts and Copy window. Includes docked and floating side panels."
+                ));
                 if toggle.clicked() {
                     picked = Some(Pick::IncludeSidebar(!menu.include_sidebar));
                 }

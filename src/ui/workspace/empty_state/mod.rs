@@ -7,6 +7,7 @@
 mod tiles;
 
 use crate::i18n::tr;
+use crate::model::panel::desk::DeskPreset;
 use crate::ui::chart::picker_kit::recents::RecentMarket;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
@@ -43,6 +44,8 @@ pub enum LauncherTool {
     Screener,
     News,
     OptionChain,
+    OrderChains,
+    Benchmarks,
     Alerts,
     Calendar,
     Portfolio,
@@ -51,11 +54,13 @@ pub enum LauncherTool {
 }
 
 impl LauncherTool {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Watchlist,
         Self::Screener,
         Self::News,
         Self::OptionChain,
+        Self::OrderChains,
+        Self::Benchmarks,
         Self::Alerts,
         Self::Calendar,
         Self::Portfolio,
@@ -69,6 +74,8 @@ impl LauncherTool {
             Self::Screener => tr!("Stock screener"),
             Self::News => tr!("News"),
             Self::OptionChain => tr!("Option chain"),
+            Self::OrderChains => tr!("Order chains"),
+            Self::Benchmarks => tr!("Benchmarks"),
             Self::Alerts => tr!("Alerts"),
             Self::Calendar => tr!("Economic calendar"),
             Self::Portfolio => tr!("Portfolio Tracker"),
@@ -83,6 +90,8 @@ impl LauncherTool {
             Self::Screener => Icon::Screener,
             Self::News => Icon::News,
             Self::OptionChain => Icon::ChainLinked,
+            Self::OrderChains => Icon::Repeat,
+            Self::Benchmarks => Icon::BarChart,
             Self::Alerts => Icon::Bell,
             Self::Calendar => Icon::Calendar,
             Self::Portfolio => Icon::Briefcase,
@@ -97,6 +106,8 @@ impl LauncherTool {
             Self::Screener => "screener",
             Self::News => "news",
             Self::OptionChain => "option-chain",
+            Self::OrderChains => "order-chains",
+            Self::Benchmarks => "benchmarks",
             Self::Alerts => "alerts",
             Self::Calendar => "calendar",
             Self::Portfolio => "portfolio",
@@ -113,6 +124,8 @@ pub struct OpenTools {
     pub screener: bool,
     pub news: bool,
     pub option_chain: bool,
+    pub order_chains: bool,
+    pub benchmarks: bool,
     pub alerts: bool,
     pub calendar: bool,
 }
@@ -124,6 +137,8 @@ impl OpenTools {
             LauncherTool::Screener => self.screener,
             LauncherTool::News => self.news,
             LauncherTool::OptionChain => self.option_chain,
+            LauncherTool::OrderChains => self.order_chains,
+            LauncherTool::Benchmarks => self.benchmarks,
             LauncherTool::Alerts => self.alerts,
             LauncherTool::Calendar => self.calendar,
             LauncherTool::Portfolio | LauncherTool::PineStudio | LauncherTool::Templates => false,
@@ -159,6 +174,7 @@ pub enum EmptyStateAction {
     RemoveRecent(usize),
     ClearRecents,
     OpenLayout(u64),
+    ApplyDesk(DeskPreset),
     OpenTool(LauncherTool),
     OpenSettings,
     OpenMarketData,
@@ -267,6 +283,25 @@ pub fn show(ui: &mut Ui, input: &EmptyStateInput, state: &mut EmptyStateState) -
                         },
                     );
                 }
+
+                // Curated Trading Desk starting layouts.
+                ui.add_space(22.0);
+                tiles::section_heading(ui, tr!("Desk layouts"), None);
+                ui.add_space(8.0);
+                let min_desk_w = tiles::desk_min_width(ui);
+                tiles::grid(
+                    ui,
+                    DeskPreset::ALL.len(),
+                    min_desk_w,
+                    2,
+                    LAYOUT_CARD_HEIGHT,
+                    |ui, index, rect| {
+                        let preset = DeskPreset::ALL[index];
+                        if tiles::desk_card(ui, rect, preset).clicked() {
+                            actions.push(EmptyStateAction::ApplyDesk(preset));
+                        }
+                    },
+                );
 
                 // Saved layouts section.
                 ui.add_space(22.0);

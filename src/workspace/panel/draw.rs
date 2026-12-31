@@ -200,6 +200,7 @@ impl ChartWorkspace {
         &mut self,
         ui: &mut egui::Ui,
         id: u64,
+        paper: Option<(&crate::model::paper::PaperTradingSnapshot, u64)>,
         asks: &mut Vec<SlotAsk>,
     ) {
         let Some(kind) = self.panel(id).map(|panel| panel.kind.clone()) else {
@@ -220,7 +221,7 @@ impl ChartWorkspace {
         self.wake(id, &mut seat);
         let ctx = ui.ctx().clone();
         let mut run = false;
-        let actions = self.with_shots(id, |shots| {
+        let actions = self.with_shots_paper(id, paper, |shots| {
             if seat.kept.is_some() && seat.view.is_ready(shots, &ctx) {
                 seat.kept = None;
             }
@@ -270,6 +271,15 @@ impl ChartWorkspace {
     }
 
     pub(super) fn with_shots<R>(&self, panel: u64, f: impl FnOnce(&Snapshots<'_>) -> R) -> R {
+        self.with_shots_paper(panel, None, f)
+    }
+
+    pub(super) fn with_shots_paper<R>(
+        &self,
+        panel: u64,
+        paper: Option<(&crate::model::paper::PaperTradingSnapshot, u64)>,
+        f: impl FnOnce(&Snapshots<'_>) -> R,
+    ) -> R {
         let market = self.market_for(panel);
         let is_news = self
             .panel(panel)
@@ -282,6 +292,7 @@ impl ChartWorkspace {
             quotes: &self.quote_book,
             coordinator: &self.quote_coordinator,
             account: self.ibkr.as_ref(),
+            paper,
             alerts: &self.context.alerts,
             rates: self.alerts.fx_rates(),
             news: self.news.as_ref(),

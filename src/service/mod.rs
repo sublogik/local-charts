@@ -2,6 +2,7 @@ pub mod alert;
 pub mod alpaca_sign_in;
 pub mod annotation;
 pub mod archive;
+pub mod benchmarks;
 pub mod cache;
 pub mod calendar;
 pub(crate) mod chart_series;

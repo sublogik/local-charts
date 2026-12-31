@@ -305,7 +305,8 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "calendar.filters"
         | "alerts.deliveryPresets"
         | "equity_screener.v1"
-        | "screener.place.v1" => SettingPolicy::Local,
+        | "screener.place.v1"
+        | "benchmarks.prefs.v1" => SettingPolicy::Local,
         key if key.starts_with("localCharts.symbolNote.") => SettingPolicy::Local,
         _ => SettingPolicy::Local,
     }

@@ -64,7 +64,9 @@ mod grid;
 mod input;
 mod layout;
 mod market_flow;
+mod benchmarks;
 mod options;
+mod order_chains;
 mod overlay;
 pub mod panel;
 mod pine;
@@ -98,8 +100,14 @@ pub use pine::PineRunView;
 
 pub(crate) use alert_dock::show_detached_alert_dock;
 pub(crate) use calendar::show_detached_calendar_panel;
+pub(crate) use benchmarks::{
+    BenchmarksDock, BenchmarksEffect, show_detached_benchmarks_panel,
+};
 pub(crate) use options::{
     OptionChainDock, OptionChainEffect, show_detached_option_chain_panel,
+};
+pub(crate) use order_chains::{
+    OrderChainsDock, OrderChainsEffect, show_detached_order_chains_panel,
 };
 pub(crate) use watchlist::{
     DetachedWatchlistInput, WatchlistEffect, WatchlistPane, WatchlistShortcut,
@@ -112,6 +120,8 @@ pub(crate) enum DetachedPanel {
     Alerts(Box<crate::ui::alert::dock::State>),
     Calendar(Box<crate::ui::calendar::panel::PanelState>),
     OptionChain(Box<OptionChainDock>),
+    OrderChains(Box<OrderChainsDock>),
+    Benchmarks(Box<BenchmarksDock>),
     ObjectTree { chart_id: u64 },
     DataWindow,
 }
@@ -126,6 +136,8 @@ pub(crate) enum ReclaimPanel {
     Alerts,
     Calendar { preserve_state: bool },
     OptionChain,
+    OrderChains,
+    Benchmarks,
     ObjectTree,
     DataWindow,
 }
@@ -465,6 +477,10 @@ pub struct ChartWorkspace {
         crate::store::frame_cache::ChangeCached<crate::ui::calendar::panel::Reminders>,
     /// The right-rail Option Chain sidebar, while it is open.
     option_chain_panel: Option<OptionChainDock>,
+    /// The right-rail Order Chains sidebar, while it is open.
+    order_chains_panel: Option<OrderChainsDock>,
+    /// The right-rail Benchmarks sidebar, while it is open.
+    benchmarks_panel: Option<BenchmarksDock>,
     /// The order sheet and the orders panel, and the venue they trade on.
     trade: TradeSide,
     /// The chart menu's state: the open menu, its messages, and the panels it toggles.
@@ -637,6 +653,8 @@ impl ChartWorkspace {
             calendar_panel: None,
             calendar_reminders: Default::default(),
             option_chain_panel: None,
+            order_chains_panel: None,
+            benchmarks_panel: None,
             trade: TradeSide::default(),
             context: ContextState::default(),
             snapshot: SnapshotState::default(),
@@ -914,10 +932,13 @@ impl ChartWorkspace {
         extra_side_panel: impl FnOnce(&mut egui::Ui),
     ) -> Option<(egui::Rect, crate::model::screener::place::Docked)> {
         let before_right_panels = ui.available_rect_before_wrap();
+        ui::watchlist::frame::reset_overlay_rect(ctx);
         actions.extend(self.show_watchlist_panel(ui, ctx));
         self.show_alert_dock(ui, actions);
         self.show_calendar_panel(ui);
         self.show_option_chain_panel(ui, actions);
+        self.show_order_chains_panel(ui, paper, actions);
+        self.show_benchmarks_panel(ui, actions);
         self.show_market_flow_panel(ui, ctx);
         extra_side_panel(ui);
 
@@ -986,7 +1007,11 @@ impl ChartWorkspace {
         self.show_script_dock(ui);
         let screener = self.lay_out_screener(ui.available_rect_before_wrap());
         self.show_screener_beside(ui, screener);
-        self.remember_sidebar(before_right_panels, ui.available_rect_before_wrap());
+        self.remember_sidebar(
+            before_right_panels,
+            ui.available_rect_before_wrap(),
+            ui::watchlist::frame::overlay_rect(ctx),
+        );
         self.show_pine_tables(ui);
         if self.context.table_chart.is_some() {
             egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
@@ -1096,13 +1121,17 @@ impl ChartWorkspace {
             self.suspend_watchlist_demand();
             self.tend_layout(&ctx);
         }
+        if !tools {
+            self.snapshot.sidebar = None;
+        }
         let screener = tools
             .then(|| self.show_side_panels(ui, &ctx, paper, &mut actions, extra_side_panel))
             .flatten();
 
-        egui::CentralPanel::default()
+        let grid_response = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(ui::theme::background()))
             .show(ui, |ui| self.render_grid(ui, &mut lock(paper), window));
+        self.remember_grid(grid_response.response.rect);
         self.show_panel_question(&ctx);
         if let Some(again) = self.rest_undrawn(Instant::now()) {
             ctx.request_repaint_after(again);
