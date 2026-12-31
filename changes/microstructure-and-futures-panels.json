@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 8,
+    "text": {
+      "en": "Three read-only Market Microstructure and Futures grid panels (Market Depth, Time & Sales, and Futures Term Structure) can be placed in any grid slot or stacked tab with shared live order books and trade tapes, notional filters, cumulative delta, forward curve charts, calendar spreads, roll yield, and Link Group sync.",
+      "de": "Drei schreibgeschützte Markt-Mikrostruktur- und Futures-Rasterpanels (Markttiefe, Time & Sales und Futures-Terminkurve) lassen sich in jeder Zelle oder als Tab öffnen — mit gemeinsamem Orderbuch und Trade-Tape, Volumenfiltern, kumulativem Delta, Terminkurven-Chart, Kalenderspreads, Rollrendite und Link-Group-Sync.",
+      "es": "Tres paneles de cuadrícula de solo lectura (Profundidad de mercado, Tiempo y ventas y Curva de futuros) pueden colocarse en cualquier espacio o pestaña apilada con libro de órdenes y cinta en vivo compartidos, filtros de nocional, delta acumulado, gráfico de curva a plazo, spreads de calendario, roll yield y sincronización.",
+      "hi": "तीन रीड-ओनली मार्केट माइक्रोस्ट्रक्चर और फ्यूचर्स ग्रिड पैनल (मार्केट डेप्थ, टाइम एंड सेल्स, और फ्यूचर्स टर्म स्ट्रक्चर) किसी भी ग्रिड स्लॉट या स्टैक्ड टैब में खोले जा सकते हैं, जिनमें साझा लाइव ऑर्डर बुक व ट्रेड टेप, नोशनल फ़िल्टर, संचयी डेल्टा, फ़ॉरवर्ड कर्व चार्ट, कैलेंडर स्प्रेड, रोल यील्ड और लिंक ग्रुप सिंक शामिल हैं।",
+      "pl": "Trzy panele siatki tylko do odczytu (Głębokość rynku, Czas i sprzedaż oraz Krzywa terminowa futures) można umieścić w dowolnym polu lub zakładce — ze współdzielonym arkuszem zleceń i taśmą transakcji, filtrami wartości, skumulowaną deltą, wykresem krzywej terminowej, spreadami kalendarzowymi, stopą rolowania i synchronizacją.",
+      "ru": "Три панели сетки только для чтения (Глубина рынка, Лента сделок и Кривая фьючерсов) можно разместить в любой ячейке или вкладке с общим стаканом и лентой сделок, фильтрами объёма, кумулятивной дельтой, графиком форвардной кривой, календарными спредами, доходностью ролла и синхронизацией.",
+      "zh": "三个只读市场微观结构与期货网格面板（市场深度、逐笔成交和期货期限结构）可放入任意网格槽位或堆叠标签页，支持共享实时盘口与成交流、成交额筛选、累计 Delta、远期曲线图、跨期价差、展期收益率以及联动组标的同步。",
+      "zh-Hant": "三個唯讀市場微觀結構與期貨網格面板（市場深度、逐筆成交與期貨期限結構）可放入任意網格槽位或堆疊分頁，支援共享即時委託簿與成交流、成交額篩選、累計 Delta、遠期曲線圖、跨期價差、轉倉殖利率及連動群組標的同步。"
+    }
+  }
+]

@@ -387,6 +387,10 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod benchmarks_tests;
 #[cfg(test)]
+mod microstructure_tests;
+#[cfg(test)]
 mod options_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trading_tests;

@@ -4,12 +4,16 @@
 //! are written ([`record`]) and what a hidden one keeps ([`sleep`]). See `docs/panels.md`.
 
 pub mod benchmarks;
+pub mod depth;
 pub mod desk;
+pub mod futures;
 pub mod options;
 pub mod order_chains;
 pub mod record;
 pub mod sleep;
 pub mod slot;
+pub mod tape;
+pub mod trading;
 
 use crate::i18n::tr;
 use serde::{Deserialize, Serialize};
@@ -61,6 +65,13 @@ impl PanelKind {
         Self::OptionChain,
         Self::OrderChains,
         Self::Benchmarks,
+        Self::Positions,
+        Self::Orders,
+        Self::Trades,
+        Self::Balances,
+        Self::Depth,
+        Self::TimeAndSales,
+        Self::Futures,
     ];
 
     pub fn key(&self) -> &str {
@@ -89,7 +100,7 @@ impl PanelKind {
         Self::OFFERED.contains(self)
     }
 
-    /// Whether a link carries a market to and from it. Performance is about an account.
+    /// Whether a link carries a market to and from it. Performance and Balances are about accounts.
     pub fn has_market(&self) -> bool {
         matches!(
             self,
@@ -98,6 +109,12 @@ impl PanelKind {
                 | Self::News
                 | Self::OptionChain
                 | Self::OrderChains
+                | Self::Positions
+                | Self::Orders
+                | Self::Trades
+                | Self::Depth
+                | Self::TimeAndSales
+                | Self::Futures
         )
     }
 
@@ -110,6 +127,13 @@ impl PanelKind {
             Self::OptionChain => tr!("Option chain"),
             Self::OrderChains => tr!("Order chains"),
             Self::Benchmarks => tr!("Benchmarks"),
+            Self::Positions => tr!("Positions"),
+            Self::Orders => tr!("Orders"),
+            Self::Trades => tr!("Trades"),
+            Self::Balances => tr!("Balances"),
+            Self::Depth => tr!("Market depth"),
+            Self::TimeAndSales => tr!("Time & sales"),
+            Self::Futures => tr!("Futures"),
             _ => tr!("Unsupported panel"),
         }
     }

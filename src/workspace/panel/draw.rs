@@ -297,6 +297,7 @@ impl ChartWorkspace {
             rates: self.alerts.fx_rates(),
             news: self.news.as_ref(),
             news_prices: news_prices.as_ref(),
+            depth: self.market_flow.depth_host(),
             replaying: self.replay.is_engaged(),
             charts: &self.charts,
             shared_timeframe: self.shared_timeframe,

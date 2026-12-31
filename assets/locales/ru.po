@@ -38705,3 +38705,546 @@ msgid_plural "Updating {count} series…"
 msgstr[0] "Обновление {count} ряда…"
 msgstr[1] "Обновление {count} рядов…"
 msgstr[2] "Обновление {count} рядов…"
+
+msgid "3M"
+msgstr "3М"
+
+msgid "7D"
+msgstr "7Д"
+
+msgid "Account values · 3m cadence"
+msgstr "Данные счёта · шаг 3 мин"
+
+msgid "Account values · {time}"
+msgstr "Данные счёта · {time}"
+
+msgid "Account values · {time} (3m cadence)"
+msgstr "Данные счёта · {time} (шаг 3 мин)"
+
+msgid "Adjust your account filter or search query."
+msgstr "Измените фильтр счёта или поисковый запрос."
+
+msgid "B / S"
+msgstr "П / Пр"
+
+msgid "Balances appear once an account snapshot is received."
+msgstr "Балансы появятся после получения снимка счёта."
+
+msgid "Balances by Currency"
+msgstr "Балансы по валютам"
+
+msgid "Base"
+msgstr "Базовая"
+
+msgid "Bought / Sold"
+msgstr "Куплено / Продано"
+
+msgid "CCY"
+msgstr "Вал."
+
+msgid "Canc"
+msgstr "Отм."
+
+msgid "Canc…"
+msgstr "Отм…"
+
+msgid "Choose a wider period or clear your search query."
+msgstr "Выберите более широкий период или очистите поиск."
+
+msgid "Cnt"
+msgstr "Кол."
+
+msgid "Combo"
+msgstr "Комбо"
+
+msgid "Comm"
+msgstr "Ком."
+
+msgid "DRIP"
+msgstr "DRIP"
+
+msgid "Equity & Cash"
+msgstr "Капитал и средства"
+
+msgid "Executions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "Сделки из Paper Trading и подключённых счетов IBKR только для чтения отображаются здесь."
+
+msgid "Exits ({exits}) exceed position ({held}) — risk of reversing position."
+msgstr "Заявки на выход ({exits}) превышают позицию ({held}) — риск разворота позиции."
+
+msgid "External RO"
+msgstr "Внешн. RO"
+
+msgid "FX"
+msgstr "FX"
+
+msgid "FX Rate"
+msgstr "Курс FX"
+
+msgid "Fill/Qty"
+msgstr "Исп./Кол."
+
+msgid "Filled / Qty"
+msgstr "Исполнено / Кол-во"
+
+msgid "Group options"
+msgstr "Группировать опционы"
+
+msgid "Group plans"
+msgstr "Группировать планы"
+
+msgid "IBKR Gateway lost its connection to Interactive Brokers."
+msgstr "IBKR Gateway потерял соединение с Interactive Brokers."
+
+msgid "IBKR Gateway moved to another port."
+msgstr "IBKR Gateway перешёл на другой порт."
+
+msgid "IBKR Gateway reported no accounts."
+msgstr "IBKR Gateway не сообщил ни об одном счёте."
+
+msgid "IBKR Gateway stopped responding."
+msgstr "IBKR Gateway перестал отвечать."
+
+msgid "IBKR RO"
+msgstr "IBKR RO"
+
+msgid "IBKR client ID is already in use by another instance."
+msgstr "ID клиента IBKR уже используется другим экземпляром."
+
+msgid "IBKR connection lost — Gateway / TWS is not running."
+msgstr "Соединение с IBKR потеряно — Gateway / TWS не запущен."
+
+msgid "IBKR connection refused by Gateway / TWS."
+msgstr "Соединение IBKR отклонено Gateway / TWS."
+
+msgid "IBKR read-only"
+msgstr "IBKR только чтение"
+
+msgid "IBKR read-only — manage in IBKR's app"
+msgstr "IBKR только чтение — управление в приложении IBKR"
+
+msgid "IBKR server is resetting — balance figures may be temporary."
+msgstr "Сервер IBKR перезагружается — данные баланса могут быть временными."
+
+msgid "IBKR stream interrupted — showing last confirmed snapshot."
+msgstr "Поток IBKR прерван — показан последний подтверждённый снимок."
+
+msgid "Liquidity & Buying Power"
+msgstr "Ликвидность и покупательная способность"
+
+msgid "Low excess liquidity — margin call risk"
+msgstr "Низкая избыточная ликвидность — риск маржин-колла"
+
+msgid "MTD"
+msgstr "MTD"
+
+msgid "Margin Requirements"
+msgstr "Требования к марже"
+
+msgid "Metric"
+msgstr "Показатель"
+
+msgid "Mkt Value"
+msgstr "Рын. ст-ть"
+
+msgid "Native"
+msgstr "Исходная"
+
+msgid "Net Liq"
+msgstr "Чист. ликв."
+
+msgid "No Discounts"
+msgstr "Без скидок"
+
+msgid "No balance data yet"
+msgstr "Данных о балансах пока нет"
+
+msgid "No completed orders"
+msgstr "Нет завершённых ордеров"
+
+msgid "No matching orders"
+msgstr "Нет подходящих ордеров"
+
+msgid "No matching positions"
+msgstr "Нет подходящих позиций"
+
+msgid "No orders yet"
+msgstr "Ордеров пока нет"
+
+msgid "No per-currency ledger rows available."
+msgstr "Строки по валютам недоступны."
+
+msgid "No trades yet"
+msgstr "Сделок пока нет"
+
+msgid "No working stop order protects this position."
+msgstr "Нет активного стоп-ордера, защищающего эту позицию."
+
+msgid "Open positions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "Открытые позиции из Paper Trading и подключённых счетов IBKR только для чтения отображаются здесь."
+
+msgid "Over-allocated"
+msgstr "Избыток выходов"
+
+msgid "Part"
+msgstr "Част."
+
+msgid "Partial"
+msgstr "Частично"
+
+msgid "Pending cancel"
+msgstr "Ожидает отмены"
+
+msgid "Pos"
+msgstr "Поз."
+
+msgid "Post-Expiry"
+msgstr "После эксп."
+
+msgid "Protected {covered} of {held}"
+msgstr "Защищено {covered} из {held}"
+
+msgid "Protected {covered} of {held} (regular trading hours only)."
+msgstr "Защищено {covered} из {held} (только регулярная сессия)."
+
+msgid "Protected {covered} of {held} — remaining position has no stop."
+msgstr "Защищено {covered} из {held} — остаток позиции без стопа."
+
+msgid "Protected {covered} of {held}."
+msgstr "Защищено {covered} из {held}."
+
+msgid "Qty @ Px"
+msgstr "Кол.@Цена"
+
+msgid "RO"
+msgstr "RO"
+
+msgid "RTH only"
+msgstr "Только RTH"
+
+msgid "Read-only"
+msgstr "Только чтение"
+
+msgid "Read-only API is enabled in TWS / IB Gateway."
+msgstr "В TWS / IB Gateway включён режим API только для чтения."
+
+msgid "Read-only snapshot"
+msgstr "Снимок только для чтения"
+
+msgid "Read-only view. Open a Paper Trading account or connect read-only Interactive Brokers in Settings to inspect accounts here."
+msgstr "Режим только для чтения. Откройте счёт Paper Trading или подключите Interactive Brokers только для чтения в Настройках, чтобы просматривать счета здесь."
+
+msgid "Read-only: Gateway auto-resubmit is enabled."
+msgstr "Только чтение: в Gateway включена автопереотправка ордеров."
+
+msgid "Read-only: Gateway did not share open orders."
+msgstr "Только чтение: Gateway не передал открытые ордера."
+
+msgid "Read-only: Gateway settings unconfirmed."
+msgstr "Только чтение: настройки Gateway не подтверждены."
+
+msgid "Read-only: account changed while disconnected."
+msgstr "Только чтение: счёт изменился во время отключения."
+
+msgid "Read-only: confirm whether IBKR account is live or paper in Settings."
+msgstr "Только чтение: подтвердите в Настройках, является ли счёт IBKR реальным или учебным."
+
+msgid "Refreshing account snapshot…"
+msgstr "Обновление снимка счёта…"
+
+msgid "Rej"
+msgstr "Откл."
+
+msgid "Role"
+msgstr "Роль"
+
+msgid "Search…"
+msgstr "Поиск…"
+
+msgid "Settled"
+msgstr "Расчёт."
+
+msgid "Stop pending cancel — position currently unprotected."
+msgstr "Стоп ожидает отмены — позиция сейчас не защищена."
+
+msgid "Summary view"
+msgstr "Сводный вид"
+
+msgid "Switch filter bucket or clear your search query to see other orders."
+msgstr "Смените фильтр или очистите поиск, чтобы увидеть другие ордера."
+
+msgid "TIF"
+msgstr "TIF"
+
+msgid "Total Cash"
+msgstr "Всего средств"
+
+msgid "Trig"
+msgstr "Сраб."
+
+msgid "Triggered · Unfilled"
+msgstr "Сработал · Не исполнен"
+
+msgid "Work"
+msgstr "Акт."
+
+msgid "Working and completed orders from Paper Trading and read-only IBKR accounts appear here."
+msgstr "Активные и завершённые ордера из Paper Trading и счетов IBKR только для чтения отображаются здесь."
+
+msgid "{over} over-allocated · {uncovered} missing full stop protection"
+msgstr "{over} с избытком выходов · {uncovered} без полной стоп-защиты"
+
+msgid "· {count} pending"
+msgstr "· {count} в ожидании"
+
+msgid "{count} position"
+msgid_plural "{count} positions"
+msgstr[0] "{count} позиция"
+msgstr[1] "{count} позиции"
+msgstr[2] "{count} позиций"
+
+msgid "{count} position has exits exceeding held shares"
+msgid_plural "{count} positions have exits exceeding held shares"
+msgstr[0] "{count} позиция имеет заявки на выход больше объёма позиции"
+msgstr[1] "{count} позиции имеют заявки на выход больше объёма позиции"
+msgstr[2] "{count} позиций имеют заявки на выход больше объёма позиции"
+
+msgid "{count} position without full stop protection"
+msgid_plural "{count} positions without full stop protection"
+msgstr[0] "{count} позиция без полной стоп-защиты"
+msgstr[1] "{count} позиции без полной стоп-защиты"
+msgstr[2] "{count} позиций без полной стоп-защиты"
+
+msgid "{underlying} ({count} option)"
+msgid_plural "{underlying} ({count} options)"
+msgstr[0] "{underlying} ({count} опцион)"
+msgstr[1] "{underlying} ({count} опциона)"
+msgstr[2] "{underlying} ({count} опционов)"
+
+msgid "Ext"
+msgstr "Вне"
+
+msgid "RTH"
+msgstr "RTH"
+
+msgid "Agriculture & livestock"
+msgstr "Сельское хозяйство и скот"
+
+msgid "All sizes"
+msgstr "Все объёмы"
+
+msgid "Ask {pct}%"
+msgstr "Аск {pct}%"
+
+msgid "Awaiting deferred contract quotes"
+msgstr "Ожидание котировок дальних контрактов"
+
+msgid "B {pct}%"
+msgstr "Пк {pct}%"
+
+msgid "Backwardation"
+msgstr "Бэквордация"
+
+msgid "Basis"
+msgstr "Базис"
+
+msgid "Bid {bid} · Mid {mid} · Ask {ask} · Spr {spread}"
+msgstr "Бид {bid} · Мид {mid} · Аск {ask} · Спред {spread}"
+
+msgid "Bid {pct}%"
+msgstr "Бид {pct}%"
+
+msgid "Buy {pct}%"
+msgstr "Покупка {pct}%"
+
+msgid "Cash settled"
+msgstr "Расчётный"
+
+msgid "Connecting to {exchange} ({symbol})…"
+msgstr "Подключение к {exchange} ({symbol})…"
+
+msgid "Contango"
+msgstr "Контанго"
+
+msgid "Cum"
+msgstr "Сумм."
+
+msgid "Cum. delta {value}"
+msgstr "Кум. дельта {value}"
+
+msgid "Curve {near}→{far}: {spread} · {days}d · {roll} ann. roll"
+msgstr "Кривая {near}→{far}: {spread} · {days}д · {roll} годовых"
+
+msgid "Custom min notional…"
+msgstr "Свой минимум объёма…"
+
+msgid "DTE"
+msgstr "До эксп."
+
+msgid "Equity indices"
+msgstr "Фондовые индексы"
+
+msgid "Expiry"
+msgstr "Экспирация"
+
+msgid "Flat"
+msgstr "Плоская"
+
+msgid "Forward curve ({root})"
+msgstr "Форвардная кривая ({root})"
+
+msgid "Forward curve needs at least 2 quoted expiries"
+msgstr "Для форвардной кривой нужны котировки минимум 2 экспираций"
+
+msgid "Invalid"
+msgstr "Неверно"
+
+msgid "Link this panel to a chart to follow its live trade tape."
+msgstr "Свяжите эту панель с графиком, чтобы отслеживать ленту сделок в реальном времени."
+
+msgid "Link this panel to a chart to inspect its live Level 2 order book."
+msgstr "Свяжите эту панель с графиком, чтобы видеть биржевой стакан уровня 2 в реальном времени."
+
+msgid "Live prints appear here as soon as they execute."
+msgstr "Сделки появятся здесь сразу после исполнения."
+
+msgid "Lower the minimum notional threshold to show smaller trades."
+msgstr "Снизьте минимальный порог объёма, чтобы увидеть более мелкие сделки."
+
+msgid "Mid {mid} · Spr {spread}"
+msgstr "Мид {mid} · Спред {spread}"
+
+msgid "Min notional"
+msgstr "Мин. объём"
+
+msgid "No Level 2 depth for {symbol}"
+msgstr "Нет стакана уровня 2 для {symbol}"
+
+msgid "No linked market"
+msgstr "Нет связанного рынка"
+
+msgid "No live tape"
+msgstr "Нет ленты сделок"
+
+msgid "No live tape for {symbol}"
+msgstr "Нет ленты сделок для {symbol}"
+
+msgid "No prints match filter"
+msgstr "Нет сделок по выбранному фильтру"
+
+msgid "Notional"
+msgstr "Объём"
+
+msgid "Open continuous"
+msgstr "Открыть непрерывный"
+
+msgid "Open continuous ({symbol})"
+msgstr "Открыть непрерывный ({symbol})"
+
+msgid "Pause live depth"
+msgstr "Приостановить стакан"
+
+msgid "Pause live tape"
+msgstr "Приостановить ленту"
+
+msgid "Physical delivery"
+msgstr "Поставочный"
+
+msgid "Resume live depth"
+msgstr "Возобновить стакан"
+
+msgid "Resume live tape"
+msgstr "Возобновить ленту"
+
+msgid "Roll %"
+msgstr "Ролл %"
+
+msgid "Roll in {days}d"
+msgstr "Ролл через {days}д"
+
+msgid "S {pct}%"
+msgstr "Пр {pct}%"
+
+msgid "Sell {pct}%"
+msgstr "Продажа {pct}%"
+
+msgid "Settle"
+msgstr "Сеттл."
+
+msgid "Show all prints"
+msgstr "Показать все сделки"
+
+msgid "Spr"
+msgstr "Спред"
+
+msgid "The order book returns automatically once reconnected."
+msgstr "Стакан вернётся автоматически после восстановления соединения."
+
+msgid "The trade tape resumes automatically once reconnected."
+msgstr "Лента сделок возобновится автоматически после восстановления соединения."
+
+msgid "Time & sales"
+msgstr "Лента сделок"
+
+msgid "Toggle cumulative depth chart"
+msgstr "Показать или скрыть график глубины"
+
+msgid "Toggle forward curve"
+msgstr "Показать или скрыть форвардную кривую"
+
+msgid "vs M1"
+msgstr "к M1"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d to expiry"
+msgstr "{code} ({tenor} · {month}) · {price} · {dte}д до экспирации"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d · {spread} vs M1 ({roll} ann.)"
+msgstr "{code} ({tenor} · {month}) · {price} · {dte}д · {spread} к M1 ({roll} годовых)"
+
+msgid "{dte}d"
+msgstr "{dte}д"
+
+msgid "{dte}d!"
+msgstr "{dte}д!"
+
+msgid "{exchange} · Tick {tick} ({tick_val} {ccy}) · Point {pt} {ccy} · {settlement}"
+msgstr "{exchange} · Тик {tick} ({tick_val} {ccy}) · Пункт {pt} {ccy} · {settlement}"
+
+msgid "{exchange} · Tick {tick} · Pt {pt} {ccy}"
+msgstr "{exchange} · Тик {tick} · Пт {pt} {ccy}"
+
+msgid "{near}→{far} {spread} ({roll} ann.)"
+msgstr "{near}→{far} {spread} ({roll} годовых)"
+
+msgid "{price} · Size {size} ({worth}) · Cum {cum}"
+msgstr "{price} · Объём {size} ({worth}) · Сумм. {cum}"
+
+msgid "{price} · Size {size} · Cum {cum} ({worth})"
+msgstr "{price} · Объём {size} · Сумм. {cum} ({worth})"
+
+msgid "{shown}/{total} prints"
+msgstr "{shown}/{total} сделок"
+
+msgid "{source} does not publish a live Level 2 order book. Switch the linked chart to Binance, Bybit, or Bitvavo to stream live depth."
+msgstr "{source} не передаёт биржевой стакан уровня 2 в реальном времени. Переключите связанный график на Binance, Bybit или Bitvavo для просмотра глубины."
+
+msgid "{source} does not publish a live trade stream. Switch the linked chart to Binance, Bybit, or Bitvavo to follow live prints."
+msgstr "{source} не передаёт поток сделок в реальном времени. Переключите связанный график на Binance, Bybit или Bitvavo для просмотра ленты сделок."
+
+msgid "{count} print"
+msgid_plural "{count} prints"
+msgstr[0] "{count} сделка"
+msgstr[1] "{count} сделки"
+msgstr[2] "{count} сделок"
+
+msgid "Depth paused"
+msgstr "Стакан на паузе"
+
+msgid "Live order-book streaming is paused for {symbol}. Resume to reconnect."
+msgstr "Трансляция стакана для {symbol} приостановлена. Возобновите для повторного подключения."
+
+msgid "Tape paused"
+msgstr "Лента на паузе"
+
+msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
+msgstr "Трансляция ленты сделок для {symbol} приостановлена. Возобновите для повторного подключения."

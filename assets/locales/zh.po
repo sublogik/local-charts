@@ -36752,3 +36752,536 @@ msgstr "在图表中查看"
 msgid "Updating {count} series…"
 msgid_plural "Updating {count} series…"
 msgstr[0] "正在更新 {count} 个系列…"
+
+msgid "3M"
+msgstr "3个月"
+
+msgid "7D"
+msgstr "7天"
+
+msgid "Account values · 3m cadence"
+msgstr "账户估值 · 每 3 分钟更新"
+
+msgid "Account values · {time}"
+msgstr "账户估值 · {time}"
+
+msgid "Account values · {time} (3m cadence)"
+msgstr "账户估值 · {time}（每 3 分钟）"
+
+msgid "Adjust your account filter or search query."
+msgstr "请调整账户筛选条件或搜索词。"
+
+msgid "B / S"
+msgstr "买 / 卖"
+
+msgid "Balances appear once an account snapshot is received."
+msgstr "收到账户快照后将在此显示余额。"
+
+msgid "Balances by Currency"
+msgstr "分币种余额"
+
+msgid "Base"
+msgstr "基准币种"
+
+msgid "Bought / Sold"
+msgstr "买入 / 卖出"
+
+msgid "CCY"
+msgstr "币种"
+
+msgid "Canc"
+msgstr "已撤"
+
+msgid "Canc…"
+msgstr "撤单中"
+
+msgid "Choose a wider period or clear your search query."
+msgstr "请选择更长的时间范围或清空搜索词。"
+
+msgid "Cnt"
+msgstr "笔数"
+
+msgid "Combo"
+msgstr "组合"
+
+msgid "Comm"
+msgstr "手续费"
+
+msgid "DRIP"
+msgstr "股息再投"
+
+msgid "Equity & Cash"
+msgstr "权益与现金"
+
+msgid "Executions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "来自模拟交易和已连接只读 IBKR 账户的成交记录将显示在此处。"
+
+msgid "Exits ({exits}) exceed position ({held}) — risk of reversing position."
+msgstr "退出数量（{exits}）超过持仓（{held}）— 存在反向开仓风险。"
+
+msgid "External RO"
+msgstr "外部只读"
+
+msgid "FX"
+msgstr "汇率"
+
+msgid "FX Rate"
+msgstr "汇率"
+
+msgid "Fill/Qty"
+msgstr "成交/总量"
+
+msgid "Filled / Qty"
+msgstr "已成交 / 总数量"
+
+msgid "Group options"
+msgstr "分组显示期权"
+
+msgid "Group plans"
+msgstr "分组显示计划"
+
+msgid "IBKR Gateway lost its connection to Interactive Brokers."
+msgstr "IBKR Gateway 已断开与 Interactive Brokers 的连接。"
+
+msgid "IBKR Gateway moved to another port."
+msgstr "IBKR Gateway 已切换到其他端口。"
+
+msgid "IBKR Gateway reported no accounts."
+msgstr "IBKR Gateway 未返回任何账户。"
+
+msgid "IBKR Gateway stopped responding."
+msgstr "IBKR Gateway 已停止响应。"
+
+msgid "IBKR RO"
+msgstr "IBKR 只读"
+
+msgid "IBKR client ID is already in use by another instance."
+msgstr "IBKR 客户端 ID 已被另一个实例占用。"
+
+msgid "IBKR connection lost — Gateway / TWS is not running."
+msgstr "IBKR 连接已断开 — Gateway / TWS 未运行。"
+
+msgid "IBKR connection refused by Gateway / TWS."
+msgstr "IBKR 连接被 Gateway / TWS 拒绝。"
+
+msgid "IBKR read-only"
+msgstr "IBKR 只读"
+
+msgid "IBKR read-only — manage in IBKR's app"
+msgstr "IBKR 只读 — 请在 IBKR 应用中管理"
+
+msgid "IBKR server is resetting — balance figures may be temporary."
+msgstr "IBKR 服务器正在重置 — 余额数值可能为临时数据。"
+
+msgid "IBKR stream interrupted — showing last confirmed snapshot."
+msgstr "IBKR 数据流已中断 — 当前显示上次确认的快照。"
+
+msgid "Liquidity & Buying Power"
+msgstr "流动性与购买力"
+
+msgid "Low excess liquidity — margin call risk"
+msgstr "超额流动性偏低 — 存在追保风险"
+
+msgid "MTD"
+msgstr "本月至今"
+
+msgid "Margin Requirements"
+msgstr "保证金要求"
+
+msgid "Metric"
+msgstr "指标"
+
+msgid "Mkt Value"
+msgstr "市值"
+
+msgid "Native"
+msgstr "原币种"
+
+msgid "Net Liq"
+msgstr "净清算值"
+
+msgid "No Discounts"
+msgstr "无日内折扣"
+
+msgid "No balance data yet"
+msgstr "暂无余额数据"
+
+msgid "No completed orders"
+msgstr "没有已完成的委托单"
+
+msgid "No matching orders"
+msgstr "没有匹配的委托单"
+
+msgid "No matching positions"
+msgstr "没有匹配的持仓"
+
+msgid "No orders yet"
+msgstr "暂无委托单"
+
+msgid "No per-currency ledger rows available."
+msgstr "暂无分币种明细。"
+
+msgid "No trades yet"
+msgstr "暂无成交记录"
+
+msgid "No working stop order protects this position."
+msgstr "当前没有活动止损单保护此持仓。"
+
+msgid "Open positions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "来自模拟交易和已连接只读 IBKR 账户的持仓将显示在此处。"
+
+msgid "Over-allocated"
+msgstr "超额挂单"
+
+msgid "Part"
+msgstr "部分"
+
+msgid "Partial"
+msgstr "部分保护"
+
+msgid "Pending cancel"
+msgstr "待撤单"
+
+msgid "Pos"
+msgstr "持仓"
+
+msgid "Post-Expiry"
+msgstr "到期后"
+
+msgid "Protected {covered} of {held}"
+msgstr "已保护 {covered}/{held}"
+
+msgid "Protected {covered} of {held} (regular trading hours only)."
+msgstr "已保护 {covered}/{held}（仅限常规交易时段）。"
+
+msgid "Protected {covered} of {held} — remaining position has no stop."
+msgstr "已保护 {covered}/{held} — 其余持仓无止损保护。"
+
+msgid "Protected {covered} of {held}."
+msgstr "已保护 {covered}/{held}。"
+
+msgid "Qty @ Px"
+msgstr "数量@价"
+
+msgid "RO"
+msgstr "只读"
+
+msgid "RTH only"
+msgstr "仅常规时段"
+
+msgid "Read-only"
+msgstr "只读"
+
+msgid "Read-only API is enabled in TWS / IB Gateway."
+msgstr "TWS / IB Gateway 已开启只读 API。"
+
+msgid "Read-only snapshot"
+msgstr "只读快照"
+
+msgid "Read-only view. Open a Paper Trading account or connect read-only Interactive Brokers in Settings to inspect accounts here."
+msgstr "只读视图。请打开模拟交易账户，或在设置中连接只读 Interactive Brokers 以在此查看账户。"
+
+msgid "Read-only: Gateway auto-resubmit is enabled."
+msgstr "只读：Gateway 已开启自动重发委托。"
+
+msgid "Read-only: Gateway did not share open orders."
+msgstr "只读：Gateway 未共享活动委托单。"
+
+msgid "Read-only: Gateway settings unconfirmed."
+msgstr "只读：Gateway 设置尚未确认。"
+
+msgid "Read-only: account changed while disconnected."
+msgstr "只读：断开连接期间账户发生了变化。"
+
+msgid "Read-only: confirm whether IBKR account is live or paper in Settings."
+msgstr "只读：请在设置中确认 IBKR 账户为实盘或模拟账户。"
+
+msgid "Refreshing account snapshot…"
+msgstr "正在刷新账户快照…"
+
+msgid "Rej"
+msgstr "已拒"
+
+msgid "Role"
+msgstr "角色"
+
+msgid "Search…"
+msgstr "搜索…"
+
+msgid "Settled"
+msgstr "已结算"
+
+msgid "Stop pending cancel — position currently unprotected."
+msgstr "止损单正在撤销 — 当前持仓未受保护。"
+
+msgid "Summary view"
+msgstr "汇总视图"
+
+msgid "Switch filter bucket or clear your search query to see other orders."
+msgstr "请切换筛选分组或清空搜索词以查看其他委托单。"
+
+msgid "TIF"
+msgstr "有效期"
+
+msgid "Total Cash"
+msgstr "总现金"
+
+msgid "Trig"
+msgstr "已触发"
+
+msgid "Triggered · Unfilled"
+msgstr "已触发 · 未成交"
+
+msgid "Work"
+msgstr "活动"
+
+msgid "Working and completed orders from Paper Trading and read-only IBKR accounts appear here."
+msgstr "来自模拟交易和只读 IBKR 账户的活动及已完成委托单将显示在此处。"
+
+msgid "{over} over-allocated · {uncovered} missing full stop protection"
+msgstr "{over} 个超额挂单 · {uncovered} 个缺少完整止损保护"
+
+msgid "· {count} pending"
+msgstr "· {count} 笔待确认"
+
+msgid "{count} position"
+msgid_plural "{count} positions"
+msgstr[0] "{count} 个持仓"
+
+msgid "{count} position has exits exceeding held shares"
+msgid_plural "{count} positions have exits exceeding held shares"
+msgstr[0] "{count} 个持仓的退出挂单超出持有数量"
+
+msgid "{count} position without full stop protection"
+msgid_plural "{count} positions without full stop protection"
+msgstr[0] "{count} 个持仓缺少完整止损保护"
+
+msgid "{underlying} ({count} option)"
+msgid_plural "{underlying} ({count} options)"
+msgstr[0] "{underlying}（{count} 个期权）"
+
+msgid "Ext"
+msgstr "盘外"
+
+msgid "RTH"
+msgstr "常规"
+
+msgid "Agriculture & livestock"
+msgstr "农副产品"
+
+msgid "All sizes"
+msgstr "全部规模"
+
+msgid "Ask {pct}%"
+msgstr "卖盘 {pct}%"
+
+msgid "Awaiting deferred contract quotes"
+msgstr "等待远月合约报价"
+
+msgid "B {pct}%"
+msgstr "买 {pct}%"
+
+msgid "Backwardation"
+msgstr "贴水结构"
+
+msgid "Basis"
+msgstr "基准"
+
+msgid "Bid {bid} · Mid {mid} · Ask {ask} · Spr {spread}"
+msgstr "买一 {bid} · 中间价 {mid} · 卖一 {ask} · 价差 {spread}"
+
+msgid "Bid {pct}%"
+msgstr "买盘 {pct}%"
+
+msgid "Buy {pct}%"
+msgstr "买入 {pct}%"
+
+msgid "Cash settled"
+msgstr "现金交割"
+
+msgid "Connecting to {exchange} ({symbol})…"
+msgstr "正在连接 {exchange}（{symbol}）…"
+
+msgid "Contango"
+msgstr "升水结构"
+
+msgid "Cum"
+msgstr "累计"
+
+msgid "Cum. delta {value}"
+msgstr "累计 Delta {value}"
+
+msgid "Curve {near}→{far}: {spread} · {days}d · {roll} ann. roll"
+msgstr "曲线 {near}→{far}：{spread} · {days} 天 · 年化展期 {roll}"
+
+msgid "Custom min notional…"
+msgstr "自定义最小成交额…"
+
+msgid "DTE"
+msgstr "到期天数"
+
+msgid "Equity indices"
+msgstr "股指期货"
+
+msgid "Expiry"
+msgstr "到期日"
+
+msgid "Flat"
+msgstr "平坦"
+
+msgid "Forward curve ({root})"
+msgstr "远期曲线（{root}）"
+
+msgid "Forward curve needs at least 2 quoted expiries"
+msgstr "远期曲线至少需要 2 个有报价的到期合约"
+
+msgid "Invalid"
+msgstr "无效"
+
+msgid "Link this panel to a chart to follow its live trade tape."
+msgstr "将此面板联动到图表以查看实时逐笔成交。"
+
+msgid "Link this panel to a chart to inspect its live Level 2 order book."
+msgstr "将此面板联动到图表以查看实时二级盘口深度。"
+
+msgid "Live prints appear here as soon as they execute."
+msgstr "成交发生后将实时显示在这里。"
+
+msgid "Lower the minimum notional threshold to show smaller trades."
+msgstr "调低最小成交额限制以显示较小成交。"
+
+msgid "Mid {mid} · Spr {spread}"
+msgstr "中间价 {mid} · 价差 {spread}"
+
+msgid "Min notional"
+msgstr "最小成交额"
+
+msgid "No Level 2 depth for {symbol}"
+msgstr "{symbol} 暂无二级深度"
+
+msgid "No linked market"
+msgstr "未联动市场"
+
+msgid "No live tape"
+msgstr "无实时逐笔成交"
+
+msgid "No live tape for {symbol}"
+msgstr "{symbol} 暂无实时逐笔成交"
+
+msgid "No prints match filter"
+msgstr "没有符合筛选条件的成交"
+
+msgid "Notional"
+msgstr "成交额"
+
+msgid "Open continuous"
+msgstr "打开连续合约"
+
+msgid "Open continuous ({symbol})"
+msgstr "打开连续合约（{symbol}）"
+
+msgid "Pause live depth"
+msgstr "暂停实时深度"
+
+msgid "Pause live tape"
+msgstr "暂停实时成交"
+
+msgid "Physical delivery"
+msgstr "实物交割"
+
+msgid "Resume live depth"
+msgstr "恢复实时深度"
+
+msgid "Resume live tape"
+msgstr "恢复实时成交"
+
+msgid "Roll %"
+msgstr "展期 %"
+
+msgid "Roll in {days}d"
+msgstr "{days} 天后展期"
+
+msgid "S {pct}%"
+msgstr "卖 {pct}%"
+
+msgid "Sell {pct}%"
+msgstr "卖出 {pct}%"
+
+msgid "Settle"
+msgstr "结算价"
+
+msgid "Show all prints"
+msgstr "显示全部成交"
+
+msgid "Spr"
+msgstr "价差"
+
+msgid "The order book returns automatically once reconnected."
+msgstr "重新连接后盘口将自动恢复。"
+
+msgid "The trade tape resumes automatically once reconnected."
+msgstr "重新连接后逐笔成交将自动恢复。"
+
+msgid "Time & sales"
+msgstr "逐笔成交"
+
+msgid "Toggle cumulative depth chart"
+msgstr "切换累计深度图"
+
+msgid "Toggle forward curve"
+msgstr "切换远期曲线"
+
+msgid "vs M1"
+msgstr "较 M1"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d to expiry"
+msgstr "{code}（{tenor} · {month}）· {price} · 距到期 {dte} 天"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d · {spread} vs M1 ({roll} ann.)"
+msgstr "{code}（{tenor} · {month}）· {price} · {dte} 天 · 较 M1 {spread}（年化 {roll}）"
+
+msgid "{dte}d"
+msgstr "{dte} 天"
+
+msgid "{dte}d!"
+msgstr "{dte} 天!"
+
+msgid "{exchange} · Tick {tick} ({tick_val} {ccy}) · Point {pt} {ccy} · {settlement}"
+msgstr "{exchange} · 最小变动 {tick}（{tick_val} {ccy}）· 点值 {pt} {ccy} · {settlement}"
+
+msgid "{exchange} · Tick {tick} · Pt {pt} {ccy}"
+msgstr "{exchange} · 跳动 {tick} · 点值 {pt} {ccy}"
+
+msgid "{near}→{far} {spread} ({roll} ann.)"
+msgstr "{near}→{far} {spread}（年化 {roll}）"
+
+msgid "{price} · Size {size} ({worth}) · Cum {cum}"
+msgstr "{price} · 数量 {size}（{worth}）· 累计 {cum}"
+
+msgid "{price} · Size {size} · Cum {cum} ({worth})"
+msgstr "{price} · 数量 {size} · 累计 {cum}（{worth}）"
+
+msgid "{shown}/{total} prints"
+msgstr "{shown}/{total} 笔成交"
+
+msgid "{source} does not publish a live Level 2 order book. Switch the linked chart to Binance, Bybit, or Bitvavo to stream live depth."
+msgstr "{source} 不提供实时二级盘口深度。将联动图表切换至 Binance、Bybit 或 Bitvavo 即可查看实时深度。"
+
+msgid "{source} does not publish a live trade stream. Switch the linked chart to Binance, Bybit, or Bitvavo to follow live prints."
+msgstr "{source} 不提供实时逐笔成交流。将联动图表切换至 Binance、Bybit 或 Bitvavo 即可查看实时成交。"
+
+msgid "{count} print"
+msgid_plural "{count} prints"
+msgstr[0] "{count} 笔成交"
+
+msgid "Depth paused"
+msgstr "深度已暂停"
+
+msgid "Live order-book streaming is paused for {symbol}. Resume to reconnect."
+msgstr "{symbol} 的实时盘口已暂停。恢复以重新连接。"
+
+msgid "Tape paused"
+msgstr "成交已暂停"
+
+msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
+msgstr "{symbol} 的实时成交已暂停。恢复以重新连接。"

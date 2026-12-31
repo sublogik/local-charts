@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 8,
+    "text": {
+      "en": "Four read-only Trading Desk grid panels (Positions, Orders, Trades, and Balances) can be placed in any grid slot or stacked tab with Protection Keeper stop coverage, grouped exit plans, collapsible daily trade history, four-card margin and currency balances, Link Group symbol sync, and full Privacy Mode masking.",
+      "de": "Vier schreibgeschützte Trading-Desk-Rasterpanels (Positionen, Orders, Trades und Salden) lassen sich in jeder Rasterzelle oder als gestapelte Tabs öffnen — mit Protection-Keeper-Stop-Abdeckung, gruppierten Exit-Plänen, einklappbarem Tagesverlauf, Margin- und Währungssalden, Link-Group-Symbolsync und vollständigem Datenschutzmodus.",
+      "es": "Cuatro paneles de cuadrícula de solo lectura (Posiciones, Órdenes, Operaciones y Saldos) pueden colocarse en cualquier espacio o pestaña apilada con cobertura de stop Protection Keeper, planes de salida agrupados, historial diario plegable, saldos de margen y divisas, sincronización de símbolos y modo privacidad completo.",
+      "hi": "चार रीड-ओनली ट्रेडिंग डेस्क ग्रिड पैनल (पोजीशन, ऑर्डर, ट्रेड और बैलेंस) किसी भी ग्रिड स्लॉट या स्टैक्ड टैब में खोले जा सकते हैं, जिनमें प्रोटेक्शन कीपर स्टॉप कवरेज, समूहित एग्ज़िट प्लान, दैनिक ट्रेड इतिहास, मार्जिन व मुद्रा बैलेंस, लिंक ग्रुप सिंबल सिंक और पूर्ण प्राइवेसी मोड मास्किंग शामिल हैं।",
+      "pl": "Cztery panele siatki tylko do odczytu (Pozycje, Zlecenia, Transakcje i Salda) można umieścić w dowolnym polu siatki lub zakładce — z pokryciem stop Protection Keeper, grupowaniem planów wyjścia, zwijaną dzienną historią transakcji, saldami depozytu i walut, synchronizacją symbolu oraz pełnym trybem prywatności.",
+      "ru": "Четыре панели сетки только для чтения (Позиции, Ордера, Сделки и Балансы) можно разместить в любой ячейке или вкладке с контролем стопов Protection Keeper, группировкой планов выхода, сворачиваемой историей по дням, маржой и валютными балансами, синхронизацией символа и полным режимом приватности.",
+      "zh": "四个只读交易台网格面板（持仓、委托单、成交和余额）可放入任意网格槽位或堆叠标签页，支持 Protection Keeper 止损覆盖率、分组退出计划、按日折叠成交记录、四卡保证金与分币种余额、联动组标的同步以及完整隐私模式遮罩。",
+      "zh-Hant": "四個唯讀交易台網格面板（部位、委託單、成交與餘額）可放入任意網格槽位或堆疊分頁，支援 Protection Keeper 停損覆蓋率、分組出場計畫、按日折疊成交紀錄、四卡保證金與分幣別餘額、連動群組標的同步及完整隱私模式遮罩。"
+    }
+  }
+]

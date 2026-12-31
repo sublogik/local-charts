@@ -37089,3 +37089,541 @@ msgid "Updating {count} series…"
 msgid_plural "Updating {count} series…"
 msgstr[0] "{count} शृंखला अपडेट हो रही है…"
 msgstr[1] "{count} शृंखलाएँ अपडेट हो रही हैं…"
+
+msgid "3M"
+msgstr "3माह"
+
+msgid "7D"
+msgstr "7दिन"
+
+msgid "Account values · 3m cadence"
+msgstr "खाता मान · 3 मिनट अंतराल"
+
+msgid "Account values · {time}"
+msgstr "खाता मान · {time}"
+
+msgid "Account values · {time} (3m cadence)"
+msgstr "खाता मान · {time} (3 मिनट अंतराल)"
+
+msgid "Adjust your account filter or search query."
+msgstr "अपना खाता फ़िल्टर या खोज शब्द बदलें।"
+
+msgid "B / S"
+msgstr "ख/बे"
+
+msgid "Balances appear once an account snapshot is received."
+msgstr "खाता स्नैपशॉट प्राप्त होने पर बैलेंस यहाँ दिखेंगे।"
+
+msgid "Balances by Currency"
+msgstr "मुद्रा के अनुसार बैलेंस"
+
+msgid "Base"
+msgstr "बेस"
+
+msgid "Bought / Sold"
+msgstr "खरीदा / बेचा"
+
+msgid "CCY"
+msgstr "मुद्रा"
+
+msgid "Canc"
+msgstr "रद्द"
+
+msgid "Canc…"
+msgstr "रद्द…"
+
+msgid "Choose a wider period or clear your search query."
+msgstr "अधिक लंबी अवधि चुनें या खोज शब्द हटाएँ।"
+
+msgid "Cnt"
+msgstr "संख्या"
+
+msgid "Combo"
+msgstr "कॉम्बो"
+
+msgid "Comm"
+msgstr "कमीशन"
+
+msgid "DRIP"
+msgstr "DRIP"
+
+msgid "Equity & Cash"
+msgstr "इक्विटी और नकद"
+
+msgid "Executions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "पेपर ट्रेडिंग और जुड़े रीड-ओनली IBKR खातों के निष्पादन यहाँ दिखते हैं।"
+
+msgid "Exits ({exits}) exceed position ({held}) — risk of reversing position."
+msgstr "एग्ज़िट ({exits}) पोजीशन ({held}) से अधिक हैं — पोजीशन उलटने का जोखिम।"
+
+msgid "External RO"
+msgstr "बाहरी RO"
+
+msgid "FX"
+msgstr "FX"
+
+msgid "FX Rate"
+msgstr "FX दर"
+
+msgid "Fill/Qty"
+msgstr "भरा/मात्रा"
+
+msgid "Filled / Qty"
+msgstr "भरा हुआ / मात्रा"
+
+msgid "Group options"
+msgstr "विकल्प समूहित करें"
+
+msgid "Group plans"
+msgstr "प्लान समूहित करें"
+
+msgid "IBKR Gateway lost its connection to Interactive Brokers."
+msgstr "IBKR Gateway का Interactive Brokers से कनेक्शन टूट गया है।"
+
+msgid "IBKR Gateway moved to another port."
+msgstr "IBKR Gateway दूसरे पोर्ट पर चला गया है।"
+
+msgid "IBKR Gateway reported no accounts."
+msgstr "IBKR Gateway ने कोई खाता नहीं बताया।"
+
+msgid "IBKR Gateway stopped responding."
+msgstr "IBKR Gateway ने जवाब देना बंद कर दिया है।"
+
+msgid "IBKR RO"
+msgstr "IBKR RO"
+
+msgid "IBKR client ID is already in use by another instance."
+msgstr "IBKR क्लाइंट ID पहले से किसी अन्य इंस्टेंस द्वारा उपयोग में है।"
+
+msgid "IBKR connection lost — Gateway / TWS is not running."
+msgstr "IBKR कनेक्शन टूटा — Gateway / TWS नहीं चल रहा है।"
+
+msgid "IBKR connection refused by Gateway / TWS."
+msgstr "Gateway / TWS ने IBKR कनेक्शन अस्वीकार किया।"
+
+msgid "IBKR read-only"
+msgstr "IBKR रीड-ओनली"
+
+msgid "IBKR read-only — manage in IBKR's app"
+msgstr "IBKR रीड-ओनली — IBKR ऐप में प्रबंधित करें"
+
+msgid "IBKR server is resetting — balance figures may be temporary."
+msgstr "IBKR सर्वर रीसेट हो रहा है — बैलेंस के आँकड़े अस्थायी हो सकते हैं।"
+
+msgid "IBKR stream interrupted — showing last confirmed snapshot."
+msgstr "IBKR स्ट्रीम बाधित — अंतिम पुष्ट स्नैपशॉट दिखाया जा रहा है।"
+
+msgid "Liquidity & Buying Power"
+msgstr "तरलता और क्रय शक्ति"
+
+msgid "Low excess liquidity — margin call risk"
+msgstr "कम अतिरिक्त तरलता — मार्जिन कॉल का जोखिम"
+
+msgid "MTD"
+msgstr "MTD"
+
+msgid "Margin Requirements"
+msgstr "मार्जिन आवश्यकताएँ"
+
+msgid "Metric"
+msgstr "मापदंड"
+
+msgid "Mkt Value"
+msgstr "बाज़ार मूल्य"
+
+msgid "Native"
+msgstr "मूल मुद्रा"
+
+msgid "Net Liq"
+msgstr "नेट लिक."
+
+msgid "No Discounts"
+msgstr "बिना छूट"
+
+msgid "No balance data yet"
+msgstr "अभी कोई बैलेंस डेटा नहीं"
+
+msgid "No completed orders"
+msgstr "कोई पूर्ण ऑर्डर नहीं"
+
+msgid "No matching orders"
+msgstr "कोई मेल खाता ऑर्डर नहीं"
+
+msgid "No matching positions"
+msgstr "कोई मेल खाती पोजीशन नहीं"
+
+msgid "No orders yet"
+msgstr "अभी कोई ऑर्डर नहीं"
+
+msgid "No per-currency ledger rows available."
+msgstr "प्रति-मुद्रा बही की कोई पंक्ति उपलब्ध नहीं है।"
+
+msgid "No trades yet"
+msgstr "अभी कोई ट्रेड नहीं"
+
+msgid "No working stop order protects this position."
+msgstr "इस पोजीशन की सुरक्षा के लिए कोई सक्रिय स्टॉप ऑर्डर नहीं है।"
+
+msgid "Open positions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "पेपर ट्रेडिंग और जुड़े रीड-ओनली IBKR खातों की खुली पोजीशन यहाँ दिखती हैं।"
+
+msgid "Over-allocated"
+msgstr "अधिक आवंटित"
+
+msgid "Part"
+msgstr "आंशिक"
+
+msgid "Partial"
+msgstr "आंशिक"
+
+msgid "Pending cancel"
+msgstr "रद्द होना लंबित"
+
+msgid "Pos"
+msgstr "पोजी."
+
+msgid "Post-Expiry"
+msgstr "समाप्ति बाद"
+
+msgid "Protected {covered} of {held}"
+msgstr "{held} में से {covered} सुरक्षित"
+
+msgid "Protected {covered} of {held} (regular trading hours only)."
+msgstr "{held} में से {covered} सुरक्षित (केवल नियमित ट्रेडिंग समय)।"
+
+msgid "Protected {covered} of {held} — remaining position has no stop."
+msgstr "{held} में से {covered} सुरक्षित — शेष पोजीशन पर कोई स्टॉप नहीं है।"
+
+msgid "Protected {covered} of {held}."
+msgstr "{held} में से {covered} सुरक्षित।"
+
+msgid "Qty @ Px"
+msgstr "मात्रा@भाव"
+
+msgid "RO"
+msgstr "RO"
+
+msgid "RTH only"
+msgstr "केवल RTH"
+
+msgid "Read-only"
+msgstr "रीड-ओनली"
+
+msgid "Read-only API is enabled in TWS / IB Gateway."
+msgstr "TWS / IB Gateway में रीड-ओनली API सक्षम है।"
+
+msgid "Read-only snapshot"
+msgstr "रीड-ओनली स्नैपशॉट"
+
+msgid "Read-only view. Open a Paper Trading account or connect read-only Interactive Brokers in Settings to inspect accounts here."
+msgstr "रीड-ओनली दृश्य। यहाँ खाते देखने के लिए पेपर ट्रेडिंग खाता खोलें या सेटिंग्स में रीड-ओनली Interactive Brokers कनेक्ट करें।"
+
+msgid "Read-only: Gateway auto-resubmit is enabled."
+msgstr "रीड-ओनली: Gateway में ऑटो-रीसबमिट सक्षम है।"
+
+msgid "Read-only: Gateway did not share open orders."
+msgstr "रीड-ओनली: Gateway ने खुले ऑर्डर साझा नहीं किए।"
+
+msgid "Read-only: Gateway settings unconfirmed."
+msgstr "रीड-ओनली: Gateway सेटिंग्स की पुष्टि नहीं हुई है।"
+
+msgid "Read-only: account changed while disconnected."
+msgstr "रीड-ओनली: डिस्कनेक्ट रहने के दौरान खाते में बदलाव हुआ।"
+
+msgid "Read-only: confirm whether IBKR account is live or paper in Settings."
+msgstr "रीड-ओनली: सेटिंग्स में पुष्टि करें कि IBKR खाता लाइव है या पेपर।"
+
+msgid "Refreshing account snapshot…"
+msgstr "खाता स्नैपशॉट रीफ़्रेश किया जा रहा है…"
+
+msgid "Rej"
+msgstr "अस्वी."
+
+msgid "Role"
+msgstr "भूमिका"
+
+msgid "Search…"
+msgstr "खोजें…"
+
+msgid "Settled"
+msgstr "निपटान"
+
+msgid "Stop pending cancel — position currently unprotected."
+msgstr "स्टॉप रद्द होना लंबित — पोजीशन वर्तमान में असुरक्षित है।"
+
+msgid "Summary view"
+msgstr "सारांश दृश्य"
+
+msgid "Switch filter bucket or clear your search query to see other orders."
+msgstr "अन्य ऑर्डर देखने के लिए फ़िल्टर बदलें या खोज शब्द हटाएँ।"
+
+msgid "TIF"
+msgstr "TIF"
+
+msgid "Total Cash"
+msgstr "कुल नकद"
+
+msgid "Trig"
+msgstr "ट्रिगर"
+
+msgid "Triggered · Unfilled"
+msgstr "ट्रिगर · अपूर्ण"
+
+msgid "Work"
+msgstr "सक्रिय"
+
+msgid "Working and completed orders from Paper Trading and read-only IBKR accounts appear here."
+msgstr "पेपर ट्रेडिंग और रीड-ओनली IBKR खातों के सक्रिय व पूर्ण ऑर्डर यहाँ दिखते हैं।"
+
+msgid "{over} over-allocated · {uncovered} missing full stop protection"
+msgstr "{over} अधिक आवंटित · {uncovered} में पूर्ण स्टॉप सुरक्षा नहीं"
+
+msgid "· {count} pending"
+msgstr "· {count} लंबित"
+
+msgid "{count} position"
+msgid_plural "{count} positions"
+msgstr[0] "{count} पोजीशन"
+msgstr[1] "{count} पोजीशन"
+
+msgid "{count} position has exits exceeding held shares"
+msgid_plural "{count} positions have exits exceeding held shares"
+msgstr[0] "{count} पोजीशन में एग्ज़िट धारित शेयरों से अधिक हैं"
+msgstr[1] "{count} पोजीशन में एग्ज़िट धारित शेयरों से अधिक हैं"
+
+msgid "{count} position without full stop protection"
+msgid_plural "{count} positions without full stop protection"
+msgstr[0] "{count} पोजीशन पूर्ण स्टॉप सुरक्षा के बिना है"
+msgstr[1] "{count} पोजीशन पूर्ण स्टॉप सुरक्षा के बिना हैं"
+
+msgid "{underlying} ({count} option)"
+msgid_plural "{underlying} ({count} options)"
+msgstr[0] "{underlying} ({count} विकल्प)"
+msgstr[1] "{underlying} ({count} विकल्प)"
+
+msgid "Ext"
+msgstr "विस्त."
+
+msgid "RTH"
+msgstr "RTH"
+
+msgid "Agriculture & livestock"
+msgstr "कृषि और पशुधन"
+
+msgid "All sizes"
+msgstr "सभी आकार"
+
+msgid "Ask {pct}%"
+msgstr "आस्क {pct}%"
+
+msgid "Awaiting deferred contract quotes"
+msgstr "दूरस्थ अनुबंध भावों की प्रतीक्षा"
+
+msgid "B {pct}%"
+msgstr "ख {pct}%"
+
+msgid "Backwardation"
+msgstr "बैकवर्डेशन"
+
+msgid "Basis"
+msgstr "आधार"
+
+msgid "Bid {bid} · Mid {mid} · Ask {ask} · Spr {spread}"
+msgstr "बिड {bid} · मिड {mid} · आस्क {ask} · स्प्रेड {spread}"
+
+msgid "Bid {pct}%"
+msgstr "बिड {pct}%"
+
+msgid "Buy {pct}%"
+msgstr "खरीद {pct}%"
+
+msgid "Cash settled"
+msgstr "नकद निपटान"
+
+msgid "Connecting to {exchange} ({symbol})…"
+msgstr "{exchange} ({symbol}) से कनेक्ट हो रहा है…"
+
+msgid "Contango"
+msgstr "कॉन्टैंगो"
+
+msgid "Cum"
+msgstr "संचयी"
+
+msgid "Cum. delta {value}"
+msgstr "संचयी डेल्टा {value}"
+
+msgid "Curve {near}→{far}: {spread} · {days}d · {roll} ann. roll"
+msgstr "वक्र {near}→{far}: {spread} · {days} दिन · {roll} वार्षिक रोल"
+
+msgid "Custom min notional…"
+msgstr "कस्टम न्यूनतम नोशनल…"
+
+msgid "DTE"
+msgstr "शेष दिन"
+
+msgid "Equity indices"
+msgstr "इक्विटी सूचकांक"
+
+msgid "Expiry"
+msgstr "समाप्ति"
+
+msgid "Flat"
+msgstr "सपाट"
+
+msgid "Forward curve ({root})"
+msgstr "फ़ॉरवर्ड वक्र ({root})"
+
+msgid "Forward curve needs at least 2 quoted expiries"
+msgstr "फ़ॉरवर्ड वक्र के लिए कम से कम 2 कोटेड समाप्ति तिथियां आवश्यक हैं"
+
+msgid "Invalid"
+msgstr "अमान्य"
+
+msgid "Link this panel to a chart to follow its live trade tape."
+msgstr "लाइव ट्रेड टेप देखने के लिए इस पैनल को किसी चार्ट से लिंक करें।"
+
+msgid "Link this panel to a chart to inspect its live Level 2 order book."
+msgstr "लाइव लेवल 2 ऑर्डर बुक देखने के लिए इस पैनल को किसी चार्ट से लिंक करें।"
+
+msgid "Live prints appear here as soon as they execute."
+msgstr "लाइव ट्रेड निष्पादित होते ही यहाँ दिखाई देंगे।"
+
+msgid "Lower the minimum notional threshold to show smaller trades."
+msgstr "छोटे ट्रेड दिखाने के लिए न्यूनतम नोशनल सीमा कम करें।"
+
+msgid "Mid {mid} · Spr {spread}"
+msgstr "मिड {mid} · स्प्रेड {spread}"
+
+msgid "Min notional"
+msgstr "न्यूनतम नोशनल"
+
+msgid "No Level 2 depth for {symbol}"
+msgstr "{symbol} के लिए कोई लेवल 2 डेप्थ नहीं"
+
+msgid "No linked market"
+msgstr "कोई लिंक किया गया बाज़ार नहीं"
+
+msgid "No live tape"
+msgstr "कोई लाइव टेप नहीं"
+
+msgid "No live tape for {symbol}"
+msgstr "{symbol} के लिए कोई लाइव टेप नहीं"
+
+msgid "No prints match filter"
+msgstr "फ़िल्टर से कोई ट्रेड मेल नहीं खाता"
+
+msgid "Notional"
+msgstr "नोशनल"
+
+msgid "Open continuous"
+msgstr "निरंतर खोलें"
+
+msgid "Open continuous ({symbol})"
+msgstr "निरंतर खोलें ({symbol})"
+
+msgid "Pause live depth"
+msgstr "लाइव डेप्थ रोकें"
+
+msgid "Pause live tape"
+msgstr "लाइव टेप रोकें"
+
+msgid "Physical delivery"
+msgstr "भौतिक डिलीवरी"
+
+msgid "Resume live depth"
+msgstr "लाइव डेप्थ फिर से शुरू करें"
+
+msgid "Resume live tape"
+msgstr "लाइव टेप फिर से शुरू करें"
+
+msgid "Roll %"
+msgstr "रोल %"
+
+msgid "Roll in {days}d"
+msgstr "{days} दिन में रोल"
+
+msgid "S {pct}%"
+msgstr "बि {pct}%"
+
+msgid "Sell {pct}%"
+msgstr "बिक्री {pct}%"
+
+msgid "Settle"
+msgstr "सेटल"
+
+msgid "Show all prints"
+msgstr "सभी ट्रेड दिखाएं"
+
+msgid "Spr"
+msgstr "स्प्रेड"
+
+msgid "The order book returns automatically once reconnected."
+msgstr "पुनः कनेक्ट होते ही ऑर्डर बुक अपने आप लौट आएगा।"
+
+msgid "The trade tape resumes automatically once reconnected."
+msgstr "पुनः कनेक्ट होते ही ट्रेड टेप अपने आप फिर शुरू हो जाएगा।"
+
+msgid "Time & sales"
+msgstr "टाइम एंड सेल्स"
+
+msgid "Toggle cumulative depth chart"
+msgstr "संचयी डेप्थ चार्ट टॉगल करें"
+
+msgid "Toggle forward curve"
+msgstr "फ़ॉरवर्ड वक्र टॉगल करें"
+
+msgid "vs M1"
+msgstr "बनाम M1"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d to expiry"
+msgstr "{code} ({tenor} · {month}) · {price} · समाप्ति में {dte} दिन"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d · {spread} vs M1 ({roll} ann.)"
+msgstr "{code} ({tenor} · {month}) · {price} · {dte} दिन · M1 के मुकाबले {spread} ({roll} वार्षिक)"
+
+msgid "{dte}d"
+msgstr "{dte} दिन"
+
+msgid "{dte}d!"
+msgstr "{dte} दिन!"
+
+msgid "{exchange} · Tick {tick} ({tick_val} {ccy}) · Point {pt} {ccy} · {settlement}"
+msgstr "{exchange} · टिक {tick} ({tick_val} {ccy}) · पॉइंट {pt} {ccy} · {settlement}"
+
+msgid "{exchange} · Tick {tick} · Pt {pt} {ccy}"
+msgstr "{exchange} · टिक {tick} · पॉइंट {pt} {ccy}"
+
+msgid "{near}→{far} {spread} ({roll} ann.)"
+msgstr "{near}→{far} {spread} ({roll} वार्षिक)"
+
+msgid "{price} · Size {size} ({worth}) · Cum {cum}"
+msgstr "{price} · आकार {size} ({worth}) · संचयी {cum}"
+
+msgid "{price} · Size {size} · Cum {cum} ({worth})"
+msgstr "{price} · आकार {size} · संचयी {cum} ({worth})"
+
+msgid "{shown}/{total} prints"
+msgstr "{shown}/{total} ट्रेड"
+
+msgid "{source} does not publish a live Level 2 order book. Switch the linked chart to Binance, Bybit, or Bitvavo to stream live depth."
+msgstr "{source} लाइव लेवल 2 ऑर्डर बुक प्रकाशित नहीं करता। लाइव डेप्थ स्ट्रीम करने के लिए लिंक किए गए चार्ट को Binance, Bybit या Bitvavo पर बदलें।"
+
+msgid "{source} does not publish a live trade stream. Switch the linked chart to Binance, Bybit, or Bitvavo to follow live prints."
+msgstr "{source} लाइव ट्रेड स्ट्रीम प्रकाशित नहीं करता। लाइव ट्रेड देखने के लिए लिंक किए गए चार्ट को Binance, Bybit या Bitvavo पर बदलें।"
+
+msgid "{count} print"
+msgid_plural "{count} prints"
+msgstr[0] "{count} ट्रेड"
+msgstr[1] "{count} ट्रेड"
+
+msgid "Depth paused"
+msgstr "डेप्थ रुकी हुई है"
+
+msgid "Live order-book streaming is paused for {symbol}. Resume to reconnect."
+msgstr "{symbol} के लिए लाइव ऑर्डर बुक स्ट्रीमिंग रुकी हुई है। पुनः कनेक्ट करने के लिए फिर से शुरू करें।"
+
+msgid "Tape paused"
+msgstr "टेप रुका हुआ है"
+
+msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
+msgstr "{symbol} के लिए लाइव ट्रेड स्ट्रीमिंग रुकी हुई है। पुनः कनेक्ट करने के लिए फिर से शुरू करें।"

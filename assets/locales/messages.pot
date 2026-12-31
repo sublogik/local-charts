@@ -210,6 +210,7 @@ msgstr ""
 msgid "1D"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
 #: src/ui/watchlist/sidebar/detail/mod.rs
 msgid "1M"
 msgstr ""
@@ -287,6 +288,10 @@ msgstr ""
 msgid "30d"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
+msgid "3M"
+msgstr ""
+
 #: src/model/panel/desk.rs
 msgid "4 macro charts · Economic calendar"
 msgstr ""
@@ -353,6 +358,10 @@ msgstr ""
 #: src/model/portfolio/statistics.rs
 #: src/ui/account/trades.rs
 msgid "7 days"
+msgstr ""
+
+#: src/model/panel/trading/trades.rs
+msgid "7D"
 msgstr ""
 
 #: src/service/snapshot/providers/imgbb.rs
@@ -1081,6 +1090,7 @@ msgstr ""
 #: src/ui/drawing/properties/tests.rs
 #: src/ui/settings/brokers.rs
 #: src/ui/trade/ticket/panel.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Account"
 msgstr ""
 
@@ -1109,7 +1119,20 @@ msgstr ""
 msgid "Account size"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Account values · 3m cadence"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Account values · {time}"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Account values · {time} (3m cadence)"
+msgstr ""
+
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Accrued dividends"
 msgstr ""
 
@@ -1126,6 +1149,9 @@ msgstr ""
 #: src/trading/edit/mod.rs
 #: src/ui/account/orders.rs
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/orders.rs
+#: src/ui/panel/trading/trades.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Action"
 msgstr ""
 
@@ -1654,6 +1680,7 @@ msgstr ""
 #: src/ui/futures/details.rs
 #: src/ui/futures/interaction.rs
 #: src/ui/panel/benchmarks/table.rs
+#: src/ui/panel/futures/table.rs
 #: src/ui/shortcut/custom.rs
 msgid "Add to watchlist"
 msgstr ""
@@ -1839,6 +1866,10 @@ msgid ""
 "original prices."
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "Adjust your account filter or search query."
+msgstr ""
+
 #: src/ui/panel/order_chains/mod.rs
 msgid ""
 "Adjust your status, timeframe, or symbol filters to see other order chains."
@@ -1924,6 +1955,10 @@ msgstr ""
 
 #: src/model/panel/benchmarks/mod.rs
 msgid "Agriculture & Forestry"
+msgstr ""
+
+#: src/model/panel/futures/catalog.rs
+msgid "Agriculture & livestock"
 msgstr ""
 
 #: src/ui/portfolio/transactions.rs
@@ -2047,6 +2082,7 @@ msgid "Alignment"
 msgstr ""
 
 #: src/model/panel/order_chains/mod.rs
+#: src/model/panel/trading/trades.rs
 #: src/ui/account/balances.rs
 #: src/ui/alert/center.rs
 #: src/ui/alert/dock/mod.rs
@@ -2060,6 +2096,7 @@ msgstr ""
 #: src/ui/panel/benchmarks/controls.rs
 #: src/ui/panel/options/controls/filters.rs
 #: src/ui/panel/options/controls/mod.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/tradingview/choose/symbols.rs
 #: src/ui/workspace/bottom_bar/labels.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
@@ -2088,6 +2125,7 @@ msgstr ""
 
 #: src/ui/account/bar.rs
 #: src/ui/account/gallery_tests.rs
+#: src/ui/panel/trading/mod.rs
 msgid "All accounts"
 msgstr ""
 
@@ -2200,6 +2238,10 @@ msgstr ""
 
 #: src/ui/chart/scope/strip.rs
 msgid "All settings"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "All sizes"
 msgstr ""
 
 #: src/ui/news/controls.rs
@@ -2930,6 +2972,7 @@ msgstr ""
 #: src/ui/chart/scope/strip.rs
 #: src/ui/chart/settings/mod.rs
 #: src/ui/chart/settings/templates/manager.rs
+#: src/ui/panel/tape/mod.rs
 #: src/ui/pine/settings_popover/presets/mod.rs
 #: src/ui/pine/setup/dialog.rs
 #: src/ui/settings/desktop_preferences.rs
@@ -3252,6 +3295,10 @@ msgstr ""
 msgid "Ask size"
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+msgid "Ask {pct}%"
+msgstr ""
+
 #: src/ui/trade/order_sheet/form.rs
 msgid "Ask {price}"
 msgstr ""
@@ -3314,6 +3361,7 @@ msgstr ""
 msgid "Assign"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
 #: src/ui/account/trades.rs
 msgid "Assigned"
 msgstr ""
@@ -3400,6 +3448,7 @@ msgstr ""
 #: src/pine_studio/ai/panel.rs
 #: src/pine_studio/ai/review_view.rs
 #: src/ui/chart/settings/appearance.rs
+#: src/ui/panel/depth/mod.rs
 #: src/ui/watchlist/sidebar/editor.rs
 #: src/ui/workspace/bottom_bar/strip.rs
 msgid "Auto"
@@ -3488,6 +3537,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/confirmation/details.rs
 #: src/ui/trade/ticket/panel.rs
 msgid "Available funds"
@@ -3587,6 +3637,7 @@ msgid "Avg Cost"
 msgstr ""
 
 #: src/ui/panel/order_chains/rows.rs
+#: src/ui/panel/trading/positions.rs
 msgid "Avg Price"
 msgstr ""
 
@@ -3608,12 +3659,24 @@ msgstr ""
 msgid "Avg. volume (30D)"
 msgstr ""
 
+#: src/ui/panel/futures/mod.rs
+msgid "Awaiting deferred contract quotes"
+msgstr ""
+
 #: src/model/pine/bundled/mod.rs
 msgid "Awesome Oscillator"
 msgstr ""
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "B"
+msgstr ""
+
+#: src/ui/panel/trading/trades.rs
+msgid "B / S"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "B {pct}%"
 msgstr ""
 
 #: src/ui/chart/card/overlays/tags.rs
@@ -3635,6 +3698,7 @@ msgstr ""
 msgid "BLS public API daily limit reached. Try again later."
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
 #: src/ui/broker/chart_trading.rs
 #: src/ui/trade/tables.rs
 msgid "BUY"
@@ -3751,6 +3815,10 @@ msgstr ""
 msgid "Backtest"
 msgstr ""
 
+#: src/model/panel/futures/math.rs
+msgid "Backwardation"
+msgstr ""
+
 #: src/trading/paper/stats.rs
 msgid "Balance"
 msgstr ""
@@ -3763,9 +3831,19 @@ msgstr ""
 msgid "Balance sheet"
 msgstr ""
 
+#: src/model/panel/mod.rs
 #: src/ui/account/mod.rs
 #: src/ui/broker/panel/mod.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Balances"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Balances appear once an account snapshot is received."
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Balances by Currency"
 msgstr ""
 
 #: src/ui/drawing/properties/forecast_pages.rs
@@ -3866,6 +3944,10 @@ msgstr ""
 msgid "Bars pattern"
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "Base"
+msgstr ""
+
 #: src/ui/portfolio/sheets.rs
 msgid "Base currency"
 msgstr ""
@@ -3915,6 +3997,10 @@ msgstr ""
 #: src/ui/watchlist/appearance.rs
 #: src/ui/watchlist/sidebar/detail/figures.rs
 msgid "Basic EPS"
+msgstr ""
+
+#: src/ui/panel/futures/table.rs
+msgid "Basis"
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -4009,6 +4095,7 @@ msgstr ""
 #: src/ui/chart/card/levels.rs
 #: src/ui/futures/details.rs
 #: src/ui/market_flow/book/ladder.rs
+#: src/ui/panel/depth/mod.rs
 #: src/ui/settings/data_sources/words.rs
 #: src/ui/trade/ticket/confirmation/details.rs
 #: src/ui/trade/ticket/editor/mod.rs
@@ -4047,6 +4134,14 @@ msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
 msgid "Bid size"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "Bid {bid} · Mid {mid} · Ask {ask} · Spr {spread}"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "Bid {pct}%"
 msgstr ""
 
 #: src/ui/trade/order_sheet/form.rs
@@ -4221,8 +4316,13 @@ msgstr ""
 msgid "Bottom puts the text on the line, top under it."
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
 #: src/ui/account/trades.rs
 msgid "Bought"
+msgstr ""
+
+#: src/ui/panel/trading/trades.rs
+msgid "Bought / Sold"
 msgstr ""
 
 #: src/ui/account/trades.rs
@@ -4520,6 +4620,10 @@ msgstr ""
 msgid "Buy {asset}"
 msgstr ""
 
+#: src/ui/panel/tape/mod.rs
+msgid "Buy {pct}%"
+msgstr ""
+
 #: src/model/chart/context/mod.rs
 msgid "Buy {quantity}{symbol} @ {price} limit"
 msgstr ""
@@ -4546,6 +4650,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/confirmation/details.rs
 msgid "Buying power"
 msgstr ""
@@ -4581,6 +4686,10 @@ msgstr ""
 
 #: src/model/pine/bundled/mod.rs
 msgid "CCI"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "CCY"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/search.rs
@@ -4740,6 +4849,10 @@ msgstr ""
 
 #: src/model/portfolio/mod.rs
 msgid "Canadian Dollar"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "Canc"
 msgstr ""
 
 #: src/app/window.rs
@@ -4959,6 +5072,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/model/broker/ticket.rs
+#: src/model/panel/trading/orders.rs
 #: src/ui/account/orders.rs
 #: src/ui/broker/panel/mod.rs
 msgid "Cancelled"
@@ -4971,6 +5085,10 @@ msgstr ""
 
 #: src/pine_studio/profiler/ui.rs
 msgid "Cancelling…"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "Canc…"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -5033,6 +5151,7 @@ msgid "Caret"
 msgstr ""
 
 #: src/trading/broker/backend.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Cash"
 msgstr ""
 
@@ -5060,6 +5179,10 @@ msgstr ""
 msgid "Cash from operating activities"
 msgstr ""
 
+#: src/model/panel/futures/catalog.rs
+msgid "Cash settled"
+msgstr ""
+
 #: src/ui/calendar/panel/filters.rs
 msgid "Categories"
 msgstr ""
@@ -5080,6 +5203,7 @@ msgid "Center on spot (C)"
 msgstr ""
 
 #: src/ui/market_flow/book/toolbar.rs
+#: src/ui/panel/depth/mod.rs
 msgid "Centre on the market"
 msgstr ""
 
@@ -5772,6 +5896,8 @@ msgstr ""
 
 #: src/ui/account/positions.rs
 #: src/ui/futures/columns.rs
+#: src/ui/panel/futures/table.rs
+#: src/ui/panel/trading/positions.rs
 msgid "Chg %"
 msgstr ""
 
@@ -5972,6 +6098,10 @@ msgstr ""
 
 #: src/host/portfolio/import_flow.rs
 msgid "Choose a transactions CSV to import"
+msgstr ""
+
+#: src/ui/panel/trading/trades.rs
+msgid "Choose a wider period or clear your search query."
 msgstr ""
 
 #: src/ui/account/bar.rs
@@ -6751,6 +6881,10 @@ msgstr ""
 msgid "Clover"
 msgstr ""
 
+#: src/ui/panel/trading/trades.rs
+msgid "Cnt"
+msgstr ""
+
 #: src/pine_studio/profiler/marks.rs
 msgid "Code block: lines {first}–{last}"
 msgstr ""
@@ -6937,6 +7071,10 @@ msgstr ""
 msgid "Combine with slot to the right"
 msgstr ""
 
+#: src/ui/panel/trading/trades.rs
+msgid "Combo"
+msgstr ""
+
 #: src/ui/account/orders.rs
 #: src/ui/account/trades.rs
 msgid "Combo ({legs} legs)"
@@ -6950,6 +7088,10 @@ msgstr ""
 msgid "Comfortable"
 msgstr ""
 
+#: src/ui/panel/trading/trades.rs
+msgid "Comm"
+msgstr ""
+
 #: src/model/drawings/tool.rs
 msgid "Comment"
 msgstr ""
@@ -6959,6 +7101,7 @@ msgid "Comments"
 msgstr ""
 
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/paper/account_sheet.rs
 #: src/ui/trade/ticket/chart/lines.rs
 #: src/ui/trade/ticket/figures.rs
@@ -7195,6 +7338,7 @@ msgid "Compiling the draft"
 msgstr ""
 
 #: src/ui/account/orders.rs
+#: src/ui/panel/trading/orders.rs
 msgid "Completed"
 msgstr ""
 
@@ -7446,6 +7590,11 @@ msgstr ""
 msgid "Connecting to {exchange}"
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+#: src/ui/panel/tape/mod.rs
+msgid "Connecting to {exchange} ({symbol})…"
+msgstr ""
+
 #: src/ui/trade/order_sheet/mod.rs
 msgid "Connecting to {name}…"
 msgstr ""
@@ -7514,6 +7663,10 @@ msgstr ""
 msgid "Contains"
 msgstr ""
 
+#: src/model/panel/futures/math.rs
+msgid "Contango"
+msgstr ""
+
 #: src/model/drawings/tool.rs
 msgid "Content"
 msgstr ""
@@ -7566,6 +7719,8 @@ msgstr ""
 
 #: src/ui/futures/columns.rs
 #: src/ui/futures/details.rs
+#: src/ui/panel/futures/table.rs
+#: src/workspace/panel/view/futures.rs
 msgid "Contract"
 msgstr ""
 
@@ -8996,6 +9151,15 @@ msgstr ""
 msgid "Crypto sentiment"
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+#: src/workspace/panel/view/depth.rs
+msgid "Cum"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Cum. delta {value}"
+msgstr ""
+
 #: src/ui/pine/performance.rs
 msgid "Cumulative P&L"
 msgstr ""
@@ -9004,6 +9168,7 @@ msgstr ""
 msgid "Cumulative depth"
 msgstr ""
 
+#: src/model/panel/futures/catalog.rs
 #: src/ui/account/trades.rs
 #: src/ui/futures/words.rs
 msgid "Currencies"
@@ -9036,6 +9201,7 @@ msgid "Currency the alert is checked in"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Current"
 msgstr ""
 
@@ -9124,6 +9290,10 @@ msgstr ""
 msgid "Curve"
 msgstr ""
 
+#: src/ui/panel/futures/mod.rs
+msgid "Curve {near}→{far}: {spread} · {days}d · {roll} ann. roll"
+msgstr ""
+
 #: src/model/panel/order_chains/mod.rs
 #: src/ui/alert/pine_editor.rs
 #: src/ui/chart/settings/overlay.rs
@@ -9153,6 +9323,10 @@ msgstr ""
 
 #: src/ui/alert/delivery.rs
 msgid "Custom hours · {zone}"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Custom min notional…"
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -9251,6 +9425,14 @@ msgstr ""
 msgid "DRAWINGS"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
+msgid "DRIP"
+msgstr ""
+
+#: src/ui/panel/futures/table.rs
+msgid "DTE"
+msgstr ""
+
 #: src/model/panel/benchmarks/mod.rs
 #: src/ui/futures/cells.rs
 #: src/ui/futures/gallery.rs
@@ -9265,6 +9447,7 @@ msgstr ""
 
 #: src/ui/account/positions.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/positions.rs
 msgid "Daily P&L"
 msgstr ""
 
@@ -9929,6 +10112,10 @@ msgstr ""
 
 #: src/ui/fundamentals/labels.rs
 msgid "Depreciation & amortization"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "Depth paused"
 msgstr ""
 
 #: src/ui/book/depth.rs
@@ -11375,6 +11562,7 @@ msgid "Ends"
 msgstr ""
 
 #: src/model/panel/benchmarks/mod.rs
+#: src/model/panel/futures/catalog.rs
 #: src/ui/calendar/panel/breakdown.rs
 #: src/ui/futures/navigation_tests.rs
 #: src/ui/futures/words.rs
@@ -11664,11 +11852,20 @@ msgstr ""
 msgid "Equity"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Equity & Cash"
+msgstr ""
+
 #: src/ui/account/balances.rs
 msgid "Equity and cash"
 msgstr ""
 
+#: src/model/panel/futures/catalog.rs
+msgid "Equity indices"
+msgstr ""
+
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/figures.rs
 msgid "Equity with loan"
 msgstr ""
@@ -11900,6 +12097,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/confirmation/details.rs
 msgid "Excess liquidity"
 msgstr ""
@@ -11917,6 +12115,7 @@ msgstr ""
 #: src/ui/chart/symbol_picker/markets.rs
 #: src/ui/panel/options/controls/filters.rs
 #: src/ui/panel/options/tests/mod.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/portfolio/transactions.rs
 #: src/ui/settings/clock/mod.rs
 #: src/ui/watchlist/sidebar/editor.rs
@@ -11948,10 +12147,17 @@ msgstr ""
 msgid "Executions"
 msgstr ""
 
+#: src/ui/panel/trading/trades.rs
+msgid ""
+"Executions from Paper Trading and connected read-only IBKR accounts appear "
+"here."
+msgstr ""
+
 #: src/ui/broker/panel/mod.rs
 msgid "Executions of your orders are listed here."
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
 #: src/ui/account/trades.rs
 msgid "Exercised"
 msgstr ""
@@ -11988,6 +12194,10 @@ msgstr ""
 
 #: src/ui/trade/ticket/editor/exits.rs
 msgid "Exits"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Exits ({exits}) exceed position ({held}) — risk of reversing position."
 msgstr ""
 
 #: src/ui/futures/words.rs
@@ -12077,6 +12287,7 @@ msgstr ""
 
 #: src/model/broker/ticket.rs
 #: src/model/mcp/activity.rs
+#: src/model/panel/trading/trades.rs
 #: src/model/paper/format.rs
 #: src/ui/account/trades.rs
 #: src/ui/alert/monitor.rs
@@ -12130,6 +12341,10 @@ msgstr ""
 
 #: src/ui/account/trades.rs
 msgid "Expiries and dividends"
+msgstr ""
+
+#: src/ui/panel/futures/table.rs
+msgid "Expiry"
 msgstr ""
 
 #: src/ui/panel/options/builder/payoff.rs
@@ -12242,6 +12457,10 @@ msgstr ""
 msgid "Expression"
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
+msgid "Ext"
+msgstr ""
+
 #: src/ui/drawing/properties/style.rs
 msgid "Extend"
 msgstr ""
@@ -12273,6 +12492,10 @@ msgstr ""
 msgid "Extended line"
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
+msgid "External RO"
+msgstr ""
+
 #: src/ui/chart/cmc_gauge.rs
 msgid "Extreme Fear"
 msgstr ""
@@ -12283,6 +12506,14 @@ msgstr ""
 
 #: src/ui/calendar/panel/filters.rs
 msgid "FOMC · Fed decisions and minutes"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "FX"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "FX Rate"
 msgstr ""
 
 #: src/ui/account/balances.rs
@@ -12559,6 +12790,7 @@ msgstr ""
 
 #: src/ui/drawing/properties/style.rs
 #: src/ui/panel/order_chains/rows.rs
+#: src/ui/panel/trading/orders.rs
 msgid "Fill"
 msgstr ""
 
@@ -12614,10 +12846,20 @@ msgstr ""
 msgid "Fill the bands"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+#: src/workspace/panel/view/trading.rs
+msgid "Fill/Qty"
+msgstr ""
+
 #: src/model/broker/ticket.rs
+#: src/model/panel/trading/orders.rs
 #: src/model/paper/format.rs
 #: src/ui/broker/panel/mod.rs
 msgid "Filled"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "Filled / Qty"
 msgstr ""
 
 #: src/ui/account/orders.rs
@@ -12638,6 +12880,7 @@ msgid "Filled, cancelled, expired and rejected orders are listed here."
 msgstr ""
 
 #: src/ui/broker/panel/mod.rs
+#: src/ui/panel/trading/trades.rs
 msgid "Fills"
 msgstr ""
 
@@ -12965,6 +13208,10 @@ msgstr ""
 msgid "Flash changes"
 msgstr ""
 
+#: src/model/panel/futures/math.rs
+msgid "Flat"
+msgstr ""
+
 #: src/model/drawings/tool.rs
 msgid "Flat top/bottom"
 msgstr ""
@@ -13215,6 +13462,14 @@ msgstr ""
 msgid "Formulas have no tradable price, so paper trading skips them."
 msgstr ""
 
+#: src/ui/panel/futures/curve.rs
+msgid "Forward curve ({root})"
+msgstr ""
+
+#: src/ui/panel/futures/curve.rs
+msgid "Forward curve needs at least 2 quoted expiries"
+msgstr ""
+
 #: src/ui/fundamentals/event_popover.rs
 msgid "Forward split"
 msgstr ""
@@ -13334,6 +13589,7 @@ msgid "From: {peer}"
 msgstr ""
 
 #: src/ui/futures/cells.rs
+#: src/ui/panel/futures/table.rs
 msgid "Front"
 msgstr ""
 
@@ -13378,6 +13634,7 @@ msgstr ""
 msgid "Fund"
 msgstr ""
 
+#: src/model/panel/mod.rs
 #: src/ui/account/balances.rs
 #: src/ui/account/trades.rs
 #: src/ui/chart/symbol_info.rs
@@ -13751,6 +14008,7 @@ msgid "Gross margin"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Gross position value"
 msgstr ""
 
@@ -13778,6 +14036,14 @@ msgstr ""
 
 #: src/ui/futures/controls.rs
 msgid "Group name"
+msgstr ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "Group options"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "Group plans"
 msgstr ""
 
 #: src/ui/portfolio/sheets.rs
@@ -14726,12 +14992,32 @@ msgstr ""
 msgid "IBKR Desktop: only the strikes nearest the price are listed."
 msgstr ""
 
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR Gateway lost its connection to Interactive Brokers."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR Gateway moved to another port."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR Gateway reported no accounts."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR Gateway stopped responding."
+msgstr ""
+
 #: src/ui/account/bands.rs
 msgid "IBKR Is Right"
 msgstr ""
 
 #: src/ui/chart/positions/layout.rs
 msgid "IBKR Paper · Read-only"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "IBKR RO"
 msgstr ""
 
 #: src/ui/watchlist/rows.rs
@@ -14749,6 +15035,18 @@ msgstr ""
 #: src/ui/book/ladder/mod.rs
 #: src/ui/book/mod.rs
 msgid "IBKR blocks orders on Canadian exchanges"
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR client ID is already in use by another instance."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR connection lost — Gateway / TWS is not running."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR connection refused by Gateway / TWS."
 msgstr ""
 
 #: src/service/watchlist_quotes/engine.rs
@@ -14804,6 +15102,14 @@ msgstr ""
 msgid "IBKR news paused · {time}"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "IBKR read-only"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "IBKR read-only — manage in IBKR's app"
+msgstr ""
+
 #: src/ui/trade/ticket/labels.rs
 msgid "IBKR refused the order."
 msgstr ""
@@ -14816,8 +15122,16 @@ msgstr ""
 msgid "IBKR reports a market cap minimum only. Use ≥ or remove this filter."
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "IBKR server is resetting — balance figures may be temporary."
+msgstr ""
+
 #: src/ui/futures/words.rs
 msgid "IBKR signed out. Last confirmed {time}."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "IBKR stream interrupted — showing last confirmed snapshot."
 msgstr ""
 
 #: src/ui/account/flex_form.rs
@@ -15198,6 +15512,7 @@ msgstr ""
 msgid "In-the-money intrinsic value"
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
 #: src/ui/account/orders.rs
 #: src/ui/trade/ticket/labels.rs
 msgid "Inactive"
@@ -15454,6 +15769,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/figures.rs
 #: src/ui/trade/ticket/panel.rs
 msgid "Initial margin"
@@ -15531,6 +15847,9 @@ msgstr ""
 #: src/ui/account/positions.rs
 #: src/ui/account/trades.rs
 #: src/ui/chart/settings/status_line.rs
+#: src/ui/panel/trading/orders.rs
+#: src/ui/panel/trading/positions.rs
+#: src/ui/panel/trading/trades.rs
 msgid "Instrument"
 msgstr ""
 
@@ -15574,6 +15893,7 @@ msgstr ""
 msgid "Interest"
 msgstr ""
 
+#: src/model/panel/futures/catalog.rs
 #: src/ui/futures/words.rs
 msgid "Interest rates"
 msgstr ""
@@ -15619,6 +15939,10 @@ msgstr ""
 
 #: src/ui/panel/options/words.rs
 msgid "Intrinsic"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Invalid"
 msgstr ""
 
 #: src/model/watchlist/mod.rs
@@ -16199,6 +16523,7 @@ msgstr ""
 
 #: src/ui/account/holdings.rs
 #: src/ui/account/mod.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/labels.rs
 #: src/ui/trade/venue_pill.rs
 msgid "LIVE"
@@ -16294,9 +16619,13 @@ msgstr ""
 #: src/ui/futures/columns.rs
 #: src/ui/futures/details.rs
 #: src/ui/panel/benchmarks/table.rs
+#: src/ui/panel/futures/mod.rs
+#: src/ui/panel/futures/table.rs
+#: src/ui/panel/trading/positions.rs
 #: src/ui/portfolio/overview/top_holdings.rs
 #: src/ui/workspace/bottom_bar/tray/movers.rs
 #: src/ui/workspace/bottom_bar/tray/positions.rs
+#: src/workspace/panel/view/futures.rs
 #: src/workspace/panel/view/watchlist.rs
 #: src/workspace/screener/mod.rs
 msgid "Last"
@@ -16764,6 +17093,7 @@ msgstr ""
 
 #: src/model/broker/ticket.rs
 #: src/ui/account/orders.rs
+#: src/ui/panel/trading/orders.rs
 msgid "Limit"
 msgstr ""
 
@@ -17043,6 +17373,14 @@ msgid ""
 "Link settings, style and timeframes across compatible charts in this layout."
 msgstr ""
 
+#: src/ui/panel/tape/mod.rs
+msgid "Link this panel to a chart to follow its live trade tape."
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "Link this panel to a chart to inspect its live Level 2 order book."
+msgstr ""
+
 #: src/ui/panel/link.rs
 msgid "Link: {state}"
 msgstr ""
@@ -17071,6 +17409,10 @@ msgstr ""
 #: src/ui/chart/symbol_picker/detail/mod.rs
 #: src/ui/panel/options/words.rs
 msgid "Liquidity"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Liquidity & Buying Power"
 msgstr ""
 
 #: src/ui/account/balances.rs
@@ -17201,6 +17543,10 @@ msgstr ""
 msgid "Live market value"
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+msgid "Live order-book streaming is paused for {symbol}. Resume to reconnect."
+msgstr ""
+
 #: src/ui/workspace/bottom_bar/editor.rs
 msgid "Live preview"
 msgstr ""
@@ -17211,6 +17557,10 @@ msgstr ""
 
 #: src/ui/settings/data_sources/kinds.rs
 msgid "Live prices from your MetaTrader 5 account, through a small bridge app."
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Live prints appear here as soon as they execute."
 msgstr ""
 
 #: src/ui/setup/words.rs
@@ -17229,6 +17579,10 @@ msgstr ""
 
 #: src/ui/book/sales.rs
 msgid "Live ticks"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr ""
 
 #: src/ui/broker/panel/mod.rs
@@ -17757,10 +18111,12 @@ msgid ""
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Look-ahead"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Look-ahead takes effect {time}"
 msgstr ""
 
@@ -17836,6 +18192,10 @@ msgstr ""
 msgid "Low"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Low excess liquidity — margin call risk"
+msgstr ""
+
 #: src/ui/calendar/mod.rs
 msgid "Low importance"
 msgstr ""
@@ -17858,6 +18218,10 @@ msgstr ""
 
 #: src/ui/watchlist/sidebar/editor.rs
 msgid "Lower numbers stay visible longer when space is tight."
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Lower the minimum notional threshold to show smaller trades."
 msgstr ""
 
 #: src/ui/market_flow/mod.rs
@@ -17919,6 +18283,10 @@ msgstr ""
 msgid "MOEX markets are written like SBER or GAZP"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
+msgid "MTD"
+msgstr ""
+
 #: src/model/panel/benchmarks/mod.rs
 msgid "Macro"
 msgstr ""
@@ -17946,6 +18314,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/trade/ticket/figures.rs
 #: src/ui/trade/ticket/panel.rs
 msgid "Maintenance margin"
@@ -18059,6 +18428,10 @@ msgstr ""
 msgid "Margin"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Margin Requirements"
+msgstr ""
+
 #: src/ui/account/balances.rs
 msgid "Margin and buying power are shown for each account and never added up."
 msgstr ""
@@ -18068,6 +18441,7 @@ msgid "Margin buffer"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Margin cushion"
 msgstr ""
 
@@ -18190,6 +18564,7 @@ msgid ""
 "chart sharing and live trading."
 msgstr ""
 
+#: src/model/panel/mod.rs
 #: src/ui/book/input.rs
 msgid "Market depth"
 msgstr ""
@@ -18559,6 +18934,7 @@ msgid ""
 msgstr ""
 
 #: src/model/panel/benchmarks/mod.rs
+#: src/model/panel/futures/catalog.rs
 #: src/ui/futures/words.rs
 msgid "Metals"
 msgstr ""
@@ -18571,9 +18947,17 @@ msgstr ""
 msgid "Method"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Metric"
+msgstr ""
+
 #: src/ui/book/depth.rs
 #: src/ui/trade/ticket/editor/mod.rs
 msgid "Mid"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "Mid {mid} · Spr {spread}"
 msgstr ""
 
 #: src/model/drawings/style.rs
@@ -18603,6 +18987,10 @@ msgstr ""
 
 #: src/model/pine/bundled/mod.rs
 msgid "Midline averages and a projected cloud that frames the trend."
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Min notional"
 msgstr ""
 
 #: src/ui/book/sales.rs
@@ -18673,6 +19061,10 @@ msgstr ""
 msgid "Missing history"
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "Mkt Value"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 #: src/ui/workspace/screener/table.rs
 msgid "Mkt cap"
@@ -18728,6 +19120,7 @@ msgid "Money Flow Index"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Month's interest"
 msgstr ""
 
@@ -19235,6 +19628,10 @@ msgstr ""
 msgid "Narrow"
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "Native"
+msgstr ""
+
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Navigate"
 msgstr ""
@@ -19309,6 +19706,10 @@ msgstr ""
 msgid "Net"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Net Liq"
+msgstr ""
+
 #: src/ui/fundamentals/labels.rs
 msgid "Net change in cash"
 msgstr ""
@@ -19339,10 +19740,13 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Net liquidation"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Net liquidation uncertainty"
 msgstr ""
 
@@ -19760,6 +20164,10 @@ msgstr ""
 msgid "No BLS data available for this replay date."
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "No Discounts"
+msgstr ""
+
 #: src/ui/portfolio/cards/value_chart.rs
 #: src/ui/portfolio/charts.rs
 msgid "No History Yet"
@@ -19772,6 +20180,10 @@ msgstr ""
 
 #: src/ui/settings/ibkr_desktop.rs
 msgid "No Interactive Brokers program is connected now."
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "No Level 2 depth for {symbol}"
 msgstr ""
 
 #: src/ui/watchlist/sidebar/content.rs
@@ -19852,6 +20264,7 @@ msgstr ""
 msgid "No access"
 msgstr ""
 
+#: src/ui/panel/trading/mod.rs
 #: src/ui/paper/header.rs
 msgid "No account"
 msgstr ""
@@ -19875,6 +20288,10 @@ msgstr ""
 
 #: src/ui/workspace/help/mod.rs
 msgid "No attempts recorded."
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "No balance data yet"
 msgstr ""
 
 #: src/ui/broker/panel/mod.rs
@@ -19942,6 +20359,10 @@ msgstr ""
 msgid ""
 "No complete workspace here yet. Check the location and wait for the files to "
 "sync."
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "No completed orders"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/results.rs
@@ -20152,8 +20573,21 @@ msgstr ""
 msgid "No line took a measurable share of the time."
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+#: src/ui/panel/tape/mod.rs
+msgid "No linked market"
+msgstr ""
+
 #: src/ui/panel/options/table/mod.rs
 msgid "No listed options"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "No live tape"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "No live tape for {symbol}"
 msgstr ""
 
 #: src/ui/settings/mcp/security.rs
@@ -20212,6 +20646,14 @@ msgstr ""
 msgid "No matching messages"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "No matching orders"
+msgstr ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "No matching positions"
+msgstr ""
+
 #: src/ui/book/sales.rs
 msgid "No matching trades"
 msgstr ""
@@ -20246,6 +20688,7 @@ msgid "No open position — the transactions below net to zero."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/home.rs
+#: src/ui/panel/trading/positions.rs
 #: src/ui/paper/tables.rs
 msgid "No open positions"
 msgstr ""
@@ -20260,6 +20703,7 @@ msgstr ""
 
 #: src/ui/book/depth.rs
 #: src/ui/market_flow/book/mod.rs
+#: src/ui/panel/depth/mod.rs
 msgid "No order book"
 msgstr ""
 
@@ -20284,6 +20728,10 @@ msgstr ""
 msgid "No orders today"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "No orders yet"
+msgstr ""
+
 #: src/workspace/chart/context/currency.rs
 msgid ""
 "No other chart can use this currency. Check the price units, scale modes and "
@@ -20296,6 +20744,10 @@ msgstr ""
 
 #: src/ui/paper/header.rs
 msgid "No paper account"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "No per-currency ledger rows available."
 msgstr ""
 
 #: src/ui/portfolio/sheets.rs
@@ -20334,6 +20786,10 @@ msgstr ""
 
 #: src/ui/portfolio/overview/summary.rs
 msgid "No priced holdings yet"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "No prints match filter"
 msgstr ""
 
 #: src/pine_studio/drawer/mod.rs
@@ -20434,6 +20890,7 @@ msgstr ""
 msgid "No series of this name is set up on this computer"
 msgstr ""
 
+#: src/model/panel/trading/protection.rs
 #: src/ui/futures/words.rs
 msgid "No stop"
 msgstr ""
@@ -20459,7 +20916,12 @@ msgid "No sync"
 msgstr ""
 
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/trades.rs
 msgid "No trades in this period"
+msgstr ""
+
+#: src/ui/panel/trading/trades.rs
+msgid "No trades yet"
 msgstr ""
 
 #: src/ui/portfolio/empty.rs
@@ -20503,8 +20965,13 @@ msgid "No weekday is on, so no day qualifies."
 msgstr ""
 
 #: src/ui/account/orders.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/paper/tables.rs
 msgid "No working orders"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "No working stop order protects this position."
 msgstr ""
 
 #: src/ui/chart/card/body.rs
@@ -20530,6 +20997,7 @@ msgstr ""
 #: src/model/chart/snapshot/studio.rs
 #: src/ui/chart/scope/mod.rs
 #: src/ui/chart/symbol_picker/feeds.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/paper/account_sheet.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
 #: src/ui/settings/data_sources/words.rs
@@ -21073,6 +21541,10 @@ msgstr ""
 msgid "Notify me when the price drops by a percentage from now."
 msgstr ""
 
+#: src/ui/panel/tape/mod.rs
+msgid "Notional"
+msgstr ""
+
 #: src/ui/kit/date_picker.rs
 #: src/ui/trade/ticket/figures.rs
 msgid "Now"
@@ -21186,6 +21658,7 @@ msgstr ""
 #: src/ui/alert/pine_editor.rs
 #: src/ui/calendar/panel/mod.rs
 #: src/ui/chart/settings/scripts/rows.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/replay/bar.rs
 #: src/ui/settings/data_sources/words.rs
 #: src/ui/settings/market_data.rs
@@ -21852,6 +22325,14 @@ msgstr ""
 msgid "Open chart"
 msgstr ""
 
+#: src/ui/panel/futures/mod.rs
+msgid "Open continuous"
+msgstr ""
+
+#: src/ui/panel/futures/table.rs
+msgid "Open continuous ({symbol})"
+msgstr ""
+
 #: src/ui/watchlist/sidebar/detail/card.rs
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Open in Focused Chart"
@@ -21887,6 +22368,7 @@ msgid "Open in browser"
 msgstr ""
 
 #: src/ui/panel/benchmarks/table.rs
+#: src/ui/panel/futures/table.rs
 #: src/ui/panel/options/table/mod.rs
 msgid "Open in chart"
 msgstr ""
@@ -21905,6 +22387,7 @@ msgstr ""
 
 #: src/model/chart/snapshot/mod.rs
 #: src/ui/panel/benchmarks/table.rs
+#: src/ui/panel/futures/table.rs
 #: src/ui/panel/options/table/mod.rs
 msgid "Open in new tab"
 msgstr ""
@@ -21957,6 +22440,12 @@ msgstr ""
 
 #: src/ui/panel/order_chains/rows.rs
 msgid "Open positions"
+msgstr ""
+
+#: src/ui/panel/trading/positions.rs
+msgid ""
+"Open positions from Paper Trading and connected read-only IBKR accounts appear"
+" here."
 msgstr ""
 
 #: src/ui/settings/api_keys.rs
@@ -22114,6 +22603,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/balances.rs
 #: src/ui/workspace/bottom_bar/editor.rs
 #: src/ui/workspace/bottom_bar/popovers/chart.rs
 #: src/ui/workspace/bottom_bar/popovers/markets.rs
@@ -22157,8 +22647,10 @@ msgid "Orange"
 msgstr ""
 
 #: src/ui/broker/panel/mod.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/trade/ticket/labels.rs
 #: src/ui/trade/ticket/panel.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Order"
 msgstr ""
 
@@ -22245,8 +22737,10 @@ msgstr ""
 msgid "Order value"
 msgstr ""
 
+#: src/model/panel/mod.rs
 #: src/ui/account/mod.rs
 #: src/ui/broker/panel/mod.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/paper/tables.rs
 msgid "Orders"
 msgstr ""
@@ -22364,6 +22858,10 @@ msgstr ""
 
 #: src/ui/portfolio/cards/top_performers.rs
 msgid "Over {period}"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Over-allocated"
 msgstr ""
 
 #: src/ui/workspace/bottom_bar/tray/controls.rs
@@ -22532,6 +23030,7 @@ msgid "Page {page} of {pages}"
 msgstr ""
 
 #: src/ui/kit/pages.rs
+#: src/ui/panel/trading/positions.rs
 msgid "Pages"
 msgstr ""
 
@@ -22568,7 +23067,10 @@ msgid "Panning one chart moves the others to the same point in time."
 msgstr ""
 
 #: src/model/panel/order_chains/mod.rs
+#: src/model/panel/trading/mod.rs
 #: src/ui/book/ladder/controls.rs
+#: src/ui/panel/trading/balances.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 #: src/ui/workspace/bottom_bar/strip.rs
 #: src/ui/workspace/bottom_bar/tests.rs
@@ -22641,6 +23143,14 @@ msgid ""
 "Parameters of the script's own functions, and name= labels in calls to them."
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "Part"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Partial"
+msgstr ""
+
 #: src/model/paper/format.rs
 msgid "Partial fill"
 msgstr ""
@@ -22675,6 +23185,7 @@ msgid_plural "Partial: {count} trades wait for their cost"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/model/panel/trading/orders.rs
 #: src/ui/account/orders.rs
 msgid "Partly filled"
 msgstr ""
@@ -22851,6 +23362,14 @@ msgstr ""
 msgid "Pause at the next statement"
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+msgid "Pause live depth"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Pause live tape"
+msgstr ""
+
 #: src/ui/settings/search/index.rs
 #: src/ui/settings/sync/device/mod.rs
 msgid "Pause sync"
@@ -22860,7 +23379,9 @@ msgstr ""
 #: src/ui/alert/center.rs
 #: src/ui/alert/dock/mod.rs
 #: src/ui/alert/script_list.rs
+#: src/ui/panel/depth/mod.rs
 #: src/ui/panel/options/controls/status.rs
+#: src/ui/panel/tape/mod.rs
 #: src/ui/replay/bar.rs
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 msgid "Paused"
@@ -22970,10 +23491,16 @@ msgstr ""
 
 #: src/model/broker/ticket.rs
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/trades.rs
 msgid "Pending"
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
+msgid "Pending cancel"
+msgstr ""
+
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Pending card charges"
 msgstr ""
 
@@ -23101,6 +23628,10 @@ msgstr ""
 
 #: src/ui/settings/link/networks.rs
 msgid "Phones can connect only through the networks you pick."
+msgstr ""
+
+#: src/model/panel/futures/catalog.rs
+msgid "Physical delivery"
 msgstr ""
 
 #: src/ui/replay/bar.rs
@@ -23566,6 +24097,10 @@ msgstr ""
 msgid "Portion"
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "Pos"
+msgstr ""
+
 #: src/ui/book/ladder/controls.rs
 msgid "Pos {qty}"
 msgstr ""
@@ -23577,6 +24112,7 @@ msgstr ""
 #: src/ui/account/positions.rs
 #: src/ui/drawing/properties/style.rs
 #: src/ui/drawing/properties/text.rs
+#: src/ui/panel/trading/positions.rs
 #: src/ui/trade/ticket/confirmation/details.rs
 #: src/ui/watchlist/appearance.rs
 msgid "Position"
@@ -23627,10 +24163,12 @@ msgid "Position {size} at {price}, {pnl}"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
+#: src/model/panel/mod.rs
 #: src/ui/account/mod.rs
 #: src/ui/chart/settings/canvas.rs
 #: src/ui/chart/symbol_picker/home.rs
 #: src/ui/news/controls.rs
+#: src/ui/panel/trading/positions.rs
 #: src/ui/paper/tables.rs
 #: src/ui/trade/ticket/chart/menus.rs
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
@@ -23676,6 +24214,10 @@ msgstr ""
 
 #: src/ui/drawing/content/card.rs
 msgid "Post {id}"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Post-Expiry"
 msgstr ""
 
 #: src/model/labels.rs
@@ -23941,6 +24483,10 @@ msgstr ""
 #: src/ui/drawing/properties/forecast_pages.rs
 #: src/ui/market_flow/book/ladder.rs
 #: src/ui/market_flow/book/tape.rs
+#: src/ui/panel/depth/mod.rs
+#: src/ui/panel/tape/mod.rs
+#: src/ui/panel/trading/orders.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/portfolio/holdings/mod.rs
 #: src/ui/portfolio/import_preview.rs
 #: src/ui/settings/data_sources/words.rs
@@ -23950,6 +24496,8 @@ msgstr ""
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 #: src/ui/workspace/screener/heatmap.rs
 #: src/ui/workspace/screener/table.rs
+#: src/workspace/panel/view/depth.rs
+#: src/workspace/panel/view/tape.rs
 msgid "Price"
 msgstr ""
 
@@ -24302,12 +24850,29 @@ msgstr ""
 msgid "Proposed change"
 msgstr ""
 
+#: src/model/panel/trading/protection.rs
 #: src/ui/trade/ticket/chart/captions.rs
 msgid "Protected"
 msgstr ""
 
 #: src/ui/trade/ticket/controls.rs
 msgid "Protected {covered} / {held}"
+msgstr ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "Protected {covered} of {held}"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Protected {covered} of {held} (regular trading hours only)."
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Protected {covered} of {held} — remaining position has no stop."
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Protected {covered} of {held}."
 msgstr ""
 
 #: src/ui/paper/header.rs
@@ -24420,10 +24985,15 @@ msgid ""
 msgstr ""
 
 #: src/ui/book/ladder/controls.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/trade/ticket/editor/exits.rs
 #: src/ui/trade/ticket/quick/header.rs
 #: src/ui/trade/ticket/quick/mod.rs
 msgid "Qty"
+msgstr ""
+
+#: src/ui/panel/trading/trades.rs
+msgid "Qty @ Px"
 msgstr ""
 
 #: src/ui/book/ladder/controls.rs
@@ -24540,8 +25110,20 @@ msgid ""
 "RAM."
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "RO"
+msgstr ""
+
 #: src/model/pine/bundled/mod.rs
 msgid "RSI"
+msgstr ""
+
+#: src/model/panel/trading/orders.rs
+msgid "RTH"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "RTH only"
 msgstr ""
 
 #: src/model/drawings/style.rs
@@ -24803,6 +25385,14 @@ msgid ""
 "permissions are never needed."
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "Read-only"
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "Read-only API is enabled in TWS / IB Gateway."
+msgstr ""
+
 #: src/ui/panel/options/builder/mod.rs
 msgid "Read-only analysis"
 msgstr ""
@@ -24823,6 +25413,36 @@ msgstr ""
 
 #: src/ui/panel/options/builder/mod.rs
 msgid "Read-only payoff estimate · before commissions"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "Read-only snapshot"
+msgstr ""
+
+#: src/ui/panel/trading/mod.rs
+msgid ""
+"Read-only view. Open a Paper Trading account or connect read-only Interactive "
+"Brokers in Settings to inspect accounts here."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "Read-only: Gateway auto-resubmit is enabled."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "Read-only: Gateway did not share open orders."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "Read-only: Gateway settings unconfirmed."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "Read-only: account changed while disconnected."
+msgstr ""
+
+#: src/workspace/panel/view/trading.rs
+msgid "Read-only: confirm whether IBKR account is live or paper in Settings."
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -24919,10 +25539,14 @@ msgstr ""
 msgid "Real-time"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+#: src/ui/panel/trading/positions.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/paper/tables.rs
 #: src/ui/portfolio/overview/hero.rs
 #: src/ui/portfolio/statistics/hero.rs
 #: src/ui/workspace/bottom_bar/tests.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Realized"
 msgstr ""
 
@@ -24931,6 +25555,7 @@ msgstr ""
 #: src/ui/account/positions.rs
 #: src/ui/account/summary.rs
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/trade/ticket/chart/lines.rs
 msgid "Realized P&L"
@@ -25027,6 +25652,8 @@ msgid "Reconnecting ({reason}). New orders are paused."
 msgstr ""
 
 #: src/ui/market_flow/book/mod.rs
+#: src/ui/panel/depth/mod.rs
+#: src/ui/panel/tape/mod.rs
 msgid "Reconnecting to {exchange}"
 msgstr ""
 
@@ -25118,6 +25745,10 @@ msgstr ""
 msgid "Refresh preview"
 msgstr ""
 
+#: src/ui/panel/trading/mod.rs
+msgid "Refreshing account snapshot…"
+msgstr ""
+
 #: src/ui/workspace/help/mod.rs
 msgid "Refusals · last code"
 msgstr ""
@@ -25162,7 +25793,12 @@ msgstr ""
 msgid "Reinvested dividend"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "Rej"
+msgstr ""
+
 #: src/model/broker/ticket.rs
+#: src/model/panel/trading/orders.rs
 #: src/model/paper/format.rs
 #: src/ui/broker/panel/mod.rs
 msgid "Rejected"
@@ -26297,6 +26933,14 @@ msgstr ""
 msgid "Resume a price alert"
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+msgid "Resume live depth"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Resume live tape"
+msgstr ""
+
 #: src/ui/settings/search/index.rs
 #: src/ui/settings/sync/device/mod.rs
 msgid "Resume sync"
@@ -26660,13 +27304,25 @@ msgstr ""
 msgid "Robinhood markets are written BASE-QUOTE, like BTC-USD"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "Role"
+msgstr ""
+
 #: src/ui/futures/cells.rs
 #: src/ui/panel/order_chains/rows.rs
 msgid "Roll"
 msgstr ""
 
+#: src/ui/panel/futures/table.rs
+msgid "Roll %"
+msgstr ""
+
 #: src/ui/panel/order_chains/rows.rs
 msgid "Roll & order history"
+msgstr ""
+
+#: src/ui/panel/futures/mod.rs
+msgid "Roll in {days}d"
 msgstr ""
 
 #: src/ui/futures/cells.rs
@@ -26833,6 +27489,10 @@ msgstr ""
 msgid "Runtime failed — last valid output remains active"
 msgstr ""
 
+#: src/ui/panel/tape/mod.rs
+msgid "S {pct}%"
+msgstr ""
+
 #: src/ui/chart/settings/events.rs
 msgid "S · Effective split dates from Alpaca."
 msgstr ""
@@ -26849,6 +27509,7 @@ msgstr ""
 msgid "SEC EDGAR declined the request. Check your contact email."
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
 #: src/ui/broker/chart_trading.rs
 #: src/ui/trade/tables.rs
 msgid "SELL"
@@ -27389,6 +28050,7 @@ msgstr ""
 msgid "Scripts"
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
 #: src/ui/watchlist/sidebar/pages.rs
 msgid "Scroll"
 msgstr ""
@@ -27614,6 +28276,10 @@ msgstr ""
 #: src/ui/tradingview/choose/mod.rs
 #: src/ui/tradingview/choose/symbols.rs
 msgid "Searching exchanges…"
+msgstr ""
+
+#: src/ui/panel/trading/mod.rs
+msgid "Search…"
 msgstr ""
 
 #: src/model/drawings/style.rs
@@ -27955,6 +28621,10 @@ msgstr ""
 
 #: src/ui/trade/order_sheet/form.rs
 msgid "Sell {asset}"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Sell {pct}%"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
@@ -28354,7 +29024,17 @@ msgstr ""
 msgid "Settings…"
 msgstr ""
 
+#: src/ui/panel/futures/mod.rs
+#: src/ui/panel/futures/table.rs
+msgid "Settle"
+msgstr ""
+
+#: src/ui/panel/trading/balances.rs
+msgid "Settled"
+msgstr ""
+
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Settled cash"
 msgstr ""
 
@@ -28622,6 +29302,10 @@ msgstr ""
 
 #: src/ui/workspace/tool_sidebar.rs
 msgid "Show all drawings"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Show all prints"
 msgstr ""
 
 #: src/ui/account/bar.rs
@@ -28988,6 +29672,8 @@ msgstr ""
 #: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
 #: src/ui/market_flow/mod.rs
+#: src/ui/panel/tape/mod.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/paper/tables.rs
 #: src/ui/trade/tables.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
@@ -29253,9 +29939,12 @@ msgstr ""
 #: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
 #: src/ui/market_flow/mod.rs
+#: src/ui/panel/tape/mod.rs
 #: src/ui/paper/tables.rs
 #: src/ui/settings/data_sources/words.rs
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/panel/view/depth.rs
+#: src/workspace/panel/view/tape.rs
 msgid "Size"
 msgstr ""
 
@@ -29400,6 +30089,7 @@ msgstr ""
 msgid "Softs"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
 #: src/ui/account/trades.rs
 msgid "Sold"
 msgstr ""
@@ -29566,15 +30256,21 @@ msgstr ""
 msgid "Spot {price} · IV {iv}%"
 msgstr ""
 
+#: src/ui/panel/futures/table.rs
+msgid "Spr"
+msgstr ""
+
 #: src/ui/book/depth.rs
 #: src/ui/book/paint.rs
 #: src/ui/chart/symbol_picker/search.rs
+#: src/ui/panel/depth/mod.rs
 #: src/ui/trade/ticket/quick/header.rs
 #: src/ui/watchlist/appearance.rs
 msgid "Spread"
 msgstr ""
 
 #: src/ui/market_flow/book/ladder.rs
+#: src/ui/panel/depth/mod.rs
 msgid "Spread {spread}"
 msgstr ""
 
@@ -29862,12 +30558,14 @@ msgstr ""
 #: src/ui/alert/dock/rows.rs
 #: src/ui/broker/panel/mod.rs
 #: src/ui/panel/order_chains/rows.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/settings/mcp/server.rs
 #: src/ui/settings/search/index.rs
 #: src/ui/settings/sync/mod.rs
 #: src/ui/settings/window.rs
 #: src/ui/trade/tables.rs
 #: src/workspace/panel/view/order_chains.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Status"
 msgstr ""
 
@@ -29939,6 +30637,7 @@ msgstr ""
 
 #: src/ui/chart/symbol_info.rs
 #: src/ui/chart/symbol_picker/search.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Stock"
 msgstr ""
 
@@ -30004,8 +30703,11 @@ msgstr ""
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/forecast_pages.rs
+#: src/ui/panel/trading/orders.rs
+#: src/ui/panel/trading/positions.rs
 #: src/ui/workspace/help/mod.rs
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Stop"
 msgstr ""
 
@@ -30047,6 +30749,10 @@ msgstr ""
 
 #: src/ui/trade/ticket/chart/menus.rs
 msgid "Stop losses"
+msgstr ""
+
+#: src/model/panel/trading/protection.rs
+msgid "Stop pending cancel — position currently unprotected."
 msgstr ""
 
 #: src/trading/confirm.rs
@@ -30294,8 +31000,13 @@ msgid "Suggestions"
 msgstr ""
 
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/setup/progress.rs
 msgid "Summary"
+msgstr ""
+
+#: src/ui/panel/trading/trades.rs
+msgid "Summary view"
 msgstr ""
 
 #: src/ui/chart/picker_kit/suggestions.rs
@@ -30335,6 +31046,10 @@ msgstr ""
 
 #: src/ui/chart/settings/scripts/mod.rs
 msgid "Switch a script on to run it on this chart."
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid "Switch filter bucket or clear your search query to see other orders."
 msgstr ""
 
 #: src/ui/paper/header.rs
@@ -30389,6 +31104,8 @@ msgstr ""
 #: src/ui/chart/symbol_picker/retry.rs
 #: src/ui/news/controls.rs
 #: src/ui/panel/link.rs
+#: src/ui/panel/trading/positions.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/paper/tables.rs
 #: src/ui/settings/data_sources/detail.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
@@ -30398,6 +31115,7 @@ msgstr ""
 #: src/ui/workspace/bottom_bar/tray/positions.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
 #: src/ui/workspace/screener/table.rs
+#: src/workspace/panel/view/trading.rs
 #: src/workspace/panel/view/watchlist.rs
 #: src/workspace/screener/mod.rs
 msgid "Symbol"
@@ -30591,6 +31309,10 @@ msgstr ""
 msgid "TEST · {name}"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "TIF"
+msgstr ""
+
 #: src/ui/workspace/bottom_bar/popovers/chart.rs
 msgid "TRD"
 msgstr ""
@@ -30714,6 +31436,10 @@ msgstr ""
 
 #: src/model/chart/snapshot/studio.rs
 msgid "Tall portrait"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "Tape paused"
 msgstr ""
 
 #: src/model/chart/position/mod.rs
@@ -32059,6 +32785,10 @@ msgid ""
 "Bitvavo."
 msgstr ""
 
+#: src/ui/panel/depth/mod.rs
+msgid "The order book returns automatically once reconnected."
+msgstr ""
+
 #: src/model/paper/mod.rs
 msgid "The order can no longer be changed."
 msgstr ""
@@ -32735,6 +33465,10 @@ msgstr ""
 
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "The trade tape resumes automatically once reconnected."
 msgstr ""
 
 #: src/ui/account/flex_form.rs
@@ -33733,16 +34467,24 @@ msgstr ""
 #: src/ui/market_flow/mod.rs
 #: src/ui/panel/link.rs
 #: src/ui/panel/options/words.rs
+#: src/ui/panel/tape/mod.rs
+#: src/ui/panel/trading/orders.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/paper/tables.rs
 #: src/ui/replay/date_sheet.rs
 #: src/ui/trade/tables.rs
 #: src/ui/window/tab_link_menu/mod.rs
 #: src/workspace/bottom_bar/account.rs
+#: src/workspace/panel/view/tape.rs
 msgid "Time"
 msgstr ""
 
 #: src/ui/book/input.rs
 msgid "Time & Sales"
+msgstr ""
+
+#: src/model/panel/mod.rs
+msgid "Time & sales"
 msgstr ""
 
 #: src/ui/drawing/properties/coordinates.rs
@@ -33911,6 +34653,7 @@ msgstr ""
 
 #: src/model/alert/feed.rs
 #: src/model/mcp/activity.rs
+#: src/model/panel/trading/trades.rs
 #: src/ui/account/trades.rs
 #: src/ui/alert/dock/rows.rs
 #: src/ui/calendar/panel/mod.rs
@@ -33931,6 +34674,14 @@ msgstr ""
 
 #: src/ui/watchlist/sidebar/stock.rs
 msgid "Toggle MA alert (0.25%)"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "Toggle cumulative depth chart"
+msgstr ""
+
+#: src/ui/panel/futures/mod.rs
+msgid "Toggle forward curve"
 msgstr ""
 
 #: src/ui/account/flex_form.rs
@@ -34050,6 +34801,10 @@ msgstr ""
 msgid "Total ({currency})"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+msgid "Total Cash"
+msgstr ""
+
 #: src/ui/panel/order_chains/controls.rs
 #: src/ui/panel/order_chains/rows.rs
 #: src/ui/portfolio/asset_detail.rs
@@ -34068,6 +34823,7 @@ msgstr ""
 
 #: src/ui/account/balances.rs
 #: src/ui/account/summary.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Total cash"
 msgstr ""
 
@@ -34154,6 +34910,7 @@ msgstr ""
 
 #: src/ui/book/ladder/mod.rs
 #: src/ui/market_flow/book/ladder.rs
+#: src/ui/panel/depth/mod.rs
 msgid "Traded"
 msgstr ""
 
@@ -34194,8 +34951,10 @@ msgstr ""
 msgid "Trader setups"
 msgstr ""
 
+#: src/model/panel/mod.rs
 #: src/pine_studio/drawer/trades.rs
 #: src/ui/account/mod.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/paper/tables.rs
 #: src/ui/settings/data_sources/words.rs
 msgid "Trades"
@@ -34430,6 +35189,10 @@ msgstr ""
 msgid "Triangle pattern"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "Trig"
+msgstr ""
+
 #: src/ui/trade/tables.rs
 #: src/ui/trade/ticket/editor/mod.rs
 msgid "Trigger"
@@ -34442,6 +35205,10 @@ msgstr ""
 #: src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 msgid "Triggered"
+msgstr ""
+
+#: src/model/panel/trading/orders.rs
+msgid "Triggered · Unfilled"
 msgstr ""
 
 #: src/ui/alert/center.rs
@@ -34617,6 +35384,8 @@ msgstr ""
 #: src/ui/chart/symbol_info.rs
 #: src/ui/fundamentals/event_popover.rs
 #: src/ui/fundamentals/financials/dividends.rs
+#: src/ui/panel/trading/orders.rs
+#: src/ui/panel/trading/trades.rs
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
@@ -34995,10 +35764,13 @@ msgstr ""
 msgid "Unread only"
 msgstr ""
 
+#: src/ui/panel/trading/balances.rs
+#: src/ui/panel/trading/positions.rs
 #: src/ui/paper/tables.rs
 #: src/ui/portfolio/overview/hero.rs
 #: src/ui/portfolio/statistics/hero.rs
 #: src/ui/workspace/bottom_bar/tests.rs
+#: src/workspace/panel/view/trading.rs
 msgid "Unrealized"
 msgstr ""
 
@@ -35030,6 +35802,7 @@ msgid "Unsaved"
 msgstr ""
 
 #: src/ui/account/balances.rs
+#: src/ui/panel/trading/balances.rs
 msgid "Unsettled cash"
 msgstr ""
 
@@ -35658,6 +36431,7 @@ msgid "VSync"
 msgstr ""
 
 #: src/model/pine/bundled/mod.rs
+#: src/ui/panel/trading/trades.rs
 msgid "VWAP"
 msgstr ""
 
@@ -35970,6 +36744,7 @@ msgstr ""
 
 #: src/model/watchlist/mod.rs
 #: src/ui/futures/columns.rs
+#: src/ui/panel/futures/table.rs
 #: src/ui/panel/options/table/grid.rs
 msgid "Vol"
 msgstr ""
@@ -36194,6 +36969,7 @@ msgstr ""
 
 #: src/ui/book/sales.rs
 #: src/ui/market_flow/book/tape.rs
+#: src/ui/panel/tape/mod.rs
 msgid "Waiting for trades"
 msgstr ""
 
@@ -36923,6 +37699,10 @@ msgstr ""
 msgid "Won’t be imported"
 msgstr ""
 
+#: src/ui/panel/trading/orders.rs
+msgid "Work"
+msgstr ""
+
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Worked from the volume of the bars the chart draws: no volume, no line."
 msgstr ""
@@ -36931,13 +37711,21 @@ msgstr ""
 msgid "Worked out from other figures"
 msgstr ""
 
+#: src/model/panel/trading/orders.rs
 #: src/ui/account/orders.rs
+#: src/ui/panel/trading/orders.rs
 #: src/ui/trade/ticket/labels.rs
 msgid "Working"
 msgstr ""
 
 #: src/ui/account/orders.rs
 msgid "Working ({count})"
+msgstr ""
+
+#: src/ui/panel/trading/orders.rs
+msgid ""
+"Working and completed orders from Paper Trading and read-only IBKR accounts "
+"appear here."
 msgstr ""
 
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
@@ -37068,6 +37856,7 @@ msgstr ""
 msgid "XABCD pattern"
 msgstr ""
 
+#: src/model/panel/trading/trades.rs
 #: src/ui/workspace/bottom_bar/labels.rs
 msgid "YTD"
 msgstr ""
@@ -37973,6 +38762,11 @@ msgstr ""
 msgid "var, import, export, method, type, enum, and, or, not."
 msgstr ""
 
+#: src/ui/panel/futures/table.rs
+#: src/workspace/panel/view/futures.rs
+msgid "vs M1"
+msgstr ""
+
 #: src/ui/mcp/activity.rs
 msgid "waiting for you"
 msgstr ""
@@ -38129,6 +38923,16 @@ msgstr ""
 
 #: src/model/chart/time_format.rs
 msgid "{clock} PM"
+msgstr ""
+
+#: src/ui/panel/futures/curve.rs
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d to expiry"
+msgstr ""
+
+#: src/ui/panel/futures/curve.rs
+msgid ""
+"{code} ({tenor} · {month}) · {price} · {dte}d · {spread} vs M1 ({roll} "
+"ann.)"
 msgstr ""
 
 #: src/pine_studio/debug/panel/mod.rs
@@ -38771,6 +39575,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/model/paper/export.rs
+#: src/ui/panel/trading/orders.rs
 msgid "{count} order"
 msgid_plural "{count} orders"
 msgstr[0] ""
@@ -38833,9 +39638,27 @@ msgid_plural "{count} portfolios · Drag to reorder, click a name to rename."
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/panel/trading/positions.rs
+msgid "{count} position"
+msgid_plural "{count} positions"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "{count} position has exits exceeding held shares"
+msgid_plural "{count} positions have exits exceeding held shares"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/tradingview/words.rs
 msgid "{count} position whose price step is unknown"
 msgid_plural "{count} positions whose price step is unknown"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "{count} position without full stop protection"
+msgid_plural "{count} positions without full stop protection"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -38854,6 +39677,12 @@ msgstr[1] ""
 #: src/ui/tradingview/words.rs
 msgid "{count} post whose place on the chart couldn’t be worked out"
 msgid_plural "{count} posts whose place on the chart couldn’t be worked out"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/panel/tape/mod.rs
+msgid "{count} print"
+msgid_plural "{count} prints"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -39027,6 +39856,7 @@ msgid "{count} to match"
 msgstr ""
 
 #: src/ui/account/trades.rs
+#: src/ui/panel/trading/trades.rs
 msgid "{count} trade"
 msgid_plural "{count} trades"
 msgstr[0] ""
@@ -39228,6 +40058,14 @@ msgstr ""
 msgid "{done} of {total} bars"
 msgstr ""
 
+#: src/ui/panel/futures/table.rs
+msgid "{dte}d"
+msgstr ""
+
+#: src/ui/panel/futures/table.rs
+msgid "{dte}d!"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "{eligible} eligible · {skipped} skipped"
 msgstr ""
@@ -39253,6 +40091,8 @@ msgid "{error} The order is being read again to see what happened."
 msgstr ""
 
 #: src/ui/market_flow/book/mod.rs
+#: src/ui/panel/depth/mod.rs
+#: src/ui/panel/tape/mod.rs
 msgid "{exchange} does not list {symbol}."
 msgstr ""
 
@@ -39274,6 +40114,16 @@ msgstr ""
 
 #: src/ui/chart/settings/compare.rs
 msgid "{exchange} · No data"
+msgstr ""
+
+#: src/ui/panel/futures/mod.rs
+msgid ""
+"{exchange} · Tick {tick} ({tick_val} {ccy}) · Point {pt} {ccy} · "
+"{settlement}"
+msgstr ""
+
+#: src/ui/panel/futures/mod.rs
+msgid "{exchange} · Tick {tick} · Pt {pt} {ccy}"
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
@@ -39790,6 +40640,10 @@ msgstr ""
 msgid "{name}: {text}"
 msgstr ""
 
+#: src/ui/panel/futures/mod.rs
+msgid "{near}→{far} {spread} ({roll} ann.)"
+msgstr ""
+
 #: src/ui/chart/card/overlay_card.rs
 msgid "{note} — could not load: {message}"
 msgstr ""
@@ -39824,6 +40678,10 @@ msgstr ""
 
 #: src/ui/pine/style_view.rs
 msgid "{output} color"
+msgstr ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "{over} over-allocated · {uncovered} missing full stop protection"
 msgstr ""
 
 #: src/service/tls_identity/mod.rs
@@ -39880,6 +40738,14 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/results.rs
 msgid "{prefix} isn't supported. Searched: {searched}."
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "{price} · Size {size} ({worth}) · Cum {cum}"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid "{price} · Size {size} · Cum {cum} ({worth})"
 msgstr ""
 
 #: src/ui/fundamentals/message.rs
@@ -40088,6 +40954,10 @@ msgid_plural "{shown} of {count} transactions"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/panel/tape/mod.rs
+msgid "{shown}/{total} prints"
+msgstr ""
+
 #: src/ui/broker/chart_trading.rs
 msgid "{side}  {price}"
 msgstr ""
@@ -40164,6 +41034,7 @@ msgstr ""
 msgid "{size} on this computer"
 msgstr ""
 
+#: src/ui/panel/trading/positions.rs
 #: src/ui/portfolio/tab/tests/gallery/mod.rs
 #: src/ui/portfolio/transactions.rs
 msgid "{size} per page"
@@ -40187,6 +41058,18 @@ msgstr ""
 
 #: src/ui/kit/timeframe_picker/warning.rs
 msgid "{source} can't chart {timeframe}"
+msgstr ""
+
+#: src/ui/panel/depth/mod.rs
+msgid ""
+"{source} does not publish a live Level 2 order book. Switch the linked chart "
+"to Binance, Bybit, or Bitvavo to stream live depth."
+msgstr ""
+
+#: src/ui/panel/tape/mod.rs
+msgid ""
+"{source} does not publish a live trade stream. Switch the linked chart to "
+"Binance, Bybit, or Bitvavo to follow live prints."
 msgstr ""
 
 #: src/ui/alert/pine_editor.rs
@@ -40414,10 +41297,12 @@ msgid "{time} per execution"
 msgstr ""
 
 #: src/ui/market_flow/book/tape.rs
+#: src/ui/panel/tape/mod.rs
 msgid "{time}: buy {amount} at {price}, {worth}"
 msgstr ""
 
 #: src/ui/market_flow/book/tape.rs
+#: src/ui/panel/tape/mod.rs
 msgid "{time}: sell {amount} at {price}, {worth}"
 msgstr ""
 
@@ -40482,6 +41367,12 @@ msgstr ""
 #: src/ui/account/trades.rs
 msgid "{trades} trades: {bought} bought, {sold} sold"
 msgstr ""
+
+#: src/ui/panel/trading/positions.rs
+msgid "{underlying} ({count} option)"
+msgid_plural "{underlying} ({count} options)"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/watchlist/rows.rs
 msgid "{up} advancing, {down} declining"
@@ -40627,6 +41518,10 @@ msgstr ""
 msgid "· All time"
 msgstr ""
 
+#: src/ui/panel/trading/trades.rs
+msgid "· {count} pending"
+msgstr ""
+
 #: src/ui/trade/ticket/confirmation/details.rs
 msgid "— Not provided by IBKR"
 msgstr ""
@@ -40711,6 +41606,7 @@ msgid "− Row"
 msgstr ""
 
 #: src/ui/market_flow/book/state.rs
+#: src/ui/panel/tape/mod.rs
 msgid "≥ {amount}"
 msgstr ""
 
@@ -41512,6 +42408,7 @@ msgstr ""
 #: src/ui/chart/card/levels.rs
 #: src/ui/futures/details.rs
 #: src/ui/market_flow/book/ladder.rs
+#: src/ui/panel/depth/mod.rs
 #: src/ui/trade/ticket/confirmation/details.rs
 #: src/ui/trade/ticket/editor/mod.rs
 #: src/ui/trade/ticket/panel.rs
@@ -41939,6 +42836,7 @@ msgstr ""
 #: src/trading/edit/mod.rs
 #: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
+#: src/ui/panel/tape/mod.rs
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/portfolio/transactions.rs
 #: src/ui/trade/order_sheet/open_orders.rs
@@ -41954,6 +42852,7 @@ msgstr ""
 #: src/trading/edit/mod.rs
 #: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
+#: src/ui/panel/tape/mod.rs
 #: src/ui/portfolio/tab/tests/gallery/interactions.rs
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/portfolio/transactions.rs

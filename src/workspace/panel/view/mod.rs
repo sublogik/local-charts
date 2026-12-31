@@ -1,13 +1,18 @@
 //! What every panel is to the tab that holds it, and the panels there are.
 
 pub(crate) mod benchmarks;
+mod depth;
+mod futures;
 pub(super) mod news;
 pub(crate) mod options;
 mod order_chains;
 mod performance;
 mod screener;
+mod tape;
+pub(crate) mod trading;
 mod watchlist;
 
+use crate::host::depth::DepthHost;
 use crate::host::fundamentals::FundamentalsHost;
 use crate::host::news::NewsHost;
 use crate::host::portfolio::card::PortfolioCardEnv;
@@ -39,6 +44,7 @@ pub(in crate::workspace) struct Snapshots<'a> {
     pub(in crate::workspace) rates: &'a crate::model::alert::FxRates,
     pub(in crate::workspace) news: Option<&'a NewsHost>,
     pub(in crate::workspace) news_prices: Option<&'a Prices>,
+    pub(in crate::workspace) depth: Option<&'a DepthHost>,
     pub(in crate::workspace) replaying: bool,
     pub(in crate::workspace) charts: &'a [crate::workspace::chart::Chart],
     pub(in crate::workspace) shared_timeframe: local_charts_market_core::Timeframe,
@@ -162,13 +168,12 @@ pub(super) fn open(
         PanelKind::Positions
         | PanelKind::Orders
         | PanelKind::Trades
-        | PanelKind::Balances
-        | PanelKind::OrderTicket
-        | PanelKind::BookTrader
-        | PanelKind::Depth
-        | PanelKind::TimeAndSales
-        | PanelKind::Futures
-        | PanelKind::Unknown(_) => None,
+        | PanelKind::Balances => trading::TradingGridPanel::new(panel)
+            .map(|view| Box::new(view) as Box<dyn PanelView>),
+        PanelKind::Depth => Some(Box::new(depth::DepthPanel::new(panel))),
+        PanelKind::TimeAndSales => Some(Box::new(tape::TimeAndSalesPanel::new(panel))),
+        PanelKind::Futures => Some(Box::new(futures::FuturesPanel::new(panel))),
+        PanelKind::OrderTicket | PanelKind::BookTrader | PanelKind::Unknown(_) => None,
     }
 }
 

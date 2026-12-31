@@ -44,6 +44,10 @@ impl MarketFlowPane {
     pub(super) fn toggle(&mut self) {
         self.visible = !self.visible;
     }
+
+    pub(super) fn depth_host(&self) -> Option<&DepthHost> {
+        self.hosts.as_ref().map(|h| &h.depth)
+    }
 }
 
 impl ChartWorkspace {

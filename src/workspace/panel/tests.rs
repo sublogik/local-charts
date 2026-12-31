@@ -737,7 +737,7 @@ fn a_kind_of_a_newer_version_says_so_and_is_kept() {
     let ctx = rig.ctx.clone();
     rig.workspace
         .add_panel(PanelKind::Unknown("heatmap".into()), &ctx);
-    rig.workspace.add_panel(PanelKind::Orders, &ctx);
+    rig.workspace.add_panel(PanelKind::BookTrader, &ctx);
     rig.settle();
     let unsupported = |word: &&String| word.starts_with("A newer version of the app");
     assert_eq!(rig.words.iter().filter(unsupported).count(), 2);

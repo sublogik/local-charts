@@ -4,11 +4,15 @@
 
 pub mod bar;
 pub mod benchmarks;
+pub mod depth;
+pub mod futures;
 pub mod kept;
 pub mod link;
 pub mod options;
 pub mod order_chains;
 pub mod question;
+pub mod tape;
+pub mod trading;
 
 use crate::model::panel::PanelKind;
 use crate::ui::icons::Icon;
@@ -22,15 +26,15 @@ pub fn icon(kind: &PanelKind) -> Icon {
         PanelKind::OptionChain => Icon::ChainLinked,
         PanelKind::OrderChains => Icon::Repeat,
         PanelKind::Benchmarks => Icon::BarChart,
-        PanelKind::Positions
-        | PanelKind::Orders
-        | PanelKind::Trades
-        | PanelKind::Balances
-        | PanelKind::OrderTicket
-        | PanelKind::BookTrader
-        | PanelKind::Depth
-        | PanelKind::TimeAndSales
-        | PanelKind::Futures
-        | PanelKind::Unknown(_) => Icon::CircleDashed,
+        PanelKind::Positions => Icon::Briefcase,
+        PanelKind::Orders => Icon::Layers,
+        PanelKind::Trades => Icon::ClockArrow,
+        PanelKind::Balances => Icon::Banknote,
+        PanelKind::Depth => Icon::Books,
+        PanelKind::TimeAndSales => Icon::Waveform,
+        PanelKind::Futures => Icon::LineWithMarkers,
+        PanelKind::OrderTicket | PanelKind::BookTrader | PanelKind::Unknown(_) => {
+            Icon::CircleDashed
+        }
     }
 }

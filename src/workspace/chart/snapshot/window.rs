@@ -169,8 +169,9 @@ impl ChartWorkspace {
         ctx.request_repaint();
     }
 
-    /// Whether any visible grid slot currently displays `PanelKind::OrderChains`.
-    fn has_visible_order_chains(&self) -> bool {
+    /// Whether any visible grid slot currently displays a trading panel (`OrderChains`,
+    /// `Positions`, `Orders`, `Trades`, or `Balances`).
+    fn has_visible_trading_panel(&self) -> bool {
         use crate::model::panel::{PanelKind, slot::Content};
         self.columns
             .iter()
@@ -178,7 +179,15 @@ impl ChartWorkspace {
             .any(|&place| {
                 matches!(
                     self.panels.slots.shown_at(place),
-                    Content::Panel(panel) if panel.kind == PanelKind::OrderChains
+                    Content::Panel(panel)
+                        if matches!(
+                            panel.kind,
+                            PanelKind::OrderChains
+                                | PanelKind::Positions
+                                | PanelKind::Orders
+                                | PanelKind::Trades
+                                | PanelKind::Balances
+                        )
                 )
             })
     }
@@ -187,7 +196,8 @@ impl ChartWorkspace {
     /// trading privacy switch even if a position appeared after opening the camera menu.
     fn window_has_trading_data(&self, area: Area) -> bool {
         // Fail closed on store lock contention: if privacy mode cannot be confirmed ON, treat
-        // Order Chains panels as unmasked trading data so private figures never leak.
+        // Order Chains and trading grid panels as unmasked trading data so private figures never
+        // leak.
         let masked = self
             .store
             .try_lock()
@@ -197,14 +207,14 @@ impl ChartWorkspace {
                 .as_ref()
                 .is_some_and(|host| host.view().choices.hides_amounts);
         let unmasked_side_chains = !masked && self.order_chains_panel.is_some();
-        let unmasked_grid_chains = !masked && self.has_visible_order_chains();
+        let unmasked_grid_trading = !masked && self.has_visible_trading_panel();
         if area == Area::Sidebar {
             return self.trade.is_sheet_open() || unmasked_side_chains;
         }
         self.trade.is_panel_open()
             || (matches!(area, Area::Window | Area::GridWithSidebar)
                 && (self.trade.is_sheet_open() || unmasked_side_chains))
-            || unmasked_grid_chains
+            || unmasked_grid_trading
             || self.charts.iter().any(|chart| {
                 let card = &chart.chart;
                 !chart.is_market()
@@ -774,5 +784,49 @@ mod tests {
         assert!(desk.window_has_trading_data(Area::Window));
         assert!(desk.window_has_trading_data(Area::WithoutSidebar));
         assert!(desk.window_has_trading_data(Area::GridWithSidebar));
+    }
+
+    #[test]
+    fn trading_desk_grid_panels_respect_snapshot_privacy_and_fail_closed_on_lock_contention() {
+        use crate::model::panel::PanelKind;
+        use crate::store::portfolio::PRIVACY_KEY;
+
+        let ctx = Context::default();
+        for kind in [
+            PanelKind::Positions,
+            PanelKind::Orders,
+            PanelKind::Trades,
+            PanelKind::Balances,
+        ] {
+            let mut desk = empty_workspace(1);
+            desk.change_slots(crate::workspace::panel::SlotChange::Add(kind.clone()), &ctx);
+
+            // Privacy Mode OFF -> blocks unmasked snapshots when include_trading == false.
+            assert!(
+                desk.window_has_trading_data(Area::Window),
+                "{kind:?} must flag trading data when unmasked"
+            );
+            assert!(desk.window_has_trading_data(Area::WithoutSidebar));
+            assert!(desk.window_has_trading_data(Area::GridWithSidebar));
+            assert!(!desk.window_has_trading_data(Area::Sidebar));
+
+            // Privacy Mode ON -> all figures masked, so snapshot is allowed.
+            desk.store
+                .lock()
+                .unwrap()
+                .set_setting(PRIVACY_KEY, &true)
+                .unwrap();
+            assert!(
+                !desk.window_has_trading_data(Area::Window),
+                "{kind:?} must allow snapshot when Privacy Mode is ON"
+            );
+
+            // Contended store lock while Privacy Mode is ON -> MUST fail closed (treat as unmasked)!
+            let _held = desk.store.lock().unwrap();
+            assert!(
+                desk.window_has_trading_data(Area::Window),
+                "{kind:?} must fail closed on store try_lock contention"
+            );
+        }
     }
 }

@@ -54,10 +54,17 @@ fn only_kinds_with_a_view_are_offered() {
             "news",
             "option_chain",
             "order_chains",
-            "benchmarks"
+            "benchmarks",
+            "positions",
+            "orders",
+            "trades",
+            "balances",
+            "depth",
+            "time_and_sales",
+            "futures",
         ]
     );
-    assert!(!PanelKind::Orders.is_offered());
+    assert!(!PanelKind::BookTrader.is_offered());
 }
 
 #[test]

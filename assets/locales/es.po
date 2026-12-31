@@ -37007,3 +37007,541 @@ msgid "Updating {count} series…"
 msgid_plural "Updating {count} series…"
 msgstr[0] "Actualizando {count} serie…"
 msgstr[1] "Actualizando {count} series…"
+
+msgid "3M"
+msgstr "3M"
+
+msgid "7D"
+msgstr "7D"
+
+msgid "Account values · 3m cadence"
+msgstr "Valores de cuenta · cada 3 min"
+
+msgid "Account values · {time}"
+msgstr "Valores de cuenta · {time}"
+
+msgid "Account values · {time} (3m cadence)"
+msgstr "Valores de cuenta · {time} (cada 3 min)"
+
+msgid "Adjust your account filter or search query."
+msgstr "Ajusta el filtro de cuenta o la búsqueda."
+
+msgid "B / S"
+msgstr "C / V"
+
+msgid "Balances appear once an account snapshot is received."
+msgstr "Los saldos aparecen cuando se recibe una instantánea de la cuenta."
+
+msgid "Balances by Currency"
+msgstr "Saldos por divisa"
+
+msgid "Base"
+msgstr "Base"
+
+msgid "Bought / Sold"
+msgstr "Comprado / Vendido"
+
+msgid "CCY"
+msgstr "Div."
+
+msgid "Canc"
+msgstr "Canc."
+
+msgid "Canc…"
+msgstr "Canc…"
+
+msgid "Choose a wider period or clear your search query."
+msgstr "Elige un periodo más amplio o borra la búsqueda."
+
+msgid "Cnt"
+msgstr "N.º"
+
+msgid "Combo"
+msgstr "Combo"
+
+msgid "Comm"
+msgstr "Com."
+
+msgid "DRIP"
+msgstr "DRIP"
+
+msgid "Equity & Cash"
+msgstr "Patrimonio y efectivo"
+
+msgid "Executions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "Las ejecuciones de Paper Trading y cuentas de IBKR de solo lectura conectadas aparecen aquí."
+
+msgid "Exits ({exits}) exceed position ({held}) — risk of reversing position."
+msgstr "Las salidas ({exits}) superan la posición ({held}) — riesgo de invertir la posición."
+
+msgid "External RO"
+msgstr "Externo SL"
+
+msgid "FX"
+msgstr "FX"
+
+msgid "FX Rate"
+msgstr "Tipo FX"
+
+msgid "Fill/Qty"
+msgstr "Ejec./Cant."
+
+msgid "Filled / Qty"
+msgstr "Ejecutado / Cantidad"
+
+msgid "Group options"
+msgstr "Agrupar opciones"
+
+msgid "Group plans"
+msgstr "Agrupar planes"
+
+msgid "IBKR Gateway lost its connection to Interactive Brokers."
+msgstr "IBKR Gateway perdió su conexión con Interactive Brokers."
+
+msgid "IBKR Gateway moved to another port."
+msgstr "IBKR Gateway se ha movido a otro puerto."
+
+msgid "IBKR Gateway reported no accounts."
+msgstr "IBKR Gateway no informó de ninguna cuenta."
+
+msgid "IBKR Gateway stopped responding."
+msgstr "IBKR Gateway dejó de responder."
+
+msgid "IBKR RO"
+msgstr "IBKR SL"
+
+msgid "IBKR client ID is already in use by another instance."
+msgstr "El ID de cliente de IBKR ya está en uso por otra instancia."
+
+msgid "IBKR connection lost — Gateway / TWS is not running."
+msgstr "Conexión con IBKR perdida — Gateway / TWS no está en ejecución."
+
+msgid "IBKR connection refused by Gateway / TWS."
+msgstr "Conexión con IBKR rechazada por Gateway / TWS."
+
+msgid "IBKR read-only"
+msgstr "IBKR solo lectura"
+
+msgid "IBKR read-only — manage in IBKR's app"
+msgstr "IBKR solo lectura — gestionar en la app de IBKR"
+
+msgid "IBKR server is resetting — balance figures may be temporary."
+msgstr "El servidor de IBKR se está reiniciando — los saldos pueden ser temporales."
+
+msgid "IBKR stream interrupted — showing last confirmed snapshot."
+msgstr "Flujo de IBKR interrumpido — mostrando la última instantánea confirmada."
+
+msgid "Liquidity & Buying Power"
+msgstr "Liquidez y poder de compra"
+
+msgid "Low excess liquidity — margin call risk"
+msgstr "Baja liquidez excedente — riesgo de llamada de margen"
+
+msgid "MTD"
+msgstr "MTD"
+
+msgid "Margin Requirements"
+msgstr "Requisitos de margen"
+
+msgid "Metric"
+msgstr "Métrica"
+
+msgid "Mkt Value"
+msgstr "Valor merc."
+
+msgid "Native"
+msgstr "Nativa"
+
+msgid "Net Liq"
+msgstr "Liq. neta"
+
+msgid "No Discounts"
+msgstr "Sin descuentos"
+
+msgid "No balance data yet"
+msgstr "Aún no hay datos de saldo"
+
+msgid "No completed orders"
+msgstr "No hay órdenes completadas"
+
+msgid "No matching orders"
+msgstr "No hay órdenes coincidentes"
+
+msgid "No matching positions"
+msgstr "No hay posiciones coincidentes"
+
+msgid "No orders yet"
+msgstr "Aún no hay órdenes"
+
+msgid "No per-currency ledger rows available."
+msgstr "No hay filas disponibles por divisa."
+
+msgid "No trades yet"
+msgstr "Aún no hay operaciones"
+
+msgid "No working stop order protects this position."
+msgstr "Ninguna orden stop activa protege esta posición."
+
+msgid "Open positions from Paper Trading and connected read-only IBKR accounts appear here."
+msgstr "Las posiciones abiertas de Paper Trading y cuentas de IBKR de solo lectura conectadas aparecen aquí."
+
+msgid "Over-allocated"
+msgstr "Sobreasignado"
+
+msgid "Part"
+msgstr "Parc."
+
+msgid "Partial"
+msgstr "Parcial"
+
+msgid "Pending cancel"
+msgstr "Cancelación pendiente"
+
+msgid "Pos"
+msgstr "Pos."
+
+msgid "Post-Expiry"
+msgstr "Tras venc."
+
+msgid "Protected {covered} of {held}"
+msgstr "Protegido {covered} de {held}"
+
+msgid "Protected {covered} of {held} (regular trading hours only)."
+msgstr "Protegido {covered} de {held} (solo horario regular)."
+
+msgid "Protected {covered} of {held} — remaining position has no stop."
+msgstr "Protegido {covered} de {held} — el resto de la posición no tiene stop."
+
+msgid "Protected {covered} of {held}."
+msgstr "Protegido {covered} de {held}."
+
+msgid "Qty @ Px"
+msgstr "Cant. @ Pr."
+
+msgid "RO"
+msgstr "SL"
+
+msgid "RTH only"
+msgstr "Solo RTH"
+
+msgid "Read-only"
+msgstr "Solo lectura"
+
+msgid "Read-only API is enabled in TWS / IB Gateway."
+msgstr "La API de solo lectura está activada en TWS / IB Gateway."
+
+msgid "Read-only snapshot"
+msgstr "Instantánea de solo lectura"
+
+msgid "Read-only view. Open a Paper Trading account or connect read-only Interactive Brokers in Settings to inspect accounts here."
+msgstr "Vista de solo lectura. Abre una cuenta de Paper Trading o conecta Interactive Brokers en modo solo lectura en Ajustes para consultar cuentas aquí."
+
+msgid "Read-only: Gateway auto-resubmit is enabled."
+msgstr "Solo lectura: el reenvío automático de Gateway está activado."
+
+msgid "Read-only: Gateway did not share open orders."
+msgstr "Solo lectura: Gateway no compartió las órdenes abiertas."
+
+msgid "Read-only: Gateway settings unconfirmed."
+msgstr "Solo lectura: configuración de Gateway sin confirmar."
+
+msgid "Read-only: account changed while disconnected."
+msgstr "Solo lectura: la cuenta cambió mientras estaba desconectada."
+
+msgid "Read-only: confirm whether IBKR account is live or paper in Settings."
+msgstr "Solo lectura: confirma en Ajustes si la cuenta de IBKR es real o simulada."
+
+msgid "Refreshing account snapshot…"
+msgstr "Actualizando instantánea de la cuenta…"
+
+msgid "Rej"
+msgstr "Rech."
+
+msgid "Role"
+msgstr "Rol"
+
+msgid "Search…"
+msgstr "Buscar…"
+
+msgid "Settled"
+msgstr "Liquidado"
+
+msgid "Stop pending cancel — position currently unprotected."
+msgstr "Cancelación de stop pendiente — posición desprotegida actualmente."
+
+msgid "Summary view"
+msgstr "Vista resumida"
+
+msgid "Switch filter bucket or clear your search query to see other orders."
+msgstr "Cambia el filtro o borra la búsqueda para ver otras órdenes."
+
+msgid "TIF"
+msgstr "TIF"
+
+msgid "Total Cash"
+msgstr "Efectivo total"
+
+msgid "Trig"
+msgstr "Activ."
+
+msgid "Triggered · Unfilled"
+msgstr "Activada · Sin ejecutar"
+
+msgid "Work"
+msgstr "Act."
+
+msgid "Working and completed orders from Paper Trading and read-only IBKR accounts appear here."
+msgstr "Las órdenes activas y completadas de Paper Trading y cuentas de IBKR de solo lectura aparecen aquí."
+
+msgid "{over} over-allocated · {uncovered} missing full stop protection"
+msgstr "{over} sobreasignadas · {uncovered} sin protección stop completa"
+
+msgid "· {count} pending"
+msgstr "· {count} pendientes"
+
+msgid "{count} position"
+msgid_plural "{count} positions"
+msgstr[0] "{count} posición"
+msgstr[1] "{count} posiciones"
+
+msgid "{count} position has exits exceeding held shares"
+msgid_plural "{count} positions have exits exceeding held shares"
+msgstr[0] "{count} posición tiene salidas que superan las acciones mantenidas"
+msgstr[1] "{count} posiciones tienen salidas que superan las acciones mantenidas"
+
+msgid "{count} position without full stop protection"
+msgid_plural "{count} positions without full stop protection"
+msgstr[0] "{count} posición sin protección stop completa"
+msgstr[1] "{count} posiciones sin protección stop completa"
+
+msgid "{underlying} ({count} option)"
+msgid_plural "{underlying} ({count} options)"
+msgstr[0] "{underlying} ({count} opción)"
+msgstr[1] "{underlying} ({count} opciones)"
+
+msgid "Ext"
+msgstr "Ext"
+
+msgid "RTH"
+msgstr "RTH"
+
+msgid "Agriculture & livestock"
+msgstr "Agricultura y ganadería"
+
+msgid "All sizes"
+msgstr "Todos los tamaños"
+
+msgid "Ask {pct}%"
+msgstr "Ask {pct}%"
+
+msgid "Awaiting deferred contract quotes"
+msgstr "Esperando cotizaciones de contratos diferidos"
+
+msgid "B {pct}%"
+msgstr "C {pct}%"
+
+msgid "Backwardation"
+msgstr "Backwardation"
+
+msgid "Basis"
+msgstr "Base"
+
+msgid "Bid {bid} · Mid {mid} · Ask {ask} · Spr {spread}"
+msgstr "Bid {bid} · Mid {mid} · Ask {ask} · Spr {spread}"
+
+msgid "Bid {pct}%"
+msgstr "Bid {pct}%"
+
+msgid "Buy {pct}%"
+msgstr "Compra {pct}%"
+
+msgid "Cash settled"
+msgstr "Liquidación en efectivo"
+
+msgid "Connecting to {exchange} ({symbol})…"
+msgstr "Conectando con {exchange} ({symbol})…"
+
+msgid "Contango"
+msgstr "Contango"
+
+msgid "Cum"
+msgstr "Acum."
+
+msgid "Cum. delta {value}"
+msgstr "Delta acum. {value}"
+
+msgid "Curve {near}→{far}: {spread} · {days}d · {roll} ann. roll"
+msgstr "Curva {near}→{far}: {spread} · {days}d · {roll} anual"
+
+msgid "Custom min notional…"
+msgstr "Nocional mínimo personalizado…"
+
+msgid "DTE"
+msgstr "Días"
+
+msgid "Equity indices"
+msgstr "Índices bursátiles"
+
+msgid "Expiry"
+msgstr "Vencimiento"
+
+msgid "Flat"
+msgstr "Plana"
+
+msgid "Forward curve ({root})"
+msgstr "Curva a plazo ({root})"
+
+msgid "Forward curve needs at least 2 quoted expiries"
+msgstr "La curva a plazo necesita al menos 2 vencimientos cotizados"
+
+msgid "Invalid"
+msgstr "No válido"
+
+msgid "Link this panel to a chart to follow its live trade tape."
+msgstr "Vincula este panel a un gráfico para seguir su cinta de operaciones en vivo."
+
+msgid "Link this panel to a chart to inspect its live Level 2 order book."
+msgstr "Vincula este panel a un gráfico para ver su libro de órdenes de nivel 2 en vivo."
+
+msgid "Live prints appear here as soon as they execute."
+msgstr "Las operaciones en vivo aparecerán aquí en cuanto se ejecuten."
+
+msgid "Lower the minimum notional threshold to show smaller trades."
+msgstr "Reduce el umbral nocional mínimo para mostrar operaciones más pequeñas."
+
+msgid "Mid {mid} · Spr {spread}"
+msgstr "Mid {mid} · Spr {spread}"
+
+msgid "Min notional"
+msgstr "Nocional mín."
+
+msgid "No Level 2 depth for {symbol}"
+msgstr "Sin profundidad de nivel 2 para {symbol}"
+
+msgid "No linked market"
+msgstr "Ningún mercado vinculado"
+
+msgid "No live tape"
+msgstr "Sin cinta en vivo"
+
+msgid "No live tape for {symbol}"
+msgstr "Sin cinta en vivo para {symbol}"
+
+msgid "No prints match filter"
+msgstr "Ninguna operación coincide con el filtro"
+
+msgid "Notional"
+msgstr "Nocional"
+
+msgid "Open continuous"
+msgstr "Abrir continuo"
+
+msgid "Open continuous ({symbol})"
+msgstr "Abrir continuo ({symbol})"
+
+msgid "Pause live depth"
+msgstr "Pausar profundidad en vivo"
+
+msgid "Pause live tape"
+msgstr "Pausar cinta en vivo"
+
+msgid "Physical delivery"
+msgstr "Entrega física"
+
+msgid "Resume live depth"
+msgstr "Reanudar profundidad en vivo"
+
+msgid "Resume live tape"
+msgstr "Reanudar cinta en vivo"
+
+msgid "Roll %"
+msgstr "Roll %"
+
+msgid "Roll in {days}d"
+msgstr "Roll en {days}d"
+
+msgid "S {pct}%"
+msgstr "V {pct}%"
+
+msgid "Sell {pct}%"
+msgstr "Venta {pct}%"
+
+msgid "Settle"
+msgstr "Cierre"
+
+msgid "Show all prints"
+msgstr "Mostrar todas las operaciones"
+
+msgid "Spr"
+msgstr "Spr"
+
+msgid "The order book returns automatically once reconnected."
+msgstr "El libro de órdenes volverá automáticamente al reconectar."
+
+msgid "The trade tape resumes automatically once reconnected."
+msgstr "La cinta de operaciones se reanudará automáticamente al reconectar."
+
+msgid "Time & sales"
+msgstr "Tiempo y ventas"
+
+msgid "Toggle cumulative depth chart"
+msgstr "Alternar gráfico de profundidad acumulada"
+
+msgid "Toggle forward curve"
+msgstr "Alternar curva a plazo"
+
+msgid "vs M1"
+msgstr "vs. M1"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d to expiry"
+msgstr "{code} ({tenor} · {month}) · {price} · {dte}d al vencimiento"
+
+msgid "{code} ({tenor} · {month}) · {price} · {dte}d · {spread} vs M1 ({roll} ann.)"
+msgstr "{code} ({tenor} · {month}) · {price} · {dte}d · {spread} vs. M1 ({roll} anual)"
+
+msgid "{dte}d"
+msgstr "{dte}d"
+
+msgid "{dte}d!"
+msgstr "{dte}d!"
+
+msgid "{exchange} · Tick {tick} ({tick_val} {ccy}) · Point {pt} {ccy} · {settlement}"
+msgstr "{exchange} · Tick {tick} ({tick_val} {ccy}) · Punto {pt} {ccy} · {settlement}"
+
+msgid "{exchange} · Tick {tick} · Pt {pt} {ccy}"
+msgstr "{exchange} · Tick {tick} · Pt {pt} {ccy}"
+
+msgid "{near}→{far} {spread} ({roll} ann.)"
+msgstr "{near}→{far} {spread} ({roll} anual)"
+
+msgid "{price} · Size {size} ({worth}) · Cum {cum}"
+msgstr "{price} · Tamaño {size} ({worth}) · Acum. {cum}"
+
+msgid "{price} · Size {size} · Cum {cum} ({worth})"
+msgstr "{price} · Tamaño {size} · Acum. {cum} ({worth})"
+
+msgid "{shown}/{total} prints"
+msgstr "{shown}/{total} operaciones"
+
+msgid "{source} does not publish a live Level 2 order book. Switch the linked chart to Binance, Bybit, or Bitvavo to stream live depth."
+msgstr "{source} no publica un libro de órdenes de nivel 2 en vivo. Cambia el gráfico vinculado a Binance, Bybit o Bitvavo para ver la profundidad en vivo."
+
+msgid "{source} does not publish a live trade stream. Switch the linked chart to Binance, Bybit, or Bitvavo to follow live prints."
+msgstr "{source} no publica un flujo de operaciones en vivo. Cambia el gráfico vinculado a Binance, Bybit o Bitvavo para seguir las operaciones en vivo."
+
+msgid "{count} print"
+msgid_plural "{count} prints"
+msgstr[0] "{count} operación"
+msgstr[1] "{count} operaciones"
+
+msgid "Depth paused"
+msgstr "Profundidad en pausa"
+
+msgid "Live order-book streaming is paused for {symbol}. Resume to reconnect."
+msgstr "El flujo del libro de órdenes en vivo para {symbol} está en pausa. Reanuda para volver a conectar."
+
+msgid "Tape paused"
+msgstr "Cinta en pausa"
+
+msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
+msgstr "El flujo de operaciones en vivo para {symbol} está en pausa. Reanuda para volver a conectar."
