@@ -4,6 +4,13 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.3.0 (2026-12-31)
+
+### New
+
+- Three read-only Market Microstructure and Futures grid panels (Market Depth, Time & Sales, and Futures Term Structure) can be placed in any grid slot or stacked tab with shared live order books and trade tapes, notional filters, cumulative delta, forward curve charts, calendar spreads, roll yield, and Link Group sync.
+- Four read-only Trading Desk grid panels (Positions, Orders, Trades, and Balances) can be placed in any grid slot or stacked tab with Protection Keeper stop coverage, grouped exit plans, collapsible daily trade history, four-card margin and currency balances, Link Group symbol sync, and full Privacy Mode masking.
+
 ## 2.2.0 (2026-12-31)
 
 ### New
