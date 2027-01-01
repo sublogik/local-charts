@@ -4,6 +4,16 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.4.1 (2027-01-01)
+
+### New
+
+- Android charts now include a free-roaming 2D crosshair that glides across prices and future time, a price-axis + button for quick alerts, horizontal lines, and draw-from-here tools, local price alerts with draggable price-axis flags, and a global or layout drawing sync scope toggle.
+
+### Fixed
+
+- Android drawing sync now queues edits reliably while offline or right after opening or switching charts, and in-app update checks now discover both unified and Android-only signed releases automatically.
+
 ## 2.4.0 (2026-12-31)
 
 ### New
