@@ -1,51 +1,45 @@
 use super::*;
 
+#[derive(Clone, PartialEq, Eq)]
+struct StatusKey {
+    i18n_rev: u64,
+    ppp: u32,
+    mode: PanelMode,
+    source: Option<DataSource>,
+    spot_feed: Feed,
+    paused: bool,
+    idle: bool,
+    closed_last_only: bool,
+    rotating_since_ms: Option<i64>,
+    open: usize,
+    granted: usize,
+    wide: bool,
+    font_bits: u32,
+    max_w_bits: u32,
+}
+
+pub(super) struct StatusGalleyCache {
+    key: StatusKey,
+    galley: Arc<egui::Galley>,
+    full_text: String,
+}
+
 impl OptionChain {
     /// Describe only the lines belonging to this view, including offscreen
     /// legs while their prices contribute to the strategy. The underlying
     /// can have a different subscription from the options.
-    pub(in crate::ui::panel::options) fn line_status(&self, ui: &mut Ui, room: Rect, s: &Snapshot) {
+    pub(in crate::ui::panel::options) fn line_status(
+        &mut self,
+        ui: &mut Ui,
+        room: Rect,
+        s: &Snapshot,
+        analytics: ChainAnalytics,
+    ) {
         let idle = matches!(s.state, State::Asleep | State::Lost(_));
-        let status = if self.selection.paused {
-            tr!("Paused · lines freed").to_owned()
-        } else if idle {
-            "—".to_owned()
-        } else if s.mode == PanelMode::Analysis && s.source != Some(DataSource::Ibkr) {
-            let src = s.source.map_or("Yahoo", DataSource::display_name);
-            format!("{src} · {}", words::feed(s.spot_feed))
-        } else if let Some(at) = s.lines.rotating_since_ms {
-            tr!("Rotating · {time}", time = clock(Some(at)))
-        } else {
-            tr!(
-                "Lines {open}/{limit}",
-                open = s.lines.open,
-                limit = s.lines.granted
-            )
-        };
-        let short_source = |src: DataSource| match src {
-            DataSource::Yahoo => "Yahoo",
-            DataSource::Alpaca => "Alpaca",
-            DataSource::Ibkr => "IBKR",
-            other => other.display_name(),
-        };
-        let short_status = if self.selection.paused {
-            tr!("Paused").to_owned()
-        } else if idle {
-            "—".to_owned()
-        } else if s.mode == PanelMode::Analysis && s.source != Some(DataSource::Ibkr) {
-            s.source.map_or("Yahoo", short_source).to_owned()
-        } else {
-            format!(
-                "{}{}/{}",
-                if s.lines.rotating_since_ms.is_some() {
-                    "↻ "
-                } else {
-                    ""
-                },
-                s.lines.open,
-                s.lines.granted
-            )
-        };
+        let closed_last_only = s.mode == PanelMode::Analysis
+            && !self.selection.paused
+            && !idle
+            && analytics.closed_market_last_only;
 
         let feeds = [
             Feed::DelayedFrozen,
@@ -78,29 +72,149 @@ impl OptionChain {
         } else {
             (room, size::SUBHEADLINE)
         };
-        if room.width() >= 40. {
-            label(
-                ui,
-                line,
-                if room.width() > 113. {
-                    &status
+
+        let wide = room.width() > 160. || (!closed_last_only && room.width() > 113.);
+        let draw_font = if closed_last_only { size::CAPTION } else { font };
+        let max_w = if closed_last_only {
+            (line.width() - 10.).max(0.)
+        } else {
+            line.width().max(0.)
+        };
+        let key = StatusKey {
+            i18n_rev: crate::i18n::revision(),
+            ppp: ui.ctx().pixels_per_point().to_bits(),
+            mode: s.mode,
+            source: s.source,
+            spot_feed: s.spot_feed,
+            paused: self.selection.paused,
+            idle,
+            closed_last_only,
+            rotating_since_ms: s.lines.rotating_since_ms,
+            open: s.lines.open,
+            granted: s.lines.granted,
+            wide,
+            font_bits: draw_font.to_bits(),
+            max_w_bits: max_w.round().to_bits(),
+        };
+        let cache_hit = self
+            .controls_cache
+            .status_cache
+            .as_ref()
+            .is_some_and(|c| c.key == key);
+        if !cache_hit {
+            let full_text = if self.selection.paused {
+                tr!("Paused · lines freed").to_owned()
+            } else if idle {
+                "—".to_owned()
+            } else if closed_last_only {
+                tr!("Market closed · Last prices").to_owned()
+            } else if s.mode == PanelMode::Analysis && s.source != Some(DataSource::Ibkr) {
+                let src = s.source.map_or("Yahoo", DataSource::display_name);
+                format!("{src} · {}", words::feed(s.spot_feed))
+            } else if let Some(at) = s.lines.rotating_since_ms {
+                tr!("Rotating · {time}", time = clock(Some(at)))
+            } else {
+                tr!(
+                    "Lines {open}/{limit}",
+                    open = s.lines.open,
+                    limit = s.lines.granted
+                )
+            };
+            let short_source = |src: DataSource| match src {
+                DataSource::Yahoo => "Yahoo",
+                DataSource::Alpaca => "Alpaca",
+                DataSource::Ibkr => "IBKR",
+                other => other.display_name(),
+            };
+            let shown_owned;
+            let shown: &str = if wide {
+                &full_text
+            } else {
+                shown_owned = if self.selection.paused {
+                    tr!("Paused").to_owned()
+                } else if idle {
+                    "—".to_owned()
+                } else if closed_last_only {
+                    tr!("Market closed").to_owned()
+                } else if s.mode == PanelMode::Analysis && s.source != Some(DataSource::Ibkr) {
+                    s.source.map_or("Yahoo", short_source).to_owned()
                 } else {
-                    &short_status
-                },
-                Align::Max,
-                font,
-                theme::text_secondary(),
+                    format!(
+                        "{}{}/{}",
+                        if s.lines.rotating_since_ms.is_some() {
+                            "↻ "
+                        } else {
+                            ""
+                        },
+                        s.lines.open,
+                        s.lines.granted
+                    )
+                };
+                &shown_owned
+            };
+            let galley = kit::galley_fitted(
+                ui,
+                shown,
+                draw_font,
+                kit::REGULAR,
+                Color32::PLACEHOLDER,
+                max_w,
             );
+            self.controls_cache.status_cache = Some(StatusGalleyCache {
+                key,
+                galley,
+                full_text,
+            });
         }
-        ui.interact(room, ui.scope_id().with("lines"), Sense::hover())
-            .on_hover_ui(|ui| {
-                ui.label(status);
+        let cached = self.controls_cache.status_cache.as_ref().unwrap();
+        if room.width() >= 40. {
+            let g = &cached.galley;
+            if closed_last_only {
+                let pill_w = (g.size().x + 12.).min(line.width());
+                let pill_rect = Rect::from_min_size(
+                    pos2(line.right() - pill_w, line.center().y - 9.),
+                    vec2(pill_w, 18.),
+                );
+                ui.painter()
+                    .rect_filled(pill_rect, 4., theme::ink(10));
+                ui.painter().rect_stroke(
+                    pill_rect,
+                    4.,
+                    (1., theme::card_border(false)),
+                    egui::StrokeKind::Inside,
+                );
+                let x = pill_rect.center().x - g.size().x * 0.5;
+                ui.painter().galley(
+                    pos2(x, pill_rect.center().y - g.size().y * 0.5),
+                    g.clone(),
+                    theme::text_secondary(),
+                );
+            } else {
+                let x = line.right() - g.size().x;
+                ui.painter().galley(
+                    pos2(x, line.center().y - g.size().y * 0.5),
+                    g.clone(),
+                    theme::text_secondary(),
+                );
+            }
+        }
+        let resp = ui.interact(room, ui.scope_id().with("lines"), Sense::hover());
+        if resp.hovered() {
+            let full_text = cached.full_text.clone();
+            resp.on_hover_ui(|ui| {
+                ui.label(&full_text);
+                if closed_last_only {
+                    ui.label(tr!(
+                        "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+                    ));
+                }
                 for (feed, n) in feeds.into_iter().zip(counts) {
                     if n > 0 {
                         ui.label(format!("{}  ·  {n}", words::feed(feed)));
                     }
                 }
             });
+        }
     }
 }
 

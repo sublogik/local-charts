@@ -4,13 +4,15 @@
 use crate::error::ProviderError;
 
 /// One contract of a chain, with what the venue says about it. A figure it leaves out is `None`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OptionQuote {
     /// The contract's own symbol: `AAPL261218C00200000`.
     pub symbol: String,
     pub strike: f64,
     /// The premium of the last trade.
     pub last: Option<f64>,
+    /// Previous/session closing premium when reported separately (e.g. IBKR after hours).
+    pub close: Option<f64>,
     pub bid: Option<f64>,
     pub ask: Option<f64>,
     /// Contracts traded in the day.

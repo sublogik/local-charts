@@ -68,9 +68,42 @@ pub enum ChainEvent {
 }
 
 #[derive(Default)]
+struct CachedAnalytics {
+    entries: std::collections::HashMap<(u64, u64, i64, Option<u64>, i64, usize), ChainAnalytics>,
+}
+
+impl CachedAnalytics {
+    fn get_or_compute(&mut self, display: &Snapshot, exp: &Expiry) -> ChainAnalytics {
+        let spot_bits = display.spot_price().map(|f| f.value.to_bits());
+        let (chain_at_ms, chain_len) = display
+            .chain(exp)
+            .map_or((0, 0), |c| (c.at_ms, c.rows.len()));
+        let key = (
+            display.generation,
+            display.revision,
+            exp.day,
+            spot_bits,
+            chain_at_ms,
+            chain_len,
+        );
+        if let Some(&cached) = self.entries.get(&key) {
+            return cached;
+        }
+        if self.entries.len() >= 16 {
+            self.entries.clear();
+        }
+        let data = display.analytics(exp);
+        self.entries.insert(key, data);
+        data
+    }
+}
+
+#[derive(Default)]
 pub struct OptionChain {
     pub(crate) selection: Selection,
     filters: controls::Filter,
+    controls_cache: controls::ControlsCache,
+    analytics_cache: CachedAnalytics,
     demand: Demand,
     range: Range<usize>,
     sides: Sides,
@@ -80,6 +113,7 @@ pub struct OptionChain {
     generation: Option<u64>,
     ticker_draft: String,
     synced_ticker: String,
+    last_columns: Vec<Column>,
 }
 
 impl OptionChain {
@@ -102,6 +136,7 @@ impl OptionChain {
     }
 
     pub fn set_columns(&mut self, columns: Vec<Column>) {
+        self.last_columns = columns.clone();
         self.selection.columns = columns;
     }
 
@@ -242,7 +277,6 @@ impl OptionChain {
         let mut saved = self.kept.take().filter(|f| f.underlying == s.underlying);
         let was_paused = self.selection.paused;
         let prev_expiry = self.selection.expiry.as_ref().map(|e| e.day);
-        let prev_columns = self.selection.columns.clone();
         // If the gateway is still loading, retain the time on the old picture.
         // An account or listing change must never inherit this picture.
         let waiting = matches!(s.state, State::Loading)
@@ -266,8 +300,17 @@ impl OptionChain {
         let display = saved.as_ref().unwrap_or(s);
         self.selection.sync(display);
         self.sides = effective_sides(self.selection.sides, area.width());
+
+        let analytics = if display.mode == PanelMode::Analysis
+            && let Some(exp) = &self.selection.expiry
+        {
+            self.analytics_cache.get_or_compute(display, exp)
+        } else {
+            ChainAnalytics::default()
+        };
+
         let mut body = area;
-        let lines = self.controls(&mut ui, display, ctx, &mut body, actions, events);
+        let lines = self.controls(&mut ui, display, analytics, ctx, &mut body, actions, events);
         self.sides = effective_sides(self.selection.sides, area.width());
 
         // Non-optionable markets (crypto, forex, futures, prediction markets): honest empty state
@@ -299,6 +342,7 @@ impl OptionChain {
                 drawer.1,
                 &mut self.selection,
                 display,
+                analytics,
                 actions,
             );
         } else {
@@ -323,6 +367,7 @@ impl OptionChain {
             &mut self.selection,
             self.sides,
             display,
+            analytics,
             ctx,
             actions,
             events,
@@ -354,18 +399,23 @@ impl OptionChain {
         {
             events.push(ChainEvent::SelectExpiry(day));
         }
-        if self.selection.columns != prev_columns {
-            events.push(ChainEvent::ColumnsChanged(self.selection.columns.clone()));
+        if self.selection.columns != self.last_columns {
+            self.last_columns = self.selection.columns.clone();
+            events.push(ChainEvent::ColumnsChanged(self.last_columns.clone()));
         }
-        self.selection.demand(
-            s,
-            saved.as_ref().unwrap_or(s),
-            self.range.clone(),
-            self.sides,
-            drawer_visible,
-            &mut self.demand,
-        );
-        self.line_status(&mut ui, lines, saved.as_ref().unwrap_or(s));
+        if s.mode == PanelMode::Broker {
+            self.selection.demand(
+                s,
+                saved.as_ref().unwrap_or(s),
+                self.range.clone(),
+                self.sides,
+                drawer_visible,
+                &mut self.demand,
+            );
+        } else if !self.demand.quotes.is_empty() || self.demand.underlying.is_some() {
+            self.demand = Demand::default();
+        }
+        self.line_status(&mut ui, lines, saved.as_ref().unwrap_or(s), analytics);
         self.kept = saved;
     }
 

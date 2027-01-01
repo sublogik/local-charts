@@ -4132,6 +4132,12 @@ msgstr ""
 msgid "Bid and ask lines"
 msgstr ""
 
+#: src/ui/panel/options/controls/status.rs
+msgid ""
+"Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and"
+" payoff estimates use the last or closing price."
+msgstr ""
+
 #: src/ui/settings/data_sources/words.rs
 msgid "Bid size"
 msgstr ""
@@ -18540,8 +18546,14 @@ msgstr ""
 #: src/ui/chart/card/market_hours.rs
 #: src/ui/chart/symbol_picker/detail/mod.rs
 #: src/ui/fundamentals/event_popover.rs
+#: src/ui/panel/options/controls/status.rs
 #: src/ui/workspace/bottom_bar/popovers/chart.rs
 msgid "Market closed"
+msgstr ""
+
+#: src/ui/panel/options/builder/mod.rs
+#: src/ui/panel/options/controls/status.rs
+msgid "Market closed · Last prices"
 msgstr ""
 
 #: src/ui/futures/details.rs

@@ -10,13 +10,15 @@ pub mod adapter;
 mod tests;
 
 use crate::i18n::tr;
-use crate::model::panel::options::Snapshot;
+use crate::model::panel::options::{
+    Expiry, Feed, Figure, Lines, Listing, PanelMode, Series, Snapshot, State,
+};
 use crate::service::provider_message;
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::service::work_queue::{self, Pending};
 use adapter::{
-    DEFAULT_SOURCE, SnapshotInput, TargetResolution, is_plain_equity_ticker, resolve_option_target,
-    supports_option_chains,
+    BuiltExpiry, DEFAULT_SOURCE, TargetResolution, build_expiry, build_series,
+    is_plain_equity_ticker, resolve_option_target, supports_option_chains,
 };
 use eframe::egui;
 use local_charts_market::error::ProviderError;
@@ -24,10 +26,14 @@ use local_charts_market::venue::options::OptionChain as VenueChain;
 use local_charts_market_core::market::{option, session};
 use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 /// Default liquid ticker shown when opening Option Chain standalone without a linked market.
 pub const DEFAULT_UNDERLYING: &str = "SPY";
 const MAX_CACHED_EXPIRIES: usize = 12;
+/// How many adjacent future expiries to politely prefetch in the background once the active
+/// expiry has loaded, so clicking the next weekly/monthly tab renders in <1 ms with 0 network wait.
+const PREFETCH_ADJACENT: usize = 2;
 
 pub type Fetch = fn(DataSource, &str, Option<i64>) -> Result<VenueChain, ProviderError>;
 
@@ -41,6 +47,7 @@ struct FetchKey {
 struct FetchOutcome {
     token: u64,
     key: FetchKey,
+    prefetch: bool,
     result: Result<VenueChain, ProviderError>,
 }
 
@@ -48,6 +55,7 @@ pub struct OptionChainHost {
     fetch: Fetch,
     source: DataSource,
     underlying: String,
+    series: Arc<Series>,
     preferred_source: Option<DataSource>,
     /// User explicitly typed an underlying in the panel header; cleared when linked market changes
     /// or when user clicks "Follow linked".
@@ -56,20 +64,24 @@ pub struct OptionChainHost {
     requested_expiry: Option<i64>,
     paused: bool,
     hidden: bool,
+    prefetch_enabled: bool,
     generation: u64,
     revision: u64,
     request_token: u64,
-    in_flight: Option<(u64, FetchKey)>,
+    in_flight: Option<(u64, FetchKey, bool)>,
     pending: Option<Pending<FetchOutcome>>,
     expiries: Vec<i64>,
-    cached_chains: HashMap<i64, (i64, VenueChain)>,
+    cached_chains: HashMap<i64, BuiltExpiry>,
     cache_order: VecDeque<i64>,
+    /// Expiries whose background prefetch failed during this target generation (don't retry in a loop).
+    prefetch_failed: Vec<i64>,
     last_error: Option<String>,
     unsupported_reason: Option<String>,
     spot_override: Option<f64>,
     change_pct_override: Option<f64>,
     snapshot: Snapshot,
-    dirty: bool,
+    meta_dirty: bool,
+    full_dirty: bool,
 }
 
 impl Default for OptionChainHost {
@@ -86,16 +98,19 @@ impl OptionChainHost {
     pub fn with_fetch(fetch: Fetch) -> Self {
         let now = crate::clock::now_ms();
         let today = session::local_day(now);
+        let (underlying_arc, series) = build_series(DEFAULT_SOURCE, DEFAULT_UNDERLYING);
         let mut host = Self {
             fetch,
             source: DEFAULT_SOURCE,
             underlying: DEFAULT_UNDERLYING.to_owned(),
+            series,
             preferred_source: None,
             manual_override: false,
             last_linked: None,
             requested_expiry: None,
             paused: false,
             hidden: false,
+            prefetch_enabled: !cfg!(test),
             generation: 1,
             revision: 1,
             request_token: 0,
@@ -104,25 +119,22 @@ impl OptionChainHost {
             expiries: Vec::new(),
             cached_chains: HashMap::new(),
             cache_order: VecDeque::new(),
+            prefetch_failed: Vec::new(),
             last_error: None,
             unsupported_reason: None,
             spot_override: None,
             change_pct_override: None,
-            snapshot: Snapshot::loading(
-                std::sync::Arc::new(crate::model::panel::options::Underlying {
-                    id: 1,
-                    symbol: DEFAULT_UNDERLYING.into(),
-                    currency: "USD".into(),
-                    asset: crate::model::panel::options::Asset::Stock,
-                }),
-                today,
-                now,
-                1,
-            ),
-            dirty: true,
+            snapshot: Snapshot::loading(underlying_arc, today, now, 1),
+            meta_dirty: false,
+            full_dirty: true,
         };
-        host.rebuild_snapshot(now);
+        host.rebuild_snapshot_full(now);
         host
+    }
+
+    #[cfg(test)]
+    pub fn set_prefetch_enabled(&mut self, enabled: bool) {
+        self.prefetch_enabled = enabled;
     }
 
     pub fn source(&self) -> DataSource {
@@ -181,9 +193,12 @@ impl OptionChainHost {
                 self.cancel_in_flight();
                 self.underlying = symbol.clone();
                 self.source = source;
+                let (_, series) = build_series(source, &symbol);
+                self.series = series;
                 self.expiries.clear();
                 self.cached_chains.clear();
                 self.cache_order.clear();
+                self.prefetch_failed.clear();
                 self.requested_expiry = None;
                 self.last_error = None;
                 self.spot_override = None;
@@ -194,7 +209,7 @@ impl OptionChainHost {
                 ));
                 self.generation += 1;
                 self.revision += 1;
-                self.dirty = true;
+                self.full_dirty = true;
             }
         }
     }
@@ -259,10 +274,26 @@ impl OptionChainHost {
         }
         self.requested_expiry = Some(expiry_day);
         if self.cached_chains.contains_key(&expiry_day) {
+            // Touch LRU order so background prefetch never evicts the active expiry.
+            self.cache_order.retain(|d| *d != expiry_day);
+            self.cache_order.push_back(expiry_day);
             return;
         }
+        // If a background prefetch is already fetching this exact expiry, promote it to foreground;
+        // if it is prefetching some other expiry, cancel it immediately so this click starts now.
+        if let Some((_, ref key, ref mut is_prefetch)) = self.in_flight
+            && *is_prefetch
+        {
+            if key.expiry == Some(expiry_day) {
+                *is_prefetch = false;
+            } else {
+                self.cancel_in_flight();
+            }
+        }
+        self.prefetch_failed.retain(|&d| d != expiry_day);
         self.last_error = None;
-        self.dirty = true;
+        self.revision += 1;
+        self.meta_dirty = true;
     }
 
     /// Forces a refresh of the active expiration (e.g., clicking Reconnect).
@@ -272,14 +303,17 @@ impl OptionChainHost {
         }
         self.cancel_in_flight();
         if let Some(day) = self.requested_expiry {
-            self.cached_chains.remove(&day);
-            self.cache_order.retain(|d| *d != day);
+            self.remove_cached_expiry(day);
+            self.prefetch_failed.retain(|&d| d != day);
         } else {
             self.cached_chains.clear();
             self.cache_order.clear();
+            self.prefetch_failed.clear();
+            self.full_dirty = true;
         }
         self.last_error = None;
-        self.dirty = true;
+        self.revision += 1;
+        self.meta_dirty = true;
     }
 
     /// Halts all fetches and releases demand immediately when `paused` is true.
@@ -292,7 +326,11 @@ impl OptionChainHost {
             self.cancel_in_flight();
         }
         self.revision += 1;
-        self.dirty = true;
+        // Update active flags and line budget in place without rebuilding any contracts.
+        for q in self.snapshot.quotes.values_mut() {
+            q.active = !paused;
+        }
+        self.update_snapshot_meta(crate::clock::now_ms());
     }
 
     /// Marks the panel hidden (e.g. background stacked tab or sleeping slot): cancels any in-flight
@@ -303,8 +341,10 @@ impl OptionChainHost {
     }
 
     pub fn wake(&mut self) {
-        self.hidden = false;
-        self.dirty = true;
+        if self.hidden {
+            self.hidden = false;
+            self.meta_dirty = true;
+        }
     }
 
     fn switch_target(
@@ -325,18 +365,21 @@ impl OptionChainHost {
         self.cancel_in_flight();
         self.source = source;
         self.underlying = underlying;
+        let (_, series) = build_series(source, &self.underlying);
+        self.series = series;
         self.requested_expiry = preferred_expiry;
         self.expiries.clear();
         self.cached_chains.clear();
         self.cache_order.clear();
+        self.prefetch_failed.clear();
         self.last_error = None;
         self.unsupported_reason = None;
         self.spot_override = None;
         self.change_pct_override = None;
         self.generation += 1;
         self.revision += 1;
-        self.dirty = true;
-        self.rebuild_snapshot(crate::clock::now_ms());
+        self.full_dirty = true;
+        self.rebuild_snapshot_full(crate::clock::now_ms());
     }
 
     fn cancel_in_flight(&mut self) {
@@ -345,8 +388,9 @@ impl OptionChainHost {
         self.pending = None;
     }
 
-    /// Polls any in-flight background fetch, starts a fetch if awake & unpaused & needed,
-    /// enriches spot/change from `quotes`, and refreshes the immutable [`Snapshot`] only when dirty.
+    /// Polls any in-flight background fetch, starts a fetch (or polite adjacent-expiry prefetch)
+    /// if awake & unpaused & needed, enriches spot/change from `quotes`, and updates [`Snapshot`]
+    /// incrementally without rebuilding cached chains.
     pub fn poll(
         &mut self,
         ctx: &egui::Context,
@@ -368,7 +412,8 @@ impl OptionChainHost {
                 if price != self.spot_override || pct != self.change_pct_override {
                     self.spot_override = price;
                     self.change_pct_override = pct;
-                    self.dirty = true;
+                    self.revision += 1;
+                    self.meta_dirty = true;
                 }
             }
         }
@@ -377,32 +422,63 @@ impl OptionChainHost {
         let outcome = self.pending.as_mut().and_then(Pending::poll);
         if let Some(outcome) = outcome {
             self.pending = None;
-            if self.in_flight.as_ref().is_some_and(|(tok, _)| *tok == outcome.token) {
+            let was_prefetch = self
+                .in_flight
+                .as_ref()
+                .filter(|(tok, ..)| *tok == outcome.token)
+                .map_or(outcome.prefetch, |(_, _, p)| *p);
+            if self
+                .in_flight
+                .as_ref()
+                .is_some_and(|(tok, ..)| *tok == outcome.token)
+            {
                 self.in_flight = None;
             }
             // Ignore stale results from a superseded symbol/expiry/pause.
             if outcome.token == self.request_token && !self.paused && !self.hidden {
                 match outcome.result {
                     Ok(chain) => {
-                        self.last_error = None;
-                        if !chain.expiries.is_empty() {
+                        if !was_prefetch {
+                            self.last_error = None;
+                        }
+                        if !chain.expiries.is_empty() && self.expiries != chain.expiries {
                             self.expiries = chain.expiries.clone();
+                            let expiries: Vec<Expiry> = self
+                                .expiries
+                                .iter()
+                                .copied()
+                                .map(|day| Expiry {
+                                    series: self.series.clone(),
+                                    day,
+                                })
+                                .collect();
+                            self.snapshot.expiries = expiries.into();
                         }
                         if let Some(day) = chain.expiry {
                             if self.requested_expiry.is_none() {
                                 self.requested_expiry = Some(day);
                             }
-                            self.insert_cache(day, now_ms, chain);
+                            self.insert_cache_incremental(day, now_ms, &chain);
                         } else if let Some(day) = outcome.key.expiry {
-                            self.insert_cache(day, now_ms, chain);
+                            self.insert_cache_incremental(day, now_ms, &chain);
                         }
+                        self.revision += 1;
+                        self.meta_dirty = true;
                     }
                     Err(err) => {
-                        self.last_error = Some(provider_message::message(&err));
+                        if was_prefetch {
+                            if let Some(day) = outcome.key.expiry
+                                && !self.prefetch_failed.contains(&day)
+                            {
+                                self.prefetch_failed.push(day);
+                            }
+                        } else {
+                            self.last_error = Some(provider_message::message(&err));
+                            self.revision += 1;
+                            self.meta_dirty = true;
+                        }
                     }
                 }
-                self.revision += 1;
-                self.dirty = true;
             }
         }
 
@@ -413,41 +489,130 @@ impl OptionChainHost {
             && self.in_flight.is_none()
             && self.last_error.is_none()
         {
-            let needed = if let Some(day) = self.requested_expiry
+            let needed: Option<(Option<i64>, bool)> = if let Some(day) = self.requested_expiry
                 && !self.cached_chains.contains_key(&day)
             {
-                Some(Some(day))
+                Some((Some(day), false))
             } else if self.requested_expiry.is_none() && self.cached_chains.is_empty() {
-                Some(None)
+                Some((None, false))
             } else if let Some(cal) = calendar_expiry
                 && !self.cached_chains.contains_key(&cal)
             {
-                Some(Some(cal))
+                Some((Some(cal), false))
+            } else if self.prefetch_enabled {
+                self.next_prefetch_expiry(session::local_day(now_ms))
+                    .map(|day| (Some(day), true))
             } else {
                 None
             };
-            if let Some(expiry) = needed {
-                self.start_fetch(ctx, expiry);
+            if let Some((expiry, prefetch)) = needed {
+                self.start_fetch(ctx, expiry, prefetch);
             }
         }
 
-        if self.dirty {
-            self.rebuild_snapshot(now_ms);
+        if self.full_dirty {
+            self.rebuild_snapshot_full(now_ms);
+        } else if self.meta_dirty {
+            self.update_snapshot_meta(now_ms);
         }
     }
 
-    fn insert_cache(&mut self, day: i64, now_ms: i64, chain: VenueChain) {
-        self.cached_chains.insert(day, (now_ms, chain));
+    /// Picks the next uncached adjacent expiry within `PREFETCH_ADJACENT` neighbors of the active
+    /// expiry (preferring forward neighbors `[pos+1, pos+2]`, and falling back to `[pos-1]` when
+    /// near the tail of the expiry list) so clicking adjacent expiry tabs hits the cache in < 1 ms.
+    fn next_prefetch_expiry(&self, today: i64) -> Option<i64> {
+        let active = self.requested_expiry?;
+        let pos = self.expiries.iter().position(|&d| d == active)?;
+        let mut candidates = [0i64; PREFETCH_ADJACENT];
+        let mut count = 0usize;
+        for &d in self.expiries[pos + 1..].iter().filter(|&&d| d >= today) {
+            if count < PREFETCH_ADJACENT {
+                candidates[count] = d;
+                count += 1;
+            } else {
+                break;
+            }
+        }
+        if count < PREFETCH_ADJACENT {
+            for &d in self.expiries[..pos].iter().rev().filter(|&&d| d >= today) {
+                if count < PREFETCH_ADJACENT {
+                    candidates[count] = d;
+                    count += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        candidates[..count].iter().copied().find(|day| {
+            !self.cached_chains.contains_key(day) && !self.prefetch_failed.contains(day)
+        })
+    }
+
+    fn feed(&self) -> Feed {
+        match self.source {
+            DataSource::Ibkr => Feed::Live,
+            _ => Feed::Delayed,
+        }
+    }
+
+    fn insert_cache_incremental(&mut self, day: i64, now_ms: i64, vc: &VenueChain) {
+        let built = build_expiry(
+            &self.underlying,
+            &self.series,
+            day,
+            now_ms,
+            vc,
+            self.generation,
+            self.feed(),
+            !self.paused,
+        );
+        // Remove any prior quotes for this day if refreshing.
+        if let Some(old) = self.cached_chains.remove(&day) {
+            for (id, _) in &old.quotes {
+                self.snapshot.quotes.remove(id);
+                self.snapshot.permission.remove(id);
+            }
+            self.snapshot.chains.retain(|c| c.expiry.day != day);
+        }
+        // Insert new chain in sorted expiry order and add its quotes directly to snapshot.
+        let pos = self
+            .snapshot
+            .chains
+            .partition_point(|c| c.expiry.day < day);
+        self.snapshot.chains.insert(pos, built.chain.clone());
+        self.snapshot.quotes.reserve(built.quotes.len());
+        self.snapshot.permission.reserve(built.quotes.len());
+        for (id, q) in &built.quotes {
+            self.snapshot.quotes.insert(*id, q.clone());
+            self.snapshot.permission.insert(*id, Listing::Cleared);
+        }
+        self.cached_chains.insert(day, built);
         self.cache_order.retain(|d| *d != day);
         self.cache_order.push_back(day);
         while self.cache_order.len() > MAX_CACHED_EXPIRIES {
-            if let Some(evicted) = self.cache_order.pop_front() {
-                self.cached_chains.remove(&evicted);
+            let victim_pos = self
+                .cache_order
+                .iter()
+                .position(|&d| Some(d) != self.requested_expiry)
+                .unwrap_or(0);
+            if let Some(evicted) = self.cache_order.remove(victim_pos) {
+                self.remove_cached_expiry(evicted);
             }
         }
     }
 
-    fn start_fetch(&mut self, ctx: &egui::Context, expiry: Option<i64>) {
+    fn remove_cached_expiry(&mut self, day: i64) {
+        self.cache_order.retain(|d| *d != day);
+        if let Some(old) = self.cached_chains.remove(&day) {
+            for (id, _) in &old.quotes {
+                self.snapshot.quotes.remove(id);
+                self.snapshot.permission.remove(id);
+            }
+            self.snapshot.chains.retain(|c| c.expiry.day != day);
+        }
+    }
+
+    fn start_fetch(&mut self, ctx: &egui::Context, expiry: Option<i64>, prefetch: bool) {
         self.request_token = self.request_token.wrapping_add(1);
         let token = self.request_token;
         let key = FetchKey {
@@ -459,33 +624,130 @@ impl OptionChainHost {
         let source = key.source;
         let underlying = key.underlying.clone();
         let req_key = key.clone();
-        self.in_flight = Some((token, key));
-        self.pending = Some(work_queue::start_for(source, Some(ctx.into()), move || FetchOutcome {
-            token,
-            key: req_key,
-            result: fetch(source, &underlying, expiry),
-        }));
-        self.dirty = true;
+        self.in_flight = Some((token, key, prefetch));
+        self.pending = Some(work_queue::start_for(
+            source,
+            Some(ctx.into()),
+            move || FetchOutcome {
+                token,
+                key: req_key,
+                prefetch,
+                result: fetch(source, &underlying, expiry),
+            },
+        ));
+        if !prefetch {
+            self.meta_dirty = true;
+        }
     }
 
-    fn rebuild_snapshot(&mut self, now_ms: i64) {
+    /// Fast O(1) metadata refresh for spot/change ticks, pause toggles, and loading/error state
+    /// without re-hashing or rebuilding any cached contracts or quotes.
+    fn update_snapshot_meta(&mut self, now_ms: i64) {
         let today = session::local_day(now_ms);
-        self.snapshot = adapter::build_snapshot(SnapshotInput {
-            source: self.source,
-            underlying: &self.underlying,
+        self.snapshot.today = today;
+        self.snapshot.now_ms = now_ms;
+        self.snapshot.revision = self.revision;
+        self.snapshot.generation = self.generation;
+        self.snapshot.mode = PanelMode::Analysis;
+        self.snapshot.source = Some(self.source);
+        self.snapshot.unsupported_reason = self.unsupported_reason.as_deref().map(Arc::from);
+
+        if self.unsupported_reason.is_some() {
+            self.snapshot.state = State::Ready;
+            self.meta_dirty = false;
+            return;
+        }
+
+        let feed = self.feed();
+        let mut spot = self.spot_override.filter(|v| v.is_finite() && *v > 0.0);
+        let mut latest_at_ms: Option<i64> = None;
+        let mut quoted = 0usize;
+        for built in self.cached_chains.values() {
+            latest_at_ms = Some(latest_at_ms.map_or(built.at_ms, |prev| prev.max(built.at_ms)));
+            if spot.is_none() {
+                spot = built.underlying_price;
+            }
+            quoted += built.quoted_count;
+        }
+
+        let stamp = latest_at_ms.unwrap_or(now_ms).max(1);
+        self.snapshot.confirmed_ms = latest_at_ms;
+        self.snapshot.catalog_ms = (!self.expiries.is_empty()).then_some(stamp);
+        self.snapshot.spot = spot.and_then(|p| Figure::price(p, stamp));
+        self.snapshot.spot_feed = if self.snapshot.spot.is_some() {
+            feed
+        } else {
+            Feed::Unknown
+        };
+        self.snapshot.change_pct = self
+            .change_pct_override
+            .filter(|v| v.is_finite())
+            .and_then(|v| Figure::received(v, stamp));
+
+        self.snapshot.lines = if self.paused {
+            Lines::default()
+        } else if self.source == DataSource::Ibkr {
+            Lines {
+                open: quoted.min(40),
+                granted: 40,
+                rotating_since_ms: None,
+            }
+        } else {
+            Lines {
+                open: quoted,
+                granted: quoted,
+                rotating_since_ms: None,
+            }
+        };
+
+        let foreground_loading = self
+            .in_flight
+            .as_ref()
+            .is_some_and(|(_, _, prefetch)| !prefetch);
+        self.snapshot.state = if let Some(err) = self.last_error.as_deref() {
+            if self.snapshot.chains.is_empty() {
+                State::Lost(Arc::from(err))
+            } else {
+                State::Ready
+            }
+        } else if foreground_loading && self.snapshot.chains.is_empty() {
+            State::Loading
+        } else {
+            State::Ready
+        };
+        self.meta_dirty = false;
+    }
+
+    fn rebuild_snapshot_full(&mut self, now_ms: i64) {
+        let today = session::local_day(now_ms);
+        self.snapshot = Snapshot::loading(
+            self.series.underlying.clone(),
             today,
             now_ms,
-            revision: self.revision,
-            generation: self.generation,
-            spot_override: self.spot_override,
-            change_pct_override: self.change_pct_override,
-            expiries: &self.expiries,
-            cached_chains: &self.cached_chains,
-            loading: self.in_flight.is_some(),
-            paused: self.paused,
-            error: self.last_error.as_deref(),
-            unsupported_reason: self.unsupported_reason.as_deref(),
-        });
-        self.dirty = false;
+            self.generation,
+        );
+        let expiries: Vec<Expiry> = self
+            .expiries
+            .iter()
+            .copied()
+            .map(|day| Expiry {
+                series: self.series.clone(),
+                day,
+            })
+            .collect();
+        self.snapshot.expiries = expiries.into();
+        let mut sorted_days: Vec<i64> = self.cached_chains.keys().copied().collect();
+        sorted_days.sort_unstable();
+        for day in sorted_days {
+            if let Some(built) = self.cached_chains.get(&day) {
+                self.snapshot.chains.push(built.chain.clone());
+                for (id, q) in &built.quotes {
+                    self.snapshot.quotes.insert(*id, q.clone());
+                    self.snapshot.permission.insert(*id, Listing::Cleared);
+                }
+            }
+        }
+        self.full_dirty = false;
+        self.update_snapshot_meta(now_ms);
     }
 }

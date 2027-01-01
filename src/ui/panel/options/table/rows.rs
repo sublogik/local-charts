@@ -7,15 +7,60 @@ pub(super) struct PaintRow {
     put: Half,
 }
 
-#[derive(Default)]
+/// Lightweight `Copy` fingerprint of a [`Quote`] so steady-state frames avoid cloning `Quote`
+/// or chasing `Arc<Contract>` / `Series` / `Underlying` string equality on every row.
+#[derive(Clone, Copy, PartialEq)]
+struct QuoteStamp {
+    contract_id: i32,
+    generation: u64,
+    active: bool,
+    feed: Feed,
+    model_ms: Option<i64>,
+    model_spot: Option<Figure>,
+    partial_subscription: bool,
+    data: Figures,
+}
+
+impl QuoteStamp {
+    #[inline]
+    fn of(q: &Quote) -> Self {
+        Self {
+            contract_id: q.contract.id,
+            generation: q.generation,
+            active: q.active,
+            feed: q.feed,
+            model_ms: q.model_ms,
+            model_spot: q.model_spot,
+            partial_subscription: q.partial_subscription,
+            data: q.data,
+        }
+    }
+}
+
 struct Half {
     contract: Option<Arc<Contract>>,
     linked: bool,
     draft: bool,
-    source: Option<Quote>,
+    fast_key: Option<(u64, u64, usize, Option<Figure>)>,
+    stamp: Option<QuoteStamp>,
     spot: Option<Figure>,
     data: Figures,
-    cells: [Cell; Column::ALL.len()],
+    cells: [Cell; Column::Close as usize + 1],
+}
+
+impl Default for Half {
+    fn default() -> Self {
+        Self {
+            contract: None,
+            linked: false,
+            draft: false,
+            fast_key: None,
+            stamp: None,
+            spot: None,
+            data: Figures::default(),
+            cells: std::array::from_fn(|_| Cell::default()),
+        }
+    }
 }
 
 impl PaintRow {
@@ -39,29 +84,84 @@ impl PaintRow {
 }
 
 impl Half {
-    fn update(&mut self, quote: Option<&Quote>, spot: Option<Figure>) {
-        // A successful read can confirm the same prices without changing
-        // any input to the option model or its display figures.
-        if let Some((cached, current)) = self.source.as_mut().zip(quote) {
-            cached.drained_ms = current.drained_ms;
+    #[inline]
+    fn update(
+        &mut self,
+        analysis: bool,
+        generation: u64,
+        revision: u64,
+        quote: Option<&Quote>,
+        spot: Option<Figure>,
+    ) {
+        if analysis {
+            let ptr = quote.map_or(0, |q| q as *const Quote as usize);
+            let fkey = (generation, revision, ptr, spot);
+            if self.fast_key == Some(fkey) {
+                return;
+            }
+            self.fast_key = Some(fkey);
+        } else {
+            self.fast_key = None;
         }
-        if self.source.as_ref() != quote || self.spot != spot {
-            self.source = quote.cloned();
+        let current = quote.map(QuoteStamp::of);
+        if self.stamp != current || self.spot != spot {
+            self.stamp = current;
             self.spot = spot;
             self.data = quote.map(|q| q.figures(spot)).unwrap_or_default();
         }
     }
 }
 
-/// Layout is the expensive part. Keep the numeric galleys only while the
-/// corresponding row is visible. A new timestamp, tint or hover costs no string.
+/// Shared per-table pool of shaped cell galleys keyed by `(width_bits -> formatted_text)`, so
+/// repeated option values (`"0.00"`, `"1.00"`, `"−1.00"`, `"0.000"`, `"0.05"`, etc.) across 200
+/// strikes and multiple expiries reuse one `Arc<Galley>` without re-running `harfrust` or cloning
+/// the text key on cache hit.
+#[derive(Default)]
+pub(super) struct CellGalleyPool {
+    entries: std::collections::HashMap<u32, std::collections::HashMap<String, Arc<egui::Galley>>>,
+    total: usize,
+}
+
+impl CellGalleyPool {
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+        self.total = 0;
+    }
+
+    #[inline]
+    fn get_or_shape(&mut self, ui: &Ui, text: String, max_width: f32) -> Arc<egui::Galley> {
+        let w_key = max_width.round().to_bits();
+        if let Some(g) = self.entries.get(&w_key).and_then(|m| m.get(text.as_str())) {
+            return g.clone();
+        }
+        if self.total >= 1024 {
+            self.entries.clear();
+            self.total = 0;
+        }
+        let g = kit::galley_fitted(
+            ui,
+            &text,
+            size::CALLOUT,
+            kit::REGULAR,
+            Color32::PLACEHOLDER,
+            max_width,
+        );
+        self.entries.entry(w_key).or_default().insert(text, g.clone());
+        self.total += 1;
+        g
+    }
+}
+
+/// Layout is the expensive part. Keep the numeric galleys across scrolls and expiry switches.
+/// A new timestamp, tint or hover costs no string or font shaping.
 #[derive(Default)]
 struct Cell {
-    key: Option<(Option<f64>, u32, Option<Column>)>,
+    key: Option<(u64, u32, Option<Column>)>,
     text: Option<Arc<egui::Galley>>,
 }
 
 impl Cell {
+    #[inline]
     fn draw(
         &mut self,
         ui: &Ui,
@@ -69,41 +169,38 @@ impl Cell {
         col: Option<Column>,
         value: Option<Figure>,
         color: Color32,
+        dash: &Arc<egui::Galley>,
+        pool: &mut CellGalleyPool,
     ) {
-        let number = value.map(|v| v.value);
-        let key = (number, rect.width().to_bits(), col);
-        if self.key != Some(key) {
-            self.key = Some(key);
-            let text = if let Some(v) = number {
-                if let Some(col) = col {
-                    words::number(col, v)
-                } else {
-                    price(v)
+        let galley = match value {
+            None => dash,
+            Some(fig) => {
+                let key = (fig.value.to_bits(), rect.width().to_bits(), col);
+                if self.key != Some(key) {
+                    self.key = Some(key);
+                    let text = if let Some(col) = col {
+                        words::number(col, fig.value)
+                    } else {
+                        price(fig.value)
+                    };
+                    self.text = Some(pool.get_or_shape(ui, text, rect.width() - 6.));
                 }
-            } else {
-                "—".to_owned()
-            };
-            self.text = Some(kit::galley_fitted(
-                ui,
-                &text,
-                size::CALLOUT,
-                kit::REGULAR,
-                Color32::PLACEHOLDER,
-                rect.width() - 6.,
-            ));
-        }
-        if let Some(text) = &self.text {
-            let x = if col.is_some() {
-                rect.right() - text.size().x - 4.
-            } else {
-                rect.center().x - text.size().x * 0.5
-            };
-            ui.painter().galley(
-                pos2(x, rect.center().y - text.size().y * 0.5),
-                text.clone(),
-                color,
-            );
-        }
+                match &self.text {
+                    Some(g) => g,
+                    None => return,
+                }
+            }
+        };
+        let x = if col.is_some() {
+            rect.right() - galley.size().x - 4.
+        } else {
+            rect.center().x - galley.size().x * 0.5
+        };
+        ui.painter().galley(
+            pos2(x, rect.center().y - galley.size().y * 0.5),
+            galley.clone(),
+            color,
+        );
     }
 }
 
@@ -117,13 +214,16 @@ pub(super) struct Rows<'a> {
     pub at_ms: i64,
     pub peak_oi: f64,
     pub max_pain: Option<f64>,
+    pub dash: &'a Arc<egui::Galley>,
+    pub mp_galley: &'a Arc<egui::Galley>,
 }
 
 impl Rows<'_> {
-    pub(super) fn paint(
+    pub fn paint(
         &self,
         row: &Row,
         cache: &mut PaintRow,
+        pool: &mut CellGalleyPool,
         row_rect: Rect,
         pointer: Option<egui::Pos2>,
     ) {
@@ -149,7 +249,8 @@ impl Rows<'_> {
             painter.rect_filled(row_rect, 0., theme::ink(10));
         }
         painter.rect_filled(strike, 0., theme::ink(19));
-        if let Some(spot) = s.spot_price() {
+        let spot = s.spot_price();
+        if let Some(spot) = spot {
             for &right in sides.rights() {
                 if math::intrinsic(right, spot.value, row.strike) > 0. {
                     let half = if sides == Sides::Both && right == Right::Call {
@@ -167,31 +268,40 @@ impl Rows<'_> {
             None,
             Figure::received(row.strike, self.at_ms),
             theme::text_primary(),
+            self.dash,
+            pool,
         );
         if analysis
             && let Some(mp) = self.max_pain
             && (mp - row.strike).abs() < 1e-4
         {
             let mp_rect = Rect::from_min_size(pos2(strike.right() - 18., strike.top() + 1.), vec2(16., 9.));
-            label(
-                body,
-                mp_rect,
-                "MP",
-                Align::Max,
-                size::CAPTION - 2.0,
+            let x = mp_rect.right() - self.mp_galley.size().x;
+            painter.galley(
+                pos2(x, mp_rect.center().y - self.mp_galley.size().y * 0.5),
+                self.mp_galley.clone(),
                 theme::text_tertiary(),
             );
         }
+        let call_q = row.call.as_ref().and_then(|c| s.quote(c));
+        let put_q = row.put.as_ref().and_then(|c| s.quote(c));
         for &right in sides.rights() {
             let contract = row.contract(right);
+            let q = if right == Right::Call { call_q } else { put_q };
             let half = if right == Right::Call {
                 &mut cache.call
             } else {
                 &mut cache.put
             };
-            half.contract = contract.cloned();
+            // Avoid redundant Arc clone when contract pointer matches.
+            if match (&half.contract, contract) {
+                (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+                (None, None) => false,
+                _ => true,
+            } {
+                half.contract = contract.cloned();
+            }
             half.linked = active;
-            let q = contract.and_then(|c| s.quote(c));
             // Use exactly the ticket's price rules in Broker mode; Analysis mode allows
             // read-only Strategy Builder selection across delayed/snapshot feeds too.
             half.draft = active
@@ -206,7 +316,7 @@ impl Rows<'_> {
                         .is_ok()
                     }
                 });
-            half.update(q, s.spot_price());
+            half.update(analysis, s.generation, s.revision, q, spot);
             let Some(c) = contract else {
                 continue;
             };
@@ -302,12 +412,12 @@ impl Rows<'_> {
         for &(right, col, header_cell) in &grid.columns {
             let rect = cell(header_cell);
             let c = row.contract(right);
+            let quote = if right == Right::Call { call_q } else { put_q };
             let half = if right == Right::Call {
                 &mut cache.call
             } else {
                 &mut cache.put
             };
-            let quote = half.source.as_ref();
             let value = half.data[col];
 
             // Subtle OI strength bar behind OpenInterest cells (muted coral on Calls, muted green on Puts).
@@ -379,11 +489,7 @@ impl Rows<'_> {
             {
                 painter.rect_filled(rect, 3., theme::ink(if tradable { 22 } else { 12 }));
             }
-            let cell_index = Column::ALL
-                .iter()
-                .position(|c| *c == col)
-                .unwrap_or(0);
-            half.cells[cell_index].draw(body, rect, Some(col), value, color);
+            half.cells[col as usize].draw(body, rect, Some(col), value, color, self.dash, pool);
         }
 
         painter.hline(row_rect.x_range(), row_rect.bottom(), (1., theme::ink(9)));

@@ -193,6 +193,9 @@ struct Word {
     heard: Instant,
     /// The same, or when it last could not be asked again.
     tried: Instant,
+    /// Clock time (epoch ms) of the last failed attempt, so a failed closed→open snapshot upgrade
+    /// observes `patience.quiet` backoff instead of retrying on every poll.
+    tried_ms: Option<i64>,
     /// The requests that failed since the market shut.
     failed: u32,
 }
@@ -208,6 +211,9 @@ pub(super) struct Live {
     feed: BarFeed,
     /// Only US equities apply the `Hours23`/`Hours24` weekend filter inside `put`.
     is_us_equity: bool,
+    /// Snapshot-only cache entry created for closed-market or fallback option charts (no live
+    /// `keepUpToDate` subscription). Auto-upgrades to a live stream once trading resumes.
+    snapshot_only: bool,
     touched: std::sync::Mutex<Instant>,
     word: std::sync::Mutex<Word>,
     now_ms: fn() -> i64,
@@ -278,6 +284,7 @@ impl Live {
             from_update: true,
             heard: now,
             tried: now,
+            tried_ms: None,
             failed: 0,
         };
         self.insert(&mut lock(&self.bars), bar);
@@ -288,6 +295,7 @@ impl Live {
     fn failed(&self, ticker: &str, sent_ms: Option<i64>) {
         let mut word = lock(&self.word);
         word.tried = Instant::now();
+        word.tried_ms = Some(sent_ms.unwrap_or_else(self.now_ms));
         if let Some(at) = sent_ms {
             word.failed = if is_trading_now(ticker, self.feed, at) {
                 0
@@ -760,6 +768,52 @@ fn reach(ticker: &str, count: usize) -> usize {
     }
 }
 
+/// Caps option historical request durations so weekly/short-dated option contracts don't ask
+/// HMDS for `365 D` of intraday bars (which routinely stalls past `FIRST_ANSWER_WITHIN`).
+fn option_duration_for(
+    length: Timeframe,
+    count: usize,
+    feed: BarFeed,
+) -> ibapi::market_data::historical::Duration {
+    let max_days: u64 = if length == Timeframe::MINUTE_1 {
+        5
+    } else if length == Timeframe::MINUTE_5 {
+        14
+    } else if length == Timeframe::MINUTE_15 {
+        30
+    } else if length == Timeframe::MINUTE_30 {
+        60
+    } else {
+        180
+    };
+    let raw = duration(length, count, feed);
+    let text = raw.to_string();
+    let (n, unit) = text.split_once(' ').unwrap_or_default();
+    let n: u64 = n.parse().unwrap_or(max_days);
+    let days = match unit {
+        "Y" => n.saturating_mul(365),
+        "D" => n,
+        _ => return raw,
+    };
+    (days.min(max_days) as i32).days()
+}
+
+fn is_option_competing_or_timeout(error: &Error) -> bool {
+    match error {
+        Error::TimedOut => true,
+        Error::Refused { code: 10197, .. } => true,
+        Error::Refused { code: 162, message } => {
+            message.to_ascii_lowercase().contains("competing")
+        }
+        _ => false,
+    }
+}
+
+fn is_option_no_data(error: &Error) -> bool {
+    local_charts_market::ibkr_error(error.clone()).kind
+        == local_charts_market::error::ErrorKind::NoData
+}
+
 fn newest(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
@@ -789,9 +843,17 @@ fn newest(
         return ask(gateway, request, size, contract, live_key, None, &sent_ms);
     };
     live.touch();
-    if !gateway
-        .patience
-        .lost(request.ticker, *lock(&live.word), request.feed)
+    let word = *lock(&live.word);
+    let now = (gateway.patience.now_ms)();
+    let last_session_ms = word.tried_ms.unwrap_or(word.current_ms);
+    let needs_upgrade = live.snapshot_only
+        && is_trading_now(request.ticker, request.feed, now)
+        && (!is_trading_now(request.ticker, request.feed, last_session_ms)
+            || word.tried.elapsed() >= gateway.patience.quiet);
+    if !needs_upgrade
+        && !gateway
+            .patience
+            .lost(request.ticker, word, request.feed)
     {
         gateway.meter.reused();
         return Ok(live.newest(request.count));
@@ -819,6 +881,123 @@ fn newest(
     }
 }
 
+/// Fetches a plain historical snapshot (`keepUpToDate = false`) for an option contract
+/// (after hours, or as a clean fallback when `keepUpToDate = true` stalls or hits competing
+/// session 10197), falling back to `MidPoint` on `NoData` and shorter duration on `TimedOut`.
+fn ask_option_snapshot(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+    size: BarSize,
+    contract: &Contract,
+    live_key: LiveKey,
+    silent: Option<&Live>,
+    sent_ms: &std::cell::Cell<Option<i64>>,
+) -> Result<Vec<Bar>, Error> {
+    let _slot = turn(gateway, request, Kind::History, &work_queue::urgency)?;
+    let wanted = request.count.max(1);
+    let opened = Instant::now();
+    let now_ms = gateway.patience.now_ms;
+    let primary_dur = option_duration_for(request.length, reach(request.ticker, wanted), request.feed);
+    let short_dur = if request.length == Timeframe::MINUTE_1 {
+        2.days()
+    } else {
+        7.days()
+    };
+    let hours = trading_hours_for(request.ticker, request.feed);
+
+    let fetch_once = |what: WhatToShow,
+                      dur: ibapi::market_data::historical::Duration|
+     -> Result<(Vec<Bar>, Arc<ibapi::client::blocking::Client>, super::Stamp), Error> {
+        let ((page, owner, owner_stamp), _guard) = gateway.dispatch(Kind::History, |client| {
+            let owner_stamp = super::Stamp::read(client);
+            sent_ms.set(Some(now_ms()));
+            client
+                .historical_data(contract, size)
+                .duration(dur)
+                .what_to_show(what)
+                .trading_hours(hours)
+                .subscribe()
+                .map(|stream| (stream, client.clone(), owner_stamp))
+        })?;
+        let bars = whole_page(gateway, request, &page)?;
+        Ok((bars, owner, owner_stamp))
+    };
+
+    let (first, owner, owner_stamp) = match fetch_once(WhatToShow::Trades, primary_dur) {
+        Ok(res) if !res.0.is_empty() => res,
+        Ok(_) => match fetch_once(WhatToShow::MidPoint, primary_dur) {
+            Ok(res) => res,
+            Err(err) => return Err(err),
+        },
+        Err(ref err) if is_option_no_data(err) => fetch_once(WhatToShow::MidPoint, primary_dur)?,
+        Err(Error::TimedOut) => match fetch_once(WhatToShow::Trades, short_dur) {
+            Ok(res) => res,
+            Err(ref err) if is_option_no_data(err) => {
+                fetch_once(WhatToShow::MidPoint, short_dur)?
+            }
+            Err(err) => return Err(err),
+        },
+        Err(err) => return Err(err),
+    };
+
+    let (held, before) = silent
+        .filter(|silent| silent.held > wanted)
+        .and_then(|silent| Some((silent.held, silent.before(&first)?)))
+        .unwrap_or((wanted, Vec::new()));
+    let answered = Instant::now();
+    let live = Arc::new(Live {
+        opened,
+        owner_stamp,
+        bars: std::sync::Mutex::new(BTreeMap::new()),
+        held,
+        feed: request.feed,
+        is_us_equity: true,
+        snapshot_only: true,
+        touched: std::sync::Mutex::new(answered),
+        word: std::sync::Mutex::new(Word {
+            current_ms: sent_ms.get().unwrap_or_else(now_ms),
+            from_update: false,
+            heard: answered,
+            tried: answered,
+            tried_ms: None,
+            failed: 0,
+        }),
+        now_ms,
+        stopped: AtomicBool::new(false),
+        cancel: std::sync::Mutex::new(None),
+    });
+    for b in before.into_iter().chain(first) {
+        live.insert(&mut lock(&live.bars), b);
+    }
+    let answer = live.newest(request.count);
+    {
+        let link = lock(&gateway.link);
+        if matches!(link.as_ref(), Some(super::Link::Up { client, wanted, .. })
+            if Arc::ptr_eq(&owner, client) && *wanted == gateway.wanted() && client.is_connected())
+        {
+            let mut kept = lock(&gateway.live);
+            if let Some(old) = kept.remove(&live_key) {
+                old.stop();
+            }
+            let cap = kept_limit(super::config::current().reserved_lines());
+            while kept.len() >= cap {
+                let Some(oldest) = kept
+                    .iter()
+                    .min_by_key(|(_, held)| *lock(&held.touched))
+                    .map(|(key, _)| key.clone())
+                else {
+                    break;
+                };
+                if let Some(held) = kept.remove(&oldest) {
+                    held.stop();
+                }
+            }
+            kept.insert(live_key, live);
+        }
+    }
+    Ok(answer)
+}
+
 /// Sends a new kept request and answers with its first bars. The request it replaces, if any,
 /// stays until this one has answered, and leaves it the older bars, `silent` being the one that
 /// says nothing: a refresh asks for the last few, and the charts of the stream need them all.
@@ -832,31 +1011,52 @@ fn ask(
     silent: Option<&Live>,
     sent_ms: &std::cell::Cell<Option<i64>>,
 ) -> Result<Vec<Bar>, Error> {
+    let is_option = option::parse(request.ticker).is_some();
+    if is_option && !is_trading_now(request.ticker, request.feed, (gateway.patience.now_ms)()) {
+        return ask_option_snapshot(gateway, request, size, contract, live_key, silent, sent_ms);
+    }
+
     let slot = turn(gateway, request, Kind::Live, &work_queue::urgency)?;
     let wanted = request.count.max(1);
     let opened = Instant::now();
     let now_ms = gateway.patience.now_ms;
+    let dur = if is_option {
+        option_duration_for(request.length, reach(request.ticker, wanted), request.feed)
+    } else {
+        duration_for(
+            request.ticker,
+            request.length,
+            reach(request.ticker, wanted),
+            request.feed,
+        )
+    };
     let ((subscription, owner, owner_stamp), request_guard) =
         gateway.dispatch(Kind::Live, |client| {
             let owner_stamp = super::Stamp::read(client);
             sent_ms.set(Some(now_ms()));
             client
                 .historical_data(contract, size)
-                .duration(duration_for(
-                    request.ticker,
-                    request.length,
-                    reach(request.ticker, wanted),
-                    request.feed,
-                ))
+                .duration(dur)
                 .what_to_show(what_to_show(request.ticker))
                 .trading_hours(trading_hours_for(request.ticker, request.feed))
                 .subscribe_with_updates()
                 .map(|stream| (stream, client.clone(), owner_stamp))
         })?;
-    let first: Vec<Bar> = first_bars(gateway, request, &subscription)?
-        .iter()
-        .filter_map(bar)
-        .collect();
+    let raw_first = match first_bars(gateway, request, &subscription) {
+        Ok(bars) => bars,
+        Err(err)
+            if is_option
+                && (is_option_competing_or_timeout(&err) || is_option_no_data(&err)) =>
+        {
+            subscription.cancel();
+            drop((subscription, request_guard, slot));
+            return ask_option_snapshot(
+                gateway, request, size, contract, live_key, silent, sent_ms,
+            );
+        }
+        Err(err) => return Err(err),
+    };
+    let first: Vec<Bar> = raw_first.iter().filter_map(bar).collect();
     let (held, before) = silent
         .filter(|silent| silent.held > wanted)
         .and_then(|silent| Some((silent.held, silent.before(&first)?)))
@@ -870,12 +1070,14 @@ fn ask(
         feed: request.feed,
         is_us_equity: local_charts_market_core::market::ibkr_listing::parse(request.ticker)
             .is_none(),
+        snapshot_only: false,
         touched: std::sync::Mutex::new(Instant::now()),
         word: std::sync::Mutex::new(Word {
             current_ms: sent_ms.get().unwrap_or_else(now_ms),
             from_update: false,
             heard: answered,
             tried: answered,
+            tried_ms: None,
             failed: 0,
         }),
         now_ms,

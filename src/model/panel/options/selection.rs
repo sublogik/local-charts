@@ -220,42 +220,62 @@ impl Selection {
     /// Matching row indices when `self.filter` targets a strike or contract.
     /// Returns `None` when no strike filter is active.
     pub fn filtered_indices(&self, chain: &Chain) -> Option<Vec<usize>> {
+        fn strike_starts_with(strike: f64, prefix: &str) -> bool {
+            use std::io::Write;
+            let mut buf = [0u8; 32];
+            let mut cursor = std::io::Cursor::new(&mut buf[..]);
+            if write!(cursor, "{strike:.2}").is_err() {
+                return false;
+            }
+            let len = cursor.position() as usize;
+            let fixed = std::str::from_utf8(&buf[..len]).unwrap_or("");
+            if fixed.starts_with(prefix) {
+                return true;
+            }
+            // Trim trailing fractional zeros & dot (same prefix space as `option::strike_text`).
+            let plain = fixed.trim_end_matches('0').trim_end_matches('.');
+            plain.starts_with(prefix)
+        }
+
+        if self.filter.trim().is_empty() {
+            return None;
+        }
         match parse_contract_query(&self.filter) {
             ContractFilter::None => None,
             ContractFilter::Occ(occ) => {
                 let target = occ.strike();
-                let mut indices: Vec<usize> = chain
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| (r.strike - target).abs() < 1e-4)
-                    .map(|(i, _)| i)
-                    .collect();
-                if indices.is_empty() && !chain.rows.is_empty() {
-                    let near = chain
-                        .rows
-                        .iter()
-                        .enumerate()
-                        .min_by(|(_, a), (_, b)| {
-                            (a.strike - target)
-                                .abs()
-                                .total_cmp(&(b.strike - target).abs())
-                        })
-                        .map(|(i, _)| i);
-                    if let Some(i) = near {
-                        indices.push(i);
+                let mut indices = Vec::with_capacity(2);
+                let pos = chain.rows.partition_point(|r| r.strike < target - 1e-4);
+                for (i, r) in chain.rows.iter().enumerate().skip(pos) {
+                    if r.strike > target + 1e-4 {
+                        break;
                     }
+                    indices.push(i);
+                }
+                if indices.is_empty() && !chain.rows.is_empty() {
+                    let near = if pos == 0 {
+                        0
+                    } else if pos >= chain.rows.len()
+                        || (target - chain.rows[pos - 1].strike).abs()
+                            <= (chain.rows[pos].strike - target).abs()
+                    {
+                        pos - 1
+                    } else {
+                        pos
+                    };
+                    indices.push(near);
                 }
                 Some(indices)
             }
             ContractFilter::StrikeRight { strike, .. } => {
-                let exact: Vec<usize> = chain
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| (r.strike - strike).abs() < 1e-4)
-                    .map(|(i, _)| i)
-                    .collect();
+                let mut exact = Vec::with_capacity(2);
+                let pos = chain.rows.partition_point(|r| r.strike < strike - 1e-4);
+                for (i, r) in chain.rows.iter().enumerate().skip(pos) {
+                    if r.strike > strike + 1e-4 {
+                        break;
+                    }
+                    exact.push(i);
+                }
                 if !exact.is_empty() {
                     return Some(exact);
                 }
@@ -265,7 +285,7 @@ impl Selection {
                         .rows
                         .iter()
                         .enumerate()
-                        .filter(|(_, r)| option::strike_text(r.strike).starts_with(&prefix))
+                        .filter(|(_, r)| strike_starts_with(r.strike, &prefix))
                         .map(|(i, _)| i)
                         .collect(),
                 )
@@ -275,11 +295,7 @@ impl Selection {
                     .rows
                     .iter()
                     .enumerate()
-                    .filter(|(_, r)| {
-                        let plain = option::strike_text(r.strike);
-                        let fixed = format!("{:.2}", r.strike);
-                        plain.starts_with(&prefix) || fixed.starts_with(&prefix)
-                    })
+                    .filter(|(_, r)| strike_starts_with(r.strike, &prefix))
                     .map(|(i, _)| i)
                     .collect(),
             ),

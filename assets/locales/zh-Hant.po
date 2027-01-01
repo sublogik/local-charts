@@ -37439,3 +37439,9 @@ msgstr "成交已暫停"
 
 msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr "{symbol} 的即時成交已暫停。恢復以重新連線。"
+
+msgid "Market closed · Last prices"
+msgstr "休市 · 最新成交價"
+
+msgid "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+msgstr "休市期間無法取得買價與賣價。IV、希臘字母與損益估算將使用最新成交價或收盤價。"

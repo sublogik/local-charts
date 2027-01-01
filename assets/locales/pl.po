@@ -40103,3 +40103,9 @@ msgstr "Taśma wstrzymana"
 
 msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr "Strumień transakcji na żywo dla {symbol} jest wstrzymany. Wznów, aby połączyć ponownie."
+
+msgid "Market closed · Last prices"
+msgstr "Rynek zamknięty · Ostatnie ceny"
+
+msgid "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+msgstr "Notowania bid i ask są niedostępne, gdy rynek jest zamknięty. Szacunki IV, współczynników greckich i wypłat korzystają z ostatniej ceny lub ceny zamknięcia."

@@ -321,6 +321,7 @@ fn chain_quote(
         symbol: listed.symbol.clone(),
         strike: listed.strike,
         last: price(snapshot, "/latestTrade/p"),
+        close: price(snapshot, "/dailyBar/c").or_else(|| price(snapshot, "/prevDailyBar/c")),
         bid: price(snapshot, "/latestQuote/bp"),
         ask: price(snapshot, "/latestQuote/ap"),
         volume: snapshot

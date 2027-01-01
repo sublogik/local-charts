@@ -2,6 +2,7 @@ use super::*;
 use crate::model::panel::options::tests::{NOW, sample};
 use crate::ui::render_tests::{Clicker, Screen};
 
+mod bench;
 mod combinations;
 mod gestures;
 mod interactions;

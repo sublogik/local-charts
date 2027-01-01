@@ -230,10 +230,13 @@ impl Snapshot {
             .find(|c| c.expiry == *expiry && expiry.series.underlying == self.underlying)
     }
 
+    #[inline]
     pub fn quote(&self, contract: &Contract) -> Option<&Quote> {
-        self.quotes
-            .get(&contract.id)
-            .filter(|q| q.contract.as_ref() == contract && q.generation == self.generation)
+        self.quotes.get(&contract.id).filter(|q| {
+            q.generation == self.generation
+                && (std::ptr::eq(q.contract.as_ref(), contract)
+                    || q.contract.as_ref() == contract)
+        })
     }
 }
 

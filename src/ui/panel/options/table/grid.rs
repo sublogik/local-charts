@@ -20,11 +20,21 @@ pub(in crate::ui::panel::options) fn shown_columns(
     let chosen: &[_] = if !sel.columns.is_empty() {
         &sel.columns
     } else if width < 420. {
-        &[Bid, Ask, Delta, Iv]
+        &[Last, Bid, Ask, Delta, Iv]
     } else if width < 860. {
-        &[Bid, Ask, Delta, Volume]
+        &[Bid, Ask, Last, Delta, Volume]
     } else {
-        &[Bid, Ask, Delta, Gamma, TimeValue, Iv, Volume, OpenInterest]
+        &[
+            Bid,
+            Ask,
+            Last,
+            Delta,
+            Gamma,
+            TimeValue,
+            Iv,
+            Volume,
+            OpenInterest,
+        ]
     };
     // Allow for the scrollbar and the age of each side. Never squeeze a
     // third price-sized figure into space for two when sharing lines.
@@ -43,6 +53,58 @@ pub(in crate::ui::panel::options) fn shown_columns(
         }
     }
     chosen
+}
+
+#[derive(Default)]
+pub(super) struct HeaderCache {
+    static_key: Option<(u64, u32, u32, Sides, bool, Vec<Column>)>,
+    calls: Option<Arc<egui::Galley>>,
+    puts: Option<Arc<egui::Galley>>,
+    strike: Option<Arc<egui::Galley>>,
+    col_galleys: Vec<Arc<egui::Galley>>,
+    atm_iv_entries: std::collections::HashMap<(u32, u32, u64, Option<u64>), Arc<egui::Galley>>,
+}
+
+#[inline]
+fn paint_galley_aligned(ui: &Ui, rect: Rect, galley: Arc<egui::Galley>, align: Align, color: Color32) {
+    if rect.width() <= 0. {
+        return;
+    }
+    let x = rect.left() + (rect.width() - galley.size().x) * align.to_factor();
+    ui.painter()
+        .galley(pos2(x, rect.center().y - galley.size().y * 0.5), galley, color);
+}
+
+fn fit_galley(ui: &Ui, value: &str, max_width: f32, font_size: f32) -> Arc<egui::Galley> {
+    let mut text = kit::galley(
+        ui,
+        value,
+        font_size,
+        kit::REGULAR,
+        Color32::PLACEHOLDER,
+        max_width,
+    );
+    if text.elided {
+        let natural = kit::galley(
+            ui,
+            value,
+            font_size,
+            kit::REGULAR,
+            Color32::PLACEHOLDER,
+            f32::INFINITY,
+        );
+        if natural.size().x < max_width * 1.25 {
+            text = kit::galley_fitted(
+                ui,
+                value,
+                font_size,
+                kit::REGULAR,
+                Color32::PLACEHOLDER,
+                max_width,
+            );
+        }
+    }
+    text
 }
 
 pub(super) struct Grid {
@@ -103,49 +165,163 @@ impl Grid {
         Self { strike, columns }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn header(
         &self,
         ui: &mut Ui,
         area: Rect,
         wings: Option<Rect>,
-        atm_iv_label: Option<&str>,
+        sides: Sides,
+        shown: &[Column],
+        timed: bool,
+        atm_iv: Option<f64>,
+        em_dollars: Option<f64>,
+        cache: &mut HeaderCache,
     ) {
+        let i18n_rev = crate::i18n::revision();
+        let ppp = ui.ctx().pixels_per_point().to_bits();
+        let static_key = (
+            i18n_rev,
+            ppp,
+            area.width().to_bits(),
+            sides,
+            timed,
+            shown.to_vec(),
+        );
+        let title = tr_c!("option chain column", "Strike");
+        if cache.static_key.as_ref() != Some(&static_key) {
+            cache.calls = Some(fit_galley(
+                ui,
+                words::side(Right::Call),
+                f32::INFINITY,
+                size::SUBHEADLINE,
+            ));
+            cache.puts = Some(fit_galley(
+                ui,
+                words::side(Right::Put),
+                f32::INFINITY,
+                size::SUBHEADLINE,
+            ));
+            let strike_natural = kit::galley(
+                ui,
+                title,
+                size::SUBHEADLINE,
+                kit::REGULAR,
+                Color32::PLACEHOLDER,
+                f32::INFINITY,
+            );
+            let strike_text = if strike_natural.size().x > self.strike.width() + 4. {
+                "K"
+            } else {
+                title
+            };
+            cache.strike = Some(fit_galley(
+                ui,
+                strike_text,
+                self.strike.width(),
+                size::SUBHEADLINE,
+            ));
+            cache.col_galleys.clear();
+            cache.col_galleys.reserve(self.columns.len());
+            for &(_, col, rect) in &self.columns {
+                let text = words::column(col);
+                let compact = match col {
+                    Column::OpenInterest => "OI",
+                    Column::Volume => tr!("Vol"),
+                    Column::TimeValue => "TV",
+                    Column::BreakEven => "B/E",
+                    Column::Change => "Δ%",
+                    Column::Delta => "Δ",
+                    Column::Theta => "Θ",
+                    Column::Gamma => "Γ",
+                    Column::Vega => "ν",
+                    Column::Mid => tr_c!("option chain column", "Mid"),
+                    Column::Spread => "Spr",
+                    Column::VolOi => "V/OI",
+                    Column::Intrinsic => "Intr",
+                    Column::Pop => "PoP",
+                    _ => text,
+                };
+                let natural = kit::galley(
+                    ui,
+                    text,
+                    size::SUBHEADLINE,
+                    kit::REGULAR,
+                    Color32::PLACEHOLDER,
+                    f32::INFINITY,
+                );
+                let avail = (rect.width() - 8.).max(0.);
+                let g = if natural.size().x > rect.width() - 6. {
+                    fit_galley(ui, compact, avail, size::SUBHEADLINE)
+                } else {
+                    natural
+                };
+                cache.col_galleys.push(g);
+            }
+            cache.static_key = Some(static_key);
+        }
+
+        let center_w_cap = self.strike.width().max(118.);
+        let atm_iv_galley = atm_iv.map(|iv| {
+            let iv_key = (
+                ppp,
+                center_w_cap.to_bits(),
+                iv.to_bits(),
+                em_dollars.map(f64::to_bits),
+            );
+            if let Some(g) = cache.atm_iv_entries.get(&iv_key) {
+                return g.clone();
+            }
+            if cache.atm_iv_entries.len() >= 16 {
+                cache.atm_iv_entries.clear();
+            }
+            let s = if let Some(em) = em_dollars {
+                format!("IV {:.1}% (±${:.2})", iv * 100., em)
+            } else {
+                format!("IV {:.1}%", iv * 100.)
+            };
+            let g = fit_galley(ui, &s, center_w_cap, size::CAPTION);
+            cache.atm_iv_entries.insert(iv_key, g.clone());
+            g
+        });
+
         if let Some(bar) = wings {
             let (left, right) = bar.split_left_right_at_x(self.strike.center().x);
-            let center_w = if atm_iv_label.is_some() {
-                self.strike.width().max(118.)
+            let center_w = if atm_iv_galley.is_some() {
+                center_w_cap
             } else {
                 0.
             };
             let call_rect = Rect::from_min_max(
                 left.min,
-                pos2((self.strike.center().x - center_w * 0.5).max(left.left()), left.bottom()),
+                pos2(
+                    (self.strike.center().x - center_w * 0.5).max(left.left()),
+                    left.bottom(),
+                ),
             );
             let put_rect = Rect::from_min_max(
-                pos2((self.strike.center().x + center_w * 0.5).min(right.right()), right.top()),
+                pos2(
+                    (self.strike.center().x + center_w * 0.5).min(right.right()),
+                    right.top(),
+                ),
                 right.max,
             );
-            for (rect, side) in [(call_rect, Right::Call), (put_rect, Right::Put)] {
-                label(
-                    ui,
-                    rect,
-                    words::side(side),
-                    Align::Center,
-                    size::SUBHEADLINE,
-                    theme::text_primary(),
-                );
+            if let Some(g) = &cache.calls {
+                paint_galley_aligned(ui, call_rect, g.clone(), Align::Center, theme::text_primary());
             }
-            if let Some(iv_text) = atm_iv_label {
+            if let Some(g) = &cache.puts {
+                paint_galley_aligned(ui, put_rect, g.clone(), Align::Center, theme::text_primary());
+            }
+            if let Some(g) = atm_iv_galley {
                 let center_rect = Rect::from_center_size(
                     pos2(self.strike.center().x, bar.center().y),
                     vec2(center_w, bar.height()),
                 );
-                label(
+                paint_galley_aligned(
                     ui,
                     center_rect,
-                    iv_text,
+                    g,
                     Align::Center,
-                    size::CAPTION,
                     theme::text_secondary(),
                 );
             }
@@ -153,99 +329,55 @@ impl Grid {
         ui.painter().rect_filled(area, 0., theme::ink(7));
         ui.painter()
             .hline(area.x_range(), area.bottom(), (1., theme::border()));
-        let title = tr_c!("option chain column", "Strike");
-        let compact = kit::galley(
-            ui,
-            title,
-            size::SUBHEADLINE,
-            kit::REGULAR,
-            theme::text_primary(),
-            f32::INFINITY,
-        )
-        .size()
-        .x > self.strike.width() + 4.;
         ui.interact(
             self.strike,
             ui.scope_id().with("strike-header"),
             Sense::hover(),
         )
         .on_hover_text(title);
-        label(
-            ui,
-            self.strike,
-            if compact { "K" } else { title },
-            Align::Center,
-            size::SUBHEADLINE,
-            theme::text_primary(),
-        );
-        for &(right, col, rect) in &self.columns {
-            let text = words::column(col);
-            let compact = match col {
-                Column::OpenInterest => "OI",
-                Column::Volume => tr!("Vol"),
-                Column::TimeValue => "TV",
-                Column::BreakEven => "B/E",
-                Column::Change => "Δ%",
-                Column::Delta => "Δ",
-                Column::Theta => "Θ",
-                Column::Gamma => "Γ",
-                Column::Vega => "ν",
-                Column::Mid => tr_c!("option chain column", "Mid"),
-                Column::Spread => "Spr",
-                Column::VolOi => "V/OI",
-                Column::Intrinsic => "Intr",
-                Column::Pop => "PoP",
-                _ => text,
-            };
-            let natural = kit::galley(
-                ui,
-                text,
-                size::SUBHEADLINE,
-                kit::REGULAR,
-                theme::text_secondary(),
-                f32::INFINITY,
-            );
-            let name = if natural.size().x > rect.width() - 6. {
-                compact
-            } else {
-                text
-            };
-            label(
+        if let Some(g) = &cache.strike {
+            paint_galley_aligned(ui, self.strike, g.clone(), Align::Center, theme::text_primary());
+        }
+        for (&(right, col, rect), g) in self.columns.iter().zip(&cache.col_galleys) {
+            paint_galley_aligned(
                 ui,
                 rect.shrink2(vec2(4., 0.)),
-                name,
+                g.clone(),
                 Align::Max,
-                size::SUBHEADLINE,
                 theme::text_secondary(),
             );
             let id = kit::child_button_id(ui.scope_id(), ("head", right == Right::Call, col));
-            ui.interact(rect, id, Sense::hover()).on_hover_ui(|ui| {
-                ui.label(format!("{} · {}", words::side(right), text));
-                match col {
-                    Column::BreakEven | Column::TimeValue => {
-                        ui.label(tr!("Based on the midpoint of the bid and ask"));
+            let resp = ui.interact(rect, id, Sense::hover());
+            if resp.hovered() {
+                let text = words::column(col);
+                resp.on_hover_ui(|ui| {
+                    ui.label(format!("{} · {}", words::side(right), text));
+                    match col {
+                        Column::BreakEven | Column::TimeValue => {
+                            ui.label(tr!("Based on the midpoint of the bid and ask"));
+                        }
+                        Column::Theta => {
+                            ui.label(tr!("Per calendar day"));
+                        }
+                        Column::Vega => {
+                            ui.label(tr!("Per percentage point of volatility"));
+                        }
+                        Column::Spread => {
+                            ui.label(tr!("Ask minus bid"));
+                        }
+                        Column::VolOi => {
+                            ui.label(tr!("Volume divided by open interest"));
+                        }
+                        Column::Intrinsic => {
+                            ui.label(tr!("In-the-money intrinsic value"));
+                        }
+                        Column::Pop => {
+                            ui.label(tr!("Estimated OTM probability (1 − |Delta|)"));
+                        }
+                        _ => {}
                     }
-                    Column::Theta => {
-                        ui.label(tr!("Per calendar day"));
-                    }
-                    Column::Vega => {
-                        ui.label(tr!("Per percentage point of volatility"));
-                    }
-                    Column::Spread => {
-                        ui.label(tr!("Ask minus bid"));
-                    }
-                    Column::VolOi => {
-                        ui.label(tr!("Volume divided by open interest"));
-                    }
-                    Column::Intrinsic => {
-                        ui.label(tr!("In-the-money intrinsic value"));
-                    }
-                    Column::Pop => {
-                        ui.label(tr!("Estimated OTM probability (1 − |Delta|)"));
-                    }
-                    _ => {}
-                }
-            });
+                });
+            }
         }
     }
 }

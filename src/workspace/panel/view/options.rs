@@ -138,6 +138,20 @@ impl OptionChainPanel {
         }
     }
 
+    fn saved_matches(&self) -> bool {
+        let expected_underlying = self
+            .host
+            .is_manual_override()
+            .then_some(self.host.underlying());
+        self.saved.source == Some(self.host.source())
+            && self.saved.underlying.as_deref() == expected_underlying
+            && self.saved.sides == self.view.selection.sides
+            && self.saved.strikes == self.view.selection.strikes
+            && self.saved.columns.as_slice() == self.view.columns()
+            && self.saved.builder == self.view.selection.builder
+            && self.saved.paused == self.view.is_paused()
+    }
+
     fn current_saved(&self) -> SavedOptions {
         SavedOptions {
             source: Some(self.host.source()),
@@ -246,8 +260,8 @@ impl PanelView for OptionChainPanel {
             }
         }
 
-        let next_saved = self.current_saved();
-        if next_saved != self.saved {
+        if !self.saved_matches() {
+            let next_saved = self.current_saved();
             self.saved = next_saved.clone();
             if let Ok(value) = serde_json::to_value(&next_saved) {
                 actions.push(PanelAction::Keep {

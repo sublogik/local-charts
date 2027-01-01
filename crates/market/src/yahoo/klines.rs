@@ -219,8 +219,26 @@ impl CandleSource for Yahoo {
             Span::Latest(_) => {
                 let since =
                     lookback_start_ms(base, plan.grid(), requested as i64, now).max(earliest);
-                let fetched =
+                let mut fetched =
                     self.fetch_bars(symbol.as_str(), plan, since..now, i64::MAX, requested, now)?;
+                // A thin or after-hours option contract may not have traded inside the short
+                // default lookback window (e.g. 7 days for intraday). Widen once to Yahoo's
+                // reach before concluding there is no data to chart.
+                if fetched.bars.is_empty()
+                    && local_charts_market_core::market::option::parse(symbol.as_str()).is_some()
+                {
+                    let wide_since = earliest.max(now - 180 * DAY_MS);
+                    if wide_since < since {
+                        fetched = self.fetch_bars(
+                            symbol.as_str(),
+                            plan,
+                            wide_since..now,
+                            i64::MAX,
+                            requested,
+                            now,
+                        )?;
+                    }
+                }
                 // A market with no bar in the newest window has nothing to chart.
                 if fetched.bars.is_empty() {
                     return Err(ProviderError::new(DataSource::Yahoo, ErrorKind::NoData));
@@ -2885,5 +2903,27 @@ mod tests {
             7,
         ));
         assert_eq!(rig.http.urls().len(), 1);
+    }
+
+    #[test]
+    fn thin_option_contract_widens_lookback_when_short_window_is_empty() {
+        let rig = Rig::new();
+        let occ = "AAPL270104C00332500";
+        let bar_ts = HOURS_12[0];
+        let hit = priced(&[(bar_ts, [4.10, 4.40, 4.00, 4.25], 18)]);
+        // First request (short 7-day lookback) returns empty; widened lookback returns the bar.
+        rig.http
+            .on(&format!("/v8/finance/chart/{occ}?"), &shares(&[]))
+            .on(&format!("/v8/finance/chart/{occ}?"), &hit);
+        let bars = venue(&rig)
+            .fetch_candles(&CandleRequest::latest(
+                &symbol(occ),
+                Timeframe::DAY_1,
+                3,
+            ))
+            .expect("widened option bars");
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].close, 4.25);
+        assert_eq!(rig.http.urls().len(), 2, "{:?}", rig.http.urls());
     }
 }

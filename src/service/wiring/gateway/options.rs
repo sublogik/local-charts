@@ -1,23 +1,31 @@
 //! The options of a share: the dates, the contracts of one, and their marks.
 
-use super::bars::contract;
+use super::bars::{contract, is_trading_now};
 use super::{TwsGateway, wire_error};
 use ibapi::contracts::tick_types::TickType;
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::realtime::{GenericTick, TickTypes};
 use ibapi::subscriptions::SubscriptionItem;
-use local_charts_market::ports::gateway::{Error, OptionMark};
+use local_charts_market::ports::gateway::{BarFeed, Error, OptionMark};
 use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 use local_charts_market_core::market::option::{self, Right};
 use std::time::{Duration, Instant};
 
-/// How long the marks of a chain may take to arrive.
-const MARKS_WITHIN: Duration = Duration::from_secs(4);
+/// How long the marks of an open-market batch may take to arrive.
+const MARKS_WITHIN: Duration = Duration::from_secs(3);
+/// Shorter ceiling when US options regular trading hours are closed: IBKR sends Close /
+/// Last snapshots rapidly and illiquid far-OTM strikes have no live book to wait for.
+const MARKS_WITHIN_CLOSED: Duration = Duration::from_millis(1_500);
 /// Once bid and ask have arrived for every active contract, wait briefly for trailing
 /// last/volume/open-interest ticks instead of burning the full timeout on illiquid OTM strikes.
-const QUOTED_GRACE: Duration = Duration::from_millis(800);
+const QUOTED_GRACE: Duration = Duration::from_millis(400);
+/// Once Last or Close has arrived after hours, settle swiftly after trailing OI/volume ticks.
+const CLOSED_GRACE: Duration = Duration::from_millis(250);
+/// If a batch has received at least one tick and then goes completely quiet for this long
+/// after market close, settle early instead of waiting out dead OTM strikes.
+const QUIET_BATCH_GRACE: Duration = Duration::from_millis(500);
 /// How often the streams are read while they arrive.
-const READ_EVERY: Duration = Duration::from_millis(100);
+const READ_EVERY: Duration = Duration::from_millis(25);
 /// The program's sizes of a standard contract.
 const STANDARD_MULTIPLIER: &str = "100";
 
@@ -79,10 +87,11 @@ pub(super) fn contracts(
     Ok(symbols)
 }
 
-/// Bound this application's peak usage even for multiple simultaneous chains.
-/// Probe just one valid contract first. An explicit permission or capacity
+/// Maximum concurrent quote streams per batch; bounded by `line_limit(reserved)` so
+/// 40-contract chains finish in 2 batches instead of 5 while never exceeding the IBKR line cap.
+/// Probe just one valid contract first: an explicit permission or capacity
 /// refusal stops the batch without opening the other quote streams.
-const QUOTE_BATCH: usize = 8;
+const MAX_QUOTE_BATCH: usize = 20;
 
 pub(super) fn marks(gateway: &TwsGateway, symbols: &[&str]) -> Result<Vec<OptionMark>, Error> {
     if symbols.is_empty() {
@@ -98,13 +107,17 @@ pub(super) fn marks(gateway: &TwsGateway, symbols: &[&str]) -> Result<Vec<Option
             seen.insert(symbol).then_some((symbol, right))
         })
         .collect::<Vec<_>>();
+    let closed_market = !is_trading_now("AAPL", BarFeed::Regular, (gateway.patience.now_ms)());
+    let batch_size = super::pacing::line_limit(gateway.wanted().reserved_lines())
+        .min(MAX_QUOTE_BATCH)
+        .max(1);
     let (probe, rest) = contracts.split_at(contracts.len().min(1));
     let mut output = Vec::with_capacity(contracts.len());
     for (index, batch) in std::iter::once(probe)
-        .chain(rest.chunks(QUOTE_BATCH))
+        .chain(rest.chunks(batch_size))
         .enumerate()
     {
-        if let Some(error) = read_batch(gateway, batch, &mut output)? {
+        if let Some(error) = read_batch(gateway, batch, closed_market, &mut output)? {
             if index == 0 {
                 return Err(error);
             }
@@ -117,6 +130,7 @@ pub(super) fn marks(gateway: &TwsGateway, symbols: &[&str]) -> Result<Vec<Option
 fn read_batch(
     gateway: &TwsGateway,
     batch: &[(&str, Right)],
+    closed_market: bool,
     output: &mut Vec<OptionMark>,
 ) -> Result<Option<Error>, Error> {
     let mut streams = Vec::with_capacity(batch.len());
@@ -134,21 +148,41 @@ fn read_batch(
         streams.push((subscription, request, right, mark, None::<Instant>, false));
     }
     let asked = Instant::now();
+    let max_wait = if closed_market {
+        MARKS_WITHIN_CLOSED
+    } else {
+        MARKS_WITHIN
+    };
+    let mut last_batch_tick: Option<Instant> = None;
     let mut refused: Option<Error> = None;
     while refused.is_none()
-        && asked.elapsed() < MARKS_WITHIN
+        && asked.elapsed() < max_wait
+        && !(closed_market
+            && last_batch_tick.is_some_and(|at| at.elapsed() >= QUIET_BATCH_GRACE))
         && streams
             .iter()
-            .any(|(.., mark, quoted_at, done)| !batch_settled(*done, mark, *quoted_at))
+            .any(|(.., mark, settled_at, done)| !batch_settled(*done, mark, *settled_at, closed_market))
     {
         std::thread::sleep(READ_EVERY);
-        for (subscription, _, right, mark, quoted_at, done) in &mut streams {
+        for (subscription, _, right, mark, settled_at, done) in &mut streams {
             while let Some(item) = subscription.try_next() {
                 match item {
+                    Ok(SubscriptionItem::Data(TickTypes::SnapshotEnd)) => {
+                        *done = true;
+                        break;
+                    }
                     Ok(SubscriptionItem::Data(tick)) => {
+                        last_batch_tick = Some(Instant::now());
                         take(mark, *right, tick);
-                        if mark.bid.is_some() && mark.ask.is_some() {
-                            quoted_at.get_or_insert_with(Instant::now);
+                        let has_prices = if closed_market {
+                            mark.last.is_some()
+                                || mark.close.is_some()
+                                || (mark.bid.is_some() && mark.ask.is_some())
+                        } else {
+                            mark.bid.is_some() && mark.ask.is_some()
+                        };
+                        if has_prices {
+                            settled_at.get_or_insert_with(Instant::now);
                         }
                     }
                     Ok(SubscriptionItem::Notice(notice)) if !notice.is_error() => {}
@@ -177,16 +211,32 @@ fn read_batch(
     Ok(refused)
 }
 
-fn batch_settled(done: bool, mark: &OptionMark, quoted_at: Option<Instant>) -> bool {
-    done || whole(mark) || quoted_at.is_some_and(|at| at.elapsed() >= QUOTED_GRACE)
+fn batch_settled(
+    done: bool,
+    mark: &OptionMark,
+    settled_at: Option<Instant>,
+    closed_market: bool,
+) -> bool {
+    let grace = if closed_market {
+        CLOSED_GRACE
+    } else {
+        QUOTED_GRACE
+    };
+    done || whole(mark, closed_market) || settled_at.is_some_and(|at| at.elapsed() >= grace)
 }
 
-fn whole(mark: &OptionMark) -> bool {
-    mark.bid.is_some()
-        && mark.ask.is_some()
-        && mark.last.is_some()
-        && mark.volume.is_some()
-        && mark.open_interest.is_some()
+fn whole(mark: &OptionMark, closed_market: bool) -> bool {
+    if closed_market {
+        (mark.last.is_some() || mark.close.is_some())
+            && mark.volume.is_some()
+            && mark.open_interest.is_some()
+    } else {
+        mark.bid.is_some()
+            && mark.ask.is_some()
+            && mark.last.is_some()
+            && mark.volume.is_some()
+            && mark.open_interest.is_some()
+    }
 }
 
 fn take(mark: &mut OptionMark, right: Right, tick: TickTypes) {
@@ -196,6 +246,7 @@ fn take(mark: &mut OptionMark, right: Right, tick: TickTypes) {
                 TickType::Bid | TickType::DelayedBid => mark.bid = Some(price),
                 TickType::Ask | TickType::DelayedAsk => mark.ask = Some(price),
                 TickType::Last | TickType::DelayedLast => mark.last = Some(price),
+                TickType::Close | TickType::DelayedClose => mark.close = Some(price),
                 _ => {}
             }
         }
@@ -258,18 +309,55 @@ mod tests {
     }
 
     #[test]
+    fn close_and_delayed_close_ticks_populate_option_mark_close() {
+        let mut mark = OptionMark::default();
+        take(
+            &mut mark,
+            Right::Call,
+            TickTypes::Price(TickPrice {
+                tick_type: TickType::Close,
+                price: 3.45,
+                ..TickPrice::default()
+            }),
+        );
+        assert_eq!(mark.close, Some(3.45));
+        take(
+            &mut mark,
+            Right::Put,
+            TickTypes::Price(TickPrice {
+                tick_type: TickType::DelayedClose,
+                price: 2.15,
+                ..TickPrice::default()
+            }),
+        );
+        assert_eq!(mark.close, Some(2.15));
+    }
+
+    #[test]
     fn batch_settles_after_bid_ask_grace_period() {
         let quoted = OptionMark {
             bid: Some(1.0),
             ask: Some(1.2),
             ..OptionMark::default()
         };
-        assert!(!batch_settled(false, &quoted, None));
-        assert!(!batch_settled(false, &quoted, Some(Instant::now())));
+        assert!(!batch_settled(false, &quoted, None, false));
+        assert!(!batch_settled(false, &quoted, Some(Instant::now()), false));
         assert!(batch_settled(
             false,
             &quoted,
-            Some(Instant::now() - QUOTED_GRACE)
+            Some(Instant::now() - QUOTED_GRACE),
+            false,
+        ));
+        let closed = OptionMark {
+            close: Some(2.5),
+            ..OptionMark::default()
+        };
+        assert!(!batch_settled(false, &closed, Some(Instant::now()), true));
+        assert!(batch_settled(
+            false,
+            &closed,
+            Some(Instant::now() - CLOSED_GRACE),
+            true,
         ));
     }
 }

@@ -66,6 +66,7 @@ fn rich_nvda_snapshot(paused: bool) -> Snapshot {
                 symbol: format!("{code}C{:08}", (strike * 1000.0).round() as u64),
                 strike,
                 last: Some(call_mid + 0.02),
+                close: None,
                 bid: Some((call_mid - spread * 0.5).max(0.05)),
                 ask: Some(call_mid + spread * 0.5),
                 volume: Some((call_oi / 3).max(40)),
@@ -77,6 +78,7 @@ fn rich_nvda_snapshot(paused: bool) -> Snapshot {
                 symbol: format!("{code}P{:08}", (strike * 1000.0).round() as u64),
                 strike,
                 last: Some(put_mid + 0.01),
+                close: None,
                 bid: Some((put_mid - spread * 0.5).max(0.05)),
                 ask: Some(put_mid + spread * 0.5),
                 volume: Some((put_oi / 3).max(35)),
@@ -320,6 +322,80 @@ fn analysis_chain_supports_strategy_builder_presets_pause_and_column_customizati
     assert_eq!(back.strikes, None);
 }
 
+fn closed_market_nvda_snapshot() -> Snapshot {
+    let mut snap = rich_nvda_snapshot(false);
+    for q in snap.quotes.values_mut() {
+        let ref_px = q
+            .mid()
+            .or(q.data[crate::model::panel::options::Column::Last])
+            .map(|f| f.value);
+        q.data[crate::model::panel::options::Column::Bid] = None;
+        q.data[crate::model::panel::options::Column::Ask] = None;
+        q.data[crate::model::panel::options::Column::Iv] = None;
+        q.data[crate::model::panel::options::Column::Delta] = None;
+        q.data[crate::model::panel::options::Column::Gamma] = None;
+        q.data[crate::model::panel::options::Column::Theta] = None;
+        q.data[crate::model::panel::options::Column::Vega] = None;
+        if let Some(px) = ref_px {
+            q.data[crate::model::panel::options::Column::Last] =
+                crate::model::panel::options::Figure::price(px, snap.now_ms);
+        }
+    }
+    snap
+}
+
+#[test]
+fn closed_market_ui_shows_last_column_status_badge_and_estimated_strategy() {
+    let snap = closed_market_nvda_snapshot();
+    let targets = vec![ChartTarget {
+        chart_id: 1,
+        label: "1 · NVDA (15m)".into(),
+    }];
+    let wctx = WorkspaceContext {
+        charts: &targets,
+        linked: true,
+        linked_symbol: Some("NVDA"),
+        manual_override: false,
+    };
+
+    // Wide, medium, and narrow widths all include `Last` in default columns; wide & spacious
+    // medium widths show the calm monochrome closed-market status badge.
+    for (w, h, expect_badge) in [
+        (1240., 680., "Market closed · Last prices"),
+        (840., 520., "Market closed"),
+        (720., 520., "Last"),
+        (360., 260., "Last"),
+    ] {
+        let mut page = OptionChain::default();
+        page.selection.sync(&snap);
+        if w >= 1000. {
+            page.set_builder(true);
+            page.selection.basket =
+                Basket::preset(Strategy::IronCondor, &snap.chains[0], snap.spot.unwrap(), None)
+                    .unwrap();
+        }
+        let mut screen = Screen::new(vec2(w, h));
+        screen.run(vec![], |ui| {
+            page.show_workspace(ui, &snap, &wctx);
+        });
+        let out = screen.run(vec![], |ui| {
+            page.show_workspace(ui, &snap, &wctx);
+        });
+        let words = Screen::words(&out).join(" ");
+        assert!(words.contains("Last"), "width={w} missing Last column: {words}");
+        assert!(
+            words.contains(expect_badge),
+            "width={w} missing `{expect_badge}`: {words}"
+        );
+        if w >= 1000. {
+            assert!(
+                words.contains("Max profit") && words.contains("PoP"),
+                "closed-market Strategy Builder should compute payoff & PoP: {words}"
+            );
+        }
+    }
+}
+
 #[test]
 #[ignore = "writes option chain verification PNGs under DEGENVIEW_GALLERY_DIR"]
 fn option_chain_visual_gallery() {
@@ -495,5 +571,31 @@ fn option_chain_visual_gallery() {
         screen.run(vec![], |ui| paint_sidebar(ui, &mut page));
         let out = screen.run(vec![], |ui| paint_sidebar(ui, &mut page));
         screen.save("06-right-sidebar-light", out);
+    }
+
+    // 7 & 8: Closed Market (Bid = Ask = —, Last prices, estimated IV/Greeks/EM/Max Pain + Iron Condor) in Dark & Light.
+    for (name, mode) in [
+        ("07-closed-market-dark", theme::AppTheme::Dark),
+        ("08-closed-market-light", theme::AppTheme::Light),
+    ] {
+        let snap = closed_market_nvda_snapshot();
+        let mut page = OptionChain::default();
+        page.selection.sync(&snap);
+        page.set_strikes(Some(20));
+        page.set_builder(true);
+        page.selection.basket =
+            Basket::preset(Strategy::IronCondor, &snap.chains[0], snap.spot.unwrap(), None)
+                .unwrap();
+        let mut screen = Screen::new(vec2(1260., 700.));
+        theme::apply(&screen.ctx, mode);
+        screen.run(vec![], |ui| {
+            page.show_workspace(ui, &snap, &wctx);
+        });
+        let out = screen.run(vec![], |ui| {
+            ui.painter()
+                .rect_filled(ui.max_rect(), 0.0, theme::background());
+            page.show_workspace(ui, &snap, &wctx);
+        });
+        screen.save(name, out);
     }
 }

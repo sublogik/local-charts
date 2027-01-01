@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 
 /// Last, bid, ask, the close before, volume and what the account may see.
 pub(super) const PRICES: &str = "31,84,86,7741,7762,6509";
-/// Last, bid, ask, the volume in two forms, open interest and what the account may see.
-pub(super) const MARKS: &str = "31,84,86,7762,87,7638,6509";
+/// Last, bid, ask, prior close, the volume in two forms, open interest and what the account may see.
+pub(super) const MARKS: &str = "31,84,86,7741,7762,87,7638,6509";
 
 /// The most contracts in one question.
 pub(super) const BATCH: usize = 50;

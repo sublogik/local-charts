@@ -37607,3 +37607,9 @@ msgstr "Tape pausiert"
 
 msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr "Der Live-Trade-Stream für {symbol} ist pausiert. Zum erneuten Verbinden fortsetzen."
+
+msgid "Market closed · Last prices"
+msgstr "Markt geschlossen · Letzte Kurse"
+
+msgid "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+msgstr "Geld- und Briefkurse sind bei geschlossenem Markt nicht verfügbar. IV, Griechen und Auszahlungsschätzungen verwenden den letzten Kurs oder Schlusskurs."

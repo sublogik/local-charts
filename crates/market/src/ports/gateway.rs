@@ -281,6 +281,7 @@ pub struct OptionMark {
     /// The contract as the app names it: `AAPL261218C00200000`.
     pub symbol: String,
     pub last: Option<f64>,
+    pub close: Option<f64>,
     pub bid: Option<f64>,
     pub ask: Option<f64>,
     /// Contracts traded in the day.

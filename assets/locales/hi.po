@@ -37627,3 +37627,9 @@ msgstr "टेप रुका हुआ है"
 
 msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr "{symbol} के लिए लाइव ट्रेड स्ट्रीमिंग रुकी हुई है। पुनः कनेक्ट करने के लिए फिर से शुरू करें।"
+
+msgid "Market closed · Last prices"
+msgstr "मार्केट बंद · अंतिम मूल्य"
+
+msgid "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+msgstr "बाज़ार बंद होने पर बिड और आस्क कोट उपलब्ध नहीं होते। IV, ग्रीक्स और पेऑफ़ अनुमान अंतिम या क्लोज़िंग मूल्य का उपयोग करते हैं।"

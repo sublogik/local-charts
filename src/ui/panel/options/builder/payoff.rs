@@ -4,7 +4,8 @@ use super::*;
 /// between them, since a deferred leg still has time value at the front date.
 pub(super) struct Plot {
     legs: Vec<math::PayoffLeg>,
-    t0_legs: Option<Vec<(math::Model, f64, i32)>>,
+    prepared_expiry: Option<math::PreparedPayoff>,
+    prepared_t0: Option<math::PreparedPayoff>,
     net: f64,
     multiplier: f64,
     spot: Figure,
@@ -13,29 +14,37 @@ pub(super) struct Plot {
     high: f64,
     top: f64,
     bottom: f64,
+    top_text: String,
+    bottom_text: String,
     points: Vec<(f64, f64)>,
     t0_points: Vec<(f64, f64)>,
     breakevens: Vec<f64>,
 }
 
 impl Plot {
-    pub(super) fn new(basket: &Basket, s: &Snapshot, net: f64) -> Option<Self> {
+    pub(super) fn new_with(
+        basket: &Basket,
+        s: &Snapshot,
+        net: f64,
+        legs: Vec<math::PayoffLeg>,
+        precomputed_summary: Option<&math::PayoffSummary>,
+        leg_figures: &[Figures],
+    ) -> Option<Self> {
         let spot = s.spot_price()?;
-        let legs = basket.payoff_legs(s)?;
         let t0_legs = (s.mode == PanelMode::Analysis)
-            .then(|| basket.t0_legs(s))
+            .then(|| basket.t0_legs_from_figures(s, leg_figures))
             .flatten();
         let multiplier = basket.legs().first()?.contract.expiry.series.multiplier;
         let mut min = spot.value;
         let mut max = min;
         let mut size = 0;
         let mut at_ms = spot.at_ms;
-        for (leg, position) in legs.iter().zip(basket.legs()) {
+        for (leg, figs) in legs.iter().zip(leg_figures) {
             min = min.min(leg.strike);
             max = max.max(leg.strike);
             size += leg.quantity.unsigned_abs();
             if leg.remaining.is_some() {
-                let iv = s.quote(&position.contract)?.figures(s.spot_price())[Column::Iv]?;
+                let iv = figs[Column::Iv]?;
                 at_ms = at_ms.min(iv.at_ms);
             }
         }
@@ -47,26 +56,42 @@ impl Plot {
         if high <= low || !high.is_finite() {
             return None;
         }
-        let mut xs = vec![low, high];
+        let has_deferred = legs.iter().any(|l| l.remaining.is_some());
+        let prepared_expiry = has_deferred
+            .then(|| math::PreparedPayoff::from_payoff_legs(&legs))
+            .flatten();
+        let mut xs = Vec::with_capacity(2 + legs.len() + if has_deferred { 63 } else { 0 });
+        xs.push(low);
+        xs.push(high);
         xs.extend(legs.iter().map(|l| l.strike));
-        if legs.iter().any(|l| l.remaining.is_some()) {
+        if has_deferred {
             xs.extend((1..64).map(|i| low + (high - low) * i as f64 / 64.));
         }
         xs.sort_unstable_by(f64::total_cmp);
         xs.dedup();
         let points = xs
             .into_iter()
-            .map(|x| Some((x, math::payoff(&legs, net, multiplier, x)?)))
+            .map(|x| {
+                let y = match &prepared_expiry {
+                    Some(p) => p.eval(net, multiplier, x)?,
+                    None => math::payoff(&legs, net, multiplier, x)?,
+                };
+                Some((x, y))
+            })
             .collect::<Option<Vec<_>>>()?;
 
-        let t0_points = if let Some(ref t0) = t0_legs {
-            (0..=48)
-                .filter_map(|i| {
-                    let x = low + (high - low) * (i as f64 / 48.);
-                    let y = math::payoff_t0(t0, net, multiplier, x)?;
-                    Some((x, y))
-                })
-                .collect()
+        let prepared_t0 = t0_legs
+            .as_deref()
+            .and_then(math::PreparedPayoff::from_t0_legs);
+        let t0_points = if let Some(ref p_t0) = prepared_t0 {
+            let mut pts = Vec::with_capacity(49);
+            for i in 0..=48 {
+                let x = low + (high - low) * (i as f64 / 48.);
+                if let Some(y) = p_t0.eval(net, multiplier, x) {
+                    pts.push((x, y));
+                }
+            }
+            pts
         } else {
             Vec::new()
         };
@@ -77,13 +102,17 @@ impl Plot {
             bottom = bottom.min(v);
             top = top.max(v);
         }
-        let breakevens = math::payoff_summary(&legs, net, multiplier, spot.value)
-            .map(|sum| sum.breakevens)
-            .unwrap_or_default();
+        let breakevens = match precomputed_summary {
+            Some(sum) => sum.breakevens.clone(),
+            None => math::payoff_summary(&legs, net, multiplier, spot.value)
+                .map(|sum| sum.breakevens)
+                .unwrap_or_default(),
+        };
 
         (top - bottom).is_finite().then_some(Self {
             legs,
-            t0_legs,
+            prepared_expiry,
+            prepared_t0,
             net,
             multiplier,
             spot,
@@ -92,6 +121,8 @@ impl Plot {
             high,
             top,
             bottom,
+            top_text: format!("{top:.0}"),
+            bottom_text: format!("{bottom:.0}"),
             points,
             t0_points,
             breakevens,
@@ -137,14 +168,14 @@ impl Plot {
             chart = labels.1;
             let bounds = labels.0;
             for (y, value) in [
-                (bounds.top(), self.top),
-                (bounds.bottom() - 12., self.bottom),
+                (bounds.top(), self.top_text.as_str()),
+                (bounds.bottom() - 12., self.bottom_text.as_str()),
             ] {
                 let r = Rect::from_min_size(pos2(bounds.left(), y), vec2(bounds.width() - 4., 12.));
                 label(
                     ui,
                     r,
-                    &format!("{value:.0}"),
+                    value,
                     Align::Max,
                     size::CAPTION,
                     theme::text_secondary(),
@@ -209,11 +240,15 @@ impl Plot {
             let x = self.low
                 + (self.high - self.low)
                     * f64::from(((pos.x - chart.left()) / chart.width()).clamp(0., 1.));
-            if let Some(y) = math::payoff(&self.legs, self.net, self.multiplier, x) {
+            let y = match &self.prepared_expiry {
+                Some(p) => p.eval(self.net, self.multiplier, x),
+                None => math::payoff(&self.legs, self.net, self.multiplier, x),
+            };
+            if let Some(y) = y {
                 let t0_y = self
-                    .t0_legs
+                    .prepared_t0
                     .as_ref()
-                    .and_then(|t0| math::payoff_t0(t0, self.net, self.multiplier, x));
+                    .and_then(|p| p.eval(self.net, self.multiplier, x));
                 p.circle_filled(point(x, y), 2.5, theme::text_primary());
                 if let Some(ty) = t0_y {
                     p.circle_filled(point(x, ty), 2.0, theme::text_secondary());

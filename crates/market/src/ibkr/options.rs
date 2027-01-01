@@ -111,6 +111,7 @@ impl OptionChains for Ibkr {
                 symbol,
                 strike,
                 last: mark.last,
+                close: mark.close,
                 bid: mark.bid,
                 ask: mark.ask,
                 volume: mark.volume,

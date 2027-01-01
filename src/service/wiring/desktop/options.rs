@@ -272,6 +272,7 @@ pub(super) fn marks(gateway: &DesktopGateway, symbols: &[&str]) -> Result<Vec<Op
             Some(OptionMark {
                 symbol: symbol.to_owned(),
                 last: figures.trade(),
+                close: figures.price(7741),
                 bid: figures.price(84),
                 ask: figures.price(86),
                 volume: figures.count(7762).or_else(|| figures.count(87)),

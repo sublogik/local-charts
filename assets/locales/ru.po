@@ -39248,3 +39248,9 @@ msgstr "Лента на паузе"
 
 msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr "Трансляция ленты сделок для {symbol} приостановлена. Возобновите для повторного подключения."
+
+msgid "Market closed · Last prices"
+msgstr "Рынок закрыт · Последние цены"
+
+msgid "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+msgstr "Котировки bid и ask недоступны, пока рынок закрыт. Оценки IV, греков и доходности рассчитываются по последней цене или цене закрытия."

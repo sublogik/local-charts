@@ -37,6 +37,7 @@ fn sample_venue_chain(
             symbol: sym_c,
             strike,
             last: Some(call_mid + 0.02),
+            close: None,
             bid: Some((call_mid - 0.05).max(0.05)),
             ask: Some(call_mid + 0.05),
             volume: Some((1200 + (5 - step.abs()) * 400) as u64),
@@ -48,6 +49,7 @@ fn sample_venue_chain(
             symbol: sym_p,
             strike,
             last: Some(put_mid + 0.02),
+            close: None,
             bid: Some((put_mid - 0.05).max(0.05)),
             ask: Some(put_mid + 0.05),
             volume: Some((950 + (5 - step.abs()) * 350) as u64),
@@ -215,6 +217,7 @@ fn adapter_sanitizes_ibkr_sentinels_and_computes_bs_greeks_and_time_value() {
                 symbol: "AAPL261218C00200000".into(),
                 strike: 200.0,
                 last: Some(6.5),
+                close: None,
                 bid: Some(6.4),
                 ask: Some(6.6),
                 volume: Some(1000),
@@ -227,6 +230,7 @@ fn adapter_sanitizes_ibkr_sentinels_and_computes_bs_greeks_and_time_value() {
                 symbol: "AAPL261218C00210000".into(),
                 strike: 210.0,
                 last: Some(-1.0),
+                close: None,
                 bid: Some(-1.0),
                 ask: Some(-2.0),
                 volume: None,
@@ -239,6 +243,7 @@ fn adapter_sanitizes_ibkr_sentinels_and_computes_bs_greeks_and_time_value() {
             symbol: "AAPL261218P00200000".into(),
             strike: 200.0,
             last: Some(5.8),
+            close: None,
             bid: Some(5.7),
             ask: Some(5.9),
             volume: Some(800),
@@ -283,4 +288,170 @@ fn adapter_sanitizes_ibkr_sentinels_and_computes_bs_greeks_and_time_value() {
     assert_eq!(sfigs[Column::Ask], None);
     assert_eq!(sfigs[Column::Last], None);
     assert_eq!(sfigs[Column::Iv], None);
+}
+
+#[test]
+fn adjacent_expiry_prefetch_loads_neighbors_including_tail_and_respects_pause() {
+    const BASE_DAY: i64 = 20_800;
+    const EXPIRIES: [i64; 5] = [
+        BASE_DAY + 7,
+        BASE_DAY + 14,
+        BASE_DAY + 21,
+        BASE_DAY + 28,
+        BASE_DAY + 35,
+    ];
+    let now_ms = BASE_DAY * 86_400_000 + 54_000_000;
+    fn fetch_5(
+        _source: DataSource,
+        underlying: &str,
+        expiry: Option<i64>,
+    ) -> Result<VenueChain, ProviderError> {
+        let day = expiry.unwrap_or(EXPIRIES[0]);
+        Ok(VenueChain {
+            underlying: underlying.into(),
+            underlying_price: Some(200.0),
+            expiries: EXPIRIES.to_vec(),
+            expiry: Some(day),
+            calls: vec![OptionQuote {
+                symbol: format!("{underlying}261218C00200000"),
+                strike: 200.0,
+                last: None,
+                close: Some(4.20),
+                bid: None,
+                ask: None,
+                volume: Some(100),
+                open_interest: Some(500),
+                implied_volatility: None,
+                in_the_money: false,
+            }],
+            puts: vec![],
+        })
+    }
+
+    let ctx = egui::Context::default();
+    let mut host = OptionChainHost::with_fetch(fetch_5);
+    host.set_prefetch_enabled(true);
+    host.set_underlying_input("NVDA");
+
+    // Front expiry loads, then adjacent neighbors [1] and [2] prefetch automatically.
+    work_queue::wait_until("front + 2 adjacent prefetches load", || {
+        host.poll(&ctx, None, None, now_ms);
+        host.snapshot().chains.len() >= 3
+    });
+    let loaded: Vec<i64> = host.snapshot().chains.iter().map(|c| c.expiry.day).collect();
+    assert_eq!(loaded, vec![EXPIRIES[0], EXPIRIES[1], EXPIRIES[2]]);
+
+    // Close-only quote mapped to Column::Close triggers closed-market fallback cleanly.
+    let exp0 = host.snapshot().expiries[0].clone();
+    assert!(host.snapshot().analytics(&exp0).closed_market_last_only);
+    let c0 = host.snapshot().chains[0].rows[0].call.as_ref().unwrap();
+    assert_eq!(
+        c0.id,
+        adapter::stable_contract_id("NVDA", EXPIRIES[0], 200_000, Right::Call)
+    );
+    assert_eq!(
+        host.snapshot().quote(c0).unwrap().data[Column::Close].map(|f| f.value),
+        Some(4.20)
+    );
+
+    // Selecting near-tail expiry `EXPIRIES[3]` (len - 2) prefetches tail `EXPIRIES[4]` AND
+    // backwards neighbor `EXPIRIES[2]` (already cached), then selecting `EXPIRIES[4]` stays cached.
+    host.request_expiry(EXPIRIES[3]);
+    work_queue::wait_until("tail neighbor prefetch loads", || {
+        host.poll(&ctx, None, None, now_ms);
+        host.snapshot().chains.iter().any(|c| c.expiry.day == EXPIRIES[3])
+            && host.snapshot().chains.iter().any(|c| c.expiry.day == EXPIRIES[4])
+    });
+
+    // Pausing stops any further background fetches and marks quotes inactive.
+    host.set_paused(true);
+    host.request_expiry(BASE_DAY + 42);
+    host.poll(&ctx, None, None, now_ms);
+    assert!(host.snapshot().quotes.values().all(|q| !q.active));
+    assert!(!host.snapshot().chains.iter().any(|c| c.expiry.day == BASE_DAY + 42));
+}
+
+#[test]
+fn lru_eviction_never_evicts_active_expiry_and_refresh_bumps_revision() {
+    const BASE_DAY: i64 = 20_800;
+    const MANY: [i64; 14] = [
+        BASE_DAY + 7,
+        BASE_DAY + 14,
+        BASE_DAY + 21,
+        BASE_DAY + 28,
+        BASE_DAY + 35,
+        BASE_DAY + 42,
+        BASE_DAY + 49,
+        BASE_DAY + 56,
+        BASE_DAY + 63,
+        BASE_DAY + 70,
+        BASE_DAY + 77,
+        BASE_DAY + 84,
+        BASE_DAY + 91,
+        BASE_DAY + 98,
+    ];
+    let now_ms = BASE_DAY * 86_400_000 + 54_000_000;
+    fn fetch_many(
+        _source: DataSource,
+        underlying: &str,
+        expiry: Option<i64>,
+    ) -> Result<VenueChain, ProviderError> {
+        let day = expiry.unwrap_or(MANY[0]);
+        Ok(VenueChain {
+            underlying: underlying.into(),
+            underlying_price: Some(200.0),
+            expiries: MANY.to_vec(),
+            expiry: Some(day),
+            calls: vec![OptionQuote {
+                symbol: format!("{underlying}261218C00200000"),
+                strike: 200.0,
+                last: Some(3.50),
+                close: None,
+                bid: Some(3.45),
+                ask: Some(3.55),
+                volume: Some(10),
+                open_interest: Some(100),
+                implied_volatility: Some(0.30),
+                in_the_money: false,
+            }],
+            puts: vec![],
+        })
+    }
+
+    let ctx = egui::Context::default();
+    let mut host = OptionChainHost::with_fetch(fetch_many);
+    host.set_underlying_input("NVDA");
+    // Fill all 12 LRU slots (skipping MANY[1] so clicking MANY[0] later triggers prefetch of MANY[1]).
+    let initial = [
+        MANY[0], MANY[2], MANY[3], MANY[4], MANY[5], MANY[6], MANY[7], MANY[8], MANY[9], MANY[10],
+        MANY[11], MANY[12],
+    ];
+    for &day in &initial {
+        host.request_expiry(day);
+        work_queue::wait_until("expiry loads", || {
+            host.poll(&ctx, None, None, now_ms);
+            host.snapshot().chains.iter().any(|c| c.expiry.day == day)
+        });
+    }
+    assert_eq!(host.snapshot().chains.len(), 12);
+
+    // Enable prefetch and click the oldest cached expiry MANY[0]: it must be touched to MRU and
+    // never evicted when adjacent MANY[1] prefetches into the full 12-entry cache.
+    host.set_prefetch_enabled(true);
+    host.request_expiry(MANY[0]);
+    work_queue::wait_until("adjacent MANY[1] prefetches without evicting active MANY[0]", || {
+        host.poll(&ctx, None, None, now_ms);
+        host.snapshot().chains.iter().any(|c| c.expiry.day == MANY[1])
+    });
+    assert!(
+        host.snapshot().chains.iter().any(|c| c.expiry.day == MANY[0]),
+        "active expiry MANY[0] must never be evicted by prefetch"
+    );
+
+    // refresh() must bump snapshot revision immediately so UI header metrics invalidate.
+    let rev_before = host.snapshot().revision;
+    host.set_prefetch_enabled(false);
+    host.refresh();
+    host.poll(&ctx, None, None, now_ms);
+    assert!(host.snapshot().revision > rev_before);
 }

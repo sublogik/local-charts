@@ -1015,13 +1015,14 @@ fn option_chains_open_one_probe_then_bounded_batches_and_refusal_stops_at_the_pr
     assert_eq!(gateway.option_marks(&symbols).unwrap().len(), 10);
     assert_eq!(fake.wait_for("cancel-market-data", 10).len(), 10);
     let activity = gateway.activity();
+    // 1 probe + remaining 9 contracts fit inside one line_limit(0).min(20) batch.
     assert_eq!(
         (
             activity.quotes,
             activity.peak_quotes,
             activity.active_quotes
         ),
-        (10, 8, 0)
+        (10, 9, 0)
     );
     fake.options().refuse_market_data = true;
     let error = gateway.option_marks(&symbols).expect_err("probe refused");
@@ -1035,6 +1036,21 @@ fn option_chains_open_one_probe_then_bounded_batches_and_refusal_stops_at_the_pr
         (activity.quotes, activity.active_quotes, activity.refused),
         (11, 0, 1)
     );
+
+    // Max reserved_lines (50 -> line_limit = 15) caps batch_size to 15 even with 22 symbols.
+    let fake_tight = FakeTws::start("127.0.0.1:0").expect("a free port");
+    fake_tight.set_now(MIDSESSION);
+    let tight = TwsGateway::at(Connection {
+        host: "127.0.0.1".to_owned(),
+        port: Some(fake_tight.port()),
+        reserved_lines: super::MAX_RESERVED_LINES,
+    });
+    let many: Vec<String> = (0..22)
+        .map(|i| format!("AAPL261218C{:08}", (150 + i * 5) * 1000))
+        .collect();
+    let many_refs: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(tight.option_marks(&many_refs).unwrap().len(), 22);
+    assert_eq!(tight.activity().peak_quotes, 15, "{:?}", tight.activity());
 }
 
 #[test]
@@ -2292,4 +2308,71 @@ fn a_refusal_stops_what_is_queued_and_history_starts_again_slowly_after_it() {
     assert_eq!(fake.requests_of("historical").len(), sent);
     assert_eq!(gateway.activity().refused, 1);
     assert_eq!(gateway.activity().backed_off as usize, 400 + refused - 1);
+}
+
+#[test]
+fn closed_market_option_chart_uses_snapshot_caches_and_caps_duration() {
+    let (fake, mut gateway) = rig();
+    fake.set_now(AFTER_CLOSE);
+    gateway.patience.now_ms = || AFTER_CLOSE * 1_000;
+    let occ = "AAPL270104C00332500";
+    let req = newest(occ, Timeframe::MINUTE_30, 1_500);
+
+    // 1. Closed regular session requests a plain snapshot (keep=false) with capped duration (60 D, never 365 D).
+    let bars = gateway.bars(&req).expect("closed option bars");
+    assert!(!bars.is_empty());
+    assert_ascending(&bars);
+    let sent = fake.requests_of("historical");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].detail.contains("keep=false"), "{}", sent[0].detail);
+    assert!(sent[0].detail.contains("60 D"), "{}", sent[0].detail);
+
+    // 2. Subsequent poll while market remains closed serves from cache without hitting IBKR again.
+    let again = gateway.bars(&req).expect("cached closed option bars");
+    assert_eq!(again.len(), bars.len());
+    assert_eq!(fake.requests_of("historical").len(), 1);
+
+    // 3. Once the market opens, the snapshot-only entry upgrades to a live stream.
+    fake.set_now(MIDSESSION);
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let open_bars = gateway.bars(&req).expect("open option bars");
+    assert!(!open_bars.is_empty());
+    let sent_after = fake.requests_of("historical");
+    assert_eq!(sent_after.len(), 2, "{sent_after:?}");
+    assert!(
+        sent_after[1].detail.contains("keep=true"),
+        "{}",
+        sent_after[1].detail
+    );
+}
+
+#[test]
+fn failed_closed_to_open_option_upgrade_backs_off_until_quiet_elapses() {
+    let (fake, mut gateway) = rig();
+    fake.set_now(AFTER_CLOSE);
+    gateway.patience.now_ms = || AFTER_CLOSE * 1_000;
+    let occ = "AAPL270104C00332500";
+    let req = newest(occ, Timeframe::MINUTE_30, 100);
+
+    // Closed-market snapshot populates cache.
+    let closed_bars = gateway.bars(&req).expect("closed snapshot");
+    assert!(!closed_bars.is_empty());
+    assert_eq!(fake.requests_of("historical").len(), 1);
+
+    // Market opens, first upgrade attempt is refused -> falls back to cached snapshot and
+    // records open-session `tried_ms` so immediate subsequent polls back off instead of looping.
+    fake.set_now(MIDSESSION);
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    fake.options().refuse_next = 1;
+    let after_fail = gateway.bars(&req).expect("reuses cached snapshot on refusal");
+    assert_eq!(after_fail.len(), closed_bars.len());
+    let attempts_after_fail = fake.requests_of("historical").len();
+    assert_eq!(attempts_after_fail, 2);
+
+    // Immediate polls must reuse cached bars without hammering IBKR while quiet has not elapsed.
+    for _ in 0..5 {
+        let reused = gateway.bars(&req).expect("backoff reuse");
+        assert_eq!(reused.len(), closed_bars.len());
+    }
+    assert_eq!(fake.requests_of("historical").len(), attempts_after_fail);
 }

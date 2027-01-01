@@ -892,6 +892,7 @@ fn named_chain(_: DataSource, root: &str, _: Option<i64>) -> Result<OptionChain,
                     symbol: format!("{root}270115{letter}{amount:08}"),
                     strike,
                     last: Some(bid + 0.02),
+                    close: None,
                     bid: Some(bid),
                     ask: Some(bid + 0.05),
                     volume: Some(if call {

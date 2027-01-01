@@ -15,6 +15,7 @@ pub(super) struct Builder {
     selected: Basket,
     reviewing: Option<Action>,
     summary: Option<Summary>,
+    legs_cache: legs::LegsCache,
 }
 
 /// Only changes to the drawer's own legs and spot can move the curve.
@@ -22,12 +23,22 @@ struct Summary {
     spot: Option<Figure>,
     book: Vec<Option<(Figures, bool, bool)>>,
     net: Option<(math::Spread, i64)>,
-    analysis_net: Option<(f64, i64)>,
+    analysis_net: Option<(f64, i64, bool)>,
     payoff_summary: Option<math::PayoffSummary>,
     pop: Option<f64>,
     extrinsic: Option<f64>,
     greeks: [Option<Figure>; 4],
     plot: Option<payoff::Plot>,
+    // Cached Analysis-mode rendered lines keyed by (i18n_rev, ppp, width_bits, wide_greeks).
+    analysis_cache: std::cell::RefCell<Option<AnalysisLineCache>>,
+}
+
+struct AnalysisLineCache {
+    key: (u64, u32, u32, bool),
+    line1_text: String,
+    line2_text: String,
+    line1_galley: Arc<egui::Galley>,
+    line2_galley: Arc<egui::Galley>,
 }
 
 fn inputs<'a>(
@@ -41,25 +52,54 @@ fn inputs<'a>(
 }
 
 impl Summary {
-    fn new(s: &Snapshot, basket: &Basket) -> Self {
+    fn new(s: &Snapshot, basket: &Basket, analytics: ChainAnalytics) -> Self {
         let net = basket.price(s);
         let analysis_net = (s.mode == PanelMode::Analysis)
-            .then(|| basket.analysis_net(s))
+            .then(|| basket.analysis_net_with_estimate(s))
             .flatten();
         let entry_price = if s.mode == PanelMode::Analysis {
-            analysis_net.map(|(v, _)| v).or_else(|| net.map(|(sp, _)| (sp.bid + sp.ask) * 0.5))
+            analysis_net
+                .map(|(v, _, _)| v)
+                .or_else(|| net.map(|(sp, _)| (sp.bid + sp.ask) * 0.5))
         } else {
             net.map(|(sp, _)| sp.ask)
         };
-        let plot = entry_price.and_then(|entry| payoff::Plot::new(basket, s, entry));
+
+        // Compute every leg's Black–Scholes figures ONCE instead of 20+ times across
+        // payoff_legs, t0_legs, pop, extrinsic, and all 4 Greeks.
+        let leg_figures = basket.leg_figures(s);
+        let payoff_legs = leg_figures
+            .as_deref()
+            .and_then(|lf| basket.payoff_legs_from_figures(s, lf));
         let payoff_summary = entry_price.and_then(|entry| {
             let spot = s.spot_price()?.value;
-            let legs = basket.payoff_legs(s)?;
+            let legs = payoff_legs.as_deref()?;
             let mult = basket.legs().first()?.contract.expiry.series.multiplier;
-            math::payoff_summary(&legs, entry, mult, spot)
+            math::payoff_summary(legs, entry, mult, spot)
         });
-        let pop = entry_price.and_then(|entry| basket.pop(s, entry));
-        let extrinsic = basket.extrinsic(s);
+        let pop = entry_price.and_then(|entry| {
+            let legs = payoff_legs.as_deref()?;
+            basket.pop_with_legs(s, entry, legs, payoff_summary.as_ref(), analytics.atm_iv)
+        });
+        let plot = entry_price.and_then(|entry| {
+            let legs = payoff_legs?;
+            let lf = leg_figures.as_deref()?;
+            payoff::Plot::new_with(
+                basket,
+                s,
+                entry,
+                legs,
+                payoff_summary.as_ref(),
+                lf,
+            )
+        });
+        let extrinsic = leg_figures
+            .as_deref()
+            .and_then(|lf| basket.extrinsic_from_figures(lf));
+        let greeks = match leg_figures.as_deref() {
+            Some(lf) => GREEKS.map(|(c, _)| basket.greek_from_figures(lf, c)),
+            None => [None; 4],
+        };
         Self {
             spot: s.spot_price(),
             book: inputs(s, basket).collect(),
@@ -68,8 +108,9 @@ impl Summary {
             payoff_summary,
             pop,
             extrinsic,
-            greeks: GREEKS.map(|(c, _)| basket.greek(s, c)),
+            greeks,
             plot,
+            analysis_cache: std::cell::RefCell::new(None),
         }
     }
 
@@ -92,9 +133,9 @@ impl Summary {
     }
 
     fn paint_analysis(&self, ui: &mut Ui, area: Rect, s: &Snapshot) {
-        let Some((entry, time)) = self.analysis_net.or_else(|| {
+        let Some((entry, time, estimated_entry)) = self.analysis_net.or_else(|| {
             self.net
-                .map(|(sp, t)| ((sp.bid + sp.ask) * 0.5, t))
+                .map(|(sp, t)| ((sp.bid + sp.ask) * 0.5, t, false))
         }) else {
             label(
                 ui,
@@ -117,79 +158,114 @@ impl Summary {
         };
         data = data.shrink2(vec2(5., 0.));
 
-        // Line 1: Net Debit / Credit · Max Profit · Max Loss · Breakeven(s)
-        let net_label = if entry >= 0.0 {
-            tr!("Net debit ${amount}", amount = price(entry))
-        } else {
-            tr!("Net credit ${amount}", amount = price(entry.abs()))
-        };
-        let mut line1 = net_label;
-        if let Some(sum) = &self.payoff_summary {
-            let max_p = sum
-                .max_profit
-                .map_or_else(|| tr!("Unlimited").to_owned(), |v| format!("${v:.0}"));
-            let max_l = sum
-                .max_loss
-                .map_or_else(|| tr!("Unlimited").to_owned(), |v| format!("-${:.0}", v.abs()));
-            line1.push_str(&format!(
-                "   ·   {} {max_p}   ·   {} {max_l}",
-                tr!("Max profit"),
-                tr!("Max loss")
-            ));
-            if !sum.breakevens.is_empty() {
-                let bes: Vec<String> = sum.breakevens.iter().map(|b| price(*b)).collect();
-                line1.push_str(&format!("   ·   B/E {}", bes.join(" / ")));
-            }
-        }
         let h = (data.height() * 0.5).min(24.);
         let row1 = take(&mut data, h);
-        label(
-            ui,
-            row1,
-            &line1,
-            Align::Min,
-            size::SUBHEADLINE,
-            theme::text_primary(),
+        let wide_greeks = data.width() >= 280.;
+        let cache_key = (
+            crate::i18n::revision(),
+            ui.ctx().pixels_per_point().to_bits(),
+            data.width().to_bits(),
+            wide_greeks,
         );
+        let mut cache_ref = self.analysis_cache.borrow_mut();
+        if cache_ref.as_ref().is_none_or(|c| c.key != cache_key) {
+            // Line 1: Net Debit / Credit · Max Profit · Max Loss · Breakeven(s)
+            let net_label = if entry >= 0.0 {
+                tr!("Net debit ${amount}", amount = price(entry))
+            } else {
+                tr!("Net credit ${amount}", amount = price(entry.abs()))
+            };
+            let mut line1 = net_label;
+            if let Some(sum) = &self.payoff_summary {
+                let max_p = sum
+                    .max_profit
+                    .map_or_else(|| tr!("Unlimited").to_owned(), |v| format!("${v:.0}"));
+                let max_l = sum
+                    .max_loss
+                    .map_or_else(|| tr!("Unlimited").to_owned(), |v| format!("-${:.0}", v.abs()));
+                line1.push_str(&format!(
+                    "   ·   {} {max_p}   ·   {} {max_l}",
+                    tr!("Max profit"),
+                    tr!("Max loss")
+                ));
+                if !sum.breakevens.is_empty() {
+                    let bes: Vec<String> = sum.breakevens.iter().map(|b| price(*b)).collect();
+                    line1.push_str(&format!("   ·   B/E {}", bes.join(" / ")));
+                }
+            }
 
-        // Line 2: PoP % · EXT $ · Net Delta · Theta · Gamma · Vega
-        let mut parts = Vec::new();
-        if let Some(pop) = self.pop {
-            parts.push(format!("PoP {:.0}%", pop * 100.));
+            // Line 2: PoP % · EXT $ · Net Delta · Theta · Gamma · Vega
+            let mut parts = Vec::with_capacity(6);
+            if let Some(pop) = self.pop {
+                parts.push(format!("PoP {:.0}%", pop * 100.));
+            }
+            if let Some(ext) = self.extrinsic {
+                parts.push(format!("EXT {:+.2}", ext));
+            }
+            for ((col, sym), fig) in GREEKS
+                .into_iter()
+                .zip(self.greeks)
+                .take(if wide_greeks { 4 } else { 2 })
+            {
+                if let Some(f) = fig {
+                    parts.push(format!("{sym} {}", number(col, f.value)));
+                }
+            }
+            let line2 = parts.join("   ·   ");
+            let max_w = data.width().max(0.);
+            let line1_galley = kit::galley(
+                ui,
+                &line1,
+                size::SUBHEADLINE,
+                kit::REGULAR,
+                Color32::PLACEHOLDER,
+                max_w,
+            );
+            let line2_galley = kit::galley(
+                ui,
+                &line2,
+                size::CAPTION,
+                kit::REGULAR,
+                Color32::PLACEHOLDER,
+                max_w,
+            );
+            *cache_ref = Some(AnalysisLineCache {
+                key: cache_key,
+                line1_text: line1,
+                line2_text: line2,
+                line1_galley,
+                line2_galley,
+            });
         }
-        if let Some(ext) = self.extrinsic {
-            parts.push(format!("EXT {:+.2}", ext));
-        }
-        for ((col, sym), fig) in GREEKS
-            .into_iter()
-            .zip(self.greeks)
-            .take(if data.width() >= 280. { 4 } else { 2 })
-        {
-            if let Some(f) = fig {
-                parts.push(format!("{sym} {}", number(col, f.value)));
+        if let Some(c) = cache_ref.as_ref() {
+            ui.painter().galley(
+                pos2(row1.left(), row1.center().y - c.line1_galley.size().y * 0.5),
+                c.line1_galley.clone(),
+                theme::text_primary(),
+            );
+            ui.painter().galley(
+                pos2(data.left(), data.center().y - c.line2_galley.size().y * 0.5),
+                c.line2_galley.clone(),
+                theme::text_secondary(),
+            );
+            let resp = ui.interact(
+                row1.union(data),
+                ui.scope_id().with("analysis-net"),
+                Sense::hover(),
+            );
+            if resp.hovered() {
+                resp.on_hover_ui(|ui| {
+                    ui.label(&c.line1_text);
+                    if !c.line2_text.is_empty() {
+                        ui.label(&c.line2_text);
+                    }
+                    if estimated_entry {
+                        ui.label(tr!("Market closed · Last prices"));
+                    }
+                    ui.label(tr!("Read-only payoff estimate · before commissions"));
+                });
             }
         }
-        let line2 = parts.join("   ·   ");
-        label(
-            ui,
-            data,
-            &line2,
-            Align::Min,
-            size::CAPTION,
-            theme::text_secondary(),
-        );
-        ui.interact(
-            row1.union(data),
-            ui.scope_id().with("analysis-net"),
-            Sense::hover(),
-        )
-        .on_hover_ui(|ui| {
-            ui.label(&line1);
-            if !line2.is_empty() {
-                ui.label(&line2);
-            }
-            ui.label(tr!("Read-only payoff estimate · before commissions"));
-        });
 
         if let Some(plot_rect) = plot_rect {
             if let Some(chart) = &self.plot {
@@ -332,6 +408,7 @@ impl Builder {
         mut area: Rect,
         sel: &mut Selection,
         s: &Snapshot,
+        analytics: ChainAnalytics,
         actions: &mut Vec<Action>,
     ) {
         if s.masked {
@@ -385,7 +462,7 @@ impl Builder {
                 return;
             }
             let legs_area = take(&mut area, if short { 22. } else { 26. });
-            if legs::draw(ui, legs_area, sel, s, enabled) {
+            if legs::draw(ui, legs_area, sel, s, enabled, &mut self.legs_cache) {
                 sel.edited_legs();
                 self.reset_selection(sel);
                 return;
@@ -395,7 +472,7 @@ impl Builder {
                 .as_ref()
                 .is_some_and(|v| v.matches(s, &sel.basket))
             {
-                self.summary = Some(Summary::new(s, &sel.basket));
+                self.summary = Some(Summary::new(s, &sel.basket, analytics));
             }
             if let Some(summary) = &self.summary {
                 summary.paint(ui, area, s, tr!("Read-only analysis"));
@@ -496,7 +573,7 @@ impl Builder {
         // One complete line of legs when they fit. At smaller widths the
         // chooser exposes all legs, including those outside the current month.
         let legs_area = take(&mut area, if short { 22. } else { 24. });
-        if legs::draw(ui, legs_area, sel, s, enabled) {
+        if legs::draw(ui, legs_area, sel, s, enabled, &mut self.legs_cache) {
             sel.edited_legs();
             self.reset_selection(sel);
             return;
@@ -506,7 +583,7 @@ impl Builder {
             .as_ref()
             .is_some_and(|v| v.matches(s, &sel.basket))
         {
-            self.summary = Some(Summary::new(s, &sel.basket));
+            self.summary = Some(Summary::new(s, &sel.basket, analytics));
         }
         if let Some(summary) = &self.summary {
             summary.paint(ui, area, s, status);
@@ -819,16 +896,15 @@ impl Builder {
 }
 
 fn preset_pill(ui: &mut Ui, text: &str, active: bool, enabled: bool) -> Response {
-    let w = kit::galley(
+    let g = kit::galley(
         ui,
         text,
         size::CAPTION,
         if active { kit::MEDIUM } else { kit::REGULAR },
-        theme::text_primary(),
+        Color32::PLACEHOLDER,
         f32::INFINITY,
-    )
-    .size()
-    .x + 12.;
+    );
+    let w = g.size().x + 12.;
     let (rect, resp) = ui.allocate_exact_size(
         vec2(w, 22.),
         if enabled { Sense::click() } else { Sense::hover() },
@@ -854,6 +930,8 @@ fn preset_pill(ui: &mut Ui, text: &str, active: bool, enabled: bool) -> Response
         (1., theme::card_border(resp.hovered() && enabled)),
         egui::StrokeKind::Inside,
     );
-    label(ui, rect, text, Align::Center, size::CAPTION, ink);
+    let x = rect.center().x - g.size().x * 0.5;
+    ui.painter()
+        .galley(pos2(x, rect.center().y - g.size().y * 0.5), g, ink);
     resp
 }

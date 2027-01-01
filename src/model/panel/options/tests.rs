@@ -972,3 +972,188 @@ fn butterfly_adjusters_exact_pop_occ_sync_series_undo_and_deferred_summary() {
     assert!(!sel.undo_basket());
     assert!(!sel.redo_basket());
 }
+
+#[test]
+fn closed_market_last_and_close_fallbacks_keep_bid_ask_honest_and_compute_estimates() {
+    use Column::*;
+    let mut s = sample(15);
+    s.mode = PanelMode::Analysis;
+    let spot = s.spot_price();
+    // Strip Bid, Ask, IV, and model Greeks across the entire chain, leaving Last on calls and
+    // Close-only on puts so both closed-market fallback paths are exercised.
+    for q in s.quotes.values_mut() {
+        let ref_px = q.mid().or(q.data[Last]).unwrap().value;
+        q.data[Bid] = None;
+        q.data[Ask] = None;
+        q.data[Iv] = None;
+        q.data[Delta] = None;
+        q.data[Gamma] = None;
+        q.data[Theta] = None;
+        q.data[Vega] = None;
+        if q.contract.right == Call {
+            q.data[Last] = Figure::price(ref_px, s.now_ms);
+            q.data[Close] = None;
+        } else {
+            q.data[Last] = None;
+            q.data[Close] = Figure::price(ref_px, s.now_ms);
+        }
+    }
+
+    let exp = s.expiries[0].clone();
+    let analytics = s.analytics(&exp);
+    assert!(analytics.closed_market_last_only);
+    assert!(analytics.atm_iv.is_some_and(|f| f.estimated && f.value > 0.05));
+    assert!(analytics.expected_move.is_some_and(|em| em.dollars > 0.0));
+    assert!(analytics.max_pain.is_some());
+
+    // Spot-check ATM call (Last) and ATM put (Close): Bid/Ask/Mid/Spread stay strictly None;
+    // reference_price, IV, Greeks, TimeValue, BreakEven, and Pop are computed with estimated=true.
+    let atm_row = s.chains[0]
+        .rows
+        .iter()
+        .find(|r| (r.strike - 100.0).abs() < 1e-6)
+        .unwrap();
+    for right in [Call, Put] {
+        let c = atm_row.contract(right).unwrap();
+        let q = s.quote(c).unwrap();
+        let rp = q.reference_price().expect("closed-market reference price");
+        assert!(rp.estimated);
+        let figs = q.figures(spot);
+        assert_eq!(figs[Bid], None, "Bid must never be faked");
+        assert_eq!(figs[Ask], None, "Ask must never be faked");
+        assert_eq!(figs[Mid], None, "Mid must stay strictly tied to Bid+Ask");
+        assert_eq!(figs[Spread], None, "Spread must stay strictly tied to Bid+Ask");
+        for col in [Iv, Delta, Gamma, Theta, Vega, TimeValue, BreakEven, Pop] {
+            let f = figs[col].unwrap_or_else(|| panic!("{right:?} missing {col:?}"));
+            assert!(f.estimated, "{right:?} {col:?} should be marked estimated");
+            assert!(f.value.is_finite());
+        }
+    }
+
+    // Strategy Builder Iron Condor works cleanly off Last/Close fallback prices.
+    let ic = Basket::preset(Strategy::IronCondor, &s.chains[0], s.spot.unwrap(), None).unwrap();
+    let (net, _, estimated) = ic.analysis_net_with_estimate(&s).unwrap();
+    assert!(estimated);
+    assert!(net.is_finite());
+    let legs = ic.payoff_legs(&s).unwrap();
+    let summary = math::payoff_summary(&legs, net, 100.0, s.spot.unwrap().value).unwrap();
+    assert!(summary.max_profit.is_some());
+    assert!(summary.max_loss.is_some());
+    let pop = ic
+        .pop_with_legs(&s, net, &legs, Some(&summary), analytics.atm_iv)
+        .unwrap();
+    assert!((0.0..=1.0).contains(&pop));
+}
+
+#[test]
+fn prefix_sum_max_pain_matches_brute_force_reference() {
+    use Column::OpenInterest;
+    let mut s = sample(25);
+    let exp = s.expiries[0].clone();
+    // Skew OI across strikes including zeros and ties.
+    for (i, row) in s.chains[0].rows.iter().enumerate() {
+        if let Some(c) = &row.call {
+            if let Some(q) = s.quotes.get_mut(&c.id) {
+                q.data[OpenInterest] = Figure::received(((i * 73 + 11) % 29) as f64 * 50.0, s.now_ms);
+            }
+        }
+        if let Some(p) = &row.put {
+            if let Some(q) = s.quotes.get_mut(&p.id) {
+                q.data[OpenInterest] = Figure::received(((i * 41 + 5) % 23) as f64 * 60.0, s.now_ms);
+            }
+        }
+    }
+    let brute_force = || -> Option<f64> {
+        let chain = s.chain(&exp)?;
+        let mut best: Option<(f64, f64)> = None;
+        for cand in &chain.rows {
+            let mut payout = 0.0_f64;
+            for row in &chain.rows {
+                if let Some(c) = &row.call
+                    && let Some(oi) = s.quote(c).and_then(|q| q.data[OpenInterest])
+                {
+                    payout += (cand.strike - row.strike).max(0.0) * oi.value.max(0.0);
+                }
+                if let Some(p) = &row.put
+                    && let Some(oi) = s.quote(p).and_then(|q| q.data[OpenInterest])
+                {
+                    payout += (row.strike - cand.strike).max(0.0) * oi.value.max(0.0);
+                }
+            }
+            if best.is_none_or(|(_, min_p)| payout < min_p) {
+                best = Some((cand.strike, payout));
+            }
+        }
+        best.map(|(k, _)| k)
+    };
+    let expected = brute_force();
+    assert_eq!(s.max_pain(&exp), expected);
+    assert_eq!(s.analytics(&exp).max_pain, expected);
+}
+
+#[test]
+fn pricing_and_math_reject_non_finite_and_non_positive_fallbacks() {
+    use Column::*;
+    // 1. normal_cdf propagates NaN instead of returning 1.0, and Model::greeks guards subnormal width.
+    assert!(math::normal_cdf(f64::NAN).is_nan());
+    assert_eq!(math::normal_cdf(f64::INFINITY), 1.0);
+    assert_eq!(math::normal_cdf(f64::NEG_INFINITY), 0.0);
+    let subnormal = math::Model {
+        spot: 100.0,
+        strike: 100.0,
+        right: Call,
+        years: 1e-250,
+        rate: 0.04,
+        yield_rate: 0.0,
+    };
+    assert!(subnormal.greeks(1e-200).is_none());
+
+    // 2. Quote::reference_price & figures skip non-positive/NaN Last and fall back cleanly to valid Close.
+    let mut s = sample(5);
+    s.mode = PanelMode::Analysis;
+    let c = s.chains[0].rows[2].call.clone().unwrap();
+    {
+        let q = s.quotes.get_mut(&c.id).unwrap();
+        q.data[Bid] = None;
+        q.data[Ask] = None;
+        q.data[Iv] = None;
+        q.data[Delta] = None;
+        q.data[Last] = Some(Figure {
+            value: 0.0,
+            at_ms: s.now_ms,
+            estimated: false,
+        });
+        q.data[Close] = Figure::price(3.25, s.now_ms);
+    }
+    let q = s.quote(&c).unwrap();
+    let rp = q.reference_price().expect("falls back from 0 Last to valid Close");
+    assert_eq!(rp.value, 3.25);
+    assert!(rp.estimated);
+    let figs = q.figures(s.spot_price());
+    assert_eq!(figs[Last].map(|f| (f.value, f.estimated)), Some((3.25, true)));
+
+    // 3. One-sided book in analysis_net_with_estimate marks Last fallback as estimated and rejects <= 0.
+    let mut basket = Basket::default();
+    basket.adjust(&c, 1);
+    {
+        let q = s.quotes.get_mut(&c.id).unwrap();
+        q.data[Bid] = Figure::price(3.10, s.now_ms);
+        q.data[Ask] = None;
+        q.data[Last] = Figure::price(3.20, s.now_ms);
+    }
+    let (net, _, est) = basket
+        .analysis_net_with_estimate(&s)
+        .expect("one-sided fallback");
+    assert_eq!(net, 3.20);
+    assert!(est, "one-sided fallback to Last must set estimated=true");
+    {
+        let q = s.quotes.get_mut(&c.id).unwrap();
+        q.data[Last] = Some(Figure {
+            value: -1.0,
+            at_ms: s.now_ms,
+            estimated: false,
+        });
+        q.data[Close] = None;
+    }
+    assert_eq!(basket.analysis_net_with_estimate(&s), None);
+}

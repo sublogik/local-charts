@@ -244,6 +244,7 @@ impl Basket {
     }
 
     /// Total signed extrinsic (time) value per unit across all legs.
+    #[cfg(test)]
     pub fn extrinsic(&self, snapshot: &Snapshot) -> Option<f64> {
         self.0.first()?;
         let spot = snapshot.spot_price()?;
@@ -257,9 +258,24 @@ impl Basket {
 
     /// Estimated Probability of Profit (`0.0..=1.0`) at the front expiry using a lognormal
     /// terminal distribution parameterized by the front expiry's ATM IV.
+    #[cfg(test)]
     pub fn pop(&self, snapshot: &Snapshot, net_entry: f64) -> Option<f64> {
+        let legs = self.payoff_legs(snapshot)?;
+        self.pop_with_legs(snapshot, net_entry, &legs, None, None)
+    }
+
+    /// Fast variant of [`Self::pop`] that reuses already-computed `payoff_legs`, optional
+    /// `PayoffSummary`, and optional front-expiry `atm_iv` to avoid redundant BS/IV work.
+    pub fn pop_with_legs(
+        &self,
+        snapshot: &Snapshot,
+        net_entry: f64,
+        legs: &[PayoffLeg],
+        precomputed_summary: Option<&math::PayoffSummary>,
+        precomputed_atm_iv: Option<Figure>,
+    ) -> Option<f64> {
         let spot = snapshot.spot_price()?.value;
-        if spot <= 0.0 {
+        if spot <= 0.0 || legs.is_empty() {
             return None;
         }
         let front_expiry = self
@@ -267,12 +283,14 @@ impl Basket {
             .iter()
             .min_by_key(|leg| leg.contract.expiry.day)
             .map(|leg| &leg.contract.expiry)?;
-        let iv = snapshot
-            .atm_iv(front_expiry)
+        let iv = precomputed_atm_iv
+            .or_else(|| snapshot.atm_iv(front_expiry))
             .or_else(|| {
-                self.0
-                    .first()
-                    .and_then(|leg| snapshot.quote(&leg.contract)?.figures(snapshot.spot_price())[Column::Iv])
+                self.0.first().and_then(|leg| {
+                    snapshot
+                        .quote(&leg.contract)?
+                        .figures(snapshot.spot_price())[Column::Iv]
+                })
             })?
             .value;
         if !iv.is_finite() || iv <= 0.0 {
@@ -283,40 +301,82 @@ impl Basket {
             snapshot.now_ms,
         )
         .max(1.0 / 365.0);
-        let legs = self.payoff_legs(snapshot)?;
         let multiplier = self.0.first()?.contract.expiry.series.multiplier;
         let sigma = iv * years.sqrt();
-        let drift = (local_charts_market_core::market::option_price::RISK_FREE_RATE - 0.5 * iv * iv)
+        let inv_sigma = 1.0 / sigma;
+        let inv_spot = 1.0 / spot;
+        let drift = (local_charts_market_core::market::option_price::RISK_FREE_RATE
+            - 0.5 * iv * iv)
             * years;
         let cdf_spot = |s: f64| -> f64 {
             if s <= 0.0 {
                 0.0
             } else {
-                math::normal_cdf(((s / spot).ln() - drift) / sigma)
+                math::normal_cdf(((s * inv_spot).ln() - drift) * inv_sigma)
             }
         };
 
         // Single-expiry strategies are exact piecewise-linear functions of terminal spot:
         // integrate the exact lognormal probability over every positive payoff interval using Φ(z).
         if !legs.iter().any(|l| l.remaining.is_some()) {
-            let summary = math::payoff_summary(&legs, net_entry, multiplier, spot)?;
-            let mut cuts = vec![0.0_f64];
-            for leg in &legs {
-                cuts.push(leg.strike);
+            let owned_summary;
+            let summary = match precomputed_summary {
+                Some(s) => s,
+                None => {
+                    owned_summary = math::payoff_summary(legs, net_entry, multiplier, spot)?;
+                    &owned_summary
+                }
+            };
+            // Stack buffer avoids heap allocation for <= 8 legs (at most 1 + 8 + 9 = 18 cuts).
+            let mut stack_cuts = [0.0_f64; 32];
+            let mut cut_len = 1usize;
+            let mut overflow_cuts: Vec<f64> = Vec::new();
+            let mut push_cut = |v: f64| {
+                if overflow_cuts.is_empty() && cut_len < stack_cuts.len() {
+                    stack_cuts[cut_len] = v;
+                    cut_len += 1;
+                } else {
+                    if overflow_cuts.is_empty() {
+                        overflow_cuts.extend_from_slice(&stack_cuts[..cut_len]);
+                    }
+                    overflow_cuts.push(v);
+                }
+            };
+            for leg in legs {
+                push_cut(leg.strike);
             }
-            cuts.extend(summary.breakevens);
+            for &be in &summary.breakevens {
+                push_cut(be);
+            }
+            let cuts: &mut [f64] = if overflow_cuts.is_empty() {
+                &mut stack_cuts[..cut_len]
+            } else {
+                &mut overflow_cuts
+            };
             cuts.sort_unstable_by(f64::total_cmp);
-            cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-
-            let mut prob = 0.0_f64;
-            for pair in cuts.windows(2) {
-                let (a, b) = (pair[0], pair[1]);
-                let mid = (a + b) * 0.5;
-                if math::payoff(&legs, net_entry, multiplier, mid).is_some_and(|pnl| pnl > 0.0) {
-                    prob += (cdf_spot(b) - cdf_spot(a)).max(0.0);
+            let mut uniq_len = 0usize;
+            for i in 0..cuts.len() {
+                let v = cuts[i];
+                if uniq_len == 0 || (v - cuts[uniq_len - 1]).abs() >= 1e-6 {
+                    cuts[uniq_len] = v;
+                    uniq_len += 1;
                 }
             }
-            if let Some(&last) = cuts.last() {
+
+            let mut prob = 0.0_f64;
+            let mut prev_cdf = cdf_spot(cuts[0]);
+            for i in 1..uniq_len {
+                let a = cuts[i - 1];
+                let b = cuts[i];
+                let next_cdf = cdf_spot(b);
+                let mid = (a + b) * 0.5;
+                if math::payoff(legs, net_entry, multiplier, mid).is_some_and(|pnl| pnl > 0.0) {
+                    prob += (next_cdf - prev_cdf).max(0.0);
+                }
+                prev_cdf = next_cdf;
+            }
+            if uniq_len > 0 {
+                let last = cuts[uniq_len - 1];
                 let slope_inf: f64 = legs
                     .iter()
                     .filter(|l| l.right == Right::Call)
@@ -325,64 +385,138 @@ impl Basket {
                 let tail_positive = if slope_inf.abs() > 1e-9 {
                     slope_inf > 0.0
                 } else {
-                    math::payoff(&legs, net_entry, multiplier, last + spot.max(1.0))
+                    math::payoff(legs, net_entry, multiplier, last + spot.max(1.0))
                         .is_some_and(|pnl| pnl > 0.0)
                 };
                 if tail_positive {
-                    prob += (1.0 - cdf_spot(last)).max(0.0);
+                    prob += (1.0 - prev_cdf).max(0.0);
                 }
             }
             return Some(prob.clamp(0.0, 1.0));
         }
 
-        // Deferred / calendar strategies: high-resolution normal quadrature with sub-bin
-        // linear interpolation across zero crossings.
-        const STEPS: usize = 600;
+        // Deferred / calendar strategies: precomputed static CDF table + multiplicative spot
+        // step (`s *= exp(sigma * dz)`) + precomputed BS constants so the 200-step loop does
+        // zero `normal_cdf` calls and zero `exp()` calls except at crossing points.
+        const STEPS: usize = 200;
         const Z_MAX: f64 = 5.0;
-        let dz = (2.0 * Z_MAX) / STEPS as f64;
+        const DZ: f64 = (2.0 * Z_MAX) / STEPS as f64;
+        static QUAD_CDF: std::sync::LazyLock<[f64; STEPS + 1]> = std::sync::LazyLock::new(|| {
+            let mut tbl = [0.0_f64; STEPS + 1];
+            for (i, slot) in tbl.iter_mut().enumerate() {
+                let z = -Z_MAX + i as f64 * DZ;
+                *slot = math::normal_cdf(z);
+            }
+            tbl
+        });
+        let prepared = math::PreparedPayoff::from_payoff_legs(legs)?;
+        let cdfs = &*QUAD_CDF;
+        let step_factor = (sigma * DZ).exp();
+        let mut s_val = spot * (drift - sigma * Z_MAX).exp();
         let mut prob = 0.0_f64;
         let mut prev_z = -Z_MAX;
-        let mut prev_pnl = math::payoff(
-            &legs,
-            net_entry,
-            multiplier,
-            spot * (drift + sigma * prev_z).exp(),
-        )?;
+        let mut prev_cdf = cdfs[0];
+        let mut prev_pnl = prepared.eval(net_entry, multiplier, s_val)?;
         for i in 1..=STEPS {
-            let z = -Z_MAX + i as f64 * dz;
-            let pnl = math::payoff(&legs, net_entry, multiplier, spot * (drift + sigma * z).exp())?;
+            let z = -Z_MAX + i as f64 * DZ;
+            let cdf = cdfs[i];
+            s_val *= step_factor;
+            let pnl = prepared.eval(net_entry, multiplier, s_val)?;
             if prev_pnl > 0.0 && pnl > 0.0 {
-                prob += math::normal_cdf(z) - math::normal_cdf(prev_z);
+                prob += cdf - prev_cdf;
             } else if prev_pnl > 0.0 && pnl <= 0.0 {
                 let frac = prev_pnl / (prev_pnl - pnl);
-                let z_cross = prev_z + frac * dz;
-                prob += (math::normal_cdf(z_cross) - math::normal_cdf(prev_z)).max(0.0);
+                let z_cross = prev_z + frac * DZ;
+                prob += (math::normal_cdf(z_cross) - prev_cdf).max(0.0);
             } else if prev_pnl <= 0.0 && pnl > 0.0 {
                 let frac = (-prev_pnl) / (pnl - prev_pnl);
-                let z_cross = prev_z + frac * dz;
-                prob += (math::normal_cdf(z) - math::normal_cdf(z_cross)).max(0.0);
+                let z_cross = prev_z + frac * DZ;
+                prob += (cdf - math::normal_cdf(z_cross)).max(0.0);
             }
             prev_z = z;
+            prev_cdf = cdf;
             prev_pnl = pnl;
         }
         Some(prob.clamp(0.0, 1.0))
     }
 
-    /// Signed net entry price using quote mid (falling back to `last` in Analysis mode).
+    /// Signed net entry price using quote mid (falling back to `Last` / `Close` in Analysis mode).
     /// Positive means net debit, negative means net credit.
+    #[cfg(test)]
     pub fn analysis_net(&self, snapshot: &Snapshot) -> Option<(f64, i64)> {
+        self.analysis_net_with_estimate(snapshot)
+            .map(|(net, at, _)| (net, at))
+    }
+
+    /// Like [`Self::analysis_net`], also returning whether any leg used a closed-market
+    /// `Last`/`Close` fallback instead of a live `Bid`/`Ask` midpoint.
+    pub fn analysis_net_with_estimate(&self, snapshot: &Snapshot) -> Option<(f64, i64, bool)> {
         self.0.first()?;
+        let valid = |f: &Figure| f.value.is_finite() && f.value > 0.0;
         self.0
             .iter()
-            .try_fold((0.0_f64, i64::MAX), |(net, at), leg| {
+            .try_fold((0.0_f64, i64::MAX, false), |(net, at, est), leg| {
                 let q = snapshot.quote(&leg.contract)?;
-                let fig = q.mid().or(q.data[Column::Last])?;
+                let fig = q.reference_price().or_else(|| {
+                    q.data[Column::Last]
+                        .filter(valid)
+                        .or_else(|| q.data[Column::Close].filter(valid))
+                        .map(|mut f| {
+                            f.estimated = true;
+                            f
+                        })
+                })?;
                 let next = net + fig.value * f64::from(leg.quantity);
-                next.is_finite().then_some((next, at.min(fig.at_ms)))
+                next.is_finite()
+                    .then_some((next, at.min(fig.at_ms), est || fig.estimated))
             })
     }
 
+    /// Computes each leg's full [`Figures`] once so Strategy Builder summaries, Greeks,
+    /// extrinsic totals, and T+0/calendar payoff inputs share one evaluation per leg.
+    pub fn leg_figures(&self, snapshot: &Snapshot) -> Option<Vec<Figures>> {
+        let spot = snapshot.spot_price();
+        self.0
+            .iter()
+            .map(|leg| Some(snapshot.quote(&leg.contract)?.figures(spot)))
+            .collect()
+    }
+
+    /// Theoretical Black-Scholes inputs for T+0 curve plotting, reusing precomputed leg figures.
+    pub fn t0_legs_from_figures(
+        &self,
+        snapshot: &Snapshot,
+        leg_figures: &[Figures],
+    ) -> Option<Vec<(math::Model, f64, i32)>> {
+        let spot = snapshot.spot_price()?;
+        self.0
+            .iter()
+            .zip(leg_figures)
+            .map(|(leg, figs)| {
+                let c = &leg.contract;
+                if matches!(c.expiry.series.underlying.asset, Asset::Future { .. }) {
+                    return None;
+                }
+                let iv = figs[Column::Iv]?;
+                let years = local_charts_market_core::market::option_price::years_to_expiry(
+                    c.expiry.day,
+                    snapshot.now_ms,
+                );
+                let model = math::Model {
+                    spot: spot.value,
+                    strike: c.strike,
+                    right: c.right,
+                    years,
+                    rate: local_charts_market_core::market::option_price::RISK_FREE_RATE,
+                    yield_rate: 0.0,
+                };
+                Some((model, iv.value, leg.quantity))
+            })
+            .collect()
+    }
+
     /// Theoretical Black-Scholes inputs for T+0 curve plotting.
+    #[cfg(test)]
     pub fn t0_legs(&self, snapshot: &Snapshot) -> Option<Vec<(math::Model, f64, i32)>> {
         let spot = snapshot.spot_price()?;
         self.0
@@ -408,6 +542,69 @@ impl Basket {
                 Some((model, iv.value, leg.quantity))
             })
             .collect()
+    }
+
+    pub fn payoff_legs_from_figures(
+        &self,
+        snapshot: &Snapshot,
+        leg_figures: &[Figures],
+    ) -> Option<Vec<PayoffLeg>> {
+        let front = self.0.iter().map(|leg| leg.contract.expiry.day).min()?;
+        self.0
+            .iter()
+            .zip(leg_figures)
+            .map(|(leg, figs)| {
+                let c = &leg.contract;
+                let remaining = if c.expiry.day == front {
+                    None
+                } else {
+                    if matches!(c.expiry.series.underlying.asset, Asset::Future { .. }) {
+                        return None;
+                    }
+                    let iv = figs[Column::Iv]?;
+                    let model = math::Model {
+                        years: (c.expiry.day - front) as f64 / 365.,
+                        rate: local_charts_market_core::market::option_price::RISK_FREE_RATE,
+                        yield_rate: 0.,
+                        spot: snapshot.spot_price()?.value,
+                        right: c.right,
+                        strike: c.strike,
+                    };
+                    Some((model, iv.value))
+                };
+                Some(PayoffLeg {
+                    right: c.right,
+                    strike: c.strike,
+                    quantity: leg.quantity,
+                    remaining,
+                })
+            })
+            .collect()
+    }
+
+    pub fn greek_from_figures(&self, leg_figures: &[Figures], column: Column) -> Option<Figure> {
+        self.0.first()?;
+        self.0.iter().zip(leg_figures).try_fold(
+            Figure {
+                value: 0.,
+                at_ms: i64::MAX,
+                estimated: false,
+            },
+            |sum, (leg, figs)| {
+                let value = figs[column]?;
+                sum.combine(value, sum.value + value.value * f64::from(leg.quantity))
+            },
+        )
+    }
+
+    pub fn extrinsic_from_figures(&self, leg_figures: &[Figures]) -> Option<f64> {
+        self.0.first()?;
+        let mut sum = 0.0_f64;
+        for (leg, figs) in self.0.iter().zip(leg_figures) {
+            let tv = figs[Column::TimeValue]?;
+            sum += tv.value * f64::from(leg.quantity);
+        }
+        sum.is_finite().then_some(sum)
     }
 
     pub fn preset(
@@ -449,6 +646,7 @@ impl Basket {
     }
 
     /// Greek per unit, like the leg columns. A single missing leg means no total.
+    #[cfg(test)]
     pub fn greek(&self, snapshot: &Snapshot, column: Column) -> Option<Figure> {
         self.0.first()?;
         self.0.iter().try_fold(
@@ -466,6 +664,7 @@ impl Basket {
         )
     }
 
+    #[cfg(test)]
     pub fn payoff_legs(&self, snapshot: &Snapshot) -> Option<Vec<PayoffLeg>> {
         let front = self.0.iter().map(|leg| leg.contract.expiry.day).min()?;
         self.0

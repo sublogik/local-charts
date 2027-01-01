@@ -255,6 +255,7 @@ fn stub_chain(
                     ),
                     strike: f64::from(strike),
                     last: Some((40.0 - f64::from(step) * 5.0).abs() + 1.25),
+                    close: None,
                     bid: Some(4.3),
                     ask: Some(4.4),
                     volume: Some(1_200 + u64::from(step)),

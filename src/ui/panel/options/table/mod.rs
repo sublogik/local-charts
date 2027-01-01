@@ -3,15 +3,50 @@ mod gestures;
 mod grid;
 mod rows;
 use gestures::{Gesture, Hit};
-use grid::Grid;
+use grid::{Grid, HeaderCache};
 pub(super) use grid::{shown_columns, timed};
-use rows::{PaintRow, Rows};
+use rows::{CellGalleyPool, PaintRow, Rows};
+use std::collections::HashMap;
 
 const HEIGHT: f32 = 26.;
+const MAX_CACHED_ROWS: usize = 512;
+
+type RowKey = (u64, u64, i32, i32);
+
+#[inline]
+fn row_key(generation: u64, row: &Row) -> RowKey {
+    (
+        generation,
+        row.strike.to_bits(),
+        row.call.as_ref().map_or(0, |c| c.id),
+        row.put.as_ref().map_or(0, |p| p.id),
+    )
+}
+
+#[derive(Default)]
+struct FilterCache {
+    key: Option<(u64, u64, i64, usize, String)>,
+    indices: Option<Vec<usize>>,
+}
+
+#[derive(Default)]
+struct SpotPillCache {
+    key: Option<(u64, u32, u64, bool, bool)>,
+    galley: Option<Arc<egui::Galley>>,
+}
 
 #[derive(Default)]
 pub(super) struct Table {
-    cached: Vec<PaintRow>,
+    /// Bounded cache of formatted row figures & galleys keyed by `(generation, strike, call_id, put_id)`,
+    /// so scrolling 1 row or switching between cached expiries reuses 95–100% of existing galleys.
+    row_cache: HashMap<RowKey, PaintRow>,
+    galley_pool: CellGalleyPool,
+    visible_keys: Vec<RowKey>,
+    header_cache: HeaderCache,
+    filter_cache: FilterCache,
+    spot_pill_cache: SpotPillCache,
+    dash_galley: Option<(u32, Arc<egui::Galley>)>,
+    mp_galley: Option<(u32, Arc<egui::Galley>)>,
     painted: Option<Painted>,
     gesture: Gesture,
     wheel: f32,
@@ -29,12 +64,18 @@ struct Painted {
 }
 
 impl Painted {
-    fn hit(&self, rows: &[PaintRow], p: egui::Pos2) -> Option<Hit> {
+    fn hit(
+        &self,
+        visible_keys: &[RowKey],
+        row_cache: &HashMap<RowKey, PaintRow>,
+        p: egui::Pos2,
+    ) -> Option<Hit> {
         let offset = p.y - self.grid.strike.bottom();
         if offset < 0. || self.marker.is_some_and(|r| r.contains(p)) {
             return None;
         }
-        let row = rows.get((offset / HEIGHT) as usize)?;
+        let key = visible_keys.get((offset / HEIGHT) as usize)?;
+        let row = row_cache.get(key)?;
         let strike = self.grid.strike;
         if strike.x_range().contains(p.x) {
             let side = if self.sides == Sides::Calls
@@ -65,6 +106,7 @@ impl Table {
         sel: &mut Selection,
         sides: Sides,
         s: &Snapshot,
+        analytics: ChainAnalytics,
         ctx: &WorkspaceContext<'_>,
         actions: &mut Vec<Action>,
         events: &mut Vec<ChainEvent>,
@@ -73,19 +115,22 @@ impl Table {
         let wings = (sides == Sides::Both && area.height() >= 176.).then(|| take(&mut area, 20.));
         let header = take(&mut area, 24.);
         let h = HEIGHT;
+        let ppp = ui.ctx().pixels_per_point().to_bits();
         let key = (
             crate::i18n::revision(),
-            ui.ctx().pixels_per_point().to_bits(),
+            ppp,
             area.width().to_bits(),
             sides,
         );
         if self.key != Some(key) {
-            self.cached.clear();
+            self.row_cache.clear();
+            self.galley_pool.clear();
+            self.visible_keys.clear();
             self.key = Some(key);
         }
         let chain = sel.expiry.as_ref().and_then(|e| s.chain(e));
         let Some(chain) = chain.filter(|c| !c.rows.is_empty()) else {
-            self.cached.clear();
+            self.visible_keys.clear();
             self.gesture = Gesture::default();
             if s.state == State::Loading
                 || sel.expiry.is_some() && chain.is_none() && !matches!(s.state, State::Lost(_))
@@ -104,11 +149,34 @@ impl Table {
             return 0..0;
         };
 
-        let filtered = analysis.then(|| sel.filtered_indices(chain)).flatten();
-        if let Some(indices) = &filtered
-            && indices.is_empty()
+        let has_filtered = if analysis && !sel.filter.trim().is_empty() {
+            let fkey = (
+                s.generation,
+                s.revision,
+                chain.expiry.day,
+                chain.rows.len(),
+                sel.filter.clone(),
+            );
+            if self.filter_cache.key.as_ref() != Some(&fkey) {
+                self.filter_cache.indices = sel.filtered_indices(chain);
+                self.filter_cache.key = Some(fkey);
+            }
+            self.filter_cache.indices.is_some()
+        } else {
+            if self.filter_cache.key.is_some() {
+                self.filter_cache.key = None;
+                self.filter_cache.indices = None;
+            }
+            false
+        };
+        if has_filtered
+            && self
+                .filter_cache
+                .indices
+                .as_ref()
+                .is_some_and(Vec::is_empty)
         {
-            self.cached.clear();
+            self.visible_keys.clear();
             self.gesture = Gesture::default();
             label(
                 ui,
@@ -128,14 +196,14 @@ impl Table {
             Sense::click()
         };
         let response = ui.interact(area, id, sense);
-        let range = if let Some(indices) = &filtered {
+        let range = if let Some(indices) = &self.filter_cache.indices {
             let cap = (area.height() / HEIGHT).floor() as usize;
             0..cap.min(indices.len())
         } else {
             self.navigate(ui, &response, &mut area, sel, s, chain)
         };
         if range.is_empty() {
-            self.cached.clear();
+            self.visible_keys.clear();
             self.gesture = Gesture::default();
             return range;
         }
@@ -149,18 +217,20 @@ impl Table {
             timed,
         );
 
-        let atm_iv_header = analysis
-            .then(|| sel.expiry.as_ref())
-            .flatten()
-            .and_then(|exp| {
-                let iv = s.atm_iv(exp)?;
-                Some(if let Some(em) = s.expected_move(exp) {
-                    format!("IV {:.1}% (±${:.2})", iv.value * 100., em.dollars)
-                } else {
-                    format!("IV {:.1}%", iv.value * 100.)
-                })
-            });
-        grid.header(ui, header, wings, atm_iv_header.as_deref());
+        grid.header(
+            ui,
+            header,
+            wings,
+            sides,
+            shown,
+            timed,
+            analysis.then_some(analytics.atm_iv).flatten().map(|f| f.value),
+            analysis
+                .then_some(analytics.expected_move)
+                .flatten()
+                .map(|em| em.dollars),
+            &mut self.header_cache,
+        );
 
         let pointer = response.hover_pos();
         let press = ui.input(|i| {
@@ -178,19 +248,41 @@ impl Table {
             self.painted
                 .as_ref()
                 .filter(|last| last.builder == sel.builder)
-                .and_then(|last| last.hit(&self.cached, origin))
+                .and_then(|last| last.hit(&self.visible_keys, &self.row_cache, origin))
         });
 
-        let visible_rows: Vec<&Row> = if let Some(indices) = &filtered {
-            indices[range.clone()]
-                .iter()
-                .filter_map(|&idx| chain.rows.get(idx))
-                .collect()
-        } else {
-            chain.rows[range.clone()].iter().collect()
+        // Build/reuse shared single-glyph galleys (`—` and `MP`) once per DPI.
+        let dash = match &self.dash_galley {
+            Some((p, g)) if *p == ppp => g.clone(),
+            _ => {
+                let g = kit::galley(
+                    ui,
+                    "—",
+                    size::CALLOUT,
+                    kit::REGULAR,
+                    Color32::PLACEHOLDER,
+                    f32::INFINITY,
+                );
+                self.dash_galley = Some((ppp, g.clone()));
+                g
+            }
+        };
+        let mp_galley = match &self.mp_galley {
+            Some((p, g)) if *p == ppp => g.clone(),
+            _ => {
+                let g = kit::galley(
+                    ui,
+                    "MP",
+                    size::CAPTION - 2.0,
+                    kit::REGULAR,
+                    Color32::PLACEHOLDER,
+                    f32::INFINITY,
+                );
+                self.mp_galley = Some((ppp, g.clone()));
+                g
+            }
         };
 
-        self.cached.resize_with(visible_rows.len(), PaintRow::default);
         let mut spot_marker = None;
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(area));
         if matches!(s.state, State::Asleep | State::Lost(_)) {
@@ -198,17 +290,20 @@ impl Table {
         }
 
         let peak_oi = if analysis {
-            sel.expiry
-                .as_ref()
-                .map_or(0.0, |exp| s.peak_open_interest(exp))
+            analytics.peak_open_interest
         } else {
             0.0
         };
-        let max_pain = if analysis {
-            sel.expiry.as_ref().and_then(|exp| s.max_pain(exp))
-        } else {
-            None
-        };
+        let max_pain = if analysis { analytics.max_pain } else { None };
+
+        // Keep row_cache bounded while preserving rows across scrolls & expiry switches.
+        if self.row_cache.len() > MAX_CACHED_ROWS {
+            let generation = s.generation;
+            self.row_cache.retain(|k, _| k.0 == generation);
+            if self.row_cache.len() > MAX_CACHED_ROWS {
+                self.row_cache.clear();
+            }
+        }
 
         let rows = Rows {
             ui: &body,
@@ -220,19 +315,39 @@ impl Table {
             at_ms: chain.at_ms,
             peak_oi,
             max_pain,
+            dash: &dash,
+            mp_galley: &mp_galley,
         };
-        for (i, (&row, cache)) in visible_rows.iter().zip(&mut self.cached).enumerate() {
-            let rect =
-                Rect::from_min_size(area.min + vec2(0., i as f32 * h), vec2(area.width(), h));
-            rows.paint(row, cache, rect, pointer);
+
+        self.visible_keys.clear();
+        if let Some(indices) = &self.filter_cache.indices {
+            for (i, &idx) in indices[range.clone()].iter().enumerate() {
+                let Some(row) = chain.rows.get(idx) else {
+                    continue;
+                };
+                let rkey = row_key(s.generation, row);
+                self.visible_keys.push(rkey);
+                let cache = self.row_cache.entry(rkey).or_default();
+                let rect =
+                    Rect::from_min_size(area.min + vec2(0., i as f32 * h), vec2(area.width(), h));
+                rows.paint(row, cache, &mut self.galley_pool, rect, pointer);
+            }
+        } else {
+            for (i, row) in chain.rows[range.clone()].iter().enumerate() {
+                let rkey = row_key(s.generation, row);
+                self.visible_keys.push(rkey);
+                let cache = self.row_cache.entry(rkey).or_default();
+                let rect =
+                    Rect::from_min_size(area.min + vec2(0., i as f32 * h), vec2(area.width(), h));
+                rows.paint(row, cache, &mut self.galley_pool, rect, pointer);
+            }
         }
 
         // Expected Move 1-SD vertical bracket along the edges of the Strike column (Analysis mode).
         if analysis
-            && filtered.is_none()
+            && !has_filtered
             && let Some(spot) = s.spot_price()
-            && let Some(exp) = &sel.expiry
-            && let Some(em) = s.expected_move(exp)
+            && let Some(em) = analytics.expected_move
         {
             let lo_strike = spot.value - em.dollars;
             let hi_strike = spot.value + em.dollars;
@@ -261,36 +376,35 @@ impl Table {
 
         // Spot price horizontal divider (and clickable `↑ ATM` / `↓ ATM` jump pill when off-screen).
         if let Some(spot) = s.spot_price()
-            && filtered.is_none()
+            && !has_filtered
         {
             let i = chain.rows.partition_point(|r| r.strike <= spot.value);
             if range.contains(&i) && i > range.start {
                 let y = area.top() + (i - range.start) as f32 * h;
                 body.painter()
                     .hline(area.x_range(), y, (1., theme::text_secondary()));
-                let pill_text = tr!("Spot {price}", price = price(spot.value));
-                let pill_hover = if analysis
-                    && let Some(iv) = sel.expiry.as_ref().and_then(|e| s.atm_iv(e))
-                {
-                    Some(tr!(
-                        "Spot {price} · IV {iv}%",
-                        price = price(spot.value),
-                        iv = format!("{:.1}", iv.value * 100.)
-                    ))
-                } else {
-                    None
-                };
-                let pill_w = if analysis {
-                    (kit::galley(
+                let sp_key = (
+                    crate::i18n::revision(),
+                    ppp,
+                    spot.value.to_bits(),
+                    false,
+                    false,
+                );
+                if self.spot_pill_cache.key != Some(sp_key) {
+                    let pill_text = tr!("Spot {price}", price = price(spot.value));
+                    self.spot_pill_cache.galley = Some(kit::galley(
                         &body,
                         &pill_text,
                         size::CAPTION,
                         kit::REGULAR,
-                        theme::background(),
+                        Color32::PLACEHOLDER,
                         f32::INFINITY,
-                    )
-                    .size()
-                    .x + 10.)
+                    ));
+                    self.spot_pill_cache.key = Some(sp_key);
+                }
+                let galley = self.spot_pill_cache.galley.as_ref().unwrap();
+                let pill_w = if analysis {
+                    (galley.size().x + 10.)
                         .clamp(grid.strike.width() - 2., grid.strike.width().max(76.))
                 } else {
                     grid.strike.width()
@@ -307,36 +421,64 @@ impl Table {
                 spot_marker = Some(marker);
                 body.painter()
                     .rect_filled(marker, 3., theme::text_primary());
-                label(
-                    &body,
-                    marker,
-                    &pill_text,
-                    Align::Center,
-                    size::CAPTION,
-                    theme::background(),
-                );
-                if let Some(tip) = pill_hover {
-                    body.interact(marker, body.scope_id().with("spot-pill"), Sense::hover())
-                        .on_hover_text(tip);
+                if galley.size().x <= marker.width() {
+                    let x = marker.center().x - galley.size().x * 0.5;
+                    body.painter().galley(
+                        pos2(x, marker.center().y - galley.size().y * 0.5),
+                        galley.clone(),
+                        theme::background(),
+                    );
+                } else {
+                    let pill_text = tr!("Spot {price}", price = price(spot.value));
+                    label(
+                        &body,
+                        marker,
+                        &pill_text,
+                        Align::Center,
+                        size::CAPTION,
+                        theme::background(),
+                    );
+                }
+                if analysis
+                    && let Some(iv) = analytics.atm_iv
+                {
+                    let resp =
+                        body.interact(marker, body.scope_id().with("spot-pill"), Sense::hover());
+                    if resp.hovered() {
+                        resp.on_hover_text(tr!(
+                            "Spot {price} · IV {iv}%",
+                            price = price(spot.value),
+                            iv = format!("{:.1}", iv.value * 100.)
+                        ));
+                    }
                 }
             } else if analysis && active && area.height() >= 80. {
                 let above = i <= range.start;
-                let jump_text = if above {
-                    format!("↑ ATM {}", price(spot.value))
-                } else {
-                    format!("↓ ATM {}", price(spot.value))
-                };
-                let jump_w = (kit::galley(
-                    &body,
-                    &jump_text,
-                    size::CAPTION,
-                    kit::MEDIUM,
-                    theme::text_primary(),
-                    f32::INFINITY,
-                )
-                .size()
-                .x + 14.)
-                    .min(area.width() - 12.);
+                let sp_key = (
+                    crate::i18n::revision(),
+                    ppp,
+                    spot.value.to_bits(),
+                    true,
+                    above,
+                );
+                if self.spot_pill_cache.key != Some(sp_key) {
+                    let jump_text = if above {
+                        format!("↑ ATM {}", price(spot.value))
+                    } else {
+                        format!("↓ ATM {}", price(spot.value))
+                    };
+                    self.spot_pill_cache.galley = Some(kit::galley(
+                        &body,
+                        &jump_text,
+                        size::CAPTION,
+                        kit::MEDIUM,
+                        Color32::PLACEHOLDER,
+                        f32::INFINITY,
+                    ));
+                    self.spot_pill_cache.key = Some(sp_key);
+                }
+                let galley = self.spot_pill_cache.galley.as_ref().unwrap();
+                let jump_w = (galley.size().x + 14.).min(area.width() - 12.);
                 let jump_y = if above {
                     area.top() + 12.
                 } else {
@@ -365,12 +507,10 @@ impl Table {
                     (1., theme::card_border(jump_resp.hovered())),
                     egui::StrokeKind::Inside,
                 );
-                label(
-                    &body,
-                    jump_rect,
-                    &jump_text,
-                    Align::Center,
-                    size::CAPTION,
+                let x = jump_rect.center().x - galley.size().x * 0.5;
+                body.painter().galley(
+                    pos2(x, jump_rect.center().y - galley.size().y * 0.5),
+                    galley.clone(),
                     theme::text_primary(),
                 );
                 if jump_resp.clicked() {
@@ -385,7 +525,7 @@ impl Table {
             builder: sel.builder,
             marker: spot_marker,
         };
-        let mut hover = pointer.and_then(|p| painted.hit(&self.cached, p));
+        let mut hover = pointer.and_then(|p| painted.hit(&self.visible_keys, &self.row_cache, p));
         if press.is_some() && hover != prior {
             hover = None;
         }

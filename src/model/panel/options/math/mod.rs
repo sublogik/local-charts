@@ -30,8 +30,13 @@ pub struct Estimate {
 }
 
 impl Model {
+    #[inline]
     fn discounted(self) -> Option<(f64, f64)> {
-        let prepaid = self.spot * (-self.yield_rate * self.years).exp();
+        let prepaid = if self.yield_rate == 0.0 {
+            self.spot
+        } else {
+            self.spot * (-self.yield_rate * self.years).exp()
+        };
         let discounted = self.strike * (-self.rate * self.years).exp();
         (self.yield_rate.is_finite()
             && prepaid.is_finite()
@@ -43,6 +48,7 @@ impl Model {
             .then_some((prepaid, discounted))
     }
 
+    #[cfg(test)]
     pub fn implied_volatility(self, price: f64) -> Option<f64> {
         option_price::implied_volatility(
             self.right,
@@ -54,12 +60,65 @@ impl Model {
         )
     }
 
-    fn priced(self, prepaid: f64, iv: f64) -> Option<option_price::Priced> {
-        option_price::black_scholes(self.right, prepaid, self.strike, self.years, iv, self.rate)
+    /// Solves implied volatility from `price` and returns `(iv, Estimate)` in one fused pass,
+    /// reusing `sqrt(t)`, `ln(S/K)`, `exp(-r*t)`, and the converged `(d1, d2)` normal evaluations.
+    pub fn implied_volatility_and_greeks(self, price: f64) -> Option<(f64, Estimate)> {
+        if !(self.spot.is_finite()
+            && self.spot > 0.0
+            && self.strike.is_finite()
+            && self.strike > 0.0
+            && self.years.is_finite()
+            && self.years > 0.0
+            && self.rate.is_finite()
+            && self.yield_rate.is_finite())
+        {
+            return None;
+        }
+        let disc_q = if self.yield_rate == 0.0 {
+            1.0
+        } else {
+            (-self.yield_rate * self.years).exp()
+        };
+        let prepaid = self.spot * disc_q;
+        let solved = option_price::implied_volatility_solved(
+            self.right,
+            prepaid,
+            self.strike,
+            self.years,
+            price,
+            self.rate,
+        )?;
+        let theo = solved.theoretical.max(0.0);
+        let delta = solved.delta * disc_q;
+        let gamma = solved.pdf_d1 * disc_q / (self.spot * solved.width);
+        let vega = prepaid * solved.pdf_d1 * solved.sqrt_t / 100.0;
+        let rho = (self.spot * delta - theo) * self.years / 100.0;
+        let theta = (self.rate * theo
+            - (self.rate - self.yield_rate) * self.spot * delta
+            - 0.5 * (solved.iv * self.spot).powi(2) * gamma)
+            / 365.0;
+        (solved.theoretical.is_finite()
+            && delta.is_finite()
+            && gamma.is_finite()
+            && vega.is_finite()
+            && theta.is_finite()
+            && rho.is_finite())
+            .then_some((
+                solved.iv,
+                Estimate {
+                    price: theo,
+                    delta,
+                    gamma,
+                    vega,
+                    theta,
+                    rho,
+                },
+            ))
     }
 
     // A deferred option still has a value at zero even though log(S/K)
     // and the usual Greek formulas are undefined there.
+    #[inline]
     fn mark(self, iv: f64) -> Option<f64> {
         let (prepaid, discounted) = self.discounted()?;
         if self.spot == 0.0 {
@@ -68,29 +127,74 @@ impl Model {
                 Right::Put => discounted,
             });
         }
-        let price = self.priced(prepaid, iv)?.theoretical;
+        let price = option_price::black_scholes(
+            self.right,
+            prepaid,
+            self.strike,
+            self.years,
+            iv,
+            self.rate,
+        )?
+        .theoretical;
         price.is_finite().then_some(price.max(0.0))
     }
 
+    /// Single-pass Black–Scholes theoretical price and Greeks (eliminates redundant `sqrt`, `ln`,
+    /// `exp`, and `normal_cdf` evaluations).
+    #[inline]
     pub fn greeks(self, iv: f64) -> Option<Estimate> {
-        let prepaid = self.discounted()?.0;
-        let priced = self.priced(prepaid, iv)?;
-        let width = iv * self.years.sqrt();
-        let d1 = ((prepaid / self.strike).ln() + self.rate * self.years) / width + width * 0.5;
-        let density = (-0.5 * d1 * d1).exp() / std::f64::consts::TAU.sqrt();
-        let price = priced.theoretical.max(0.0);
-        let delta = priced.delta * prepaid / self.spot;
-        let gamma = density * prepaid / (self.spot * self.spot * width);
-        let vega = prepaid * density * self.years.sqrt() / 100.0;
+        if !(self.spot.is_finite()
+            && self.spot > 0.0
+            && self.strike.is_finite()
+            && self.strike > 0.0
+            && self.years.is_finite()
+            && self.years > 0.0
+            && iv.is_finite()
+            && iv > 0.0
+            && self.rate.is_finite()
+            && self.yield_rate.is_finite())
+        {
+            return None;
+        }
+        let disc_q = if self.yield_rate == 0.0 {
+            1.0
+        } else {
+            (-self.yield_rate * self.years).exp()
+        };
+        let prepaid = self.spot * disc_q;
+        let discounted = self.strike * (-self.rate * self.years).exp();
+        if !prepaid.is_finite() || prepaid <= 0.0 || !discounted.is_finite() || discounted <= 0.0 {
+            return None;
+        }
+        let sqrt_t = self.years.sqrt();
+        let width = iv * sqrt_t;
+        if !width.is_finite() || width <= 0.0 {
+            return None;
+        }
+        let d1 = ((prepaid / self.strike).ln() + self.rate * self.years) / width + 0.5 * width;
+        let d2 = d1 - width;
+        let (density, n_d1, n_neg_d1) = option_price::normal_pdf_cdf_and_neg(d1);
+        let (_, n_d2, n_neg_d2) = option_price::normal_pdf_cdf_and_neg(d2);
+        let (theoretical, raw_delta) = match self.right {
+            Right::Call => (prepaid * n_d1 - discounted * n_d2, n_d1),
+            Right::Put => (discounted * n_neg_d2 - prepaid * n_neg_d1, -n_neg_d1),
+        };
+        let price = theoretical.max(0.0);
+        let delta = raw_delta * disc_q;
+        let gamma = density * disc_q / (self.spot * width);
+        let vega = prepaid * density * sqrt_t / 100.0;
         let rho = (self.spot * delta - price) * self.years / 100.0;
         // Black-Scholes PDE, with the sign for one day passing.
         let theta = (self.rate * price
             - (self.rate - self.yield_rate) * self.spot * delta
             - 0.5 * (iv * self.spot).powi(2) * gamma)
             / 365.0;
-        [priced.theoretical, delta, gamma, vega, theta, rho]
-            .iter()
-            .all(|x| x.is_finite())
+        (theoretical.is_finite()
+            && delta.is_finite()
+            && gamma.is_finite()
+            && vega.is_finite()
+            && theta.is_finite()
+            && rho.is_finite())
             .then_some(Estimate {
                 price,
                 delta,
@@ -99,6 +203,147 @@ impl Model {
                 theta,
                 rho,
             })
+    }
+}
+
+/// Precomputed Black–Scholes leg constants for evaluating many spots along a payoff curve
+/// without recomputing `sqrt(t)`, `exp(-r*t)`, `exp(-q*t)`, or `iv * sqrt(t)`.
+#[derive(Clone, Copy, Debug)]
+pub struct PreparedMark {
+    right: Right,
+    disc_q: f64,
+    discounted_strike: f64,
+    inv_strike: f64,
+    inv_width: f64,
+    rt_plus_half_w2_over_w: f64,
+    width: f64,
+}
+
+impl PreparedMark {
+    #[inline]
+    pub fn new(model: Model, iv: f64) -> Option<Self> {
+        if !(model.strike.is_finite()
+            && model.strike > 0.0
+            && model.years.is_finite()
+            && model.years > 0.0
+            && iv.is_finite()
+            && iv > 0.0
+            && model.rate.is_finite()
+            && model.yield_rate.is_finite())
+        {
+            return None;
+        }
+        let disc_q = if model.yield_rate == 0.0 {
+            1.0
+        } else {
+            (-model.yield_rate * model.years).exp()
+        };
+        let discounted_strike = model.strike * (-model.rate * model.years).exp();
+        if !disc_q.is_finite() || !discounted_strike.is_finite() || discounted_strike <= 0.0 {
+            return None;
+        }
+        let width = iv * model.years.sqrt();
+        if !width.is_finite() || width <= 0.0 {
+            return None;
+        }
+        Some(Self {
+            right: model.right,
+            disc_q,
+            discounted_strike,
+            inv_strike: 1.0 / model.strike,
+            inv_width: 1.0 / width,
+            rt_plus_half_w2_over_w: (model.rate * model.years) / width + 0.5 * width,
+            width,
+        })
+    }
+
+    #[inline]
+    pub fn mark_at(self, spot: f64) -> Option<f64> {
+        if !spot.is_finite() || spot < 0.0 {
+            return None;
+        }
+        if spot == 0.0 {
+            return Some(match self.right {
+                Right::Call => 0.0,
+                Right::Put => self.discounted_strike,
+            });
+        }
+        let prepaid = spot * self.disc_q;
+        let d1 = (prepaid * self.inv_strike).ln() * self.inv_width + self.rt_plus_half_w2_over_w;
+        let d2 = d1 - self.width;
+        let (_, n_d1, n_neg_d1) = option_price::normal_pdf_cdf_and_neg(d1);
+        let (_, n_d2, n_neg_d2) = option_price::normal_pdf_cdf_and_neg(d2);
+        let price = match self.right {
+            Right::Call => prepaid * n_d1 - self.discounted_strike * n_d2,
+            Right::Put => self.discounted_strike * n_neg_d2 - prepaid * n_neg_d1,
+        };
+        price.is_finite().then_some(price.max(0.0))
+    }
+}
+
+/// Prepared multi-leg evaluator for fast T+0 or deferred payoff sweeps across many spot prices.
+#[derive(Clone, Debug)]
+pub struct PreparedPayoff {
+    legs: Vec<(f64, Right, i32, Option<PreparedMark>)>,
+}
+
+impl PreparedPayoff {
+    pub fn from_payoff_legs(legs: &[PayoffLeg]) -> Option<Self> {
+        if legs.is_empty() {
+            return None;
+        }
+        let mut out = Vec::with_capacity(legs.len());
+        for leg in legs {
+            if leg.quantity == 0 || !leg.strike.is_finite() || leg.strike <= 0.0 {
+                return None;
+            }
+            let mark = match leg.remaining {
+                Some((model, iv)) => Some(PreparedMark::new(
+                    Model {
+                        right: leg.right,
+                        strike: leg.strike,
+                        ..model
+                    },
+                    iv,
+                )?),
+                None => None,
+            };
+            out.push((leg.strike, leg.right, leg.quantity, mark));
+        }
+        Some(Self { legs: out })
+    }
+
+    pub fn from_t0_legs(legs: &[(Model, f64, i32)]) -> Option<Self> {
+        if legs.is_empty() {
+            return None;
+        }
+        let mut out = Vec::with_capacity(legs.len());
+        for &(model, iv, quantity) in legs {
+            out.push((
+                model.strike,
+                model.right,
+                quantity,
+                Some(PreparedMark::new(model, iv)?),
+            ));
+        }
+        Some(Self { legs: out })
+    }
+
+    #[inline]
+    pub fn eval(&self, net_entry: f64, multiplier: f64, spot: f64) -> Option<f64> {
+        if !spot.is_finite() || spot < 0.0 || multiplier <= 0.0 {
+            return None;
+        }
+        let mut net = -net_entry;
+        for &(strike, right, quantity, mark) in &self.legs {
+            let value = match mark {
+                Some(m) => m.mark_at(spot)?,
+                None => intrinsic(right, spot, strike),
+            };
+            net += value * f64::from(quantity);
+        }
+        let pnl = net * multiplier;
+        pnl.is_finite().then_some(pnl)
     }
 }
 
@@ -200,58 +445,53 @@ pub fn payoff_summary(
         .sum();
     let has_deferred = legs.iter().any(|l| l.remaining.is_some());
     if has_deferred {
+        let prepared = PreparedPayoff::from_payoff_legs(legs)?;
         let mut min_k = spot;
         let mut max_k = spot;
         for leg in legs {
-            if leg.quantity == 0 || !leg.strike.is_finite() || leg.strike <= 0.0 {
-                return None;
-            }
             min_k = min_k.min(leg.strike);
             max_k = max_k.max(leg.strike);
         }
         let span = (spot * 0.25).max((max_k - min_k) * 0.75).max(1.0);
         let low = (min_k - span).max(0.0);
         let high = max_k + span;
-        let steps = 128usize;
-        let mut pts = Vec::with_capacity(steps + 1);
-        for i in 0..=steps {
-            let x = low + (high - low) * (i as f64 / steps as f64);
-            pts.push((x, payoff(legs, net_ask, multiplier, x)?));
-        }
+        const STEPS: usize = 128;
         let mut max_p = f64::NEG_INFINITY;
         let mut min_p = f64::INFINITY;
-        for &(_, y) in &pts {
+        let mut breakevens: Vec<f64> = Vec::new();
+        let mut prev_x = low;
+        let mut prev_y = prepared.eval(net_ask, multiplier, prev_x)?;
+        max_p = max_p.max(prev_y);
+        min_p = min_p.min(prev_y);
+        for i in 1..=STEPS {
+            let x = low + (high - low) * (i as f64 / STEPS as f64);
+            let y = prepared.eval(net_ask, multiplier, x)?;
             max_p = max_p.max(y);
             min_p = min_p.min(y);
-        }
-        let mut breakevens: Vec<f64> = Vec::new();
-        for pair in pts.windows(2) {
-            let (x1, y1) = pair[0];
-            let (x2, y2) = pair[1];
-            if y1.abs() < 1e-6 && x1 > 0.0 {
-                if breakevens.last().is_none_or(|&p| (p - x1).abs() > 1e-3) {
-                    breakevens.push(x1);
+            if prev_y.abs() < 1e-6 && prev_x > 0.0 {
+                if breakevens.last().is_none_or(|&p| (p - prev_x).abs() > 1e-3) {
+                    breakevens.push(prev_x);
                 }
-            } else if (y1 < 0.0 && y2 > 0.0) || (y1 > 0.0 && y2 < 0.0) {
-                let cross = x1 + (x2 - x1) * (-y1) / (y2 - y1);
+            } else if (prev_y < 0.0 && y > 0.0) || (prev_y > 0.0 && y < 0.0) {
+                let cross = prev_x + (x - prev_x) * (-prev_y) / (y - prev_y);
                 if breakevens.last().is_none_or(|&p| (p - cross).abs() > 1e-3) {
                     breakevens.push(cross);
                 }
             }
+            prev_x = x;
+            prev_y = y;
         }
-        if let Some(&(last_x, last_y)) = pts.last() {
-            if last_y.abs() < 1e-6 && last_x > 0.0 {
-                if breakevens.last().is_none_or(|&p| (p - last_x).abs() > 1e-3) {
-                    breakevens.push(last_x);
-                }
-            } else if slope_inf.abs() > 1e-9 && last_y * slope_inf < 0.0 {
-                let cross = last_x - last_y / slope_inf;
-                if cross.is_finite()
-                    && cross > last_x
-                    && breakevens.last().is_none_or(|&p| (p - cross).abs() > 1e-3)
-                {
-                    breakevens.push(cross);
-                }
+        if prev_y.abs() < 1e-6 && prev_x > 0.0 {
+            if breakevens.last().is_none_or(|&p| (p - prev_x).abs() > 1e-3) {
+                breakevens.push(prev_x);
+            }
+        } else if slope_inf.abs() > 1e-9 && prev_y * slope_inf < 0.0 {
+            let cross = prev_x - prev_y / slope_inf;
+            if cross.is_finite()
+                && cross > prev_x
+                && breakevens.last().is_none_or(|&p| (p - cross).abs() > 1e-3)
+            {
+                breakevens.push(cross);
             }
         }
         if slope_inf > 1e-9 {
@@ -268,57 +508,81 @@ pub fn payoff_summary(
         });
     }
 
-    // Single-expiry piecewise-linear exact analysis.
-    let mut knots = vec![0.0_f64];
+    // Single-expiry piecewise-linear exact analysis (stack-allocated for <= 8 legs).
+    let mut stack_knots = [0.0_f64; 16];
+    let mut knot_len = 1usize;
+    let mut overflow_knots: Vec<f64> = Vec::new();
     for leg in legs {
         if leg.quantity == 0 || !leg.strike.is_finite() || leg.strike <= 0.0 {
             return None;
         }
-        knots.push(leg.strike);
-    }
-    knots.sort_unstable_by(f64::total_cmp);
-    knots.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    let pts: Vec<(f64, f64)> = knots
-        .into_iter()
-        .map(|x| Some((x, payoff(legs, net_ask, multiplier, x)?)))
-        .collect::<Option<Vec<_>>>()?;
-
-    let mut max_p = pts.iter().map(|(_, y)| *y).fold(f64::NEG_INFINITY, f64::max);
-    let mut min_p = pts.iter().map(|(_, y)| *y).fold(f64::INFINITY, f64::min);
-    let mut breakevens = Vec::new();
-    for pair in pts.windows(2) {
-        let (x1, y1) = pair[0];
-        let (x2, y2) = pair[1];
-        if y1.abs() < 1e-6 && x1 > 0.0 {
-            if breakevens.last().is_none_or(|&p: &f64| (p - x1).abs() > 1e-4) {
-                breakevens.push(x1);
+        if overflow_knots.is_empty() && knot_len < stack_knots.len() {
+            stack_knots[knot_len] = leg.strike;
+            knot_len += 1;
+        } else {
+            if overflow_knots.is_empty() {
+                overflow_knots.extend_from_slice(&stack_knots[..knot_len]);
             }
-        } else if (y1 < 0.0 && y2 > 0.0) || (y1 > 0.0 && y2 < 0.0) {
-            let cross = x1 + (x2 - x1) * (-y1) / (y2 - y1);
+            overflow_knots.push(leg.strike);
+        }
+    }
+    let knots_slice: &mut [f64] = if overflow_knots.is_empty() {
+        &mut stack_knots[..knot_len]
+    } else {
+        &mut overflow_knots
+    };
+    knots_slice.sort_unstable_by(f64::total_cmp);
+    // In-place dedup
+    let mut uniq_len = 0usize;
+    for i in 0..knots_slice.len() {
+        let v = knots_slice[i];
+        if uniq_len == 0 || (v - knots_slice[uniq_len - 1]).abs() >= 1e-9 {
+            knots_slice[uniq_len] = v;
+            uniq_len += 1;
+        }
+    }
+
+    let mut max_p = f64::NEG_INFINITY;
+    let mut min_p = f64::INFINITY;
+    let mut breakevens = Vec::with_capacity(2);
+    let mut prev_x = knots_slice[0];
+    let mut prev_y = payoff(legs, net_ask, multiplier, prev_x)?;
+    max_p = max_p.max(prev_y);
+    min_p = min_p.min(prev_y);
+    for &x in &knots_slice[1..uniq_len] {
+        let y = payoff(legs, net_ask, multiplier, x)?;
+        max_p = max_p.max(y);
+        min_p = min_p.min(y);
+        if prev_y.abs() < 1e-6 && prev_x > 0.0 {
+            if breakevens.last().is_none_or(|&p: &f64| (p - prev_x).abs() > 1e-4) {
+                breakevens.push(prev_x);
+            }
+        } else if (prev_y < 0.0 && y > 0.0) || (prev_y > 0.0 && y < 0.0) {
+            let cross = prev_x + (x - prev_x) * (-prev_y) / (y - prev_y);
             if breakevens.last().is_none_or(|&p| (p - cross).abs() > 1e-4) {
                 breakevens.push(cross);
             }
         }
+        prev_x = x;
+        prev_y = y;
     }
-    if let Some(&(last_x, last_y)) = pts.last() {
-        if last_y.abs() < 1e-6 && last_x > 0.0 {
-            if breakevens.last().is_none_or(|&p| (p - last_x).abs() > 1e-4) {
-                breakevens.push(last_x);
-            }
-        } else if slope_inf.abs() > 1e-9 && last_y * slope_inf < 0.0 {
-            let cross = last_x - last_y / slope_inf;
-            if cross.is_finite()
-                && cross > last_x
-                && breakevens.last().is_none_or(|&p| (p - cross).abs() > 1e-4)
-            {
-                breakevens.push(cross);
-            }
+    if prev_y.abs() < 1e-6 && prev_x > 0.0 {
+        if breakevens.last().is_none_or(|&p| (p - prev_x).abs() > 1e-4) {
+            breakevens.push(prev_x);
         }
-        if slope_inf > 1e-9 {
-            max_p = f64::INFINITY;
-        } else if slope_inf < -1e-9 {
-            min_p = f64::NEG_INFINITY;
+    } else if slope_inf.abs() > 1e-9 && prev_y * slope_inf < 0.0 {
+        let cross = prev_x - prev_y / slope_inf;
+        if cross.is_finite()
+            && cross > prev_x
+            && breakevens.last().is_none_or(|&p| (p - cross).abs() > 1e-4)
+        {
+            breakevens.push(cross);
         }
+    }
+    if slope_inf > 1e-9 {
+        max_p = f64::INFINITY;
+    } else if slope_inf < -1e-9 {
+        min_p = f64::NEG_INFINITY;
     }
 
     Some(PayoffSummary {
@@ -329,6 +593,7 @@ pub fn payoff_summary(
 }
 
 /// Theoretical Black-Scholes T+0 P&L curve at `spot` given each leg's current `(Model, iv, quantity)`.
+#[cfg(test)]
 pub fn payoff_t0(
     legs: &[(Model, f64, i32)],
     net_entry: f64,
@@ -350,6 +615,9 @@ pub fn payoff_t0(
 /// Standard normal cumulative distribution function `Φ(z)` (Abramowitz & Stegun 7.1.26,
 /// max absolute error `< 1.5e-7`).
 pub fn normal_cdf(z: f64) -> f64 {
+    if z.is_nan() {
+        return f64::NAN;
+    }
     if !z.is_finite() {
         return if z.is_sign_positive() { 1.0 } else { 0.0 };
     }

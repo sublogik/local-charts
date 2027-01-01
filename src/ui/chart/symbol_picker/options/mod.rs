@@ -473,6 +473,7 @@ mod tests {
             symbol: symbol.to_owned(),
             strike: option::parse(symbol).expect("contract").strike(),
             last: Some(1.0),
+            close: None,
             bid: None,
             ask: None,
             volume: None,

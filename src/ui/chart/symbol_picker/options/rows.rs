@@ -905,6 +905,7 @@ mod tests {
             symbol: "AAPL261218C00200000".into(),
             strike: 200.0,
             last: None,
+            close: None,
             bid,
             ask,
             volume: Some(1_200),

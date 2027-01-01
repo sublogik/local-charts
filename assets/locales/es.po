@@ -37545,3 +37545,9 @@ msgstr "Cinta en pausa"
 
 msgid "Live trade streaming is paused for {symbol}. Resume to reconnect."
 msgstr "El flujo de operaciones en vivo para {symbol} está en pausa. Reanuda para volver a conectar."
+
+msgid "Market closed · Last prices"
+msgstr "Mercado cerrado · Últimos precios"
+
+msgid "Bid and ask quotes are unavailable while the market is closed. IV, Greeks, and payoff estimates use the last or closing price."
+msgstr "Las cotizaciones de compra y venta no están disponibles con el mercado cerrado. Las estimaciones de IV, griegas y pagos usan el último precio o el de cierre."

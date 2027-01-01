@@ -25,10 +25,18 @@ fn short_name(leg: &Leg, s: &Snapshot) -> String {
     let side = if c.right == Right::Call { "C" } else { "P" };
     let mid = s
         .quote(c)
-        .and_then(|q| q.mid().or(q.data[Column::Last]))
+        .and_then(|q| q.reference_price().or(q.data[Column::Last]).or(q.data[Column::Close]))
         .map(|f| format!(" @{}", price(f.value)))
         .unwrap_or_default();
     format!("{} {strike}{side}{mid}", words::date(c.expiry.day))
+}
+
+#[derive(Default)]
+pub(super) struct LegsCache {
+    key: Option<(u64, u32, bool, Vec<(i32, i32, Option<u64>)>)>,
+    names: Vec<String>,
+    galleys: Vec<Arc<egui::Galley>>,
+    total_width: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -78,33 +86,60 @@ pub(super) fn draw(
     sel: &mut Selection,
     s: &Snapshot,
     enabled: bool,
+    cache: &mut LegsCache,
 ) -> bool {
     let analysis = s.mode == PanelMode::Analysis;
     let mut row = strip(ui, area.shrink2(vec2(5., 0.)), "legs");
     row.spacing_mut().item_spacing.x = 2.;
     let mut edit: Option<(usize, LegEdit)> = None;
     let legs = sel.basket.legs();
-    let names: Vec<String> = if analysis {
-        legs.iter().map(|leg| short_name(leg, s)).collect()
-    } else {
-        legs.iter().map(name).collect()
-    };
     let extra = if analysis { 116. } else { 76. };
-    let width = names
-        .iter()
-        .map(|n| {
-            kit::galley(
+    let lkey = (
+        crate::i18n::revision(),
+        ui.ctx().pixels_per_point().to_bits(),
+        analysis,
+        legs.iter()
+            .map(|leg| {
+                let px = analysis
+                    .then(|| {
+                        s.quote(&leg.contract).and_then(|q| {
+                            q.reference_price()
+                                .or(q.data[Column::Last])
+                                .or(q.data[Column::Close])
+                                .map(|f| f.value.to_bits())
+                        })
+                    })
+                    .flatten();
+                (leg.contract.id, leg.quantity, px)
+            })
+            .collect::<Vec<_>>(),
+    );
+    if cache.key.as_ref() != Some(&lkey) {
+        cache.names.clear();
+        cache.galleys.clear();
+        cache.total_width = 0.0;
+        for leg in legs {
+            let n = if analysis {
+                short_name(leg, s)
+            } else {
+                name(leg)
+            };
+            let g = kit::galley(
                 &row,
-                n,
+                &n,
                 size::SUBHEADLINE,
                 kit::REGULAR,
-                theme::text_primary(),
+                Color32::PLACEHOLDER,
                 f32::INFINITY,
-            )
-            .size()
-            .x + extra
-        })
-        .sum::<f32>();
+            );
+            cache.total_width += g.size().x + extra;
+            cache.names.push(n);
+            cache.galleys.push(g);
+        }
+        cache.key = Some(lkey);
+    }
+    let names = &cache.names;
+    let width = cache.total_width;
     if width > row.available_width() {
         sel.selected_leg = sel.selected_leg.min(legs.len() - 1);
         let idx = sel.selected_leg;
@@ -155,7 +190,7 @@ pub(super) fn draw(
             edit = Some((idx, d));
         }
     } else {
-        for (i, (leg, text)) in legs.iter().zip(&names).enumerate() {
+        for (i, (leg, g)) in legs.iter().zip(&cache.galleys).enumerate() {
             let color = if leg.quantity > 0 {
                 theme::up()
             } else {
@@ -165,13 +200,12 @@ pub(super) fn draw(
                 if side_badge(&mut row, leg, enabled).clicked() {
                     edit = Some((i, LegEdit::Flip));
                 }
-                row.label(kit::text(
-                    text,
-                    size::SUBHEADLINE,
-                    kit::REGULAR,
-                    theme::text_primary(),
-                ))
-                .on_hover_text(leg.contract.local_symbol.as_ref());
+                let (rect, resp) = row.allocate_exact_size(g.size(), Sense::hover());
+                row.painter()
+                    .galley(rect.min, g.clone(), theme::text_primary());
+                if resp.hovered() {
+                    resp.on_hover_text(leg.contract.local_symbol.as_ref());
+                }
                 let id = kit::child_button_id(row.scope_id(), ("nudge", leg.contract.id));
                 let (_, down_r) = row.allocate_space(vec2(16., 20.));
                 if kit::hover_button(
@@ -202,8 +236,11 @@ pub(super) fn draw(
                     edit = Some((i, LegEdit::NudgeStrike(1)));
                 }
             } else {
-                row.label(kit::text(text, size::SUBHEADLINE, kit::REGULAR, color))
-                    .on_hover_text(leg.contract.local_symbol.as_ref());
+                let (rect, resp) = row.allocate_exact_size(g.size(), Sense::hover());
+                row.painter().galley(rect.min, g.clone(), color);
+                if resp.hovered() {
+                    resp.on_hover_text(leg.contract.local_symbol.as_ref());
+                }
             }
             if let Some(delta) = buttons(&mut row, leg, enabled) {
                 edit = Some((i, delta));
@@ -241,10 +278,15 @@ fn side_badge(ui: &mut Ui, leg: &Leg, enabled: bool) -> Response {
     } else {
         theme::down()
     };
-    let w = (kit::galley(ui, &text, size::CAPTION, kit::MEDIUM, color, f32::INFINITY)
-        .size()
-        .x + 10.)
-        .max(26.);
+    let g = kit::galley(
+        ui,
+        &text,
+        size::CAPTION,
+        kit::MEDIUM,
+        Color32::PLACEHOLDER,
+        f32::INFINITY,
+    );
+    let w = (g.size().x + 10.).max(26.);
     let (rect, resp) = ui.allocate_exact_size(
         vec2(w, 18.),
         if enabled { Sense::click() } else { Sense::hover() },
@@ -260,6 +302,12 @@ fn side_badge(ui: &mut Ui, leg: &Leg, enabled: bool) -> Response {
         (1., theme::with_alpha(color, 0.5)),
         egui::StrokeKind::Inside,
     );
-    label(ui, rect, &text, Align::Center, size::CAPTION, color);
-    resp.on_hover_text(tr!("Click to flip Buy / Sell"))
+    let x = rect.center().x - g.size().x * 0.5;
+    ui.painter()
+        .galley(pos2(x, rect.center().y - g.size().y * 0.5), g, color);
+    if resp.hovered() {
+        resp.on_hover_text(tr!("Click to flip Buy / Sell"))
+    } else {
+        resp
+    }
 }

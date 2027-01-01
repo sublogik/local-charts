@@ -27,8 +27,13 @@ pub struct Priced {
     pub delta: f64,
 }
 
-/// The standard normal distribution function (Abramowitz and Stegun 26.2.17, within 8e-8).
-fn normal_cdf(x: f64) -> f64 {
+const INV_SQRT_2PI: f64 = 0.398_942_280_401_432_7;
+
+/// Standard normal density `φ(x)`, `Φ(x)`, and `Φ(-x)` (Abramowitz and Stegun 26.2.17,
+/// within 8e-8), sharing the single exponential and avoiding `1.0 - Φ(x)` cancellation in
+/// deep-OTM put tails.
+#[inline]
+pub fn normal_pdf_cdf_and_neg(x: f64) -> (f64, f64, f64) {
     const B: [f64; 5] = [
         0.319_381_530,
         -0.356_563_782,
@@ -36,15 +41,28 @@ fn normal_cdf(x: f64) -> f64 {
         -1.821_255_978,
         1.330_274_429,
     ];
+    let pdf = (-0.5 * x * x).exp() * INV_SQRT_2PI;
     let t = 1.0 / (1.0 + 0.231_641_9 * x.abs());
     let polynomial = t * (B[0] + t * (B[1] + t * (B[2] + t * (B[3] + t * B[4]))));
-    let tail = (-x * x / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt() * polynomial;
-    if x >= 0.0 { 1.0 - tail } else { tail }
+    let tail = pdf * polynomial;
+    if x >= 0.0 {
+        (pdf, 1.0 - tail, tail)
+    } else {
+        (pdf, tail, 1.0 - tail)
+    }
+}
+
+/// Standard normal density `φ(x)` and cumulative distribution `Φ(x)`.
+#[inline]
+pub fn normal_pdf_and_cdf(x: f64) -> (f64, f64) {
+    let (pdf, cdf, _) = normal_pdf_cdf_and_neg(x);
+    (pdf, cdf)
 }
 
 /// Prices a contract: `volatility` is a fraction (`0.25` for 25%), `years` the time left and
 /// `rate` the continuously compounded interest rate. `None` when any of them leaves nothing to
 /// price.
+#[inline]
 pub fn black_scholes(
     right: Right,
     spot: f64,
@@ -57,21 +75,188 @@ pub fn black_scholes(
     if !(usable(spot) && usable(strike) && usable(years) && usable(volatility)) {
         return None;
     }
-    let spread = volatility * years.sqrt();
-    let d1 = ((spot / strike).ln() + (rate + volatility * volatility / 2.0) * years) / spread;
+    let sqrt_t = years.sqrt();
+    let spread = volatility * sqrt_t;
+    if !spread.is_finite() || spread <= 0.0 {
+        return None;
+    }
+    let d1 = ((spot / strike).ln() + (rate + 0.5 * volatility * volatility) * years) / spread;
     let d2 = d1 - spread;
     let discounted = strike * (-rate * years).exp();
+    let (_, n_d1, n_neg_d1) = normal_pdf_cdf_and_neg(d1);
+    let (_, n_d2, n_neg_d2) = normal_pdf_cdf_and_neg(d2);
     let (theoretical, delta) = match right {
-        Right::Call => (
-            spot * normal_cdf(d1) - discounted * normal_cdf(d2),
-            normal_cdf(d1),
-        ),
+        Right::Call => (spot * n_d1 - discounted * n_d2, n_d1),
         Right::Put => (
-            discounted * normal_cdf(-d2) - spot * normal_cdf(-d1),
-            normal_cdf(d1) - 1.0,
+            discounted * n_neg_d2 - spot * n_neg_d1,
+            -n_neg_d1,
         ),
     };
-    Some(Priced { theoretical, delta })
+    (theoretical.is_finite() && delta.is_finite()).then_some(Priced { theoretical, delta })
+}
+
+/// Result of solving implied volatility alongside the converged Black–Scholes terms so callers
+/// can compute all Greeks without re-evaluating `sqrt`, `ln`, `exp`, or `normal_cdf`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolvedIv {
+    pub iv: f64,
+    pub theoretical: f64,
+    pub delta: f64,
+    pub pdf_d1: f64,
+    pub sqrt_t: f64,
+    pub width: f64,
+}
+
+/// Solves implied volatility and returns the converged Black–Scholes terms in one pass.
+pub fn implied_volatility_solved(
+    right: Right,
+    spot: f64,
+    strike: f64,
+    years: f64,
+    price: f64,
+    rate: f64,
+) -> Option<SolvedIv> {
+    const LOWEST: f64 = 0.001;
+    const HIGHEST: f64 = 5.0;
+    let usable = |value: f64| value.is_finite() && value > 0.0;
+    if !(usable(spot) && usable(strike) && usable(years) && usable(price) && rate.is_finite()) {
+        return None;
+    }
+    let sqrt_t = years.sqrt();
+    let rt = rate * years;
+    let ln_s_k_plus_rt = (spot / strike).ln() + rt;
+    let discounted = strike * (-rt).exp();
+    let intrinsic = match right {
+        Right::Call => (spot - discounted).max(0.0),
+        Right::Put => (discounted - spot).max(0.0),
+    };
+    if price <= intrinsic {
+        return None;
+    }
+
+    let eval = |vol: f64| -> (f64, f64, f64, f64) {
+        let spread = vol * sqrt_t;
+        let d1 = ln_s_k_plus_rt / spread + 0.5 * spread;
+        let d2 = d1 - spread;
+        let (pdf_d1, n_d1, n_neg_d1) = normal_pdf_cdf_and_neg(d1);
+        let (_, n_d2, n_neg_d2) = normal_pdf_cdf_and_neg(d2);
+        let (theo, delta) = match right {
+            Right::Call => (spot * n_d1 - discounted * n_d2, n_d1),
+            Right::Put => (discounted * n_neg_d2 - spot * n_neg_d1, -n_neg_d1),
+        };
+        (theo, delta, pdf_d1, spread)
+    };
+
+    let (mut low, mut high) = (LOWEST, HIGHEST);
+    let mut saw_below = false;
+    let mut saw_above = false;
+    let mut checked_low = false;
+    let mut checked_high = false;
+
+    let mut out_of_bounds = |below: bool, above: bool| -> bool {
+        if !below && !checked_low {
+            checked_low = true;
+            if price <= eval(LOWEST).0 {
+                return true;
+            }
+        }
+        if !above && !checked_high {
+            checked_high = true;
+            if price >= eval(HIGHEST).0 {
+                return true;
+            }
+        }
+        false
+    };
+
+    // Manaster–Koehler / Brenner–Subrahmanyam seed gives 3–4 step Newton convergence.
+    let seed = if ln_s_k_plus_rt.abs() < 0.05 {
+        (price / spot) * (std::f64::consts::TAU / years).sqrt()
+    } else {
+        (2.0 * ln_s_k_plus_rt.abs() / years).sqrt()
+    };
+    let mut vol = if seed.is_finite() {
+        seed.clamp(low + 1e-4, high - 1e-4)
+    } else {
+        0.5 * (low + high)
+    };
+
+    let mut prev_abs_diff = f64::INFINITY;
+    for iter in 0..48 {
+        let (theo, delta, pdf_d1, width) = eval(vol);
+        let diff = theo - price;
+        let vega = spot * sqrt_t * pdf_d1;
+        if diff == 0.0 || (vega > 1e-12 && (diff / vega).abs() <= 1e-7) {
+            // Guard IEEE-754 flat plateaus (e.g. short-DTE deep-ITM where bs(4.91) == bs(5.0)):
+            // if we haven't seen both sides of `price`, verify price is strictly inside (LOWEST, HIGHEST).
+            if out_of_bounds(saw_below, saw_above) {
+                return None;
+            }
+            return Some(SolvedIv {
+                iv: vol,
+                theoretical: theo,
+                delta,
+                pdf_d1,
+                sqrt_t,
+                width,
+            });
+        }
+        if diff < 0.0 {
+            low = vol;
+            saw_below = true;
+        } else {
+            high = vol;
+            saw_above = true;
+        }
+        if high - low <= 1e-7 {
+            if out_of_bounds(saw_below, saw_above) {
+                return None;
+            }
+            let mid = 0.5 * (low + high);
+            let (theo, delta, pdf_d1, width) = eval(mid);
+            return Some(SolvedIv {
+                iv: mid,
+                theoretical: theo,
+                delta,
+                pdf_d1,
+                sqrt_t,
+                width,
+            });
+        }
+
+        let use_newton = iter < 10 && vega > 1e-12 && diff.abs() < prev_abs_diff * 0.9;
+        prev_abs_diff = diff.abs();
+        let next = if use_newton {
+            vol - diff / vega
+        } else {
+            0.5 * (low + high)
+        };
+        if next <= LOWEST {
+            if out_of_bounds(false, true) {
+                return None;
+            }
+        } else if next >= HIGHEST && out_of_bounds(true, false) {
+            return None;
+        }
+        vol = if next > low && next < high {
+            next
+        } else {
+            0.5 * (low + high)
+        };
+    }
+    if out_of_bounds(saw_below, saw_above) {
+        return None;
+    }
+    let mid = 0.5 * (low + high);
+    let (theo, delta, pdf_d1, width) = eval(mid);
+    Some(SolvedIv {
+        iv: mid,
+        theoretical: theo,
+        delta,
+        pdf_d1,
+        sqrt_t,
+        width,
+    })
 }
 
 /// The volatility at which [`black_scholes`] prices the contract at `price`: the implied volatility,
@@ -86,28 +271,7 @@ pub fn implied_volatility(
     price: f64,
     rate: f64,
 ) -> Option<f64> {
-    const LOWEST: f64 = 0.001;
-    const HIGHEST: f64 = 5.0;
-    if !(price.is_finite() && price > 0.0) {
-        return None;
-    }
-    let worth = |volatility: f64| {
-        black_scholes(right, spot, strike, years, volatility, rate).map(|priced| priced.theoretical)
-    };
-    // The price rises with the volatility, so the answer is bracketed and halved to a millionth.
-    let (mut low, mut high) = (LOWEST, HIGHEST);
-    if price <= worth(low)? || price >= worth(high)? {
-        return None;
-    }
-    while high - low > 1e-7 {
-        let middle = (low + high) / 2.0;
-        if worth(middle)? < price {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    Some((low + high) / 2.0)
+    implied_volatility_solved(right, spot, strike, years, price, rate).map(|s| s.iv)
 }
 
 /// The middle of a quote's bid and ask. `None` unless both stand and the bid is above nothing and
@@ -293,6 +457,79 @@ mod tests {
         let sunday = close + 41 * HOUR_MS;
         let years = years_to_expiry(friday + 3, quoted_at_ms(sunday));
         assert!((years * 365.0 - 3.0).abs() < 0.01, "{years}");
+    }
+
+    #[test]
+    fn newton_iv_matches_reference_bisection_and_rejects_flat_plateaus() {
+        let ref_bisect = |right: Right, spot: f64, strike: f64, years: f64, price: f64, rate: f64| {
+            let mut lo = 0.001_f64;
+            let mut hi = 5.0_f64;
+            if price <= black_scholes(right, spot, strike, years, lo, rate)?.theoretical {
+                return None;
+            }
+            if price >= black_scholes(right, spot, strike, years, hi, rate)?.theoretical {
+                return None;
+            }
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if black_scholes(right, spot, strike, years, mid, rate)?.theoretical < price {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            Some(0.5 * (lo + hi))
+        };
+
+        for right in [Right::Call, Right::Put] {
+            for &spot in &[50.0, 200.0, 500.0] {
+                for &mult in &[0.65, 0.85, 0.95, 1.0, 1.05, 1.15, 1.45] {
+                    let strike = spot * mult;
+                    for &years in &[1.0 / 365.0, 7.0 / 365.0, 30.0 / 365.0, 0.5, 1.5] {
+                        for &vol in &[0.05, 0.25, 0.75, 2.2] {
+                            let bs = black_scholes(right, spot, strike, years, vol, 0.04).unwrap();
+                            let expected = ref_bisect(right, spot, strike, years, bs.theoretical, 0.04);
+                            let solved = implied_volatility_solved(right, spot, strike, years, bs.theoretical, 0.04);
+                            match (expected, solved) {
+                                (Some(e), Some(s)) => {
+                                    assert!(
+                                        (s.iv - e).abs() < 1e-4,
+                                        "{right:?} S={spot} K={strike} T={years} V={vol}: got {} vs ref {e}",
+                                        s.iv
+                                    );
+                                    let check = black_scholes(right, spot, strike, years, s.iv, 0.04).unwrap();
+                                    assert!((s.delta - check.delta).abs() < 1e-9);
+                                    assert!((s.theoretical - check.theoretical).abs() < 1e-9);
+                                }
+                                (None, None) => {}
+                                (e, s) => panic!(
+                                    "bound mismatch {right:?} S={spot} K={strike} T={years} V={vol}: ref={e:?} got={s:?}"
+                                ),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // IEEE-754 flat plateau: short-DTE deep-ITM where bs(4.91) == bs(5.0) in f64.
+        let ten_min = 10.0 / (365.0 * 24.0 * 60.0);
+        let at_max = black_scholes(Right::Call, 500.0, 425.0, ten_min, 5.0, 0.04)
+            .unwrap()
+            .theoretical;
+        assert_eq!(
+            implied_volatility_solved(Right::Call, 500.0, 425.0, ten_min, at_max, 0.04),
+            None,
+            "flat upper plateau at vol=5.0 must return None"
+        );
+        let at_min = black_scholes(Right::Put, 500.0, 575.0, ten_min, 0.001, 0.04)
+            .unwrap()
+            .theoretical;
+        assert_eq!(
+            implied_volatility_solved(Right::Put, 500.0, 575.0, ten_min, at_min, 0.04),
+            None,
+            "flat lower plateau at vol=0.001 must return None"
+        );
     }
 
     #[test]

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "Option Chain now shows Last prices and estimated IV, Greeks, Expected Move, Max Pain, and Strategy Builder payoffs when markets are closed, speeds up rendering, expiry switching, and IBKR option chains and after-hours contract charts, and prefetches adjacent expiries.",
+      "de": "Die Optionskette zeigt nach Börsenschluss nun letzte Kurse sowie geschätzte IV, Griechen, Expected Move, Max Pain und Strategy-Builder-Auszahlungen, beschleunigt Darstellung, Verfallswechsel sowie IBKR-Optionsketten und nachbörsliche Kontrakt-Charts und lädt angrenzende Verfälle vorab.",
+      "es": "La Cadena de opciones ahora muestra precios últimos y estimaciones de IV, griegas, Movimiento esperado, Max Pain y pagos del Strategy Builder con el mercado cerrado, acelera el renderizado, el cambio de vencimiento y las cadenas y gráficos de contratos de IBKR tras el cierre, y precarga vencimientos cercanos.",
+      "hi": "बाज़ार बंद होने पर ऑप्शन चेन अब अंतिम कीमतों के साथ अनुमानित IV, ग्रीक्स, Expected Move, Max Pain और Strategy Builder पेऑफ़ दिखाता है, रेंडरिंग, एक्सपायरी स्विच तथा IBKR ऑप्शन चेन और बंद-बाज़ार कॉन्ट्रैक्ट चार्ट को तेज़ करता है, और निकटवर्ती एक्सपायरी को प्रीफ़ेच करता है।",
+      "pl": "Łańcuch opcji pokazuje teraz po zamknięciu rynku ostatnie ceny oraz szacowaną IV, współczynniki greckie, Expected Move, Max Pain i wypłaty w Strategy Builderze, przyspiesza renderowanie, zmianę wygasania oraz łańcuchy i wykresy kontraktów IBKR po zamknięciu, a także wstępnie wczytuje sąsiednie terminy.",
+      "ru": "Цепочка опционов после закрытия рынка теперь показывает последние цены и расчётные IV, греки, ожидаемое движение, Max Pain и доходность в Strategy Builder, ускоряет отрисовку, переключение экспираций, цепочки и графики контрактов IBKR после закрытия и заранее подгружает соседние даты.",
+      "zh": "休市期间，期权链现会显示最新成交价及估算的 IV、希腊字母、预期波动、最大痛点与策略构建器收益，大幅提升渲染、切换到期日以及 IBKR 期权链与盘后合约图表的速度，并预加载相邻到期日。",
+      "zh-Hant": "休市期間，選擇權鏈現會顯示最新成交價與估算的 IV、希臘字母、預期波動、最大痛點及策略建構器損益，大幅提升繪製、切換到期日以及 IBKR 選擇權鏈與盤後合約圖表的速度，並預先載入相鄰到期日。"
+    }
+  }
+]
