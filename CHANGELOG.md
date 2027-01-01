@@ -4,6 +4,13 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.4.0 (2026-12-31)
+
+### New
+
+- Direct device sync pairs your PC and Android phone by QR code over the same connection as phone charts, keeping favorites, watchlists, layouts, drawings, templates, and settings in two-way sync across approved devices, updating Windows Device sync settings, and retiring legacy folder sync while keeping existing local data intact.
+- Local Charts 2.4.0 for Android is now available as a signed parity release alongside Windows, adding direct device sync, 86 synced chart drawing tools, Option Chain, Benchmarks and Commodities, Economic Calendar, Screener, and News.
+
 ## 2.3.1 (2026-12-31)
 
 ### Fixed

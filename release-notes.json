@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "version": "2.4.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Direct device sync pairs your PC and Android phone by QR code over the same connection as phone charts, keeping favorites, watchlists, layouts, drawings, templates, and settings in two-way sync across approved devices, updating Windows Device sync settings, and retiring legacy folder sync while keeping existing local data intact.",
+            "de": "Die direkte Gerätesynchronisierung koppelt PC und Android-Handy per QR-Code über dieselbe Verbindung wie Handy-Charts, hält Favoriten, Watchlists, Layouts, Zeichnungen, Vorlagen und Einstellungen auf freigegebenen Geräten bidirektional synchron, aktualisiert die Windows-Einstellungen für die Gerätesynchronisierung und löst die frühere Ordnersynchronisierung ab, ohne bestehende lokale Daten anzutasten.",
+            "es": "La sincronización directa vincula tu PC y teléfono Android mediante código QR por la misma conexión que los gráficos del teléfono, mantiene favoritos, listas de seguimiento, diseños, dibujos, plantillas y ajustes sincronizados en ambos sentidos entre dispositivos aprobados, actualiza los ajustes de sincronización en Windows y retira la sincronización por carpetas anterior conservando intactos los datos locales.",
+            "hi": "डायरेक्ट डिवाइस सिंक आपके पीसी और एंड्रॉइड फ़ोन को फ़ोन चार्ट वाले उसी कनेक्शन पर QR कोड से जोड़ता है, अनुमोदित डिवाइसों के बीच पसंदीदा, वॉचलिस्ट, लेआउट, ड्रॉइंग, टेम्पलेट और सेटिंग को दो-तरफ़ा सिंक रखता है, Windows डिवाइस सिंक सेटिंग को अपडेट करता है, और मौजूदा स्थानीय डेटा को सुरक्षित रखते हुए पुराने फ़ोल्डर सिंक को बंद करता है।",
+            "pl": "Bezpośrednia synchronizacja urządzeń łączy komputer i telefon z Androidem za pomocą kodu QR przez to samo połączenie co wykresy na telefonie, utrzymuje dwukierunkową synchronizację ulubionych, list obserwowanych, układów, rysunków, szablonów i ustawień między zatwierdzonymi urządzeniami, odświeża ustawienia synchronizacji w systemie Windows i wycofuje dawną synchronizację folderów bez naruszania lokalnych danych.",
+            "ru": "Прямая синхронизация устройств связывает ПК и телефон Android по QR-коду через то же подключение, что и графики на телефоне, поддерживает двустороннюю синхронизацию избранного, списков наблюдения, макетов, рисунков, шаблонов и настроек между одобренными устройствами, обновляет настройки синхронизации в Windows и отключает прежнюю синхронизацию через папку, сохраняя все локальные данные.",
+            "zh": "设备直接同步通过手机图表所用的同一连接扫描二维码配对电脑与 Android 手机，在已批准设备间双向同步收藏、自选列表、布局、绘图、模板和设置，更新 Windows 设备同步设置，并停用旧版文件夹同步同时完好保留现有本地数据。",
+            "zh-Hant": "裝置直接同步透過手機圖表所用的同一連線掃描 QR 碼配對電腦與 Android 手機，在已核准裝置間雙向同步最愛、觀察清單、版面配置、繪圖、範本和設定，更新 Windows 裝置同步設定，並停用舊版資料夾同步同時完整保留現有本機資料。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Local Charts 2.4.0 for Android is now available as a signed parity release alongside Windows, adding direct device sync, 86 synced chart drawing tools, Option Chain, Benchmarks and Commodities, Economic Calendar, Screener, and News.",
+            "de": "Local Charts 2.4.0 für Android erscheint jetzt als signiertes Paritäts-Release parallel zu Windows und bringt direkte Gerätesynchronisierung, 86 synchronisierte Chart-Zeichenwerkzeuge, Optionskette, Benchmarks und Rohstoffe, Wirtschaftskalender, Screener und Nachrichten mit.",
+            "es": "Local Charts 2.4.0 para Android ya está disponible como versión firmada en paridad con Windows, incorporando sincronización directa, 86 herramientas de dibujo sincronizadas, Cadena de opciones, Referencias y materias primas, Calendario económico, Escáner y Noticias.",
+            "hi": "Android के लिए Local Charts 2.4.0 अब Windows के साथ एक हस्ताक्षरित समकक्ष रिलीज़ के रूप में उपलब्ध है, जिसमें डायरेक्ट डिवाइस सिंक, 86 सिंक किए गए चार्ट ड्रॉइंग टूल, ऑप्शन चेन, बेंचमार्क और कमोडिटीज़, आर्थिक कैलेंडर, स्क्रीनर और समाचार शामिल हैं।",
+            "pl": "Local Charts 2.4.0 na Androida jest już dostępne jako podpisane wydanie równorzędne z wersją dla systemu Windows, dodając bezpośrednią synchronizację urządzeń, 86 synchronizowanych narzędzi rysowania na wykresie, Łańcuch opcji, Benchmarki i surowce, Kalendarz ekonomiczny, Skaner oraz Wiadomości.",
+            "ru": "Local Charts 2.4.0 для Android теперь доступно как подписанный паритетный выпуск вместе с версией для Windows и добавляет прямую синхронизацию устройств, 86 синхронизируемых инструментов рисования на графике, Цепочку опционов, Бенчмарки и сырьевые товары, Экономический календарь, Скринер и Новости.",
+            "zh": "Android 版 Local Charts 2.4.0 现已作为签名同步版本与 Windows 版一同发布，新增设备直接同步、86 种同步图表绘图工具、期权链、行业基准与大宗商品、财经日历、筛选器和新闻。",
+            "zh-Hant": "Android 版 Local Charts 2.4.0 現已作為簽署同步版本與 Windows 版一同發布，新增裝置直接同步、86 種同步圖表繪圖工具、選擇權鏈、產業基準與大宗商品、財經日曆、篩選器和新聞。"
+          }
+        }
+      ]
+    },
+    {
       "version": "2.3.1",
       "date": "2026-12-31",
       "changes": [
