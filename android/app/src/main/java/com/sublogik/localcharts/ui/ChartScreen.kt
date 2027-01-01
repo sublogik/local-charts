@@ -13,6 +13,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.sublogik.localcharts.model.HandPreference
 import com.sublogik.localcharts.R
+import com.sublogik.localcharts.alert.PriceAlert
+import com.sublogik.localcharts.alert.PriceAlertStore
+import com.sublogik.localcharts.alert.formatAlertPrice
+import com.sublogik.localcharts.alert.showCrosshairQuickActions
+import com.sublogik.localcharts.alert.showMarketAlertsSheet
+import com.sublogik.localcharts.alert.showPriceAlertEditor
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.data.QuoteState
 import com.sublogik.localcharts.data.Quotes
@@ -51,6 +57,7 @@ internal class ChartScreen(
     private val change: (Series) -> Unit, private val retry: () -> Unit,
     private val older: () -> Unit, private val search: () -> Unit, private val addPc: () -> Unit,
     symbols: () -> List<Instrument>, feed: (String, String) -> Unit,
+    private val alertStore: PriceAlertStore = PriceAlertStore(host.noBackupFilesDir),
     private val names: (Instrument) -> String?
 ) {
     val root = host.box(true).apply { isMotionEventSplittingEnabled = false }
@@ -161,7 +168,8 @@ internal class ChartScreen(
                 }
             },
             edit = ::commitDrawing,
-            defaultGlobalScope = prefs?.defaultDrawingScopeGlobal == true,
+            defaultGlobalScope = effectiveDrawingScopeGlobal(),
+            onDefaultScopeChanged = if (canEditDrawings()) ::setDrawingScopeGlobal else null,
             favoriteTools = syncedFavoriteTools,
             onToggleToolFavorite = editToolFavorite,
             drawingTemplates = syncedTemplates(),
@@ -342,10 +350,31 @@ internal class ChartScreen(
         background = host.surface(host.palette.floating, 8)
         setPaddingRelative(host.d(10), 0, host.d(4), 0)
     }
+    private val alertBannerTitle = host.label(size = 13, color = host.palette.amber, strong = true).single()
+    private val alertBannerDetail = host.label(size = 12, color = host.palette.muted).single()
+    private var activeBannerAlert: PriceAlert? = null
+    private val alertBanner = host.box().apply {
+        visibility = View.GONE
+        background = host.plate(host.palette.floating, 10, host.palette.amber)
+        setPaddingRelative(host.d(12), host.d(6), host.d(6), host.d(6))
+        append(host.box(true).apply {
+            append(alertBannerTitle)
+            append(alertBannerDetail)
+        }, 1f)
+        append(host.button(host.getString(R.string.alert_banner_edit)) {
+            val alert = activeBannerAlert
+            dismissAlertBanner()
+            if (alert != null) openAlertEditor(alert)
+        })
+        append(host.button(host.getString(R.string.alert_banner_ok), primary = true) {
+            dismissAlertBanner()
+        })
+    }
     private val format = QuoteText()
     private val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     private val drawingStore = DrawingStore(host.noBackupFilesDir)
     internal val drawingEngine = DrawingEngine(
+        initialMarket = "",
         initialMagnet = store.magnetMode,
         initialKeepDrawing = store.keepDrawing,
         initialFavorites = store.favoriteTools
@@ -358,13 +387,13 @@ internal class ChartScreen(
         onOpenToolbox = ::openDrawingToolbox,
         onOpenEditor = { d ->
             if (!isDrawingReadOnly) {
-                host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved)
+                host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved, buildSyncScopeControl())
             }
         },
         onOpenList = {
             if (!isDrawingReadOnly) {
                 host.showDrawingList(drawingEngine) { d ->
-                    host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved)
+                    host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved, buildSyncScopeControl())
                 }
             }
         },
@@ -375,11 +404,37 @@ internal class ChartScreen(
     private var loadedDrawingMarket: String? = null
     private var syncedMode = false
     private var syncedPictures: Map<String, ByteArray> = emptyMap()
+    private var drawingScopeGlobalOverride: Boolean? = null
     private val isDrawingReadOnly: Boolean get() = syncedMode && !canEditDrawings()
+    private fun effectiveDrawingScopeGlobal(): Boolean =
+        drawingScopeGlobalOverride ?: (syncedPreferences()?.defaultDrawingScopeGlobal == true)
+
+    private fun setDrawingScopeGlobal(global: Boolean) {
+        drawingScopeGlobalOverride = global
+        val prefs = syncedPreferences()
+        val editor = editPreference
+        if (prefs?.sharingPreferences == true && editor != null) {
+            editor(PreferenceChange.SetDrawingScope(prefs.drawingPrefs, global)) {
+                drawingScopeGlobalOverride = null
+            }
+        }
+    }
+
+    private fun buildSyncScopeControl(): DrawingSyncScopeControl? {
+        if (!canEditDrawings()) return null
+        return DrawingSyncScopeControl(
+            isGlobal = ::effectiveDrawingScopeGlobal,
+            hasActiveLayout = activeLayoutId?.toULongOrNull() != null,
+            onChange = ::setDrawingScopeGlobal
+        )
+    }
+
+    val isAwaitingDrawingsLoad: Boolean get() = syncedCoordinator.awaitingInitialLoad
+
     private val syncedCoordinator = SyncedDrawingCoordinator(
         engine = drawingEngine,
         defaultLayoutScope = {
-            if (syncedPreferences()?.defaultDrawingScopeGlobal == true) null
+            if (effectiveDrawingScopeGlobal()) null
             else activeLayoutId?.takeIf { it.toULongOrNull() != null }
         },
         commit = { change, onSettled ->
@@ -424,19 +479,148 @@ internal class ChartScreen(
     private fun openDrawingToolbox() {
         cancelPlacement()
         syncReadOnlyState()
-        host.showDrawingToolbox(drawingEngine, ::persistDrawingPrefs, {
-            host.showDrawingList(drawingEngine) { d ->
-                host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved)
+        host.showDrawingToolbox(
+            drawingEngine,
+            ::persistDrawingPrefs,
+            {
+                host.showDrawingList(drawingEngine) { d ->
+                    host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved, buildSyncScopeControl())
+                }
+            },
+            readOnly = isDrawingReadOnly,
+            syncScope = buildSyncScopeControl()
+        )
+    }
+
+    private fun refreshAlertsForCurrentMarket() {
+        val market = series?.instrument?.key
+        chart.setAlerts(if (market != null) alertStore.forMarket(market) else emptyList())
+    }
+
+    private fun dismissAlertBanner() {
+        activeBannerAlert = null
+        alertBanner.visibility = View.GONE
+    }
+
+    private fun showTriggeredAlertBanner(alert: PriceAlert) {
+        activeBannerAlert = alert
+        val priceText = formatAlertPrice(alert.price, history?.decimals, history?.currency.orEmpty())
+        alertBannerTitle.text = host.getString(R.string.alert_triggered_banner, alert.symbol, priceText)
+        alertBannerDetail.text = alert.note
+        alertBannerDetail.visibility = if (alert.note.isNotBlank()) View.VISIBLE else View.GONE
+        alertBanner.visibility = View.VISIBLE
+        chart.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun openAlertEditor(existing: PriceAlert) {
+        val lastClose = history?.bars?.lastOrNull()?.close
+        host.showPriceAlertEditor(
+            market = existing.market,
+            symbol = existing.symbol,
+            initialPrice = existing.price,
+            lastClose = lastClose,
+            decimals = history?.decimals,
+            existing = existing,
+            onSave = { updated ->
+                alertStore.update(updated)
+                refreshAlertsForCurrentMarket()
+            },
+            onDelete = { doomed ->
+                alertStore.delete(doomed.id)
+                if (activeBannerAlert?.id == doomed.id) dismissAlertBanner()
+                refreshAlertsForCurrentMarket()
             }
-        }, readOnly = isDrawingReadOnly)
+        )
+    }
+
+    private fun openAlertsSheet() {
+        val currentSeries = series ?: return
+        host.showMarketAlertsSheet(
+            market = currentSeries.instrument.key,
+            symbol = currentSeries.instrument.ticker,
+            lastClose = history?.bars?.lastOrNull()?.close,
+            decimals = history?.decimals,
+            currency = history?.currency.orEmpty(),
+            store = alertStore,
+            onAlertsChanged = ::refreshAlertsForCurrentMarket
+        )
+    }
+
+    private fun onCrosshairPlusTapped(price: Double, timeMs: Long) {
+        val currentSeries = series ?: return
+        val market = currentSeries.instrument.key
+        val ticker = currentSeries.instrument.ticker
+        val lastClose = history?.bars?.lastOrNull()?.close
+        val decimals = history?.decimals
+        val currency = history?.currency.orEmpty()
+        syncReadOnlyState()
+        val canDraw = !isDrawingReadOnly
+
+        host.showCrosshairQuickActions(
+            ticker = ticker,
+            price = price,
+            decimals = decimals,
+            currency = currency,
+            canDraw = canDraw,
+            onAddAlert = {
+                host.showPriceAlertEditor(
+                    market = market,
+                    symbol = ticker,
+                    initialPrice = price,
+                    lastClose = lastClose,
+                    decimals = decimals,
+                    onSave = { created ->
+                        if (alertStore.add(created).isFailure) {
+                            android.widget.Toast.makeText(host, R.string.alert_limit_reached, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                        refreshAlertsForCurrentMarket()
+                    }
+                )
+            },
+            onDrawHorizontalLine = {
+                if (isDrawingReadOnly) return@showCrosshairQuickActions
+                chart.stopReading()
+                cancelPlacement()
+                drawingEngine.selectTool(DrawingTool.HORIZONTAL_LINE)
+                drawingEngine.placePoint(Anchor(timeMs, price), chart.drawingCoords)
+            },
+            onDrawTrendLine = {
+                if (isDrawingReadOnly) return@showCrosshairQuickActions
+                chart.stopReading()
+                cancelPlacement()
+                drawingEngine.selectTool(DrawingTool.TREND_LINE)
+                drawingEngine.placePoint(Anchor(timeMs, price), chart.drawingCoords)
+            },
+            onDrawHorizontalRay = {
+                if (isDrawingReadOnly) return@showCrosshairQuickActions
+                chart.stopReading()
+                cancelPlacement()
+                drawingEngine.selectTool(DrawingTool.HORIZONTAL_RAY)
+                drawingEngine.placePoint(Anchor(timeMs, price), chart.drawingCoords)
+            },
+            onDrawPriceNote = {
+                if (isDrawingReadOnly) return@showCrosshairQuickActions
+                chart.stopReading()
+                cancelPlacement()
+                drawingEngine.selectTool(DrawingTool.PRICE_LABEL)
+                drawingEngine.placePoint(Anchor(timeMs, price), chart.drawingCoords)
+            },
+            onMoreDrawingTools = {
+                chart.stopReading()
+                openDrawingToolbox()
+            }
+        )
     }
 
     private fun loadLocalDrawingsFor(market: String, force: Boolean = false) {
-        if (!force && loadedDrawingMarket == market) return
+        val needsSyncTransition = !syncedMode && canEditDrawings()
+        if (!force && !needsSyncTransition && loadedDrawingMarket == market) return
         loadedDrawingMarket = market
         if (syncedMode || canEditDrawings()) {
-            if (drawingEngine.market != market) {
-                syncedCoordinator.reset(market)
+            syncedMode = true
+            syncReadOnlyState()
+            if (drawingEngine.market != market || syncedCoordinator.activeMarket != market) {
+                syncedCoordinator.reset(market, awaitingInitialLoad = true)
                 drawingEngine.loadMarket(market, emptyList())
             }
             return
@@ -558,6 +742,11 @@ internal class ChartScreen(
                 leftMargin = d(8)
                 rightMargin = d(8)
             })
+            pane.addView(alertBanner, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
+                topMargin = inset + d(6)
+                leftMargin = d(8)
+                rightMargin = d(8)
+            })
             pane.addView(fallbackDrawingBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
                 bottomMargin = d(36)
                 leftMargin = d(8)
@@ -582,7 +771,8 @@ internal class ChartScreen(
                 chart.postInvalidateOnAnimation()
             }
             drawingEngine.onPersistNeeded = { market, items ->
-                if (syncedMode) {
+                if (syncedMode || canEditDrawings()) {
+                    syncedMode = true
                     if (canEditDrawings() && (editDrawingResult != null || editDrawing != null)) {
                         syncedCoordinator.onLocalMutation(market, items)
                     }
@@ -595,6 +785,12 @@ internal class ChartScreen(
             chart.navigation = ::updateNavigation
             chart.requestHistory = older
             chart.eventTapped = ::details
+            chart.onCrosshairPlusTapped = ::onCrosshairPlusTapped
+            chart.onAlertTapped = ::openAlertEditor
+            chart.onAlertMoved = { alert, newPrice ->
+                alertStore.movePrice(alert.id, newPrice)
+                refreshAlertsForCurrentMarket()
+            }
             chart.onPlacementAnchor = ::onPlacementAnchor
             chart.onPlacementCancelled = ::cancelPlacement
             chart.onDrawingSelected = ::updateDrawingBar
@@ -701,6 +897,14 @@ internal class ChartScreen(
                 sheet.close()
                 openDrawingToolbox()
             })
+            if (item != null) {
+                val activeAlerts = alertStore.activeCount(item.instrument.key)
+                val alertCount = activeAlerts.takeIf { it > 0 }?.toString()
+                sheet.body.append(host.row(host.getString(R.string.alerts_title), alertCount, R.drawable.lc_forward) {
+                    sheet.close()
+                    openAlertsSheet()
+                })
+            }
             sheet.body.append(host.row(host.getString(R.string.indicators), image = R.drawable.lc_forward) {
                 sheet.close()
                 host.showStudies(store, ::optionsChanged, syncedFavoriteIndicators, editIndicatorFavorite)
@@ -755,6 +959,7 @@ internal class ChartScreen(
         if (series?.instrument != next.instrument) {
             cancelPlacement()
             chart.selectDrawing(null)
+            dismissAlertBanner()
         }
         series = next
         if (rich) {
@@ -764,6 +969,7 @@ internal class ChartScreen(
         }
         if (!preserve) shown = next.shown
         loadLocalDrawingsFor(next.instrument.key)
+        refreshAlertsForCurrentMarket()
         val options = effectiveOptions
         controls.bind(next, shown)
         controls.style(options.candles)
@@ -916,6 +1122,15 @@ internal class ChartScreen(
         if (snapshot !== history) {
             history = snapshot
             chart.setData(snapshot, effectiveOptions)
+            val latestClose = snapshot.bars.lastOrNull()?.close
+            if (latestClose != null && latestClose.isFinite() &&
+                state.status.isFreshForAlertEvaluation() && state.problem == null) {
+                val fired = alertStore.evaluate(state.series.instrument.key, latestClose)
+                if (fired.isNotEmpty()) {
+                    refreshAlertsForCurrentMarket()
+                    showTriggeredAlertBanner(fired.first())
+                }
+            }
         } else if (lastHours != shown) {
             showBar(snapshot, selectedBar)
         }
@@ -983,6 +1198,11 @@ internal class ChartScreen(
         facts.update(bar, effectiveOptions.volume, data.decimals)
     }
 }
+
+internal fun QuoteState.Status.isFreshForAlertEvaluation(): Boolean =
+    this != QuoteState.Status.SAVED &&
+        this != QuoteState.Status.OFFLINE &&
+        this != QuoteState.Status.LOADING
 
 internal fun QuoteState.errorLabel(): Int = when (problem) {
     Quotes.Failure.NETWORK -> R.string.no_network

@@ -195,12 +195,20 @@ internal class DrawingOverlayBar(
         }
 }
 
+/** Optional Device Sync drawing scope toggle displayed in the Drawing Toolbox & Editor when paired. */
+internal data class DrawingSyncScopeControl(
+    val isGlobal: () -> Boolean,
+    val hasActiveLayout: Boolean,
+    val onChange: (Boolean) -> Unit
+)
+
 /** Opens the complete 86-tool + temporary Ruler toolbox BottomSheet with search, favorites, magnet, and repeat controls. */
 internal fun Activity.showDrawingToolbox(
     engine: DrawingEngine,
     onPrefsChanged: () -> Unit,
     onOpenList: () -> Unit,
-    readOnly: Boolean = false
+    readOnly: Boolean = false,
+    syncScope: DrawingSyncScopeControl? = null
 ) {
     if (readOnly) {
         engine.selectTool(DrawingTool.RULER)
@@ -304,6 +312,21 @@ internal fun Activity.showDrawingToolbox(
         pad(16, 6)
         append(searchBox, 1f)
     })
+    if (syncScope != null) {
+        val scopeNote = label(getString(R.string.draw_sync_outside_layout_note), 12, palette.muted).apply {
+            pad(16, 2)
+            visibility = if (!syncScope.hasActiveLayout && !syncScope.isGlobal()) View.VISIBLE else View.GONE
+        }
+        sheet.header.append(segmented(
+            listOf(getString(R.string.draw_sync_global), getString(R.string.draw_sync_layout)),
+            if (syncScope.isGlobal()) 0 else 1
+        ) { idx ->
+            val global = idx == 0
+            syncScope.onChange(global)
+            scopeNote.visibility = if (!syncScope.hasActiveLayout && !global) View.VISIBLE else View.GONE
+        })
+        sheet.header.append(scopeNote)
+    }
     sheet.header.append(tabHost)
     sheet.header.line()
     sheet.body.append(listHost)
@@ -360,7 +383,8 @@ internal fun Activity.showDrawingEditor(
     drawingId: Long,
     engine: DrawingEngine,
     store: DrawingStore,
-    onImageSaved: (String, ByteArray) -> Unit = { _, _ -> }
+    onImageSaved: (String, ByteArray) -> Unit = { _, _ -> },
+    syncScope: DrawingSyncScopeControl? = null
 ) {
     val initial = engine.drawings.firstOrNull { it.id == drawingId } ?: return
     val sheet = BottomSheet(this, DrawingLabels.toolTitle(this, initial.tool), fraction = 0.78f)
@@ -368,18 +392,38 @@ internal fun Activity.showDrawingEditor(
 
     fun current(): ChartDrawing? = engine.drawings.firstOrNull { it.id == drawingId }
 
+    if (syncScope != null) {
+        val drawingScopeDetail = getString(
+            if (initial.scopeLayout != null) R.string.draw_sync_layout else R.string.draw_sync_global
+        )
+        body.append(section(getString(R.string.draw_sync_scope_title)))
+        body.append(description(drawingScopeDetail))
+        body.append(segmented(
+            listOf(getString(R.string.draw_sync_global), getString(R.string.draw_sync_layout)),
+            if (syncScope.isGlobal()) 0 else 1
+        ) { idx ->
+            syncScope.onChange(idx == 0)
+        })
+        body.line()
+    }
+
     // 1. Color swatches (8 high-contrast data colors)
     val swatches = intArrayOf(
         0xFF2962FF.toInt(), 0xFF089981.toInt(), 0xFFF23645.toInt(), 0xFFFF9F0A.toInt(),
         0xFF9C27B0.toInt(), 0xFF00BCD4.toInt(), 0xFFE91E63.toInt(), 0xFFF4F5F3.toInt()
     )
     body.append(section(getString(R.string.draw_color)))
-    body.append(box().apply {
-        pad(12, 4)
+    body.append(HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        val strip = box().apply { pad(12, 4) }
         for (color in swatches) {
-            val dot = View(this@showDrawingEditor).apply {
-                background = plate(color, 18, palette.edge)
-                action {
+            val cell = android.widget.FrameLayout(this@showDrawingEditor).apply {
+                val dot = View(this@showDrawingEditor).apply {
+                    background = plate(color, 18, palette.edge)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                addView(dot, android.widget.FrameLayout.LayoutParams(d(32), d(32), Gravity.CENTER))
+                action(getString(R.string.draw_color)) {
                     engine.updateStyle(drawingId) { st ->
                         val alpha = (st.fillColor ushr 24) and 0xFF
                         st.copy(
@@ -390,10 +434,9 @@ internal fun Activity.showDrawingEditor(
                     }
                 }
             }
-            addView(dot, LinearLayout.LayoutParams(d(34), d(34)).apply {
-                setMargins(d(4), d(7), d(4), d(7))
-            })
+            strip.addView(cell, LinearLayout.LayoutParams(d(48), d(48)))
         }
+        addView(strip)
     })
 
     // 2. Stroke width

@@ -22,8 +22,10 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.OverScroller
 import com.sublogik.localcharts.R
+import com.sublogik.localcharts.alert.PriceAlert
 import com.sublogik.localcharts.model.Candle
 import com.sublogik.localcharts.model.ChartOptions
+import com.sublogik.localcharts.model.CrosshairMath
 import com.sublogik.localcharts.model.History
 import com.sublogik.localcharts.model.MarketEvent
 import com.sublogik.localcharts.model.Scale
@@ -65,6 +67,7 @@ internal class ChartView(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
     private val dash = DashPathEffect(floatArrayOf(3 * dp, 3 * dp), 0f)
+    private val alertDash = DashPathEffect(floatArrayOf(5 * dp, 4 * dp), 0f)
     private val path = Path()
     private val bounds = RectF()
     private val timeLabels = TimeLabels(Locale.getDefault()) { pattern ->
@@ -94,6 +97,16 @@ internal class ChartView(context: Context) : View(context) {
     private var visibleEvents: List<Pair<Int, MarketEvent>> = emptyList()
     private var latest = ""
     private var cursor = -1
+    private var cursorBarIndex = Double.NaN
+    private var cursorPrice = Double.NaN
+    private var cursorTimeSec = 0L
+    private var plusPressed = false
+    private var plusHighlighted = false
+    val crosshairPlusHitRect = RectF()
+    private var priceAlerts: List<PriceAlert> = emptyList()
+    private var hitFlagAlert: PriceAlert? = null
+    private var draggedAlert: PriceAlert? = null
+    private var draggedAlertPrice = Double.NaN
     var readingChanged: (Boolean) -> Unit = {}
     var reading = false
         private set(value) {
@@ -101,6 +114,14 @@ internal class ChartView(context: Context) : View(context) {
             field = value
             readingChanged(value)
         }
+    var onCrosshairPlusTapped: (Double, Long) -> Unit = { _, _ -> }
+    var onAlertTapped: (PriceAlert) -> Unit = {}
+    var onAlertMoved: (PriceAlert, Double) -> Unit = { _, _ -> }
+
+    fun setAlerts(alerts: List<PriceAlert>) {
+        priceAlerts = alerts
+        postInvalidateOnAnimation()
+    }
     private val gestures = ChartGestureArbiter()
     private var tap = false
     private var hover = false
@@ -253,7 +274,13 @@ internal class ChartView(context: Context) : View(context) {
     private val velocity = VelocityTracker.obtain()
     private val hold = Runnable {
         dispatch(gestures.hold(SystemClock.uptimeMillis()))
-        if (gestures.mode == Mode.SCRUB && !reading) scrub(gestures.x * dp)
+        if (gestures.mode == Mode.SCRUB && !reading) scrub(gestures.x * dp, gestures.y * dp)
+        if (gestures.mode == Mode.ALERT_DRAG && draggedAlert == null && hitFlagAlert != null) {
+            draggedAlert = hitFlagAlert
+            draggedAlertPrice = hitFlagAlert!!.price
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            postInvalidateOnAnimation()
+        }
     }
     private val single = Runnable { dispatch(gestures.expire(SystemClock.uptimeMillis())) }
 
@@ -285,15 +312,58 @@ internal class ChartView(context: Context) : View(context) {
                 refit()
             }
             Action.SCALE_MENU -> scaleMenu()
+            Action.ALERT_EDIT -> {
+                val alert = hitFlagAlert
+                hitFlagAlert = null
+                if (alert != null) onAlertTapped(alert)
+            }
             Action.DISMISS -> stopReading()
             else -> Unit
         }
     }
 
-    private fun scrub(at: Float) {
+    private fun currentPlusLayout(): CrosshairMath.PlusButtonLayout? {
+        if (!reading || !cursorPrice.isFinite() || data == null) return null
+        return CrosshairMath.plusButtonLayout(
+            cursorY = y(cursorPrice),
+            plotWidth = plotWidth,
+            plotHeight = plotHeight,
+            originX = origin,
+            scaleLeft = scaleLeft,
+            dp = dp,
+            fontPx = font
+        )
+    }
+
+    private fun hitCrosshairPlus(viewX: Float, viewY: Float): Boolean {
+        val layout = currentPlusLayout() ?: run {
+            crosshairPlusHitRect.setEmpty()
+            return false
+        }
+        crosshairPlusHitRect.set(layout.hitView.left, layout.hitView.top, layout.hitView.right, layout.hitView.bottom)
+        return layout.hitView.contains(viewX, viewY)
+    }
+
+    private fun hitAlertFlag(viewX: Float, viewY: Float): PriceAlert? {
+        if (priceAlerts.isEmpty() || zone(viewX, viewY) != Zone.PRICE) return null
+        var best: PriceAlert? = null
+        var bestDist = 24f * dp
+        for (alert in priceAlerts) {
+            val ay = y(alert.price)
+            if (ay !in 0f..plotHeight) continue
+            val dist = abs(viewY - ay)
+            if (dist <= bestDist) {
+                bestDist = dist
+                best = alert
+            }
+        }
+        return best
+    }
+
+    private fun scrub(atX: Float, atY: Float) {
         if (!reading) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         reading = true
-        inspect(at - origin)
+        inspect(atX - origin, atY)
     }
 
     private fun pinch(event: MotionEvent, begin: Boolean) {
@@ -329,7 +399,20 @@ internal class ChartView(context: Context) : View(context) {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return
             }
-            Mode.SCRUB -> return scrub(event.x)
+            Mode.SCRUB -> return scrub(event.x, event.y)
+            Mode.ALERT_DRAG -> {
+                if (draggedAlert == null && hitFlagAlert != null) {
+                    draggedAlert = hitFlagAlert
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                }
+                val clampedY = event.y.coerceIn(0f, plotHeight)
+                val nextPrice = viewport.priceAt(clampedY.toDouble() / max(1f, plotHeight).toDouble())
+                if (nextPrice.isFinite() && nextPrice > 0.0) {
+                    draggedAlertPrice = nextPrice
+                    postInvalidateOnAnimation()
+                }
+                return
+            }
             Mode.PAN -> viewport.pan(dx.toDouble() / plotWidth, dy.toDouble() / plotHeight)
             Mode.SCALE_PRICE -> viewport.scalePrice(exp(-dy * 1.8 / plotHeight), gestures.y * dp.toDouble() / plotHeight)
             Mode.SCALE_TIME -> viewport.zoomTimeAxis(exp(dx * 2.2 / plotWidth))
@@ -364,6 +447,44 @@ internal class ChartView(context: Context) : View(context) {
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val history = data ?: return false
+        if (plusPressed || (event.actionMasked == MotionEvent.ACTION_DOWN && reading && hitCrosshairPlus(event.x, event.y))) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    plusPressed = true
+                    plusHighlighted = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    postInvalidateOnAnimation()
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val inside = hitCrosshairPlus(event.x, event.y)
+                    if (inside != plusHighlighted) {
+                        plusHighlighted = inside
+                        postInvalidateOnAnimation()
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    plusPressed = false
+                    plusHighlighted = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    val hit = hitCrosshairPlus(event.x, event.y)
+                    postInvalidateOnAnimation()
+                    if (hit && cursorPrice.isFinite()) {
+                        tick()
+                        onCrosshairPlusTapped(cursorPrice, cursorTimeSec * 1000L)
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    plusPressed = false
+                    plusHighlighted = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    postInvalidateOnAnimation()
+                    return true
+                }
+            }
+        }
         if (handleDrawingDrag(event, history)) return true
         if (chords.handle(event, event.actionMasked == MotionEvent.ACTION_DOWN &&
                 !reading && placementTool == null && drawingController?.isBusy != true && zone(event.x, event.y) == Zone.PLOT)) {
@@ -386,11 +507,14 @@ internal class ChartView(context: Context) : View(context) {
                 previousY = event.y
                 removeCallbacks(single)
                 val z = zone(event.x, event.y)
+                val flagAlert = if (z == Zone.PRICE) hitAlertFlag(event.x, event.y) else null
+                hitFlagAlert = flagAlert
                 val drawInfo = if (z == Zone.PLOT && !reading && placementTool == null) {
                     drawingController?.inspectDown(event.x - origin, event.y, event.eventTime, drawingCoords, data?.series?.interval?.label)
                 } else null
                 dispatch(gestures.down(z, event.x / dp, event.y / dp, event.eventTime,
                     pinned = reading, edge = (if (scaleLeft) event.x else width - event.x) <= 24 * dp,
+                    flag = flagAlert != null,
                     drawing = drawInfo?.drawingState ?: ChartGestureArbiter.Drawing.NONE,
                     handleDistance = drawInfo?.handleDistanceDp ?: Float.MAX_VALUE,
                     bodyDistance = drawInfo?.bodyDistanceDp ?: Float.MAX_VALUE))
@@ -404,6 +528,11 @@ internal class ChartView(context: Context) : View(context) {
                 gestures.pointerDown()
                 if (gestures.mode == Mode.PINCH) {
                     drawingController?.onCancel()
+                    draggedAlert = null
+                    draggedAlertPrice = Double.NaN
+                    hitFlagAlert = null
+                    plusPressed = false
+                    plusHighlighted = false
                     stopReading()
                     pinch(event, true)
                 }
@@ -423,6 +552,17 @@ internal class ChartView(context: Context) : View(context) {
                 velocity.computeCurrentVelocity(1000)
                 val speed = velocity.xVelocity
                 dispatch(gestures.up(event.x / dp, event.y / dp, event.eventTime, speed / dp))
+                if (priorMode == Mode.ALERT_DRAG) {
+                    val alert = draggedAlert
+                    val finalPrice = draggedAlertPrice
+                    draggedAlert = null
+                    draggedAlertPrice = Double.NaN
+                    hitFlagAlert = null
+                    if (alert != null && finalPrice.isFinite() && finalPrice > 0.0 && finalPrice != alert.price) {
+                        onAlertMoved(alert, finalPrice)
+                    }
+                    postInvalidateOnAnimation()
+                }
                 if (priorMode == Mode.DRAW_PLACE || priorMode == Mode.DRAW_HANDLE ||
                     priorMode == Mode.DRAW_BODY || priorMode == Mode.FREEHAND) {
                     drawingController?.onUp(priorMode, event.x - origin, event.y, event.eventTime, drawingCoords)
@@ -528,8 +668,14 @@ internal class ChartView(context: Context) : View(context) {
         draggingItem = null
         draggingHandle = null
         dragPreview = null
+        plusPressed = false
+        plusHighlighted = false
+        draggedAlert = null
+        draggedAlertPrice = Double.NaN
+        hitFlagAlert = null
         scroller.forceFinished(true)
         parent?.requestDisallowInterceptTouchEvent(false)
+        postInvalidateOnAnimation()
     }
 
     override fun onAttachedToWindow() {
@@ -551,7 +697,7 @@ internal class ChartView(context: Context) : View(context) {
         } else if (!reading || hover) {
             hover = true
             reading = true
-            inspect(event.x - origin)
+            inspect(event.x - origin, event.y)
         }
         return true
     }
@@ -570,8 +716,9 @@ internal class ChartView(context: Context) : View(context) {
         if (reading) {
             stopReading()
         } else if (!tap && history != null) {
+            val idx = viewport.end.coerceIn(0, history.bars.lastIndex)
             reading = true
-            inspect(x(viewport.end.coerceIn(0, history.bars.lastIndex)))
+            inspect(x(idx), y(history.bars[idx].close))
         } else if (tap && history != null && drawingController?.onSingleTap(
                 gestures.tapX * dp - origin, gestures.tapY * dp,
                 drawingCoords, history.series.interval.label) == true) {
@@ -606,6 +753,12 @@ internal class ChartView(context: Context) : View(context) {
             for (id in intArrayOf(R.string.zoom_in, R.string.zoom_out, R.string.auto, R.string.latest, R.string.price_scale)) {
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, context.getString(id)))
             }
+            if (reading && cursorPrice.isFinite()) {
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(
+                    R.string.crosshair_plus_desc,
+                    context.getString(R.string.crosshair_plus_desc, selectedPrice)
+                ))
+            }
         }
     }
 
@@ -621,7 +774,7 @@ internal class ChartView(context: Context) : View(context) {
                 refit()
             }
             reading = true
-            inspect(x(index))
+            inspect(x(index), y(data!!.bars[index].close))
             sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SCROLLED)
             return true
         }
@@ -632,6 +785,10 @@ internal class ChartView(context: Context) : View(context) {
                 R.string.auto -> viewport.setAuto(true)
                 R.string.latest -> reset()
                 R.string.price_scale -> scaleMenu()
+                R.string.crosshair_plus_desc -> if (reading && cursorPrice.isFinite()) {
+                    onCrosshairPlusTapped(cursorPrice, cursorTimeSec * 1000L)
+                    return true
+                }
                 else -> return super.performAccessibilityAction(action, arguments)
             }
             refit()
@@ -682,20 +839,37 @@ internal class ChartView(context: Context) : View(context) {
         missed = false
     }
 
-    private fun inspect(at: Float) {
+    private fun inspect(plotX: Float, plotY: Float) {
         val history = data ?: return
-        val selected = viewport.indexAt((at / plotWidth).toDouble())
-        if (selected < 0 || cursor == selected) return
-        cursor = selected
+        val point = CrosshairMath.resolve(
+            plotX = plotX,
+            plotY = plotY,
+            plotWidth = plotWidth,
+            plotHeight = plotHeight,
+            viewport = viewport,
+            bars = history.bars,
+            intervalSeconds = history.series.interval.seconds
+        ) ?: return
+        if (cursor == point.candleIndex && cursorBarIndex == point.barIndex &&
+            cursorPrice == point.price && cursorTimeSec == point.timeSec) return
+        cursor = point.candleIndex
+        cursorBarIndex = point.barIndex
+        cursorPrice = point.price
+        cursorTimeSec = point.timeSec
         updateReadout(history)
         postInvalidateOnAnimation()
     }
 
     private fun updateReadout(history: History) {
-        val selected = cursor.takeIf { it >= 0 }
+        val selected = cursor.takeIf { it in history.bars.indices }
         val bar = history.bars[selected ?: history.bars.lastIndex]
-        selectedTime = timeLabels.full(bar.time)
-        selectedPrice = axisLabel(bar.close)
+        if (reading && cursorBarIndex.isFinite() && cursorPrice.isFinite()) {
+            selectedTime = timeLabels.full(cursorTimeSec)
+            selectedPrice = axisLabel(cursorPrice)
+        } else {
+            selectedTime = timeLabels.full(bar.time)
+            selectedPrice = axisLabel(bar.close)
+        }
         readout(history, selected)
         contentDescription = context.getString(R.string.candle_accessibility,
             history.series.instrument.ticker, selectedTime, priceFormat.format(bar.open),
@@ -723,9 +897,15 @@ internal class ChartView(context: Context) : View(context) {
 
     fun stopReading(): Boolean {
         hover = false
+        plusPressed = false
+        plusHighlighted = false
+        crosshairPlusHitRect.setEmpty()
         if (!reading) return false
         reading = false
         cursor = -1
+        cursorBarIndex = Double.NaN
+        cursorPrice = Double.NaN
+        cursorTimeSec = 0L
         data?.let(::updateReadout)
         postInvalidateOnAnimation()
         return true
@@ -742,6 +922,10 @@ internal class ChartView(context: Context) : View(context) {
             if (prior != null) viewport = Viewport()
             reading = false
             cursor = -1
+            cursorBarIndex = Double.NaN
+            cursorPrice = Double.NaN
+            cursorTimeSec = 0L
+            crosshairPlusHitRect.setEmpty()
         }
         val unseenTick = prior != null && snapshot != null && options == preferences &&
             viewport.end < snapshot.bars.lastIndex && viewport.end >= 0 &&
@@ -761,7 +945,11 @@ internal class ChartView(context: Context) : View(context) {
         val bars = snapshot.bars
         if (selected != null && prior?.bars !== bars) {
             cursor = bars.binarySearchBy(selected) { it.time }.coerceAtLeast(-1)
-            reading = cursor >= 0
+            if (cursor >= 0) {
+                cursorBarIndex = cursor.toDouble()
+                cursorTimeSec = bars[cursor].time
+            }
+            reading = cursor >= 0 || (cursorBarIndex.isFinite() && cursorPrice.isFinite())
         }
         studies.update(bars, options)
         rebuildVisibleDrawings()
@@ -897,10 +1085,11 @@ internal class ChartView(context: Context) : View(context) {
             widest = max(widest, text.measureText(label))
         }
         priceAxis = min(width * .45f, max(widest + 14 * dp, 56 * dp))
-        if (reading && cursor >= 0) selectedPrice = axisLabel(requireNotNull(data).bars[cursor].close)
+        if (reading && cursorPrice.isFinite()) selectedPrice = axisLabel(cursorPrice)
     }
 
     private fun x(index: Int): Float = (viewport.x(index) * plotWidth).toFloat()
+    private fun x(index: Double): Float = (viewport.x(index) * plotWidth).toFloat()
     private fun y(price: Double): Float = (viewport.y(price) * plotHeight).toFloat()
     private val eventY: Float get() = volumeTop - 13 * dp
 
@@ -980,6 +1169,21 @@ internal class ChartView(context: Context) : View(context) {
                 canvas.drawLine(0f, lastY, plotWidth, lastY, stroke)
                 stroke.pathEffect = null
             }
+            for (alert in priceAlerts) {
+                val effectivePrice = if (draggedAlert?.id == alert.id && draggedAlertPrice.isFinite()) {
+                    draggedAlertPrice
+                } else alert.price
+                val ay = y(effectivePrice)
+                if (ay !in 0f..plotHeight) continue
+                val dragging = draggedAlert?.id == alert.id
+                stroke.strokeWidth = max(1f, dp * if (dragging) 1.6f else 1.0f)
+                stroke.color = if (alert.active || dragging) palette.amber else palette.muted
+                if (!alert.active && !dragging) stroke.alpha = 140
+                stroke.pathEffect = alertDash
+                canvas.drawLine(0f, ay, plotWidth, ay, stroke)
+                stroke.pathEffect = null
+                stroke.alpha = 255
+            }
             if (visibleDrawings.isNotEmpty() || placementFirst != null) {
                 drawingRenderer.drawPlot(
                     canvas, visibleDrawings, history, viewport, plotWidth, plotHeight,
@@ -997,6 +1201,15 @@ internal class ChartView(context: Context) : View(context) {
                 axisPrice(canvas, y, text, color)
             }
         }
+        for (alert in priceAlerts) {
+            val effectivePrice = if (draggedAlert?.id == alert.id && draggedAlertPrice.isFinite()) {
+                draggedAlertPrice
+            } else alert.price
+            val ay = y(effectivePrice)
+            if (ay in 0f..plotHeight) {
+                drawAlertFlag(canvas, ay, axisLabel(effectivePrice), alert.active, draggedAlert?.id == alert.id)
+            }
+        }
         if (volumeTop < axisBottom) {
             canvas.withClip(0f, volumeTop, plotWidth, axisBottom) {
                 for (i in start..end) {
@@ -1011,12 +1224,12 @@ internal class ChartView(context: Context) : View(context) {
                 }
             }
         }
-        val selectionY = if (reading && cursor in start..end) y(bars[cursor].close) else Float.NaN
+        val selectionY = if (reading && cursorPrice.isFinite()) y(cursorPrice) else Float.NaN
         val gap = font * (if (countdown.isEmpty()) 1.8f else 2.4f)
         if (lastY in 0f..plotHeight && (selectionY !in 0f..plotHeight || abs(selectionY - lastY) > gap)) {
             axisPrice(canvas, lastY, latest, lastColor, countdown)
         }
-        if (reading && cursor in start..end) drawCrosshair(canvas, bars[cursor])
+        if (reading && cursorBarIndex.isFinite() && cursorPrice.isFinite()) drawCrosshair(canvas)
     }
 
     private fun drawAxes(c: Canvas, bars: List<Candle>, start: Int, end: Int, lastY: Float) {
@@ -1030,14 +1243,20 @@ internal class ChartView(context: Context) : View(context) {
         text.textAlign = Paint.Align.CENTER
         val middle = axisX + priceAxis * .5f
         val latestVisible = lastY in 0f..plotHeight
-        val cursorY = if (reading && cursor in start..end) y(bars[cursor].close) else Float.NaN
+        val cursorY = if (reading && cursorPrice.isFinite()) y(cursorPrice) else Float.NaN
         block.color = palette.grid
         for (i in 0 until labelCount) {
             val y = y(prices[i])
             if (options.grid) c.drawLine(0f, y, plotWidth, y, block)
+            val collidesAlert = priceAlerts.any { alert ->
+                val ep = if (draggedAlert?.id == alert.id && draggedAlertPrice.isFinite()) draggedAlertPrice else alert.price
+                val ay = y(ep)
+                ay in 0f..plotHeight && abs(y - ay) < font * 1.55f
+            }
             if (y < font * .65f || y > plotHeight - font * .65f ||
                 (latestVisible && abs(y - lastY) < font * (if (countdown.isEmpty()) 1.65f else 2.3f)) ||
-                (cursorY in 0f..plotHeight && abs(y - cursorY) < font * 1.65f)) continue
+                (cursorY in 0f..plotHeight && abs(y - cursorY) < font * 1.65f) ||
+                collidesAlert) continue
             c.drawText(labels[i] ?: continue, middle, y + font * .35f, text)
         }
         c.drawText(when (viewport.effectiveMode) {
@@ -1047,8 +1266,8 @@ internal class ChartView(context: Context) : View(context) {
             PriceScaleMode.INDEXED_100 -> "100"
         }, middle, (axisBottom + height) / 2 + font * .35f, text)
         val margin = if (reading) text.measureText(selectedTime) * .5f + 8 * dp else 0f
-        val crossX = if (reading && cursor >= 0)
-            x(cursor).coerceIn(margin, max(margin, plotWidth - margin)) else -plotWidth
+        val crossX = if (reading && cursorBarIndex.isFinite())
+            x(cursorBarIndex).coerceIn(margin, max(margin, plotWidth - margin)) else -plotWidth
         for (i in 0 until dateCount) {
             if (options.grid) c.drawLine(timeX[i], 0f, timeX[i], axisBottom, block)
             if (abs(crossX - dateX[i]) > margin + dateHalf[i] + dp) {
@@ -1154,26 +1373,79 @@ internal class ChartView(context: Context) : View(context) {
         }
     }
 
-    private fun drawCrosshair(c: Canvas, bar: Candle) {
-        val x = x(cursor)
-        val y = y(bar.close)
+    private fun drawAlertFlag(canvas: Canvas, y: Float, value: String, active: Boolean, dragging: Boolean) {
+        val half = min(plotHeight * .5f, font * .84f)
+        val center = y.coerceIn(half, max(half, plotHeight - half))
+        bounds.set(axisX + dp, center - half, axisX + priceAxis - dp, center + half)
+        block.color = if (active || dragging) palette.amber else palette.fill
+        canvas.drawRoundRect(bounds, 3 * dp, 3 * dp, block)
+        if (!active || dragging) {
+            stroke.color = if (dragging) palette.text else palette.edge
+            stroke.strokeWidth = max(1f, dp * if (dragging) 1.5f else 1f)
+            stroke.pathEffect = null
+            canvas.drawRoundRect(bounds, 3 * dp, 3 * dp, stroke)
+        }
+        val dotR = 2.2f * dp
+        val dotX = bounds.left + 5 * dp
+        block.color = if (active || dragging) palette.inverseText else palette.muted
+        canvas.drawCircle(dotX, center, dotR, block)
+        val textLeft = dotX + dotR + 2.5f * dp
+        val available = max(1f, bounds.right - textLeft - 2.5f * dp)
+        text.color = if (active || dragging) palette.inverseText else palette.muted
+        text.textAlign = Paint.Align.CENTER
+        text.textScaleX = (available / text.measureText(value)).coerceIn(.1f, 1f)
+        canvas.drawText(value, textLeft + available * .5f, center + font * .35f, text)
+        text.textScaleX = 1f
+    }
+
+    private fun drawCrosshair(c: Canvas) {
+        val cx = x(cursorBarIndex)
+        val cy = y(cursorPrice)
         stroke.color = palette.muted
         stroke.strokeWidth = max(dp * .65f, 1f)
         stroke.pathEffect = dash
-        c.drawLine(x, 0f, x, axisBottom, stroke)
-        if (y in 0f..plotHeight) c.drawLine(0f, y, plotWidth, y, stroke)
+        if (cx in 0f..plotWidth) c.drawLine(cx, 0f, cx, axisBottom, stroke)
+        if (cy in 0f..plotHeight) c.drawLine(0f, cy, plotWidth, cy, stroke)
         stroke.pathEffect = null
-        if (y in 0f..plotHeight) {
+        if (cx in 0f..plotWidth && cy in 0f..plotHeight) {
             block.color = palette.text
-            c.drawCircle(x, y, 3.5f * dp, block)
-            axisPrice(c, y, selectedPrice, palette.text)
+            c.drawCircle(cx, cy, 3.5f * dp, block)
+        }
+        if (cy in 0f..plotHeight) {
+            axisPrice(c, cy, selectedPrice, palette.text)
+            val plusLayout = CrosshairMath.plusButtonLayout(cy, plotWidth, plotHeight, origin, scaleLeft, dp, font)
+            if (plusLayout != null) {
+                crosshairPlusHitRect.set(
+                    plusLayout.hitView.left, plusLayout.hitView.top,
+                    plusLayout.hitView.right, plusLayout.hitView.bottom
+                )
+                val v = plusLayout.visualPlot
+                bounds.set(v.left, v.top, v.right, v.bottom)
+                block.color = if (plusHighlighted) palette.text else palette.fill
+                c.drawRoundRect(bounds, 4 * dp, 4 * dp, block)
+                stroke.color = if (plusHighlighted) palette.text else palette.edge
+                stroke.strokeWidth = max(1f, dp * if (palette.outdoor) 1.5f else 1f)
+                c.drawRoundRect(bounds, 4 * dp, 4 * dp, stroke)
+                val arm = min(v.width, v.height) * 0.25f
+                stroke.color = if (plusHighlighted) palette.inverseText else palette.text
+                stroke.strokeWidth = max(1.5f, 1.75f * dp)
+                stroke.strokeCap = Paint.Cap.ROUND
+                c.drawLine(v.centerX - arm, v.centerY, v.centerX + arm, v.centerY, stroke)
+                c.drawLine(v.centerX, v.centerY - arm, v.centerX, v.centerY + arm, stroke)
+                stroke.strokeCap = Paint.Cap.BUTT
+            } else {
+                crosshairPlusHitRect.setEmpty()
+            }
+        } else {
+            crosshairPlusHitRect.setEmpty()
         }
         val half = min(plotWidth * .5f, text.measureText(selectedTime) / 2 + 8 * dp)
-        val center = x.coerceIn(half, max(half, plotWidth - half))
+        val center = cx.coerceIn(half, max(half, plotWidth - half))
         bounds.set(center - half, axisBottom + dp, center + half, height - dp)
         block.color = palette.text
         c.drawRoundRect(bounds, 4 * dp, 4 * dp, block)
         text.color = palette.inverseText
+        text.textAlign = Paint.Align.CENTER
         c.drawText(selectedTime, center, bounds.centerY() + font * .35f, text)
     }
 

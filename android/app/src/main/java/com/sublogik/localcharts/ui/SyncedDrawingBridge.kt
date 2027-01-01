@@ -359,14 +359,22 @@ internal class SyncedDrawingCoordinator(
     private val retiredIds = HashSet<Long>()
     private var desired: List<ChartDrawing>? = null
     private var inFlight = false
-    private var activeMarket: String = ""
+    private var inFlightSettled = false
+    var awaitingInitialLoad = false
+        private set
+    private var preLoadDrawings: List<ChartDrawing> = emptyList()
+    var activeMarket: String = ""
+        private set
 
-    fun reset(market: String = "") {
+    fun reset(market: String = "", awaitingInitialLoad: Boolean = false) {
         activeMarket = market
         itemsById = emptyMap()
         decodedById = emptyMap()
         desired = null
         inFlight = false
+        inFlightSettled = false
+        this.awaitingInitialLoad = awaitingInitialLoad && market.isNotEmpty()
+        preLoadDrawings = emptyList()
     }
 
     /** Called when fresh artwork arrives from [WorkspaceArtwork]. Returns legacy fallback items. */
@@ -374,6 +382,12 @@ internal class SyncedDrawingCoordinator(
         val marketChanged = activeMarket.isNotEmpty() && market != activeMarket
         activeMarket = market
         val part = SyncedDrawingBridge.partition(items)
+
+        // Ignore a stale read that arrived while our own edit is still in flight on the worker.
+        if (!marketChanged && inFlight && !inFlightSettled) {
+            return part.fallbackItems
+        }
+
         // Any previously-synced ID that is no longer present is retired (tombstoned/deleted).
         for (oldId in itemsById.keys) {
             if (oldId !in part.itemsById) retiredIds += oldId
@@ -384,8 +398,39 @@ internal class SyncedDrawingCoordinator(
         if (marketChanged) {
             desired = null
             inFlight = false
+            inFlightSettled = false
+            awaitingInitialLoad = false
+            preLoadDrawings = emptyList()
             engine.syncFromExternal(market, part.drawings)
             return part.fallbackItems
+        }
+
+        if (awaitingInitialLoad) {
+            awaitingInitialLoad = false
+            val queued = preLoadDrawings
+            preLoadDrawings = emptyList()
+            if (queued.isNotEmpty()) {
+                val used = HashSet<Long>(retiredIds.size + itemsById.size + queued.size).apply {
+                    addAll(retiredIds)
+                    addAll(itemsById.keys)
+                }
+                val mergedAdditions = queued.map { d ->
+                    if (d.id in used) {
+                        val freshId = ChartDrawing.newId(used)
+                        used += freshId
+                        engine.remapId(d.id, freshId)
+                        d.copy(id = freshId)
+                    } else {
+                        used += d.id
+                        d
+                    }
+                }
+                val merged = part.drawings + mergedAdditions
+                desired = merged
+                engine.syncFromExternal(market, merged)
+                if (!flushNext()) desired = null
+                return part.fallbackItems
+            }
         }
 
         val pending = desired
@@ -393,6 +438,7 @@ internal class SyncedDrawingCoordinator(
             if (inFlight) {
                 // Current change landed in WorkspaceDb; advance to next queued diff if any.
                 inFlight = false
+                inFlightSettled = false
             }
             if (flushNext()) {
                 return part.fallbackItems
@@ -407,7 +453,19 @@ internal class SyncedDrawingCoordinator(
 
     /** Called when [DrawingEngine.onPersistNeeded] fires in paired writable mode. */
     fun onLocalMutation(market: String, next: List<ChartDrawing>) {
-        if (activeMarket.isNotEmpty() && market != activeMarket) return
+        if (activeMarket.isEmpty()) {
+            activeMarket = market
+            awaitingInitialLoad = true
+            preLoadDrawings = next.filter { !it.tool.isTemporary }
+            return
+        }
+        if (market != activeMarket) return
+        if (awaitingInitialLoad) {
+            // Hold drawings placed before the initial async WorkspaceDb load completes so we
+            // merge them with existing synced drawings instead of overwriting or losing them.
+            preLoadDrawings = next.filter { !it.tool.isTemporary }
+            return
+        }
         // Never attempt to re-create a previously deleted/tombstoned synced drawing ID.
         val used = HashSet<Long>(retiredIds.size + itemsById.size + next.size).apply {
             addAll(retiredIds)
@@ -444,16 +502,50 @@ internal class SyncedDrawingCoordinator(
             first.seen.drawing.name.removePrefix("syncdrawing.").toLongOrNull()?.let { retiredIds += it }
         }
         inFlight = true
+        inFlightSettled = false
         commit(first) { ok ->
             if (!ok) {
                 // Storage/sync rejected the edit: drop queued desire and resync engine to last known DB state.
                 inFlight = false
+                inFlightSettled = false
                 desired = null
                 if (activeMarket.isNotEmpty()) {
                     engine.syncFromExternal(activeMarket, decodedById.values.toList())
                 }
+            } else if (inFlight) {
+                inFlightSettled = true
             }
         }
         return true
+    }
+}
+
+/**
+ * Tracks in-flight and completed chart artwork loads so switching `A (loaded) -> B (in-flight) -> A`
+ * invalidates `A`'s stale completed key immediately and never leaves `A` stuck awaiting its load.
+ */
+internal class ArtworkLoadGate<K> {
+    var loadedKey: Triple<String, K?, Long>? = null
+        private set
+    var loadingKey: Triple<String, K?, Long>? = null
+        private set
+
+    fun tryBegin(key: Triple<String, K?, Long>): Boolean {
+        if (key == loadedKey || key == loadingKey) return false
+        val prior = loadedKey
+        if (prior != null && (prior.first != key.first || prior.second != key.second)) {
+            loadedKey = null
+        }
+        loadingKey = key
+        return true
+    }
+
+    fun finish(key: Triple<String, K?, Long>, accepted: Boolean) {
+        if (loadingKey == key) loadingKey = null
+        if (accepted) loadedKey = key
+    }
+
+    fun invalidate() {
+        loadedKey = null
     }
 }

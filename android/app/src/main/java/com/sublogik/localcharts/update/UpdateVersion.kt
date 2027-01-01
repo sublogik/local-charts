@@ -76,10 +76,19 @@ internal data class SemanticVersion(
             return SemanticVersion(major, minor, patch, rc, dev)
         }
 
-        /** Parses a GitHub release tag such as `v2.3.0` as a canonical stable version. */
+        private const val ANDROID_TAG_SUFFIX = "-android"
+
+        /** Parses a GitHub release tag such as `v2.3.0` or an Android-only release tag such as
+         * `v2.4.2-android` as a canonical stable version. */
         fun parseStableTag(tag: String): SemanticVersion? {
             if (!tag.startsWith('v')) return null
-            return parse(tag.substring(1), allowLocalSuffixes = false)
+            val withoutPrefix = tag.substring(1)
+            val core = if (withoutPrefix.endsWith(ANDROID_TAG_SUFFIX)) {
+                withoutPrefix.removeSuffix(ANDROID_TAG_SUFFIX)
+            } else {
+                withoutPrefix
+            }
+            return parse(core, allowLocalSuffixes = false)
         }
 
         /** Returns true iff [remoteStableTag] is a valid canonical stable tag strictly newer than

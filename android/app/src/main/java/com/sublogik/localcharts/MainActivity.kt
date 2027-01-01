@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.view.isNotEmpty
+import com.sublogik.localcharts.alert.PriceAlertStore
 import com.sublogik.localcharts.benchmarks.BenchmarkSession
 import com.sublogik.localcharts.benchmarks.BenchmarksScreen
 import com.sublogik.localcharts.calendar.CalendarScreen
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
         val calendar = CalendarSession(app, client)
         val options = OptionsSession()
         val benchmarks = BenchmarkSession(app, client)
+        val alerts = PriceAlertStore(app.noBackupFilesDir)
         var selection: WatchlistView.Selection? = null
         override fun onCleared() {
             calendar.close()
@@ -137,8 +139,7 @@ class MainActivity : ComponentActivity() {
     }
     private var active: Series? = null
     private var activeLayout: LayoutChartRef? = null
-    private var loadedArtworkKey: Triple<String, LayoutChartRef?, Long>? = null
-    private var loadingArtworkKey: Triple<String, LayoutChartRef?, Long>? = null
+    private val artworkGate = ArtworkLoadGate<LayoutChartRef>()
     private var bound: Series? = null
     private var viewed: Series? = null
     private var recordAfterLoad: Instrument? = null
@@ -186,7 +187,7 @@ class MainActivity : ComponentActivity() {
                 else watchlist.carousel(deviceSync.lists)
             }, { ticker, provider ->
                 showSearch(store, pc, initial = ticker, startFeed = provider, addPc = ::showLink, picked = ::openInstrument)
-            }) { item ->
+            }, workspace.alerts) { item ->
             val name = deviceSync.names[item.key] ?: if (item.linked)
                 pc.names[item.symbol]?.name?.takeIf { it.isNotBlank() && it != item.ticker } else null
             val exchange = if (item.linked) pc.names[item.symbol]?.exchange ?: item.contract?.exchange else null
@@ -200,9 +201,15 @@ class MainActivity : ComponentActivity() {
             }
             editDrawing = { change, done -> deviceSync.editDrawing(change, done, ::showSyncError) }
             editDrawingResult = { change, settled ->
-                deviceSync.editDrawing(change, { settled(true) }) { problem ->
+                var settledOnce = false
+                fun finish(ok: Boolean) {
+                    if (settledOnce) return
+                    settledOnce = true
+                    settled(ok)
+                }
+                deviceSync.editDrawing(change, { finish(true) }) { problem ->
                     showSyncError(problem)
-                    settled(false)
+                    finish(false)
                 }
             }
             stageDrawingPicture = { bytes ->
@@ -688,15 +695,19 @@ class MainActivity : ComponentActivity() {
         val scope = activeLayout
         val version = deviceSync.artworkVersion
         val key = Triple(series.instrument.key, scope, version)
-        if (key == loadedArtworkKey || key == loadingArtworkKey) return
-        loadingArtworkKey = key
+        if (screen.isAwaitingDrawingsLoad) artworkGate.invalidate()
+        if (!artworkGate.tryBegin(key)) return
         deviceSync.loadDrawings(series.instrument.key, scope?.layoutId, scope?.chartId) { loaded ->
-            if (loadingArtworkKey == key) loadingArtworkKey = null
-            if (page == Page.CHART && active?.instrument?.key == loaded.market &&
-                activeLayout?.layoutId == loaded.layout && activeLayout?.chartId == loaded.chart &&
-                deviceSync.artworkVersion == version) {
-                loadedArtworkKey = key
-                screen.setDrawings(loaded)
+            val stillOnChart = page == Page.CHART && active?.instrument?.key == loaded.market &&
+                activeLayout?.layoutId == loaded.layout && activeLayout?.chartId == loaded.chart
+            val currentVersion = deviceSync.artworkVersion == version
+            artworkGate.finish(key, accepted = stillOnChart && currentVersion)
+            if (stillOnChart) {
+                if (currentVersion) {
+                    screen.setDrawings(loaded)
+                } else {
+                    loadChartDrawings()
+                }
             }
         }
     }

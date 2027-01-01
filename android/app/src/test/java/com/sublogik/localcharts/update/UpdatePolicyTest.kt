@@ -1,5 +1,10 @@
 package com.sublogik.localcharts.update
 
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -58,11 +63,21 @@ class UpdatePolicyTest {
         assertEquals(true, SemanticVersion.isStableNewer("v2.3.0", "2.3.0-rc.2"))
         assertEquals(true, SemanticVersion.isStableNewer("v2.3.0", "2.3.0-dev"))
         assertEquals(true, SemanticVersion.isStableNewer("v2.3.0", "2.3.0-rc.1-dev"))
+        assertEquals(true, SemanticVersion.isStableNewer("v2.4.2-android", "2.4.1"))
+        assertEquals(true, SemanticVersion.isStableNewer("v2.4.2-android", "2.4.2-rc.1"))
+        assertEquals(true, SemanticVersion.isStableNewer("v2.4.2-android", "2.4.2-dev"))
         assertEquals(false, SemanticVersion.isStableNewer("v2.3.0", "2.3.0"))
+        assertEquals(false, SemanticVersion.isStableNewer("v2.4.2-android", "2.4.2"))
+        assertEquals(false, SemanticVersion.isStableNewer("v2.4.1-android", "2.4.2"))
         assertEquals(false, SemanticVersion.isStableNewer("v2.0.0", "2.3.0"))
         assertEquals(false, SemanticVersion.isStableNewer("v2.0.0", "2.3.0-rc.1"))
 
-        for (badRemote in listOf("2.3.0", "v2.3.0-rc.1", "v2.3.0-dev", "v02.3.0", "v2.3", "v2.3.0+meta", "nightly")) {
+        for (badRemote in listOf(
+            "2.3.0", "2.4.2-android", "v2.3.0-rc.1", "v2.3.0-dev", "v02.3.0", "v2.3", "v2.3.0+meta", "nightly",
+            "v2.4.2-rc.1-android", "v2.4.2-android-rc.1", "v2.4.2-dev-android", "v2.4.2-android-dev",
+            "v2.4.2-android-android", "v2.4.2-ANDROID", "v2.4.2-ios", "v-android", "v02.4.2-android",
+            "v2.4.2-android ", " v2.4.2-android"
+        )) {
             assertNull("Expected malformed remote tag: $badRemote", SemanticVersion.isStableNewer(badRemote, "2.0.0"))
         }
         for (badLocal in listOf("01.0.0", "2.0.0-rc.0", "2.0.0-beta.1", "v2.0.0", "2.0.0 ")) {
@@ -202,10 +217,21 @@ class UpdatePolicyTest {
             assertFalse("Expected rejected URL: $bad", UpdatePolicy.isAllowedDownloadUrl(bad))
         }
 
-        // API URL validator accepts only exact LATEST_RELEASE_API.
+        // API URL validator accepts only exact LATEST_RELEASE_API and RELEASES_LIST_API.
         assertNotNull(UpdatePolicy.parseAllowedApiUrl(UpdatePolicy.LATEST_RELEASE_API))
-        assertNull(UpdatePolicy.parseAllowedApiUrl("https://api.github.com/repos/other/repo/releases/latest"))
-        assertNull(UpdatePolicy.parseAllowedApiUrl("https://github.com/sublogik/local-charts/releases/latest"))
+        assertNotNull(UpdatePolicy.parseAllowedApiUrl(UpdatePolicy.RELEASES_LIST_API))
+        for (badApi in listOf(
+            "https://api.github.com/repos/other/repo/releases/latest",
+            "https://api.github.com/repos/other/repo/releases?per_page=10",
+            "https://api.github.com/repos/sublogik/local-charts/releases",
+            "https://api.github.com/repos/sublogik/local-charts/releases?per_page=100",
+            "http://api.github.com/repos/sublogik/local-charts/releases?per_page=10",
+            "https://api.github.com:8443/repos/sublogik/local-charts/releases?per_page=10",
+            "https://user@api.github.com/repos/sublogik/local-charts/releases?per_page=10",
+            "https://github.com/sublogik/local-charts/releases/latest"
+        )) {
+            assertNull("Expected rejected API URL: $badApi", UpdatePolicy.parseAllowedApiUrl(badApi))
+        }
 
         // Redirect resolution rejects untrusted targets and plaintext HTTP.
         val base = requireNotNull(UpdatePolicy.parseAllowedDownloadUrl(
@@ -352,5 +378,337 @@ class UpdatePolicyTest {
         } finally {
             appRoot.deleteRecursively()
         }
+    }
+
+    @Test fun releasesListDetectsUnifiedLatestAndAndroidOnlyNonLatestReleases() {
+        val unified241 = releaseJson(tag = "v2.4.1", assetName = "Local-Charts-v2.4.1.apk")
+        val android242ByVersion = releaseJson(tag = "v2.4.2-android", assetName = "Local-Charts-v2.4.2.apk")
+        val android242ByTag = releaseJson(tag = "v2.4.2-android", assetName = "Local-Charts-v2.4.2-android.apk")
+        val android242Generic = releaseJson(tag = "v2.4.2-android", assetName = "Local-Charts.apk")
+
+        // 1. Unified v2.4.1 (Latest) detected by 2.4.0.
+        val from240 = UpdatePolicy.parseReleasesList("[$unified241]", "2.4.0")
+        assertTrue(from240 is UpdateCheckOutcome.Available)
+        val rel241 = (from240 as UpdateCheckOutcome.Available).release
+        assertEquals("v2.4.1", rel241.tag)
+        assertEquals("2.4.1", rel241.version.toString())
+        assertEquals("Local-Charts-v2.4.1.apk", rel241.apk.name)
+
+        // 2. Android-only v2.4.2-android (non-latest, alongside v2.4.1 Latest) detected automatically by 2.4.1.
+        for ((name, candidateJson) in listOf(
+            "Local-Charts-v2.4.2.apk" to android242ByVersion,
+            "Local-Charts-v2.4.2-android.apk" to android242ByTag,
+            "Local-Charts.apk" to android242Generic
+        )) {
+            val from241 = UpdatePolicy.parseReleasesList("[$candidateJson,$unified241]", "2.4.1")
+            assertTrue("Expected Available for asset $name", from241 is UpdateCheckOutcome.Available)
+            val rel242 = (from241 as UpdateCheckOutcome.Available).release
+            assertEquals("v2.4.2-android", rel242.tag)
+            assertEquals("2.4.2", rel242.version.toString())
+            assertEquals(name, rel242.apk.name)
+            assertEquals("${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/$name", rel242.apk.url)
+        }
+
+        // 3. Picks highest eligible semantic version regardless of list order (2.4.0 sees v2.4.1 first, then v2.4.2-android).
+        val unordered = UpdatePolicy.parseReleasesList("[$unified241,$android242ByVersion]", "2.4.0")
+        assertTrue(unordered is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.2-android", (unordered as UpdateCheckOutcome.Available).release.tag)
+
+        // 4. Desktop-only newer release without APK is skipped when an eligible Android release exists.
+        val windowsOnly243 = releaseJson(tag = "v2.4.3", assetName = "Local-Charts-Setup.exe")
+        val skipWindows = UpdatePolicy.parseReleasesList("[$windowsOnly243,$android242ByVersion,$unified241]", "2.4.1")
+        assertTrue(skipWindows is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.2-android", (skipWindows as UpdateCheckOutcome.Available).release.tag)
+
+        // 5. Already at 2.4.2 or newer (no downgrade) -> UpToDate, even with a newer Windows-only release.
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[$android242ByVersion,$unified241]", "2.4.2"))
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[$android242ByVersion,$unified241]", "2.5.0"))
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[$windowsOnly243,$android242ByVersion]", "2.4.2"))
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[]", "2.4.1"))
+
+        // 6. Only desktop-only newer release (no eligible Android releases at all) reports NO_ANDROID_ASSET.
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.NO_ANDROID_ASSET),
+            UpdatePolicy.parseReleasesList("[$windowsOnly243]", "2.4.1")
+        )
+    }
+
+    @Test fun releasesListFailsClosedOnDraftPrereleaseMalformedWrongHostBadChecksumAndDowngrade() {
+        val valid241 = releaseJson(tag = "v2.4.1", assetName = "Local-Charts-v2.4.1.apk")
+        val draft243 = releaseJson(tag = "v2.4.3-android", draft = true, assetName = "Local-Charts-v2.4.3.apk")
+        val untaggedDraft = """{"tag_name":"","draft":true,"prerelease":false,"assets":[]}"""
+        val prerelease243 = releaseJson(tag = "v2.4.3-android", prerelease = true, assetName = "Local-Charts-v2.4.3.apk")
+        val unmarkedRc = releaseJson(tag = "v2.4.3-rc.1", prerelease = false, assetName = "Local-Charts-v2.4.3-rc.1.apk")
+
+        // Drafts and prereleases are ignored and never offered.
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[$draft243,$untaggedDraft,$prerelease243,$valid241]", "2.4.1"))
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[$draft243,$prerelease243]", "2.4.0"))
+        val pickValidOverDraft = UpdatePolicy.parseReleasesList("[$draft243,$prerelease243,$valid241]", "2.4.0")
+        assertTrue(pickValidOverDraft is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.1", (pickValidOverDraft as UpdateCheckOutcome.Available).release.tag)
+
+        // Unmarked prerelease tag (prerelease: false) is never offered and fails closed when alone.
+        assertEquals(UpdateCheckOutcome.UpToDate, UpdatePolicy.parseReleasesList("[$unmarkedRc,$valid241]", "2.4.1"))
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$unmarkedRc]", "2.4.1")
+        )
+
+        // Malformed JSON / wrong root type / missing required fields / non-boolean flags fail closed.
+        for (malformed in listOf(
+            "not-json",
+            valid241, // JSON object instead of array
+            "[null]",
+            "[123]",
+            "[{}]",
+            """[{"tag_name":"v2.4.2","draft":"false","prerelease":false,"assets":[]}]""",
+            """[{"tag_name":"","draft":false,"prerelease":false,"assets":[]}]"""
+        )) {
+            assertEquals(
+                "Expected INVALID_RELEASE for malformed body: $malformed",
+                UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+                UpdatePolicy.parseReleasesList(malformed, "2.4.0")
+            )
+        }
+
+        // Malformed running version fails closed.
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$valid241]", "bad-version")
+        )
+
+        // Wrong host on a newer release fails closed even when an older valid release is also listed.
+        val evilHost242 = releaseJson(
+            tag = "v2.4.2-android",
+            assetName = "Local-Charts-v2.4.2.apk",
+            assetUrl = "https://evil.example/Local-Charts-v2.4.2.apk"
+        )
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$evilHost242,$valid241]", "2.4.0")
+        )
+
+        // Download URL with mismatched tag fails closed.
+        val mismatchedTagUrl = releaseJson(
+            tag = "v2.4.2-android",
+            assetName = "Local-Charts-v2.4.2.apk",
+            assetUrl = "${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2/Local-Charts-v2.4.2.apk"
+        )
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$mismatchedTagUrl]", "2.4.1")
+        )
+
+        // Missing both GitHub digest and SHA256SUMS.txt fails closed.
+        val missingChecksum = releaseJson(
+            tag = "v2.4.2-android",
+            assetName = "Local-Charts-v2.4.2.apk",
+            assetDigest = null,
+            includeSums = false
+        )
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.MISSING_CHECKSUM),
+            UpdatePolicy.parseReleasesList("[$missingChecksum,$valid241]", "2.4.0")
+        )
+
+        // Ambiguous duplicate APK assets inside one release fail closed.
+        val duplicateApks = """[{"tag_name":"v2.4.2-android","draft":false,"prerelease":false,"assets":[
+            {"name":"Local-Charts.apk","state":"uploaded","size":${sampleApkBytes.size},"browser_download_url":"${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/Local-Charts.apk","digest":"sha256:$sampleSha256"},
+            {"name":"Local-Charts-v2.4.2.apk","state":"uploaded","size":${sampleApkBytes.size},"browser_download_url":"${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/Local-Charts-v2.4.2.apk","digest":"sha256:$sampleSha256"}
+        ]}]"""
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList(duplicateApks, "2.4.1")
+        )
+
+        // Equal-version collision (e.g. both v2.4.2 and v2.4.2-android carrying APKs, or duplicate v2.4.2) fails closed in any order.
+        val unified242 = releaseJson(tag = "v2.4.2", assetName = "Local-Charts-v2.4.2.apk")
+        val android242 = releaseJson(tag = "v2.4.2-android", assetName = "Local-Charts-v2.4.2.apk")
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$unified242,$android242]", "2.4.1")
+        )
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$android242,$unified242]", "2.4.1")
+        )
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$unified242,$unified242]", "2.4.1")
+        )
+        // Contrast: desktop-only v2.4.2 (no APK) + Android-only v2.4.2-android (with APK) is NOT a collision.
+        val desktopOnly242 = releaseJson(tag = "v2.4.2", assetName = "Local-Charts-Setup.exe")
+        val nonColliding = UpdatePolicy.parseReleasesList("[$desktopOnly242,$android242]", "2.4.1")
+        assertTrue(nonColliding is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.2-android", (nonColliding as UpdateCheckOutcome.Available).release.tag)
+
+        // Missing, null, or non-array "assets" on a newer release fails closed instead of falling back to an older release.
+        for (badAssets in listOf(
+            """{"tag_name":"v2.5.0","draft":false,"prerelease":false,"assets":"corrupted"}""",
+            """{"tag_name":"v2.5.0","draft":false,"prerelease":false,"assets":null}""",
+            """{"tag_name":"v2.5.0","draft":false,"prerelease":false}"""
+        )) {
+            assertEquals(
+                "Expected INVALID_RELEASE for bad assets: $badAssets",
+                UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+                UpdatePolicy.parseReleasesList("[$badAssets,$valid241]", "2.4.0")
+            )
+            assertEquals(
+                "Expected INVALID_RELEASE in single-release parse for bad assets: $badAssets",
+                UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+                UpdatePolicy.parseRelease(badAssets, "2.4.0")
+            )
+        }
+        // Valid empty "assets": [] still yields NO_ANDROID_ASSET (and skips cleanly when another eligible release exists).
+        val emptyAssets250 = """{"tag_name":"v2.5.0","draft":false,"prerelease":false,"assets":[]}"""
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.NO_ANDROID_ASSET),
+            UpdatePolicy.parseReleasesList("[$emptyAssets250]", "2.4.0")
+        )
+        val fallbackOnEmptyAssets = UpdatePolicy.parseReleasesList("[$emptyAssets250,$valid241]", "2.4.0")
+        assertTrue(fallbackOnEmptyAssets is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.1", (fallbackOnEmptyAssets as UpdateCheckOutcome.Available).release.tag)
+
+        // Present non-null malformed "digest" on APK or SHA256SUMS.txt fails closed even when SHA256SUMS.txt is listed.
+        for (badDigest in listOf("sha256:not-valid-hex", "", "md5:${"aa".repeat(16)}")) {
+            val malformedApkDigest = releaseJson(
+                tag = "v2.4.2-android",
+                assetName = "Local-Charts-v2.4.2.apk",
+                assetDigest = badDigest,
+                includeSums = true
+            )
+            assertEquals(
+                "Expected INVALID_RELEASE for malformed APK digest '$badDigest'",
+                UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+                UpdatePolicy.parseReleasesList("[$malformedApkDigest,$valid241]", "2.4.0")
+            )
+            assertEquals(
+                "Expected INVALID_RELEASE in single-release parse for malformed APK digest '$badDigest'",
+                UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+                UpdatePolicy.parseRelease(malformedApkDigest, "2.4.0")
+            )
+        }
+        val nonStringDigest = """{"tag_name":"v2.4.2-android","draft":false,"prerelease":false,"assets":[
+            {"name":"Local-Charts-v2.4.2.apk","state":"uploaded","size":${sampleApkBytes.size},"browser_download_url":"${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/Local-Charts-v2.4.2.apk","digest":12345},
+            {"name":"SHA256SUMS.txt","state":"uploaded","size":128,"browser_download_url":"${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/SHA256SUMS.txt","digest":null}
+        ]}"""
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$nonStringDigest,$valid241]", "2.4.0")
+        )
+        val malformedSumsDigest = """{"tag_name":"v2.4.2-android","draft":false,"prerelease":false,"assets":[
+            {"name":"Local-Charts-v2.4.2.apk","state":"uploaded","size":${sampleApkBytes.size},"browser_download_url":"${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/Local-Charts-v2.4.2.apk","digest":"sha256:$sampleSha256"},
+            {"name":"SHA256SUMS.txt","state":"uploaded","size":128,"browser_download_url":"${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/SHA256SUMS.txt","digest":"sha256:corrupt"}
+        ]}"""
+        assertEquals(
+            UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE),
+            UpdatePolicy.parseReleasesList("[$malformedSumsDigest,$valid241]", "2.4.0")
+        )
+    }
+
+    @Test fun updateManagerHttpCheckUsesReleasesListEnforcesNoRedirectsAndCrossChecksSums() {
+        val defaultClient = UpdateManager.defaultClient()
+        assertFalse("API/download client must never auto-follow redirects", defaultClient.followRedirects)
+        assertFalse("API/download client must never auto-follow SSL redirects", defaultClient.followSslRedirects)
+
+        val jsonType = "application/json".toMediaType()
+        val textType = "text/plain".toMediaType()
+
+        fun mockClient(handler: (okhttp3.Request) -> Response): OkHttpClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor { chain -> handler(chain.request()) }
+            .build()
+
+        // 1. Unified v2.4.1 detected by 2.4.0 with SHA256SUMS.txt cross-check in a single API call.
+        val seenUrls = mutableListOf<String>()
+        var metadataRecorded = false
+        val unified241 = releaseJson(tag = "v2.4.1", assetName = "Local-Charts-v2.4.1.apk")
+        val okClient = mockClient { req ->
+            val url = req.url.toString()
+            seenUrls.add(url)
+            when (url) {
+                UpdatePolicy.RELEASES_LIST_API -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("[$unified241]".toResponseBody(jsonType)).build()
+                "${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.1/SHA256SUMS.txt" -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("$sampleSha256  Local-Charts-v2.4.1.apk\n".toResponseBody(textType)).build()
+                else -> error("Unexpected request: $url")
+            }
+        }
+        val (unifiedOutcome, _) = UpdateManager.checkForUpdate(okClient, "2.4.0") { metadataRecorded = true }
+        assertTrue(metadataRecorded)
+        assertTrue(unifiedOutcome is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.1", (unifiedOutcome as UpdateCheckOutcome.Available).release.tag)
+        assertEquals(sampleSha256, unifiedOutcome.release.expectedSha256)
+        assertEquals(listOf(UpdatePolicy.RELEASES_LIST_API, "${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.1/SHA256SUMS.txt"), seenUrls)
+
+        // 2. Android-only v2.4.2-android alongside v2.4.1 Latest detected by 2.4.1 with CDN redirect for SHA256SUMS.txt.
+        val android242 = releaseJson(tag = "v2.4.2-android", assetName = "Local-Charts-v2.4.2.apk")
+        val cdnSumsUrl = "https://release-assets.githubusercontent.com/github-production-release-asset/sums-242"
+        val androidOnlyClient = mockClient { req ->
+            when (val url = req.url.toString()) {
+                UpdatePolicy.RELEASES_LIST_API -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("[$android242,$unified241]".toResponseBody(jsonType)).build()
+                "${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/SHA256SUMS.txt" -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(302).message("Found")
+                    .header("Location", cdnSumsUrl)
+                    .body("".toResponseBody(textType)).build()
+                cdnSumsUrl -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("$sampleSha256  Local-Charts-v2.4.2.apk\n".toResponseBody(textType)).build()
+                else -> error("Unexpected request: $url")
+            }
+        }
+        val (androidOutcome, _) = UpdateManager.checkForUpdate(androidOnlyClient, "2.4.1")
+        assertTrue(androidOutcome is UpdateCheckOutcome.Available)
+        assertEquals("v2.4.2-android", (androidOutcome as UpdateCheckOutcome.Available).release.tag)
+        assertEquals(sampleSha256, androidOutcome.release.expectedSha256)
+
+        // 3. Mismatched SHA256SUMS.txt vs GitHub asset digest fails closed with CHECKSUM_MISMATCH.
+        val badSha = "ff".repeat(32)
+        val mismatchClient = mockClient { req ->
+            when (val url = req.url.toString()) {
+                UpdatePolicy.RELEASES_LIST_API -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("[$android242]".toResponseBody(jsonType)).build()
+                "${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/SHA256SUMS.txt" -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("$badSha  Local-Charts-v2.4.2.apk\n".toResponseBody(textType)).build()
+                else -> error("Unexpected request: $url")
+            }
+        }
+        val (mismatchOutcome, _) = UpdateManager.checkForUpdate(mismatchClient, "2.4.1")
+        assertEquals(UpdateCheckOutcome.Failed(UpdateProblem.CHECKSUM_MISMATCH), mismatchOutcome)
+
+        // 4. API redirect fails closed with UNEXPECTED_URL (never follows API redirects).
+        var recordedOnRedirect = false
+        val apiRedirectClient = mockClient { req ->
+            Response.Builder()
+                .request(req).protocol(Protocol.HTTP_1_1).code(302).message("Found")
+                .header("Location", "https://api.github.com/repos/other/repo/releases")
+                .body("".toResponseBody(jsonType)).build()
+        }
+        val (redirectOutcome, _) = UpdateManager.checkForUpdate(apiRedirectClient, "2.4.1") { recordedOnRedirect = true }
+        assertFalse(recordedOnRedirect)
+        assertEquals(UpdateCheckOutcome.Failed(UpdateProblem.UNEXPECTED_URL), redirectOutcome)
+
+        // 5. Untrusted redirect on SHA256SUMS.txt fails closed with UNEXPECTED_URL.
+        val evilRedirectClient = mockClient { req ->
+            when (val url = req.url.toString()) {
+                UpdatePolicy.RELEASES_LIST_API -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("[$android242]".toResponseBody(jsonType)).build()
+                "${UpdatePolicy.DOWNLOAD_PREFIX}v2.4.2-android/SHA256SUMS.txt" -> Response.Builder()
+                    .request(req).protocol(Protocol.HTTP_1_1).code(302).message("Found")
+                    .header("Location", "https://evil.example/SHA256SUMS.txt")
+                    .body("".toResponseBody(textType)).build()
+                else -> error("Unexpected request: $url")
+            }
+        }
+        val (evilOutcome, _) = UpdateManager.checkForUpdate(evilRedirectClient, "2.4.1")
+        assertEquals(UpdateCheckOutcome.Failed(UpdateProblem.UNEXPECTED_URL), evilOutcome)
     }
 }

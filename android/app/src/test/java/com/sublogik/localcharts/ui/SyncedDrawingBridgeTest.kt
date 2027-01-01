@@ -413,4 +413,229 @@ class SyncedDrawingBridgeTest {
         assertEquals(drawing.id, engine.selectedId)
         assertTrue(engine.canUndo)
     }
+
+    @Test
+    fun drawingWhilePairedBeforeInitialArtworkLoadsMergesAndQueuesIntoSyncInsteadOfDroppingOrDeleting() {
+        val engine = DrawingEngine(initialMarket = "YAHOO:SPY")
+        val emitted = mutableListOf<DrawingChange>()
+        val db = linkedMapOf<String, WorkspaceArtwork.Item>()
+        var seq = 1L
+
+        // Existing synced drawing on NVDA stored in WorkspaceDb (offline paired state)
+        val existingPcDrawing = WorkspaceDrawing.create(
+            PhoneDrawingTool.HORIZONTAL_LINE, "YAHOO:NVDA", null, 10L,
+            listOf(DrawingAnchor(1_700_000_000_000L, 120.0)),
+            text = "PC Support"
+        )
+        db[existingPcDrawing.name] = WorkspaceArtwork.Item(
+            existingPcDrawing, tag = mapOf("seq" to seq++), parent = null, draft = null
+        )
+
+        lateinit var coordinator: SyncedDrawingCoordinator
+        coordinator = SyncedDrawingCoordinator(
+            engine = engine,
+            defaultLayoutScope = { null },
+            commit = { change, onSettled ->
+                emitted += change
+                when (change) {
+                    is DrawingChange.Add -> {
+                        db[change.drawing.name] = WorkspaceArtwork.Item(
+                            change.drawing, tag = mapOf("seq" to seq++), parent = null, draft = "d$seq"
+                        )
+                    }
+                    is DrawingChange.Replace -> {
+                        if (change.next == null) db.remove(change.seen.drawing.name)
+                        else db[change.next.name] = WorkspaceArtwork.Item(
+                            change.next, tag = mapOf("seq" to seq++), parent = null, draft = "d$seq"
+                        )
+                    }
+                }
+                onSettled(true)
+                coordinator.onArtworkLoaded("YAHOO:NVDA", db.values.toList())
+            }
+        )
+        engine.onPersistNeeded = { market, items -> coordinator.onLocalMutation(market, items) }
+
+        val coords = object : ChartCoords {
+            override val plotWidth = 800f; override val plotHeight = 500f; override val dp = 2f
+            override val candles = sampleCandles(); override val logarithmic = false; override val intervalMs = 3_600_000L
+            override fun barIndexAtTime(timeMs: Long) = 0.0
+            override fun timeAtBarIndex(index: Double) = 1_700_000_000_000L
+            override fun timeToX(timeMs: Long) = 100f
+            override fun xToTime(x: Float) = 1_700_000_000_000L
+            override fun priceToY(price: Double) = 200f
+            override fun yToPrice(y: Float) = 135.0
+        }
+
+        // Simulate ChartScreen.bind(NVDA) resetting coordinator BEFORE async loadDrawings completes
+        coordinator.reset("YAHOO:NVDA", awaitingInitialLoad = true)
+        engine.loadMarket("YAHOO:NVDA", emptyList())
+
+        // User immediately draws on NVDA (paired & offline!) before loadDrawings returns
+        engine.selectTool(DrawingTool.HORIZONTAL_LINE)
+        val phoneDrawing = engine.placePoint(Anchor(1_700_003_600_000L, 135.0), coords)!!
+        assertTrue("Must wait for initial load before committing so existing PC drawings are not deleted", emitted.isEmpty())
+
+        // Async WorkspaceDb load finishes with the existing PC drawing
+        coordinator.onArtworkLoaded("YAHOO:NVDA", db.values.toList())
+
+        // Coordinator must emit ONLY Add(phoneDrawing), NEVER Replace(existingPcDrawing, null)!
+        assertEquals(1, emitted.size)
+        assertTrue(emitted.single() is DrawingChange.Add)
+        assertEquals(phoneDrawing.syncName, (emitted.single() as DrawingChange.Add).drawing.name)
+        assertEquals(2, db.size)
+        assertTrue(existingPcDrawing.name in db)
+        assertTrue(phoneDrawing.syncName in db)
+        assertEquals(2, engine.drawings.size)
+    }
+
+    @Test
+    fun staleArtworkLoadWhileCommitIsInFlightDoesNotDuplicateAddOrDropDrawing() {
+        val engine = DrawingEngine(initialMarket = "YAHOO:NVDA")
+        val emitted = mutableListOf<DrawingChange>()
+        val db = linkedMapOf<String, WorkspaceArtwork.Item>()
+        var seq = 1L
+        var completeCommit: (() -> Unit)? = null
+
+        lateinit var coordinator: SyncedDrawingCoordinator
+        coordinator = SyncedDrawingCoordinator(
+            engine = engine,
+            defaultLayoutScope = { null },
+            commit = { change, onSettled ->
+                emitted += change
+                completeCommit = {
+                    val add = change as DrawingChange.Add
+                    db[add.drawing.name] = WorkspaceArtwork.Item(
+                        add.drawing, tag = mapOf("seq" to seq++), parent = null, draft = "d$seq"
+                    )
+                    onSettled(true)
+                    coordinator.onArtworkLoaded("YAHOO:NVDA", db.values.toList())
+                }
+            }
+        )
+        coordinator.onArtworkLoaded("YAHOO:NVDA", emptyList())
+        engine.onPersistNeeded = { market, items -> coordinator.onLocalMutation(market, items) }
+
+        val coords = object : ChartCoords {
+            override val plotWidth = 800f; override val plotHeight = 500f; override val dp = 2f
+            override val candles = sampleCandles(); override val logarithmic = false; override val intervalMs = 3_600_000L
+            override fun barIndexAtTime(timeMs: Long) = 0.0
+            override fun timeAtBarIndex(index: Double) = 1_700_000_000_000L
+            override fun timeToX(timeMs: Long) = 100f
+            override fun xToTime(x: Float) = 1_700_000_000_000L
+            override fun priceToY(price: Double) = 200f
+            override fun yToPrice(y: Float) = 140.0
+        }
+
+        engine.selectTool(DrawingTool.HORIZONTAL_LINE)
+        val added = engine.placePoint(Anchor(1_700_000_000_000L, 140.0), coords)!!
+        assertEquals(1, emitted.size)
+
+        // Stale read from BEFORE Add arrives while commit is still in flight (before onSettled)
+        coordinator.onArtworkLoaded("YAHOO:NVDA", emptyList())
+        assertEquals("Stale read must NOT trigger a duplicate Add", 1, emitted.size)
+        assertEquals("User drawing must stay visible while commit is in flight", 1, engine.drawings.size)
+
+        // Now commit settles and fresh read arrives
+        completeCommit!!.invoke()
+        assertEquals(1, emitted.size)
+        assertEquals(1, db.size)
+        assertEquals(added.id, engine.drawings.single().id)
+    }
+
+    @Test
+    fun coldStartMutationBeforeInitialLoadHoldsAndMergesWithoutDeletingPcDrawings() {
+        // Simulates cold start (e.g. YAHOO:SPY) or local->paired transition where activeMarket == ""
+        val engine = DrawingEngine(initialMarket = "")
+        val emitted = mutableListOf<DrawingChange>()
+        val db = linkedMapOf<String, WorkspaceArtwork.Item>()
+        var seq = 1L
+
+        val pc1 = WorkspaceDrawing.create(
+            PhoneDrawingTool.HORIZONTAL_LINE, "YAHOO:SPY", null, 10L,
+            listOf(DrawingAnchor(1_700_000_000_000L, 500.0)), text = "PC1"
+        )
+        val pc2 = WorkspaceDrawing.create(
+            PhoneDrawingTool.HORIZONTAL_LINE, "YAHOO:SPY", null, 20L,
+            listOf(DrawingAnchor(1_700_003_600_000L, 510.0)), text = "PC2"
+        )
+        db[pc1.name] = WorkspaceArtwork.Item(pc1, tag = mapOf("seq" to seq++), parent = null, draft = null)
+        db[pc2.name] = WorkspaceArtwork.Item(pc2, tag = mapOf("seq" to seq++), parent = null, draft = null)
+
+        lateinit var coordinator: SyncedDrawingCoordinator
+        coordinator = SyncedDrawingCoordinator(
+            engine = engine,
+            defaultLayoutScope = { null },
+            commit = { change, onSettled ->
+                emitted += change
+                val add = change as DrawingChange.Add
+                db[add.drawing.name] = WorkspaceArtwork.Item(
+                    add.drawing, tag = mapOf("seq" to seq++), parent = null, draft = "d$seq"
+                )
+                onSettled(true)
+                coordinator.onArtworkLoaded("YAHOO:SPY", db.values.toList())
+            }
+        )
+        engine.onPersistNeeded = { market, items -> coordinator.onLocalMutation(market, items) }
+        engine.loadMarket("YAHOO:SPY", emptyList())
+
+        val coords = object : ChartCoords {
+            override val plotWidth = 800f; override val plotHeight = 500f; override val dp = 2f
+            override val candles = sampleCandles(); override val logarithmic = false; override val intervalMs = 3_600_000L
+            override fun barIndexAtTime(timeMs: Long) = 0.0
+            override fun timeAtBarIndex(index: Double) = 1_700_000_000_000L
+            override fun timeToX(timeMs: Long) = 100f
+            override fun xToTime(x: Float) = 1_700_000_000_000L
+            override fun priceToY(price: Double) = 200f
+            override fun yToPrice(y: Float) = 520.0
+        }
+
+        // User draws D1 before coordinator ever saw reset() or onArtworkLoaded()
+        engine.selectTool(DrawingTool.HORIZONTAL_LINE)
+        val d1 = engine.placePoint(Anchor(1_700_007_200_000L, 520.0), coords)!!
+        assertTrue("Coordinator with empty activeMarket must hold pre-load draw", coordinator.awaitingInitialLoad)
+        assertTrue(emitted.isEmpty())
+
+        // Initial load arrives with [PC1, PC2] -> must merge D1 and NEVER delete PC1 or PC2!
+        coordinator.onArtworkLoaded("YAHOO:SPY", db.values.toList())
+        assertEquals(1, emitted.size)
+        assertTrue(emitted.single() is DrawingChange.Add)
+        assertEquals(d1.syncName, (emitted.single() as DrawingChange.Add).drawing.name)
+        assertEquals(3, db.size)
+        assertTrue(pc1.name in db && pc2.name in db && d1.syncName in db)
+        assertEquals(3, engine.drawings.size)
+        assertFalse(coordinator.awaitingInitialLoad)
+    }
+
+    @Test
+    fun artworkLoadGateNeverDeadlocksOnFastRoundTripSwitch() {
+        val gate = ArtworkLoadGate<String>()
+        val nvdaV1 = Triple("YAHOO:NVDA", null as String?, 1L)
+        val aaplV1 = Triple("YAHOO:AAPL", null as String?, 1L)
+
+        // 1. NVDA loads completely
+        assertTrue(gate.tryBegin(nvdaV1))
+        gate.finish(nvdaV1, accepted = true)
+        assertEquals(nvdaV1, gate.loadedKey)
+        assertFalse("Same key without changes stays deduped", gate.tryBegin(nvdaV1))
+
+        // 2. Switch to AAPL (in-flight!) -> immediately invalidates NVDA's loadedKey!
+        assertTrue(gate.tryBegin(aaplV1))
+        assertNull("Loaded key for NVDA must be cleared when switching to AAPL", gate.loadedKey)
+        assertEquals(aaplV1, gate.loadingKey)
+
+        // 3. Before AAPL completes, switch back to NVDA -> MUST begin a fresh NVDA load (no deadlock!)
+        assertTrue("Fast round-trip NVDA->AAPL->NVDA must NOT be blocked by stale loadedKey", gate.tryBegin(nvdaV1))
+        assertEquals(nvdaV1, gate.loadingKey)
+
+        // 4. Stale AAPL callback arrives late and is rejected -> must NOT clear NVDA's loadingKey
+        gate.finish(aaplV1, accepted = false)
+        assertEquals(nvdaV1, gate.loadingKey)
+        assertNull(gate.loadedKey)
+
+        // 5. NVDA callback finishes cleanly
+        gate.finish(nvdaV1, accepted = true)
+        assertEquals(nvdaV1, gate.loadedKey)
+        assertNull(gate.loadingKey)
+    }
 }

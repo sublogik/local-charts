@@ -94,37 +94,22 @@ internal class UpdateManager(
                 publish(UpdateUiState.Error(UpdateProblem.INVALID_RELEASE))
                 return@runLater
             }
-            val body = try {
-                fetchApiText(UpdatePolicy.LATEST_RELEASE_API, UpdatePolicy.MAX_API_BYTES)
-            } catch (e: UpdateCheckException) {
-                publish(UpdateUiState.Error(e.problem))
-                return@runLater
+            val (outcome, releaseUrl) = checkForUpdate(http, currentVersion) {
+                store.lastUpdateCheckAt = System.currentTimeMillis()
             }
-            store.lastUpdateCheckAt = System.currentTimeMillis()
-            when (val outcome = UpdatePolicy.parseRelease(body, currentVersion)) {
+            when (outcome) {
                 UpdateCheckOutcome.UpToDate -> {
                     UpdatePolicy.cleanupStaleFiles(updatesDir)
                     publish(UpdateUiState.UpToDate)
                 }
-                is UpdateCheckOutcome.Failed -> publish(UpdateUiState.Error(outcome.problem))
+                is UpdateCheckOutcome.Failed -> publish(UpdateUiState.Error(outcome.problem, releaseUrl))
                 is UpdateCheckOutcome.Available -> {
-                    val release = outcome.release
-                    // Fail closed if SHA256SUMS.txt is listed by the release and cannot be fetched or verified.
-                    val sumsText = if (release.checksumsAsset != null) {
-                        try {
-                            fetchDownloadText(release.checksumsAsset.url, UpdatePolicy.MAX_SUMS_BYTES)
-                        } catch (e: UpdateCheckException) {
-                            publish(UpdateUiState.Error(e.problem, release.htmlUrl))
-                            return@runLater
-                        }
-                    } else null
-                    val digestResult = UpdatePolicy.resolveExpectedSha256(release, sumsText)
-                    val expectedSha256 = digestResult.getOrElse { err ->
-                        val problem = (err as? UpdateCheckException)?.problem ?: UpdateProblem.MISSING_CHECKSUM
-                        publish(UpdateUiState.Error(problem, release.htmlUrl))
+                    val resolved = outcome.release
+                    val expectedSha256 = resolved.expectedSha256
+                    if (expectedSha256 == null) {
+                        publish(UpdateUiState.Error(UpdateProblem.MISSING_CHECKSUM, resolved.htmlUrl))
                         return@runLater
                     }
-                    val resolved = release.copy(expectedSha256 = expectedSha256)
                     // Reuse an already-staged APK only if it re-passes full SHA-256 and signing verification.
                     val existing = stagedFile(resolved, expectedSha256)
                     if (existing.isFile) {
@@ -280,45 +265,8 @@ internal class UpdateManager(
         } catch (_: RejectedExecutionException) {}
     }
 
-    /** Fetches release metadata strictly from [UpdatePolicy.LATEST_RELEASE_API] without following redirects. */
-    private fun fetchApiText(url: String, maxBytes: Long): String {
-        val validated = UpdatePolicy.parseAllowedApiUrl(url)
-            ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
-        val request = Request.Builder()
-            .url(validated)
-            .header("User-Agent", "Local-Charts-Android")
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .build()
-        val response = try {
-            http.newCall(request).execute()
-        } catch (_: IOException) {
-            throw UpdateCheckException(UpdateProblem.OFFLINE)
-        }
-        return response.use { res ->
-            when (res.code) {
-                200 -> {
-                    val source = res.body?.source() ?: throw UpdateCheckException(UpdateProblem.OFFLINE)
-                    if (source.request(maxBytes + 1L)) throw UpdateCheckException(UpdateProblem.OVERSIZED)
-                    source.readUtf8()
-                }
-                301, 302, 303, 307, 308 -> throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
-                404 -> throw UpdateCheckException(UpdateProblem.NO_ANDROID_ASSET)
-                else -> throw UpdateCheckException(UpdateProblem.OFFLINE)
-            }
-        }
-    }
-
-    private fun fetchDownloadText(url: String, maxBytes: Long): String {
-        return followCheckedDownloadRedirects(url) { response ->
-            val source = response.body?.source() ?: throw UpdateCheckException(UpdateProblem.OFFLINE)
-            if (source.request(maxBytes + 1L)) throw UpdateCheckException(UpdateProblem.OVERSIZED)
-            source.readUtf8()
-        }
-    }
-
     private fun downloadToFile(url: String, expectedSize: Long, destination: File, progress: (Long) -> Unit) {
-        followCheckedDownloadRedirects(url) { response ->
+        followCheckedDownloadRedirects(http, url) { response ->
             val body = response.body ?: throw UpdateCheckException(UpdateProblem.OFFLINE)
             val buffer = ByteArray(64 * 1024)
             var total = 0L
@@ -347,40 +295,7 @@ internal class UpdateManager(
         }
     }
 
-    private fun <T> followCheckedDownloadRedirects(
-        startUrl: String,
-        consume: (okhttp3.Response) -> T
-    ): T {
-        var current: HttpUrl = UpdatePolicy.parseAllowedDownloadUrl(startUrl)
-            ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
-        for (hop in 0..UpdatePolicy.MAX_REDIRECT_HOPS) {
-            val request = Request.Builder()
-                .url(current)
-                .header("User-Agent", "Local-Charts-Android")
-                .build()
-            val response = try {
-                http.newCall(request).execute()
-            } catch (_: IOException) {
-                throw UpdateCheckException(UpdateProblem.OFFLINE)
-            }
-            response.use { res ->
-                when (res.code) {
-                    200 -> return consume(res)
-                    301, 302, 303, 307, 308 -> {
-                        val location = res.header("Location")
-                            ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
-                        current = UpdatePolicy.resolveDownloadRedirect(current, location)
-                            ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
-                    }
-                    404 -> throw UpdateCheckException(UpdateProblem.NO_ANDROID_ASSET)
-                    else -> throw UpdateCheckException(UpdateProblem.OFFLINE)
-                }
-            }
-        }
-        throw UpdateCheckException(UpdateProblem.TOO_MANY_REDIRECTS)
-    }
-
-    private companion object {
+    internal companion object {
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -388,6 +303,115 @@ internal class UpdateManager(
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
+
+        /** Checks GitHub `/releases?per_page=10` in a single API call to discover both unified
+         * `vX.Y.Z` releases and Android-only `vX.Y.Z-android` releases, then fetches and
+         * cross-checks `SHA256SUMS.txt` when listed. Never follows API redirects. */
+        fun checkForUpdate(
+            http: OkHttpClient,
+            currentVersion: String,
+            onMetadataFetched: () -> Unit = {}
+        ): Pair<UpdateCheckOutcome, String> {
+            val body = try {
+                fetchApiText(http, UpdatePolicy.RELEASES_LIST_API, UpdatePolicy.MAX_API_BYTES)
+            } catch (e: UpdateCheckException) {
+                return UpdateCheckOutcome.Failed(e.problem) to UpdatePolicy.RELEASES_PAGE_URL
+            }
+            onMetadataFetched()
+            return when (val outcome = UpdatePolicy.parseReleasesList(body, currentVersion)) {
+                UpdateCheckOutcome.UpToDate -> outcome to UpdatePolicy.RELEASES_PAGE_URL
+                is UpdateCheckOutcome.Failed -> outcome to UpdatePolicy.RELEASES_PAGE_URL
+                is UpdateCheckOutcome.Available -> {
+                    val release = outcome.release
+                    // Fail closed if SHA256SUMS.txt is listed by the release and cannot be fetched or verified.
+                    val sumsText = if (release.checksumsAsset != null) {
+                        try {
+                            fetchDownloadText(http, release.checksumsAsset.url, UpdatePolicy.MAX_SUMS_BYTES)
+                        } catch (e: UpdateCheckException) {
+                            return UpdateCheckOutcome.Failed(e.problem) to release.htmlUrl
+                        }
+                    } else null
+                    val digestResult = UpdatePolicy.resolveExpectedSha256(release, sumsText)
+                    val expectedSha256 = digestResult.getOrElse { err ->
+                        val problem = (err as? UpdateCheckException)?.problem ?: UpdateProblem.MISSING_CHECKSUM
+                        return UpdateCheckOutcome.Failed(problem) to release.htmlUrl
+                    }
+                    UpdateCheckOutcome.Available(release.copy(expectedSha256 = expectedSha256)) to release.htmlUrl
+                }
+            }
+        }
+
+        /** Fetches release metadata strictly from an allowed GitHub Releases API URL
+         * ([UpdatePolicy.RELEASES_LIST_API] or [UpdatePolicy.LATEST_RELEASE_API]) without following redirects. */
+        fun fetchApiText(http: OkHttpClient, url: String, maxBytes: Long): String {
+            val validated = UpdatePolicy.parseAllowedApiUrl(url)
+                ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
+            val request = Request.Builder()
+                .url(validated)
+                .header("User-Agent", "Local-Charts-Android")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (_: IOException) {
+                throw UpdateCheckException(UpdateProblem.OFFLINE)
+            }
+            return response.use { res ->
+                when (res.code) {
+                    200 -> {
+                        val source = res.body?.source() ?: throw UpdateCheckException(UpdateProblem.OFFLINE)
+                        if (source.request(maxBytes + 1L)) throw UpdateCheckException(UpdateProblem.OVERSIZED)
+                        source.readUtf8()
+                    }
+                    301, 302, 303, 307, 308 -> throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
+                    404 -> throw UpdateCheckException(UpdateProblem.NO_ANDROID_ASSET)
+                    else -> throw UpdateCheckException(UpdateProblem.OFFLINE)
+                }
+            }
+        }
+
+        fun fetchDownloadText(http: OkHttpClient, url: String, maxBytes: Long): String {
+            return followCheckedDownloadRedirects(http, url) { response ->
+                val source = response.body?.source() ?: throw UpdateCheckException(UpdateProblem.OFFLINE)
+                if (source.request(maxBytes + 1L)) throw UpdateCheckException(UpdateProblem.OVERSIZED)
+                source.readUtf8()
+            }
+        }
+
+        fun <T> followCheckedDownloadRedirects(
+            http: OkHttpClient,
+            startUrl: String,
+            consume: (okhttp3.Response) -> T
+        ): T {
+            var current: HttpUrl = UpdatePolicy.parseAllowedDownloadUrl(startUrl)
+                ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
+            for (hop in 0..UpdatePolicy.MAX_REDIRECT_HOPS) {
+                val request = Request.Builder()
+                    .url(current)
+                    .header("User-Agent", "Local-Charts-Android")
+                    .build()
+                val response = try {
+                    http.newCall(request).execute()
+                } catch (_: IOException) {
+                    throw UpdateCheckException(UpdateProblem.OFFLINE)
+                }
+                response.use { res ->
+                    when (res.code) {
+                        200 -> return consume(res)
+                        301, 302, 303, 307, 308 -> {
+                            val location = res.header("Location")
+                                ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
+                            current = UpdatePolicy.resolveDownloadRedirect(current, location)
+                                ?: throw UpdateCheckException(UpdateProblem.UNEXPECTED_URL)
+                        }
+                        404 -> throw UpdateCheckException(UpdateProblem.NO_ANDROID_ASSET)
+                        else -> throw UpdateCheckException(UpdateProblem.OFFLINE)
+                    }
+                }
+            }
+            throw UpdateCheckException(UpdateProblem.TOO_MANY_REDIRECTS)
+        }
     }
 }
 

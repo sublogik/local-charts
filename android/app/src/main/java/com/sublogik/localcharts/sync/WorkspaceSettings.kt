@@ -19,6 +19,7 @@ internal data class SyncedPreferences(
 internal sealed class PreferenceChange {
     data class SetAppTheme(val seen: WorkspaceSetting?, val value: String) : PreferenceChange()
     data class SetDefaultTemplate(val seen: WorkspaceSetting?, val templateId: Long) : PreferenceChange()
+    data class SetDrawingScope(val seen: WorkspaceSetting?, val global: Boolean) : PreferenceChange()
 }
 
 /** Keep one value per shared key. The PC projects out local-only details
@@ -121,6 +122,11 @@ internal class WorkspaceSettings(private val db: WorkspaceDb) {
         when (change) {
             is PreferenceChange.SetAppTheme -> put("appTheme", change.seen, change.value)
             is PreferenceChange.SetDefaultTemplate -> put("chart.defaultTemplate", change.seen, change.templateId)
+            is PreferenceChange.SetDrawingScope -> {
+                val merged = (change.seen?.value as? Map<*, *>)?.let(ExactJson::obj)?.toMutableMap() ?: linkedMapOf()
+                merged["sync"] = if (change.global) "global" else "layout"
+                put("drawing.prefs", change.seen, merged)
+            }
         }
     }
 

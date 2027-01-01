@@ -2,6 +2,7 @@ package com.sublogik.localcharts.update
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -72,6 +73,7 @@ internal object UpdatePolicy {
     const val PROJECT_URL = "https://github.com/sublogik/local-charts"
     const val RELEASES_PAGE_URL = "$PROJECT_URL/releases"
     const val LATEST_RELEASE_API = "https://api.github.com/repos/sublogik/local-charts/releases/latest"
+    const val RELEASES_LIST_API = "https://api.github.com/repos/sublogik/local-charts/releases?per_page=10"
     const val DOWNLOAD_PREFIX = "$PROJECT_URL/releases/download/"
     const val DOWNLOAD_PATH_PREFIX = "/sublogik/local-charts/releases/download/"
     const val RELEASES_PATH_PREFIX = "/sublogik/local-charts/releases/"
@@ -81,6 +83,11 @@ internal object UpdatePolicy {
     const val MAX_API_BYTES = 1024L * 1024
     const val MAX_REDIRECT_HOPS = 3
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    private val ALLOWED_API_URLS = setOf(
+        LATEST_RELEASE_API,
+        RELEASES_LIST_API
+    )
 
     private val ALLOWED_CDN_HOSTS = setOf(
         "release-assets.githubusercontent.com",
@@ -98,7 +105,7 @@ internal object UpdatePolicy {
 
     /** Validates the GitHub Releases metadata API URL using OkHttp's own [HttpUrl] parser. */
     fun parseAllowedApiUrl(url: String): HttpUrl? {
-        if (url != LATEST_RELEASE_API) return null
+        if (url !in ALLOWED_API_URLS) return null
         val parsed = url.toHttpUrlOrNull() ?: return null
         if (!parsed.isHttps || parsed.port != 443) return null
         if (parsed.encodedUsername.isNotEmpty() || parsed.encodedPassword.isNotEmpty()) return null
@@ -211,10 +218,16 @@ internal object UpdatePolicy {
         return Result.success(resolved)
     }
 
-    fun expectedApkNames(tag: String): Set<String> = setOf(
-        "Local-Charts.apk",
-        "Local-Charts-$tag.apk"
-    )
+    fun expectedApkNames(tag: String): Set<String> {
+        val names = linkedSetOf(
+            "Local-Charts.apk",
+            "Local-Charts-$tag.apk"
+        )
+        SemanticVersion.parseStableTag(tag)?.let { version ->
+            names.add("Local-Charts-v$version.apk")
+        }
+        return names
+    }
 
     /** Parses the GitHub `/releases/latest` JSON body and evaluates eligibility against [currentVersion]. */
     fun parseRelease(body: String, currentVersion: String): UpdateCheckOutcome {
@@ -223,10 +236,79 @@ internal object UpdatePolicy {
         val json = try { JSONObject(body) } catch (_: JSONException) {
             return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
         }
-        if (json.optBoolean("draft", true) || json.optBoolean("prerelease", true)) {
+        return parseReleaseObject(json, running)
+    }
+
+    /** Parses the GitHub `/releases?per_page=10` JSON array and selects the highest eligible
+     * stable release (`vX.Y.Z` or `vX.Y.Z-android`) strictly newer than [currentVersion].
+     * Ignores `draft == true` and `prerelease == true`, skips releases without an Android APK
+     * when another eligible release exists, and fails closed on malformed payloads or any newer
+     * release with invalid/missing security metadata. */
+    fun parseReleasesList(body: String, currentVersion: String): UpdateCheckOutcome {
+        val running = SemanticVersion.parse(currentVersion, allowLocalSuffixes = true)
+            ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+        val array = try { JSONArray(body) } catch (_: JSONException) {
             return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
         }
-        val tag = json.optString("tag_name", "")
+        var best: AndroidRelease? = null
+        val seenVersions = mutableSetOf<SemanticVersion>()
+        var sawUpToDate = false
+        var sawNoAndroidAsset = false
+        var sawNonCanonicalTag = false
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i)
+                ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+            val draftVal = item.opt("draft")
+            val prereleaseVal = item.opt("prerelease")
+            if (draftVal !is Boolean || prereleaseVal !is Boolean) {
+                return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+            }
+            if (draftVal || prereleaseVal) continue
+            val tagVal = item.opt("tag_name")
+            if (tagVal !is String || tagVal.isEmpty()) {
+                return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+            }
+            if (SemanticVersion.parseStableTag(tagVal) == null) {
+                sawNonCanonicalTag = true
+                continue
+            }
+            when (val outcome = parseReleaseObject(item, running)) {
+                UpdateCheckOutcome.UpToDate -> sawUpToDate = true
+                is UpdateCheckOutcome.Available -> {
+                    val candidate = outcome.release
+                    // Fail closed on colliding eligible versions (e.g. both v2.4.2 and v2.4.2-android carrying APKs,
+                    // or duplicate entries for the same version) regardless of list order.
+                    if (!seenVersions.add(candidate.version)) {
+                        return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+                    }
+                    if (best == null || candidate.version > best.version) {
+                        best = candidate
+                    }
+                }
+                is UpdateCheckOutcome.Failed -> when (outcome.problem) {
+                    UpdateProblem.NO_ANDROID_ASSET -> sawNoAndroidAsset = true
+                    else -> return outcome
+                }
+            }
+        }
+        best?.let { return UpdateCheckOutcome.Available(it) }
+        if (sawUpToDate) return UpdateCheckOutcome.UpToDate
+        if (sawNoAndroidAsset) return UpdateCheckOutcome.Failed(UpdateProblem.NO_ANDROID_ASSET)
+        if (sawNonCanonicalTag) return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+        return UpdateCheckOutcome.UpToDate
+    }
+
+    private fun parseReleaseObject(json: JSONObject, running: SemanticVersion): UpdateCheckOutcome {
+        val draftVal = json.opt("draft")
+        val prereleaseVal = json.opt("prerelease")
+        if (draftVal !is Boolean || prereleaseVal !is Boolean || draftVal || prereleaseVal) {
+            return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+        }
+        val tagVal = json.opt("tag_name")
+        if (tagVal !is String) {
+            return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+        }
+        val tag = tagVal
         val remote = SemanticVersion.parseStableTag(tag)
             ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
         if (remote <= running) {
@@ -235,17 +317,26 @@ internal object UpdatePolicy {
         val htmlUrl = json.optString("html_url", "").takeIf(::isAllowedReleasePageUrl) ?: RELEASES_PAGE_URL
 
         val assetsArray = json.optJSONArray("assets")
-            ?: return UpdateCheckOutcome.Failed(UpdateProblem.NO_ANDROID_ASSET)
+            ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
         val validApkNames = expectedApkNames(tag)
         val apks = mutableListOf<ReleaseAssetInfo>()
         var sums: ReleaseAssetInfo? = null
         for (i in 0 until assetsArray.length()) {
-            val item = assetsArray.optJSONObject(i) ?: continue
+            val item = assetsArray.optJSONObject(i)
+                ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
             val name = item.optString("name", "")
+            if (name !in validApkNames && name != CHECKSUMS_ASSET) continue
             val state = item.optString("state", "")
             val size = item.optLong("size", -1L)
             val url = item.optString("browser_download_url", "")
-            val digest = if (item.isNull("digest")) null else normalizeSha256(item.optString("digest", ""))
+            val digest = if (item.isNull("digest")) {
+                null
+            } else {
+                val rawDigest = item.opt("digest") as? String
+                    ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+                normalizeSha256(rawDigest)
+                    ?: return UpdateCheckOutcome.Failed(UpdateProblem.INVALID_RELEASE)
+            }
             val expectedUrl = "$DOWNLOAD_PREFIX$tag/$name"
             if (name in validApkNames) {
                 if (state != "uploaded" || size !in 1..MAX_APK_BYTES || url != expectedUrl || !isAllowedDownloadUrl(url)) {

@@ -146,6 +146,7 @@ internal fun Activity.showDrawingsSheet(
     select: (WorkspaceArtwork.Item) -> Unit,
     edit: (DrawingChange) -> Unit,
     defaultGlobalScope: Boolean = false,
+    onDefaultScopeChanged: ((Boolean) -> Unit)? = null,
     favoriteTools: () -> SyncedFavoriteTools? = { null },
     onToggleToolFavorite: ((ToolFavoriteChange, () -> Unit) -> Unit)? = null,
     drawingTemplates: List<WorkspaceTemplate> = emptyList(),
@@ -156,12 +157,15 @@ internal fun Activity.showDrawingsSheet(
     var layoutOnly = layoutId != null && !defaultGlobalScope
     if (canEdit) {
         sheet.body.append(section(getString(R.string.drawing_add)))
-        if (layoutId != null) {
+        if (layoutId != null || onDefaultScopeChanged != null) {
             sheet.body.append(
                 segmented(
-                    listOf(getString(R.string.drawing_scope_global), getString(R.string.drawing_scope_layout)),
+                    listOf(getString(R.string.draw_sync_global), getString(R.string.draw_sync_layout)),
                     if (layoutOnly) 1 else 0
-                ) { layoutOnly = it == 1 }
+                ) { idx ->
+                    layoutOnly = idx == 1
+                    onDefaultScopeChanged?.invoke(idx == 0)
+                }
             )
         }
         val favSnapshot = favoriteTools()

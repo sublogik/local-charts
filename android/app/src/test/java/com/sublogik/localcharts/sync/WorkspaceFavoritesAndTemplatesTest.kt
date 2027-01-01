@@ -174,4 +174,24 @@ class WorkspaceFavoritesAndTemplatesTest {
         assertEquals(ThemeMode.DARK, WorkspaceSetting.themeModeOf(WorkspaceSetting("appTheme", "Dark", null, null)))
         assertEquals(ThemeMode.SYSTEM, WorkspaceSetting.themeModeOf(WorkspaceSetting("appTheme", "System", null, null)))
     }
+
+    @Test fun drawingPrefsGlobalAndLayoutScopeValidateCleanly() {
+        val globalDoc = mapOf("value" to mapOf("magnet" to "Weak", "keep_tool" to false, "sync" to "global"))
+        val globalVal = WorkspaceSetting.validate("drawing.prefs", globalDoc)
+        val globalPrefs = SyncedPreferences(
+            appTheme = null,
+            defaultTemplate = null,
+            drawingPrefs = WorkspaceSetting("drawing.prefs", globalVal, null, null),
+            sharingTemplates = true,
+            sharingPreferences = true
+        )
+        assertTrue(globalPrefs.defaultDrawingScopeGlobal)
+
+        val layoutDoc = mapOf("value" to mapOf("magnet" to "Weak", "keep_tool" to false, "sync" to "layout"))
+        val layoutVal = WorkspaceSetting.validate("drawing.prefs", layoutDoc)
+        val layoutPrefs = globalPrefs.copy(
+            drawingPrefs = WorkspaceSetting("drawing.prefs", layoutVal, null, null)
+        )
+        assertFalse(layoutPrefs.defaultDrawingScopeGlobal)
+    }
 }
