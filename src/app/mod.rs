@@ -461,9 +461,7 @@ impl LocalChartsApp {
         let sync = {
             let ctx = creation.egui_ctx.clone();
             let sync_settings = Arc::clone(&settings_host);
-            let backups = crate::paths::data_dir()
-                .map(|dir| dir.join("SyncBackups"))
-                .unwrap_or_else(|| std::env::temp_dir().join("DegenViewSyncBackups"));
+            let backups = crate::paths::data_dir().map(|dir| dir.join("SyncBackups"));
             crate::host::sync::SyncHost::for_app(
                 store.clone(),
                 sync_factory,
@@ -479,6 +477,9 @@ impl LocalChartsApp {
                 }),
             )
         };
+        if sync.is_device_sync() {
+            link.attach_workspace(Arc::new(sync.clone()));
+        }
         let setup = SetupAssistant::new(
             store.clone(),
             forms,

@@ -157,8 +157,10 @@ class Viewport {
     }
 
     fun x(index: Int) = (index - left) / span
+    fun x(index: Double) = (index - left) / span
     fun indexAt(fraction: Double): Int =
         if (end < 0) -1 else floor(left + fraction * span + .5).toInt().coerceIn(start, end)
+    fun indexAtExact(fraction: Double): Double = left + fraction * span
     // Store real prices across mode changes. Pan, stretch and padding operate
     // in projected space. Percent and indexed affect labels only.
     private var mappedTop = 1.0

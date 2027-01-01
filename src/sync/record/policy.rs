@@ -277,7 +277,7 @@ pub fn setting_is_portable(key: &str) -> bool {
 /// Classifies a `setting` key. Unknown keys are local.
 pub fn setting_policy(key: &str) -> SettingPolicy {
     match key {
-        "localCharts.deviceSync" => SettingPolicy::Local,
+        "localCharts.deviceSync" | "localCharts.pairedWorkspace" => SettingPolicy::Local,
         "appTheme"
         | "app.themeSlots"
         | "drawing.defaults"
@@ -381,6 +381,8 @@ mod tests {
             );
         }
         for key in [
+            "localCharts.deviceSync",
+            "localCharts.pairedWorkspace",
             "mcp.settings",
             "mcp.permissions",
             "mcp.seal",

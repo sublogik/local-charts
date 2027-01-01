@@ -147,6 +147,31 @@ fn networks_can_be_chosen_first() {
 }
 
 #[test]
+fn only_a_currently_paired_and_approved_phone_counts_for_workspace_setup() {
+    let (store, dir) = (store(), Folder::new());
+    lock(&store)
+        .set_setting(PHONES_KEY, &[phone("a"), phone("b")])
+        .unwrap();
+    let host = host_on(&store, &dir.0);
+    let approved = ["a".to_owned()];
+    assert!(!host.has_shared_phone(&approved));
+    until(&host, "the networks", |page| page.networks.is_some());
+    host.act(LinkAction::Enable(true));
+    until(&host, "phone link", |page| {
+        page.enabled && page.view.phones.len() == 2
+    });
+    assert!(!host.has_shared_phone(&[]));
+    assert!(host.has_shared_phone(&approved));
+    host.act(LinkAction::Remove("a".to_owned()));
+    until(&host, "one paired phone", |page| {
+        page.view.phones.len() == 1
+    });
+    assert!(host.has_phone());
+    assert!(!host.has_shared_phone(&approved));
+    host.stop();
+}
+
+#[test]
 fn a_phone_can_be_removed_while_the_link_is_off() {
     let (store, dir) = (store(), Folder::new());
     lock(&store)

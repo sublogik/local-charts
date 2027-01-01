@@ -127,7 +127,7 @@ impl Survey {
             done.insert(StepKey::SecEdgar);
         }
 
-        if sync_enabled && sync_ready(&sync.view()) {
+        if configured(sync_enabled, sync, link) && sync_ready(&sync.view()) {
             done.insert(StepKey::Sync);
         }
         if link.has_phone() {
@@ -146,10 +146,14 @@ impl Survey {
     }
 }
 
+pub(super) fn configured(enabled: bool, sync: &SyncHost, link: &LinkHost) -> bool {
+    enabled && (!sync.is_device_sync() || link.has_shared_phone(&sync.sharing_with()))
+}
+
 fn sync_ready(sync: &SyncView) -> bool {
-    sync.prompt.is_none()
-        && (sync.environment.as_deref() != Some(crate::sync::transport::portable::ENVIRONMENT)
-            || sync.joined)
+    sync.unavailable.is_none()
+        && sync.prompt.is_none()
+        && (sync.environment.as_deref() != Some(crate::sync::hub::ENVIRONMENT) || sync.joined)
 }
 
 /// The steps a computer has: the phone link only on a build that can serve it, sync only where a backend is available, the TradingView import only when
@@ -343,13 +347,15 @@ mod tests {
         );
         assert!(!done(false, Some(SyncPrompt::ConfirmAccount)));
         let mut paired = view(None);
-        paired.environment = Some(crate::sync::transport::portable::ENVIRONMENT.to_owned());
+        paired.environment = Some(crate::sync::hub::ENVIRONMENT.to_owned());
         assert!(
             !sync_ready(&paired),
             "setting up credentials is not approving the merge"
         );
         paired.joined = true;
         assert!(sync_ready(&paired));
+        paired.unavailable = Some("This workspace cannot be opened.".into());
+        assert!(!sync_ready(&paired));
     }
 
     /// The switch alone is not it: a phone has to have been paired.

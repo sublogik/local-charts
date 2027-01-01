@@ -6,34 +6,45 @@ import com.sublogik.localcharts.model.ChartLayout
 import com.sublogik.localcharts.model.Instrument
 import com.sublogik.localcharts.model.LayoutSlot
 import com.sublogik.localcharts.data.MobileState
-import java.io.ByteArrayOutputStream
-import java.io.FilterInputStream
-import java.io.InputStream
-import java.security.MessageDigest
 import java.util.Locale
 
-/** The desktop is the owner of these layouts. Only the market, timeframe and
- * session reach the chart picker. No replay state, scripts, cards or images. */
+/** Read only the chart picker's fields. A paired layout additionally keeps
+ * its grid order and stable slot ids for chart-specific drawings. */
 internal object LayoutIndex {
     private val properties = setOf("source", "symbol", "timeframe", "session")
     /** The desktop leaves these out while they are off. */
-    private val switches = setOf("extended_days", "dividend_adjusted")
+    private val switches = setOf("extended_days", "dividend_adjusted", "scale_inverted")
 
     /** Skip unneeded values as they arrive from the inflater. A desktop
      * layout can include megabytes of drawing or script data. */
-    fun project(id: String, source: java.io.InputStream): ChartLayout? {
+    fun project(id: String, source: java.io.InputStream, paired: Boolean = false): ChartLayout? {
         val summary = mutableMapOf<String, String>()
         val charts = mutableListOf<Map<String, String>>()
+        val order = mutableListOf<String>()
         JsonReader(source.reader(Charsets.UTF_8)).use { input ->
             input.members { name ->
                 when {
                     name == "id" && input.peek() == JsonToken.NUMBER -> summary[name] = input.nextString()
                     (name == "name" || name == "timeframe") && input.peek() == JsonToken.STRING ->
                         summary[name] = input.nextString()
+                    paired && name == "columns" -> {
+                        input.beginArray()
+                        while (input.hasNext()) input.members { member ->
+                            if (member == "chart_ids") {
+                                input.beginArray()
+                                while (input.hasNext()) {
+                                    require(order.size < ChartLayout.MAX_CHARTS)
+                                    order.add(input.nextString())
+                                }
+                                input.endArray()
+                            } else input.skipValue()
+                        }
+                        input.endArray()
+                    }
                     name == "charts" && input.peek() == JsonToken.BEGIN_ARRAY -> {
                         input.beginArray()
                         while (input.hasNext()) {
-                            if (charts.size >= 10_000) throw SyncFailure(Problem.FULL)
+                            if (charts.size >= 10_000) throw WorkspaceFailure("full")
                             if (input.peek() != JsonToken.BEGIN_OBJECT) {
                                 input.skipValue()
                                 continue
@@ -41,10 +52,35 @@ internal object LayoutIndex {
                             val chart = mutableMapOf<String, String>()
                             var card = false
                             input.members { prop ->
-                                if (prop in properties && input.peek() == JsonToken.STRING) {
+                                if (paired && prop == "id" && input.peek() == JsonToken.NUMBER) {
+                                    chart[prop] = input.nextString()
+                                } else if (prop in properties && input.peek() == JsonToken.STRING) {
                                     chart[prop] = input.nextString()
                                 } else if (prop in switches && input.peek() == JsonToken.BOOLEAN) {
                                     if (input.nextBoolean()) chart[prop] = ""
+                                } else if (paired && prop == "indicators" && input.peek() == JsonToken.BEGIN_OBJECT) {
+                                    var showEma = false
+                                    var hideEma = false
+                                    var emaPeriod = 20
+                                    var hasVolume = false
+                                    var showVolume = false
+                                    var hideVolume = false
+                                    input.members { ind ->
+                                        when {
+                                            ind == "show_ema" && input.peek() == JsonToken.BOOLEAN -> showEma = input.nextBoolean()
+                                            ind == "hide_ema" && input.peek() == JsonToken.BOOLEAN -> hideEma = input.nextBoolean()
+                                            ind == "ema_period" && input.peek() == JsonToken.NUMBER ->
+                                                emaPeriod = input.nextString().toIntOrNull() ?: 20
+                                            ind == "show_volume" && input.peek() == JsonToken.BOOLEAN -> {
+                                                hasVolume = true
+                                                showVolume = input.nextBoolean()
+                                            }
+                                            ind == "hide_volume" && input.peek() == JsonToken.BOOLEAN -> hideVolume = input.nextBoolean()
+                                            else -> input.skipValue()
+                                        }
+                                    }
+                                    if (showEma && !hideEma && emaPeriod in 1..2000) chart["ema"] = emaPeriod.toString()
+                                    if (hasVolume) chart["volume"] = if (showVolume && !hideVolume) "1" else "0"
                                 } else {
                                     if (prop == "card" && input.peek() != JsonToken.NULL) card = true
                                     input.skipValue()
@@ -61,7 +97,12 @@ internal object LayoutIndex {
         }
         if (summary["id"] != id.substringAfter('.').substringBefore('/')) return null
         val title = summary["name"]?.trim()?.takeIf { it.length in 1..400 } ?: return null
-        val slots = charts.mapNotNull { chart ->
+        val arranged = if (order.isEmpty()) charts else {
+            val byId = charts.associateBy { it["id"] }
+            require(byId.size == charts.size && order.size == charts.size && order.toSet() == byId.keys)
+            order.map { byId.getValue(it) }
+        }
+        val slots = arranged.mapNotNull { chart ->
             val provider = chart["source"]?.uppercase(Locale.ROOT) ?: return@mapNotNull null
             val symbol = chart["symbol"] ?: return@mapNotNull null
             val instrument = runCatching { Instrument(provider, symbol) }.getOrNull() ?: return@mapNotNull null
@@ -70,6 +111,12 @@ internal object LayoutIndex {
             if (period.length !in 1..32 || hours.length > 32) return@mapNotNull null
             // There are no dividend-adjusted extended hours, so the desktop shows regular days for both.
             LayoutSlot.desktop(instrument, period, hours, "extended_days" in chart && "dividend_adjusted" !in chart)
+                .copy(
+                    chartId = chart["id"],
+                    ema = chart["ema"]?.toIntOrNull(),
+                    volume = chart["volume"]?.let { it == "1" },
+                    scaleInverted = "scale_inverted" in chart
+                )
         }
         return slots.takeIf { it.isNotEmpty() }?.let { ChartLayout(id, title, it) }
     }
@@ -98,61 +145,5 @@ internal object LayoutIndex {
             LayoutSlot(requireNotNull(MobileState.parseKey(row[0] as String)), row[1] as String, row[2] as String,
                 row.getOrNull(3) == true)
         })
-    }
-}
-
-/** Hashes a layout while it is read. The desktop writes layouts as compact JSON
- * with sorted keys, so equal content always has equal bytes. */
-internal class LayoutDigest {
-    private val content = MessageDigest.getInstance("SHA-256")
-    private val structure = MessageDigest.getInstance("SHA-256")
-    private val member = ByteArrayOutputStream()
-    private var depth = 0
-    private var quoted = false
-    private var escaped = false
-    private var naming = false
-    private var skipping = false
-
-    fun content() = WorkspaceKey.hex(content.digest())
-    fun structure() = WorkspaceKey.hex(structure.digest())
-
-    fun reading(source: InputStream): InputStream = object : FilterInputStream(source) {
-        override fun read() = super.read().also { if (it >= 0) update(byteArrayOf(it.toByte()), 0, 1) }
-        override fun read(b: ByteArray, off: Int, len: Int) =
-            super.read(b, off, len).also { if (it > 0) update(b, off, it) }
-    }
-
-    private fun update(bytes: ByteArray, offset: Int, count: Int) {
-        content.update(bytes, offset, count)
-        for (i in offset until offset + count) {
-            val byte = bytes[i]
-            val char = byte.toInt().toChar()
-            val wasQuoted = quoted
-            if (quoted) {
-                if (escaped) escaped = false
-                else if (char == '\\') escaped = true
-                else if (char == '"') quoted = false
-            } else when (char) {
-                '"' -> quoted = true
-                '{', '[' -> depth++
-                '}', ']' -> depth--
-            }
-            // Only the name and bookkeeping of the layout itself are left out.
-            if (!wasQuoted && depth == 1 && (char == ',' || char == '{')) {
-                naming = true
-                skipping = false
-                member.reset()
-            } else if (naming && !wasQuoted && char == ':') {
-                naming = false
-                skipping = member.toString("UTF-8") in COSMETIC
-                if (!skipping) structure.update(member.toByteArray())
-            } else if (naming) member.write(byte.toInt())
-            if (depth == 0) skipping = false
-            if (!naming && !skipping) structure.update(byte)
-        }
-    }
-
-    private companion object {
-        val COSMETIC = setOf("\"id\"", "\"name\"", "\"created_at_ms\"")
     }
 }

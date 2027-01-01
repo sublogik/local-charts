@@ -29,6 +29,10 @@ import com.sublogik.localcharts.model.MarketEvent
 import com.sublogik.localcharts.model.Scale
 import com.sublogik.localcharts.model.Studies
 import com.sublogik.localcharts.model.Viewport
+import com.sublogik.localcharts.sync.DrawingAnchor
+import com.sublogik.localcharts.sync.PhoneDrawingTool
+import com.sublogik.localcharts.sync.WorkspaceArtwork
+import com.sublogik.localcharts.sync.WorkspaceDrawing
 import java.text.DecimalFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -116,6 +120,131 @@ internal class ChartView(context: Context) : View(context) {
     var navigation: (Boolean, Boolean) -> Unit = { _, _ -> }
     var eventTapped: (List<MarketEvent>) -> Unit = {}
     var requestHistory: () -> Unit = {}
+    internal var drawingController: com.sublogik.localcharts.drawing.DrawingTouchController? = null
+
+    internal val drawingCoords: com.sublogik.localcharts.drawing.ChartCoords =
+        object : com.sublogik.localcharts.drawing.ChartCoords {
+            override val plotWidth: Float get() = this@ChartView.plotWidth
+            override val plotHeight: Float get() = this@ChartView.plotHeight
+            override val dp: Float get() = this@ChartView.dp
+            override val candles: List<Candle> get() = data?.bars.orEmpty()
+            override val logarithmic: Boolean get() = viewport.logarithmic
+            override val intervalMs: Long get() = (data?.series?.interval?.seconds ?: 86_400L) * 1000L
+
+            override fun barIndexAtTime(timeMs: Long): Double {
+                val bars = data?.bars ?: return 0.0
+                if (bars.isEmpty()) return 0.0
+                val tSec = timeMs / 1000.0
+                val step = (data?.series?.interval?.seconds ?: 86_400L).coerceAtLeast(1L).toDouble()
+                if (tSec <= bars.first().time) return (tSec - bars.first().time) / step
+                if (tSec >= bars.last().time) return bars.lastIndex + (tSec - bars.last().time) / step
+                var lo = 0
+                var hi = bars.lastIndex
+                while (lo < hi) {
+                    val mid = (lo + hi) ushr 1
+                    if (bars[mid].time < tSec) lo = mid + 1 else hi = mid
+                }
+                if (lo == 0) return 0.0
+                val prev = bars[lo - 1].time.toDouble()
+                val next = bars[lo].time.toDouble()
+                val frac = if (next > prev) (tSec - prev) / (next - prev) else 0.0
+                return (lo - 1) + frac
+            }
+
+            override fun timeAtBarIndex(index: Double): Long {
+                val bars = data?.bars ?: return 0L
+                if (bars.isEmpty()) return 0L
+                val step = (data?.series?.interval?.seconds ?: 86_400L).coerceAtLeast(1L).toDouble()
+                val tSec = when {
+                    index <= 0.0 -> bars.first().time + index * step
+                    index >= bars.lastIndex -> bars.last().time + (index - bars.lastIndex) * step
+                    else -> {
+                        val lo = floor(index).toInt().coerceIn(0, bars.lastIndex - 1)
+                        val frac = index - lo
+                        bars[lo].time + (bars[lo + 1].time - bars[lo].time) * frac
+                    }
+                }
+                return (tSec * 1000.0).toLong()
+            }
+
+            override fun timeToX(timeMs: Long): Float {
+                val idx = barIndexAtTime(timeMs)
+                val left = (data?.bars?.size ?: 1) - 1.0 - viewport.back - viewport.span
+                return (((idx - left) / viewport.span) * plotWidth).toFloat()
+            }
+
+            override fun xToTime(x: Float): Long {
+                val bars = data?.bars ?: return 0L
+                if (bars.isEmpty()) return 0L
+                val left = bars.size - 1.0 - viewport.back - viewport.span
+                val idx = left + (x / max(1f, plotWidth)) * viewport.span
+                return timeAtBarIndex(idx)
+            }
+
+            override fun priceToY(price: Double): Float = y(price)
+            override fun yToPrice(y: Float): Double = viewport.priceAt((y / max(1f, plotHeight)).toDouble())
+        }
+
+    private val drawingRenderer = ChartDrawingRenderer(context)
+    private var allDrawings: List<WorkspaceArtwork.Item> = emptyList()
+    private var rawPictures: Map<String, ByteArray> = emptyMap()
+    private var visibleDrawings: List<WorkspaceArtwork.Item> = emptyList()
+    var selectedDrawingName: String? = null
+        private set
+    private var draggingItem: WorkspaceArtwork.Item? = null
+    private var draggingHandle: Int? = null
+    private var dragStartTimeMs = 0L
+    private var dragStartPrice = 0.0
+    private var dragPreview: WorkspaceDrawing? = null
+    var placementTool: PhoneDrawingTool? = null
+        private set
+    var placementFirst: DrawingAnchor? = null
+        private set
+    var onDrawingSelected: (WorkspaceArtwork.Item?) -> Unit = {}
+    var onDrawingMoved: (WorkspaceArtwork.Item, WorkspaceDrawing) -> Unit = { _, _ -> }
+    var onPlacementAnchor: (DrawingAnchor) -> Unit = {}
+    var onPlacementCancelled: () -> Unit = {}
+
+    fun setDrawings(items: List<WorkspaceArtwork.Item>, pictures: Map<String, ByteArray>) {
+        allDrawings = items
+        rawPictures = pictures
+        drawingRenderer.setPictures(pictures)
+        val selected = selectedDrawingName?.let { id -> items.find { it.drawing.name == id } }
+        if (selectedDrawingName != null && (selected == null || selected.drawing.hidden)) {
+            selectedDrawingName = null
+            onDrawingSelected(null)
+        } else if (selected != null) {
+            onDrawingSelected(selected)
+        }
+        rebuildVisibleDrawings()
+        postInvalidateOnAnimation()
+    }
+
+    fun selectDrawing(name: String?) {
+        if (selectedDrawingName == name) return
+        selectedDrawingName = name
+        val item = name?.let { id -> allDrawings.find { it.drawing.name == id } }
+        onDrawingSelected(item)
+        postInvalidateOnAnimation()
+    }
+
+    fun setPlacement(tool: PhoneDrawingTool?, first: DrawingAnchor? = null) {
+        placementTool = tool
+        placementFirst = first
+        if (tool != null) selectDrawing(null)
+        postInvalidateOnAnimation()
+    }
+
+    private fun rebuildVisibleDrawings() {
+        val history = data
+        visibleDrawings = if (history == null) emptyList() else drawingRenderer.visible(allDrawings, history)
+    }
+
+    fun visibleDrawingCount(): Int {
+        val interval = data?.series?.interval?.label
+        val engineCount = drawingController?.engine?.drawings?.count { it.isVisibleOn(interval) } ?: 0
+        return engineCount + visibleDrawings.size
+    }
 
     private var previousX = 0f
     private var previousY = 0f
@@ -210,6 +339,12 @@ internal class ChartView(context: Context) : View(context) {
                 viewport.zoom(exp(distance * 2.2 / plotWidth), (gestures.x * dp - origin).toDouble() / plotWidth)
             }
             Mode.RESIZE -> volumeFraction = ((axisBottom - event.y) / axisBottom).coerceIn(.05f, .8f)
+            Mode.DRAW_PLACE, Mode.DRAW_HANDLE, Mode.DRAW_BODY, Mode.FREEHAND -> {
+                if (drawingController?.onMove(gestures.mode, event.x - origin, event.y, event.eventTime, drawingCoords) == true) {
+                    postInvalidateOnAnimation()
+                }
+                return
+            }
             else -> return
         }
         previousX = event.x
@@ -228,11 +363,13 @@ internal class ChartView(context: Context) : View(context) {
     // Single taps call performClick in dispatch after the double-tap window.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (data == null) return false
+        val history = data ?: return false
+        if (handleDrawingDrag(event, history)) return true
         if (chords.handle(event, event.actionMasked == MotionEvent.ACTION_DOWN &&
-                !reading && zone(event.x, event.y) == Zone.PLOT)) {
+                !reading && placementTool == null && drawingController?.isBusy != true && zone(event.x, event.y) == Zone.PLOT)) {
             removeCallbacks(hold)
             removeCallbacks(single)
+            drawingController?.onCancel()
             gestures.cancel()
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -248,8 +385,17 @@ internal class ChartView(context: Context) : View(context) {
                 previousX = event.x
                 previousY = event.y
                 removeCallbacks(single)
-                dispatch(gestures.down(zone(event.x, event.y), event.x / dp, event.y / dp, event.eventTime,
-                    pinned = reading, edge = (if (scaleLeft) event.x else width - event.x) <= 24 * dp))
+                val z = zone(event.x, event.y)
+                val drawInfo = if (z == Zone.PLOT && !reading && placementTool == null) {
+                    drawingController?.inspectDown(event.x - origin, event.y, event.eventTime, drawingCoords, data?.series?.interval?.label)
+                } else null
+                dispatch(gestures.down(z, event.x / dp, event.y / dp, event.eventTime,
+                    pinned = reading, edge = (if (scaleLeft) event.x else width - event.x) <= 24 * dp,
+                    drawing = drawInfo?.drawingState ?: ChartGestureArbiter.Drawing.NONE,
+                    handleDistance = drawInfo?.handleDistanceDp ?: Float.MAX_VALUE,
+                    bodyDistance = drawInfo?.bodyDistanceDp ?: Float.MAX_VALUE))
+                drawingController?.onDownCommitted(gestures.mode, event.x - origin, event.y, drawingCoords)
+                if (gestures.mode == Mode.DRAW_PLACE || gestures.mode == Mode.FREEHAND) postInvalidateOnAnimation()
                 parent?.requestDisallowInterceptTouchEvent(gestures.ownsSequence)
                 postDelayed(hold, gestures.holdDelay)
             }
@@ -257,6 +403,7 @@ internal class ChartView(context: Context) : View(context) {
                 removeCallbacks(hold)
                 gestures.pointerDown()
                 if (gestures.mode == Mode.PINCH) {
+                    drawingController?.onCancel()
                     stopReading()
                     pinch(event, true)
                 }
@@ -272,9 +419,15 @@ internal class ChartView(context: Context) : View(context) {
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(hold)
                 if (gestures.mode == Mode.WAIT) drag(event)
+                val priorMode = gestures.mode
                 velocity.computeCurrentVelocity(1000)
                 val speed = velocity.xVelocity
                 dispatch(gestures.up(event.x / dp, event.y / dp, event.eventTime, speed / dp))
+                if (priorMode == Mode.DRAW_PLACE || priorMode == Mode.DRAW_HANDLE ||
+                    priorMode == Mode.DRAW_BODY || priorMode == Mode.FREEHAND) {
+                    drawingController?.onUp(priorMode, event.x - origin, event.y, event.eventTime, drawingCoords)
+                    postInvalidateOnAnimation()
+                }
                 if (gestures.mode == Mode.FLING) {
                     scrollX0 = 0
                     scroller.fling(0, 0, speed.toInt(), 0, -width * 5, width * 5, 0, 0)
@@ -288,17 +441,106 @@ internal class ChartView(context: Context) : View(context) {
         return gestures.ownsSequence
     }
 
+    private fun handleDrawingDrag(event: MotionEvent, history: History): Boolean {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (draggingItem != null) {
+                draggingItem = null
+                draggingHandle = null
+                dragPreview = null
+                postInvalidateOnAnimation()
+            }
+            return false
+        }
+        val active = draggingItem
+        if (active == null) {
+            if (action != MotionEvent.ACTION_DOWN || reading || placementTool != null) return false
+            val selectedName = selectedDrawingName ?: return false
+            if (zone(event.x, event.y) != Zone.PLOT) return false
+            val item = visibleDrawings.find { it.drawing.name == selectedName } ?: return false
+            if (item.drawing.locked) return false
+            val plotX = event.x - origin
+            val plotY = event.y
+            val handle = drawingRenderer.hitHandle(plotX, plotY, item.drawing, history, viewport, plotWidth, plotHeight)
+            val bodyHit = handle != null ||
+                drawingRenderer.hitDrawing(plotX, plotY, listOf(item), history, viewport, plotWidth, plotHeight) != null
+            if (!bodyHit) return false
+            val startTime = ChartCoord.xToTimeMs(plotX, history, viewport, plotWidth)
+            val startPrice = ChartCoord.yToPrice(plotY, viewport, plotHeight)
+            if (!startPrice.isFinite()) return false
+            draggingItem = item
+            draggingHandle = handle
+            dragStartTimeMs = startTime
+            dragStartPrice = startPrice
+            dragPreview = item.drawing
+            parent?.requestDisallowInterceptTouchEvent(true)
+            return true
+        }
+        val plotX = event.x - origin
+        val plotY = event.y
+        when (action) {
+            MotionEvent.ACTION_MOVE -> {
+                val nowTime = ChartCoord.xToTimeMs(plotX, history, viewport, plotWidth)
+                val nowPrice = ChartCoord.yToPrice(plotY, viewport, plotHeight)
+                if (nowPrice.isFinite()) {
+                    val moved = runCatching {
+                        val handle = draggingHandle
+                        if (handle != null) active.drawing.withMovedAnchor(handle, DrawingAnchor(nowTime, nowPrice))
+                        else active.drawing.withTranslated(nowTime - dragStartTimeMs, nowPrice - dragStartPrice)
+                    }.getOrNull()
+                    if (moved != null) {
+                        dragPreview = moved
+                        postInvalidateOnAnimation()
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val moved = dragPreview
+                draggingItem = null
+                draggingHandle = null
+                dragPreview = null
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (moved != null && moved != active.drawing) {
+                    onDrawingMoved(active, moved)
+                }
+                postInvalidateOnAnimation()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                draggingItem = null
+                draggingHandle = null
+                dragPreview = null
+                parent?.requestDisallowInterceptTouchEvent(false)
+                postInvalidateOnAnimation()
+                return true
+            }
+        }
+        return false
+    }
+
     fun cancelGesture() {
         chords.cancel()
+        drawingController?.onCancel()
         removeCallbacks(hold)
         removeCallbacks(single)
         gestures.cancel()
+        draggingItem = null
+        draggingHandle = null
+        dragPreview = null
         scroller.forceFinished(true)
         parent?.requestDisallowInterceptTouchEvent(false)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (rawPictures.isNotEmpty()) drawingRenderer.setPictures(rawPictures)
+    }
+
     override fun onDetachedFromWindow() {
         cancelGesture()
+        drawingRenderer.clearPictures()
+        drawingController?.clearCache()
         super.onDetachedFromWindow()
     }
 
@@ -316,14 +558,41 @@ internal class ChartView(context: Context) : View(context) {
 
     override fun performClick(): Boolean {
         super.performClick()
+        val history = data
+        if (tap && history != null && placementTool != null && gestures.zone == Zone.PLOT) {
+            val plotX = gestures.tapX * dp - origin
+            val plotY = gestures.tapY * dp
+            val timeMs = ChartCoord.xToTimeMs(plotX, history, viewport, plotWidth)
+            val price = ChartCoord.yToPrice(plotY, viewport, plotHeight)
+            if (price.isFinite()) onPlacementAnchor(DrawingAnchor(timeMs, price))
+            return true
+        }
         if (reading) {
             stopReading()
-        } else if (!tap && data != null) {
+        } else if (!tap && history != null) {
             reading = true
-            inspect(x(viewport.end.coerceIn(0, data!!.bars.lastIndex)))
-        } else if (tap && options.events && abs(gestures.tapY * dp - eventY) < 22f * dp) {
+            inspect(x(viewport.end.coerceIn(0, history.bars.lastIndex)))
+        } else if (tap && history != null && drawingController?.onSingleTap(
+                gestures.tapX * dp - origin, gestures.tapY * dp,
+                drawingCoords, history.series.interval.label) == true) {
+            postInvalidateOnAnimation()
+            return true
+        } else if (tap && history != null && options.events && abs(gestures.tapY * dp - eventY) < 22f * dp) {
             val hits = visibleEvents.filter { (i, _) -> abs(x(i) + origin - gestures.tapX * dp) <= 22f * dp }
-            if (hits.isNotEmpty()) eventTapped(hits.map { it.second })
+            if (hits.isNotEmpty()) {
+                eventTapped(hits.map { it.second })
+                return true
+            }
+        }
+        if (tap && history != null && gestures.zone == Zone.PLOT) {
+            val plotX = gestures.tapX * dp - origin
+            val plotY = gestures.tapY * dp
+            val hit = drawingRenderer.hitDrawing(plotX, plotY, visibleDrawings, history, viewport, plotWidth, plotHeight)
+            if (hit != null) {
+                selectDrawing(hit.drawing.name)
+            } else if (selectedDrawingName != null) {
+                selectDrawing(null)
+            }
         }
         return true
     }
@@ -434,6 +703,19 @@ internal class ChartView(context: Context) : View(context) {
     }
 
     fun back(): Boolean {
+        if (placementTool != null) {
+            setPlacement(null, null)
+            onPlacementCancelled()
+            return true
+        }
+        if (drawingController?.onBack() == true) {
+            postInvalidateOnAnimation()
+            return true
+        }
+        if (selectedDrawingName != null) {
+            selectDrawing(null)
+            return true
+        }
         if (gestures.back(reading) != Action.DISMISS) return false
         cancelGesture()
         return stopReading()
@@ -470,6 +752,7 @@ internal class ChartView(context: Context) : View(context) {
         options = preferences
         if (snapshot == null) {
             visibleEvents = emptyList()
+            visibleDrawings = emptyList()
             contentDescription = context.getString(R.string.chart_gestures)
             navigation(true, false)
             invalidate()
@@ -481,6 +764,7 @@ internal class ChartView(context: Context) : View(context) {
             reading = cursor >= 0
         }
         studies.update(bars, options)
+        rebuildVisibleDrawings()
         timeLabels.configure(snapshot.zone, snapshot.series.interval.intraday)
         if (!sameChart || prior?.bars?.first()?.time != bars.first().time ||
             prior?.events !== snapshot.events || prior.bars.last().time != bars.last().time) {
@@ -696,7 +980,22 @@ internal class ChartView(context: Context) : View(context) {
                 canvas.drawLine(0f, lastY, plotWidth, lastY, stroke)
                 stroke.pathEffect = null
             }
+            if (visibleDrawings.isNotEmpty() || placementFirst != null) {
+                drawingRenderer.drawPlot(
+                    canvas, visibleDrawings, history, viewport, plotWidth, plotHeight,
+                    selectedDrawingName, dragPreview, placementTool, placementFirst
+                )
+            }
             if (options.events) drawEvents(canvas, start, end)
+            drawingController?.draw(canvas, drawingCoords, history.series.interval.label)
+            drawingController?.drawLoupe(canvas, plotWidth, plotHeight) { loupeCanvas ->
+                drawCandlesAndDrawings(loupeCanvas, history, start, end, space, half)
+            }
+        }
+        if (visibleDrawings.isNotEmpty()) {
+            drawingRenderer.drawAxisTags(visibleDrawings, history, viewport, plotHeight, dragPreview) { y, text, color ->
+                axisPrice(canvas, y, text, color)
+            }
         }
         if (volumeTop < axisBottom) {
             canvas.withClip(0f, volumeTop, plotWidth, axisBottom) {
@@ -876,5 +1175,24 @@ internal class ChartView(context: Context) : View(context) {
         c.drawRoundRect(bounds, 4 * dp, 4 * dp, block)
         text.color = palette.inverseText
         c.drawText(selectedTime, center, bounds.centerY() + font * .35f, text)
+    }
+
+    private fun drawCandlesAndDrawings(canvas: Canvas, history: History, start: Int, end: Int, space: Float, half: Float) {
+        val bars = history.bars
+        if (options.candles) {
+            block.strokeWidth = max(1f, dp * palette.wick)
+            for (i in start..end) {
+                val bar = bars[i]
+                val center = x(i).roundToInt().toFloat()
+                block.color = if (bar.close >= bar.open) palette.positive else palette.negative
+                canvas.drawLine(center, y(bar.high), center, y(bar.low), block)
+                if (space > 1.25f) {
+                    val open = y(bar.open); val close = y(bar.close)
+                    val top = min(open, close); val bottom = max(top + 1, max(open, close))
+                    canvas.drawRect(center - half, top, center + half, bottom, block)
+                }
+            }
+        }
+        drawingController?.draw(canvas, drawingCoords, history.series.interval.label)
     }
 }

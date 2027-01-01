@@ -38,6 +38,9 @@ internal class HomeScreen(
 ) {
     private val content = host.box(true)
     var screenList: () -> Unit = {}
+    var openOptions: () -> Unit = {}
+    var openCalendar: () -> Unit = {}
+    var openBenchmarks: () -> Unit = {}
     val root = host.scroll(content).apply { id = R.id.home_scroll; isVerticalScrollBarEnabled = false }
     private val card = host.box(true)
     private val chart = Overview(host)
@@ -123,6 +126,7 @@ internal class HomeScreen(
             card.append(small)
             content.append(lift(card).apply { setPadding(d(4), 0, d(4), 0) })
             showIndex()
+            content.append(buildQuickTools())
             sectorBox.append(box().apply {
                 pad(18)
                 append(heading(getString(R.string.sector_map)), 1f)
@@ -180,6 +184,54 @@ internal class HomeScreen(
             content.setPadding(0, 0, 0, d(16))
             root.setOnScrollChangeListener { _, _, _, _, _ -> schedule() }
             content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> schedule() }
+        }
+    }
+
+    private fun buildQuickTools(): View = with(host) {
+        val availWidth = resources.configuration.screenWidthDp - screenClass.rail
+        val columns = if (availWidth >= 600 && resources.configuration.fontScale <= 1.25f) 4 else 2
+        val entries = listOf(
+            Triple(R.drawable.lc_screener, R.string.screener_title) { screenList() },
+            Triple(R.drawable.lc_nav_options, R.string.options_chain) { openOptions() },
+            Triple(R.drawable.lc_nav_calendar, R.string.calendar_title) { openCalendar() },
+            Triple(R.drawable.lc_trend, R.string.bench_title) { openBenchmarks() }
+        )
+        box(true).apply {
+            setPadding(d(14), d(2), d(14), d(6))
+            for ((r, rowEntries) in entries.chunked(columns).withIndex()) {
+                val row = box().apply { if (r > 0) setPadding(0, d(8), 0, 0) }
+                for ((c, entry) in rowEntries.withIndex()) {
+                    val (iconRes, titleRes, click) = entry
+                    val title = getString(titleRes)
+                    val tile = box().apply {
+                        minimumHeight = d(54)
+                        setPaddingRelative(d(12), d(10), d(10), d(10))
+                        addView(ImageView(host).apply {
+                            setImageResource(iconRes)
+                            setColorFilter(palette.text)
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, LinearLayout.LayoutParams(d(20), d(20)))
+                        append(label(title, 14, strong = true).apply {
+                            setPaddingRelative(d(10), 0, 0, 0)
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            setAutoSizeTextTypeUniformWithConfiguration(
+                                11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+                            )
+                        }, 1f)
+                        action(title) { click() }
+                        background = android.graphics.drawable.RippleDrawable(
+                            android.content.res.ColorStateList.valueOf(palette.ripple),
+                            plate(palette.panel, 15),
+                            surface(-1, 15)
+                        )
+                    }
+                    row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        if (c > 0) marginStart = d(8)
+                    })
+                }
+                append(row)
+            }
         }
     }
 

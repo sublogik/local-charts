@@ -844,12 +844,6 @@ msgstr ""
 msgid "A symbol is up to 32 letters, digits and underscores."
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"A sync file could not be read. Check both app versions and let the folder "
-"finish syncing."
-msgstr ""
-
 #: src/ui/drawing/properties/style.rs
 msgid "A tag with the price on the price axis."
 msgstr ""
@@ -1546,6 +1540,7 @@ msgstr ""
 #: src/ui/settings/link/phones.rs
 #: src/ui/settings/search/index.rs
 #: src/ui/settings/search/tests.rs
+#: src/ui/settings/sync/device/mod.rs
 msgid "Add phone"
 msgstr ""
 
@@ -2854,12 +2849,6 @@ msgstr ""
 msgid ""
 "Anyone between this computer and the server can read what is sent, keys "
 "included."
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"Anyone with the code and storage access can read your workspace. Keep a "
-"private copy."
 msgstr ""
 
 #: src/ui/drawing/properties/coordinates.rs
@@ -4454,12 +4443,6 @@ msgstr ""
 msgid "Broker clock"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"Broker connections, API keys, trading accounts and the script library stay on "
-"each device."
-msgstr ""
-
 #: src/ui/broker/panel/mod.rs
 msgid "Broker's figure for the changed order: {total}"
 msgstr ""
@@ -5136,6 +5119,7 @@ msgstr ""
 msgid "Candlestick pattern"
 msgstr ""
 
+#: src/host/sync/device.rs
 #: src/ui/settings/sync/device/mod.rs
 msgid "Cannot open sync storage. Check that it is available on this device."
 msgstr ""
@@ -5466,6 +5450,16 @@ msgstr ""
 msgid "Changes show on the chart; OK keeps them"
 msgstr ""
 
+#: src/ui/settings/sync/device/mod.rs
+msgid "Changes stay on this computer until you resume."
+msgstr ""
+
+#: src/ui/settings/window.rs
+msgid ""
+"Changes sync directly while this computer is awake and Local Charts is open. "
+"You can keep working offline."
+msgstr ""
+
 #: src/ui/window/tab_link_menu/mod.rs
 msgid ""
 "Changes you make (e.g. symbol) will be synced to other linked tabs with the "
@@ -5658,6 +5652,12 @@ msgstr ""
 msgid "Charts and sidebar copied"
 msgstr ""
 
+#: src/ui/settings/sync/device/mod.rs
+msgid ""
+"Charts and workspace sync are approved separately. Broker accounts and "
+"credentials stay on this computer."
+msgstr ""
+
 #: src/ui/settings/ibkr_desktop.rs
 msgid ""
 "Charts can also come from IBKR Desktop. It gives prices about once a second, "
@@ -5719,10 +5719,6 @@ msgstr ""
 msgid "Check every (seconds)"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Check folder access or the server token."
-msgstr ""
-
 #: src/native_bridge/mod.rs
 #: src/ui/settings/desktop_preferences.rs
 #: src/ui/settings/search/index.rs
@@ -5772,10 +5768,6 @@ msgstr ""
 
 #: src/ui/futures/details.rs
 msgid "Check the next month before first notice or the last trade."
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Check the pairing code. Copy the full code from the other device."
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -5841,10 +5833,6 @@ msgstr ""
 msgid "Checking price updates or completed bars in turn."
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Checking storage…"
-msgstr ""
-
 #: src/ui/settings/brokers.rs
 msgid "Checking the key…"
 msgstr ""
@@ -5882,6 +5870,7 @@ msgstr ""
 #: src/ui/settings/about.rs
 #: src/ui/settings/ai.rs
 #: src/ui/settings/provider_card.rs
+#: src/ui/settings/sync/device/mod.rs
 msgid "Checking…"
 msgstr ""
 
@@ -6150,10 +6139,6 @@ msgstr ""
 msgid "Choose file…"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Choose folder"
-msgstr ""
-
 #: src/ui/settings/window.rs
 msgid ""
 "Choose how Local Charts delivers price alerts and check on background "
@@ -6238,18 +6223,16 @@ msgstr ""
 msgid "Choose the model"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"Choose the same mirrored folder on each device. Keep its files available "
-"offline."
-msgstr ""
-
 #: src/workspace/watchlist/mod.rs
 msgid "Choose watchlist symbols"
 msgstr ""
 
 #: src/ui/account/bar.rs
 msgid "Choose what is shown"
+msgstr ""
+
+#: src/ui/settings/sync/device/mod.rs
+msgid "Choose what to include in your shared workspace."
 msgstr ""
 
 #: src/ui/chart/indicator_host/destinations.rs
@@ -6290,6 +6273,10 @@ msgstr ""
 
 #: src/workspace/chart/context/legends.rs
 msgid "Choose which legends to collapse. Indicator plots stay visible."
+msgstr ""
+
+#: src/ui/settings/sync/device/mod.rs
+msgid "Choose which paired phones can read and edit your workspace."
 msgstr ""
 
 #: src/ui/chart/scope/strip.rs
@@ -7424,6 +7411,10 @@ msgstr ""
 msgid "Confirm the live or paper account first."
 msgstr ""
 
+#: src/ui/settings/sync/device/mod.rs
+msgid "Confirm this workspace before syncing changes."
+msgstr ""
+
 #: src/workspace/drawing/mod.rs
 msgid "Confirm to remove locked drawings"
 msgstr ""
@@ -7539,6 +7530,7 @@ msgstr ""
 #: src/ui/settings/equity_access.rs
 #: src/ui/settings/link/mod.rs
 #: src/ui/settings/link/phones.rs
+#: src/ui/settings/sync/device/controls.rs
 #: src/ui/trade/venue_pill.rs
 #: src/ui/workspace/bottom_bar/tests.rs
 #: src/workspace/bottom_bar/mod.rs
@@ -7803,7 +7795,6 @@ msgstr ""
 #: src/ui/settings/equity_access.rs
 #: src/ui/settings/link/mod.rs
 #: src/ui/settings/mcp/controls.rs
-#: src/ui/settings/sync/device/mod.rs
 #: src/ui/workspace/screener/controls/mod.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
 msgid "Copied"
@@ -8000,11 +7991,6 @@ msgstr ""
 
 #: src/ui/panel/bar.rs
 msgid "Copy of the chart in use"
-msgstr ""
-
-#: src/ui/settings/search/index.rs
-#: src/ui/settings/sync/device/mod.rs
-msgid "Copy pairing code"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
@@ -8262,10 +8248,6 @@ msgstr ""
 #: src/ui/settings/equity_access.rs
 #: src/ui/webhook/settings.rs
 msgid "Could not connect"
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Could not copy the pairing code. Try again."
 msgstr ""
 
 #: src/workspace/chart/snapshot/window.rs
@@ -8965,10 +8947,6 @@ msgstr ""
 
 #: src/model/mcp/mod.rs
 msgid "Create watchlists, rename them, and add or remove markets."
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Create workspace"
 msgstr ""
 
 #: src/ui/settings/mcp/clients.rs
@@ -11721,10 +11699,6 @@ msgstr ""
 
 #: src/ui/panel/benchmarks/controls.rs
 msgid "Enter new key to replace…"
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Enter the HTTPS server address without a path or sign-in details."
 msgstr ""
 
 #: src/platform.rs
@@ -14767,7 +14741,7 @@ msgid "How do I show eight different stocks?"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
-msgid "How do I sync my laptop or Android phone?"
+msgid "How do I sync my Android phone with my PC?"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -16214,10 +16188,6 @@ msgstr ""
 msgid "Jobless claims"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Join existing"
-msgstr ""
-
 #: src/ui/paper/tables.rs
 msgid "Journal"
 msgstr ""
@@ -16248,10 +16218,6 @@ msgstr ""
 
 #: src/ui/settings/sync/mod.rs
 msgid "Keep Local Only"
-msgstr ""
-
-#: src/ui/settings/window.rs
-msgid "Keep a local copy on each device. Your main PC can be off."
 msgstr ""
 
 #: src/ui/alert/monitor.rs
@@ -16352,12 +16318,6 @@ msgstr ""
 
 #: src/ui/workspace/bottom_bar/editor.rs
 msgid "Keep when narrow"
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"Keep your code before disconnecting. This device will forget the key. Local "
-"data and shared files will stay in place."
 msgstr ""
 
 #: src/ui/settings/window.rs
@@ -17831,6 +17791,7 @@ msgid ""
 msgstr ""
 
 #: src/host/link/mod.rs
+#: src/host/sync/device.rs
 msgid "Local Charts has no data folder."
 msgstr ""
 
@@ -20367,12 +20328,6 @@ msgstr ""
 msgid "No colors match “{query}”."
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"No complete workspace here yet. Check the location and wait for the files to "
-"sync."
-msgstr ""
-
 #: src/ui/panel/trading/orders.rs
 msgid "No completed orders"
 msgstr ""
@@ -21676,6 +21631,7 @@ msgstr ""
 #: src/ui/settings/market_data.rs
 #: src/ui/settings/metatrader.rs
 #: src/ui/settings/network/mod.rs
+#: src/ui/settings/sync/device/controls.rs
 #: src/ui/settings/sync/mod.rs
 #: src/ui/watchlist/sidebar/editor.rs
 #: src/ui/watchlist/sidebar/stock.rs
@@ -21715,6 +21671,7 @@ msgid ""
 "metals."
 msgstr ""
 
+#: src/ui/settings/sync/device/controls.rs
 #: src/ui/trade/ticket/chart/captions.rs
 msgid "Offline"
 msgstr ""
@@ -21789,6 +21746,21 @@ msgstr ""
 msgid "On Alpaca's free plan, bars outside regular hours are 15 minutes late."
 msgstr ""
 
+#: src/ui/settings/sync/device/mod.rs
+msgid ""
+"On Android, open Settings → Charts from your PC. Scan the code, then check "
+"that both screens show the same number."
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"On Windows, open Settings → Device sync. If your phone is already paired for"
+" charts, turn on sync beside its name. Otherwise, choose Add phone and match "
+"the numbers on both screens first.\n"
+"Review what to share and confirm. Changes go both ways while the PC is awake "
+"and Local Charts is open. Offline edits wait for the next connection."
+msgstr ""
+
 #: src/ui/drawing/properties/fib_pages.rs
 msgid "On a logarithmic chart, space levels by the ratio of the prices."
 msgstr ""
@@ -21820,16 +21792,6 @@ msgid ""
 "computers, but it may tear and use more power while something animates."
 msgstr ""
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"On one device, choose Set up here. Use a mirrored folder or your own server. "
-"Select what to share and finish the first sync.\n"
-"On your other device, choose Join existing. Use the same storage and pairing "
-"code. Check the counts before merging. Keep the code private.\n"
-"Android syncs Favorites both ways and previews desktop layouts. Each device "
-"connects to its own feeds."
-msgstr ""
-
 #: src/ui/chart/indicator_host/mod.rs
 msgid "On some charts"
 msgstr ""
@@ -21838,10 +21800,6 @@ msgstr ""
 msgid ""
 "On the Fusion tab, create a key with the Read scope. A Bitpanda Public API key"
 " does not work."
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "On the first device, open Device sync and copy the pairing code."
 msgstr ""
 
 #: src/pine_studio/debug/mod.rs
@@ -22513,10 +22471,6 @@ msgstr ""
 msgid "Open watchlist"
 msgstr ""
 
-#: src/ui/setup/words.rs
-msgid "Open watchlists on Android"
-msgstr ""
-
 #: src/pine_studio/library/picker.rs
 msgid "Open your copy"
 msgstr ""
@@ -22915,10 +22869,6 @@ msgstr ""
 msgid "Own pane"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Own server"
-msgstr ""
-
 #: src/ui/calendar/panel/breakdown.rs
 msgid "Owners' equivalent rent"
 msgstr ""
@@ -23046,19 +22996,7 @@ msgstr ""
 msgid "Pages"
 msgstr ""
 
-#: src/ui/settings/search/index.rs
-#: src/ui/settings/search/tests.rs
-#: src/ui/settings/sync/device/mod.rs
-msgid "Pair another device"
-msgstr ""
-
-#: src/ui/settings/search/index.rs
-#: src/ui/settings/sync/device/mod.rs
-msgid "Pair devices"
-msgstr ""
-
 #: src/ui/settings/link/pair_sheet.rs
-#: src/ui/settings/sync/device/mod.rs
 msgid "Pairing code"
 msgstr ""
 
@@ -23395,6 +23333,7 @@ msgstr ""
 #: src/ui/panel/options/controls/status.rs
 #: src/ui/panel/tape/mod.rs
 #: src/ui/replay/bar.rs
+#: src/ui/settings/sync/device/mod.rs
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 msgid "Paused"
 msgstr ""
@@ -23466,10 +23405,6 @@ msgstr ""
 
 #: src/pine_studio/debug/panel/bar_break.rs
 msgid "Pauses at the start of a bar, wherever the script is in it."
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Pausing keeps all local data and shared files."
 msgstr ""
 
 #: src/pine_studio/debug/panel/mod.rs
@@ -23628,7 +23563,12 @@ msgstr ""
 
 #: src/ui/settings/link/mod.rs
 #: src/ui/settings/search/index.rs
+#: src/ui/settings/sync/device/mod.rs
 msgid "Phone link"
+msgstr ""
+
+#: src/ui/settings/sync/device/mod.rs
+msgid "Phone sync currently requires Local Charts on Windows."
 msgstr ""
 
 #: src/ui/settings/link/mod.rs
@@ -24713,12 +24653,6 @@ msgstr ""
 
 #: src/ui/portfolio/empty.rs
 msgid "Prices stream in for every asset you hold."
-msgstr ""
-
-#: src/ui/settings/link/mod.rs
-msgid ""
-"Prices, history and symbol search only. Your phone gets no access to orders, "
-"accounts, files or settings."
 msgstr ""
 
 #: src/model/pattern/elliott.rs
@@ -26140,11 +26074,6 @@ msgstr ""
 msgid "Remove market cap filter"
 msgstr ""
 
-#: src/ui/settings/search/index.rs
-#: src/ui/settings/sync/device/mod.rs
-msgid "Remove pairing"
-msgstr ""
-
 #: src/ui/settings/network/mod.rs
 #: src/ui/settings/search/index.rs
 msgid "Remove password"
@@ -26172,10 +26101,6 @@ msgstr ""
 
 #: src/ui/mcp/activity.rs
 msgid "Remove this limit"
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Remove this pairing?"
 msgstr ""
 
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -28507,6 +28432,12 @@ msgstr ""
 msgid "Select an indicator"
 msgstr ""
 
+#: src/ui/settings/sync/device/mod.rs
+msgid ""
+"Select at least one category to sync, or cancel to keep this computer "
+"unchanged."
+msgstr ""
+
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
 msgid "Select at least one moving average."
 msgstr ""
@@ -28857,16 +28788,8 @@ msgstr ""
 msgid "Server Base URL"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Server address"
-msgstr ""
-
 #: src/mcp/mod.rs
 msgid "Server stopped"
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid "Server token"
 msgstr ""
 
 #: src/native_bridge/mod.rs
@@ -28975,10 +28898,6 @@ msgstr ""
 msgid "Set up Twelve Data to search its markets"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Set up here"
-msgstr ""
-
 #: src/service/provider_message.rs
 msgid "Set up this provider's API key in Settings first."
 msgstr ""
@@ -29002,7 +28921,9 @@ msgstr ""
 #: src/ui/chart/legend/mod.rs
 #: src/ui/drawing/layer/menu.rs
 #: src/ui/settings/search/mod.rs
+#: src/ui/settings/sync/device/controls.rs
 #: src/ui/settings/window.rs
+#: src/ui/setup/words.rs
 #: src/ui/window/tab_bar/mod.rs
 #: src/ui/workspace/empty_state/mod.rs
 msgid "Settings"
@@ -29104,12 +29025,14 @@ msgstr ""
 msgid "Share count unknown"
 msgstr ""
 
-#: src/ui/fundamentals/labels.rs
-msgid "Share repurchases"
+#: src/ui/settings/link/mod.rs
+msgid ""
+"Share prices, history and symbol search. Device sync needs separate approval. "
+"Orders and accounts stay on this computer."
 msgstr ""
 
-#: src/ui/setup/words.rs
-msgid "Share watchlists and saved chart layouts across computers"
+#: src/ui/fundamentals/labels.rs
+msgid "Share repurchases"
 msgstr ""
 
 #: src/ui/settings/data_sources/push.rs
@@ -29147,6 +29070,10 @@ msgstr ""
 
 #: src/ui/settings/snapshots.rs
 msgid "Sharing to {host}"
+msgstr ""
+
+#: src/ui/settings/sync/device/mod.rs
+msgid "Sharing with {devices}. Choose what to include."
 msgstr ""
 
 #: src/model/app_theme/color.rs
@@ -30852,7 +30779,6 @@ msgstr ""
 msgid "Stops only when this Pine expression is true."
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
 #: src/ui/settings/window.rs
 msgid "Storage"
 msgstr ""
@@ -31216,12 +31142,6 @@ msgstr ""
 msgid "Sync interrupted"
 msgstr ""
 
-#: src/ui/setup/words.rs
-msgid ""
-"Sync is free in Local Charts. Your storage or hosting provider may charge for "
-"usage."
-msgstr ""
-
 #: src/ui/settings/sync/mod.rs
 msgid ""
 "Sync is off. Everything on this Mac is still here, and your other Macs will "
@@ -31241,11 +31161,6 @@ msgstr ""
 msgid "Sync storage is full. Local changes are still saved here."
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"Sync storage is {percent}% full. Start a new workspace before it fills up."
-msgstr ""
-
 #: src/ui/workspace/link_charts.rs
 msgid "Sync symbol"
 msgstr ""
@@ -31262,12 +31177,13 @@ msgstr ""
 msgid "Sync what"
 msgstr ""
 
-#: src/ui/workspace/link_charts.rs
-msgid "Sync zoom level"
+#: src/ui/settings/search/index.rs
+#: src/ui/settings/sync/device/mod.rs
+msgid "Sync with"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Synced folder"
+#: src/ui/workspace/link_charts.rs
+msgid "Sync zoom level"
 msgstr ""
 
 #: src/ui/trade/ticket/chart/captions.rs
@@ -31520,6 +31436,7 @@ msgstr ""
 #: src/ui/settings/desktop_preferences.rs
 #: src/ui/settings/search/index.rs
 #: src/ui/settings/sync/device/controls.rs
+#: src/ui/setup/words.rs
 #: src/ui/workspace/help/guide.rs
 #: src/ui/workspace/layout_switcher/controls.rs
 #: src/ui/workspace/layout_switcher/list.rs
@@ -33302,10 +33219,6 @@ msgstr ""
 msgid "The server closed the connection: {reason}"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "The server is unavailable. Check the connection and try again."
-msgstr ""
-
 #: src/ui/settings/data_sources/words.rs
 msgid "The server keeps pointing to the same page."
 msgstr ""
@@ -33673,6 +33586,10 @@ msgid ""
 "pick 30 minutes or less."
 msgstr ""
 
+#: src/ui/settings/sync/device/mod.rs
+msgid "These choices apply to this computer only."
+msgstr ""
+
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid ""
 "These dates also read day first. Month first was assumed: check the preview."
@@ -33883,6 +33800,7 @@ msgstr ""
 
 #: src/ui/settings/graphics.rs
 #: src/ui/settings/search/index.rs
+#: src/ui/settings/sync/device/mod.rs
 msgid "This computer"
 msgstr ""
 
@@ -33906,12 +33824,17 @@ msgstr ""
 msgid "This credential can be used from another machine, so it asks first."
 msgstr ""
 
+#: src/host/sync/device.rs
 #: src/ui/settings/sync/device/mod.rs
 msgid "This database is linked to another sync service."
 msgstr ""
 
 #: src/ui/settings/sync/device/controls.rs
 msgid "This device"
+msgstr ""
+
+#: src/ui/settings/sync/device/controls.rs
+msgid "This device: {local} · Shared workspace: {shared}"
 msgstr ""
 
 #: src/ui/settings/ibkr_desktop.rs
@@ -34306,12 +34229,6 @@ msgstr ""
 
 #: src/host/custom/push.rs
 msgid "This source was removed."
-msgstr ""
-
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"This storage holds a different workspace. Choose Join existing and use its "
-"pairing code, or choose other storage."
 msgstr ""
 
 #: src/model/paper/mod.rs
@@ -35735,10 +35652,6 @@ msgstr ""
 msgid "Unlock vertical cursor line"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Unlock your system credential store and try again."
-msgstr ""
-
 #: src/ui/workspace/bottom_bar/popovers/mod.rs
 #: src/ui/workspace/bottom_bar/strip.rs
 #: src/workspace/layout/mod.rs
@@ -36111,10 +36024,6 @@ msgstr ""
 msgid "Use a different app"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Use a private Local Charts sync server you control. Hosting is separate."
-msgstr ""
-
 #: src/model/chart/context/mod.rs
 msgid "Use a regular price scale and equal-width bars to lock this ratio."
 msgstr ""
@@ -36301,10 +36210,6 @@ msgstr ""
 msgid ""
 "Use your own Massive or Polygon key. History and snapshots depend on your "
 "plan."
-msgstr ""
-
-#: src/ui/setup/words.rs
-msgid "Use your own storage"
 msgstr ""
 
 #: src/ui/settings/provider_card.rs
@@ -36926,10 +36831,6 @@ msgstr ""
 msgid "Waiting for prices"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid "Waiting for storage"
-msgstr ""
-
 #: src/ui/settings/data_sources/push.rs
 msgid "Waiting for the bridge to connect…"
 msgstr ""
@@ -37152,12 +37053,6 @@ msgid ""
 "Watchlists, layouts, drawings, templates and scripts, the same on every Mac"
 msgstr ""
 
-#: src/ui/settings/sync/device/mod.rs
-msgid ""
-"Watchlists, saved layouts, drawings and templates are encrypted before upload."
-" Layouts may include indicator code and images."
-msgstr ""
-
 #: src/model/app_theme/color.rs
 #: src/ui/chart/settings/canvas.rs
 #: src/ui/settings/search/index.rs
@@ -37229,8 +37124,8 @@ msgid ""
 "We receive no keys, charts, watchlists, usage reports or crash logs. If you "
 "enable Live updates, Cloudflare sees your IP address when the app connects for"
 " public version notices.\n"
-"Device sync sends encrypted changes to storage you choose. Your providers "
-"receive data needed for the features you use."
+"Device sync connects your phone directly to your PC. Your providers receive "
+"data needed for the features you use."
 msgstr ""
 
 #: src/model/drawings/tool.rs
@@ -37751,6 +37646,7 @@ msgid "Working orders rest here until they fill or are cancelled."
 msgstr ""
 
 #: src/ui/settings/link/mod.rs
+#: src/ui/setup/words.rs
 msgid "Works while Local Charts is open and this computer is awake."
 msgstr ""
 
@@ -38148,6 +38044,10 @@ msgstr ""
 msgid ""
 "Your selection includes drawings from another feed. Removing them also deletes"
 " the originals on every synced chart."
+msgstr ""
+
+#: src/ui/settings/sync/device/mod.rs
+msgid "Your shared workspace is {percent}% full."
 msgstr ""
 
 #: src/ui/indicator_picker/card.rs

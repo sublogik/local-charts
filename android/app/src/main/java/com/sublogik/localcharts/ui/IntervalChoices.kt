@@ -11,16 +11,23 @@ import com.sublogik.localcharts.R
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.model.Interval
 import com.sublogik.localcharts.model.Series
+import com.sublogik.localcharts.sync.IntervalChange
+import com.sublogik.localcharts.sync.SyncedIntervals
 
 /** One list for choosing a timeframe and editing the thumb scrubber's favorites.
  * Keep each interval in place when switching modes, including keyboard focus. */
 internal fun Context.intervalChoices(
-    store: MobileState, series: Series, widthDp: Int, choose: (Interval) -> Unit
+    store: MobileState, series: Series, widthDp: Int,
+    synced: () -> SyncedIntervals? = { null },
+    editSynced: ((IntervalChange, () -> Unit) -> Unit)? = null,
+    onRefresh: ((() -> Unit)?) -> Unit = {},
+    choose: (Interval) -> Unit
 ): View {
     val options = Interval.of(series.instrument)
     val content = box(true)
     val controls = linkedMapOf<Interval, TextView>()
     var editing = false
+    var saving = false
     val edit = label(size = 14, strong = true).apply {
         gravity = Gravity.CENTER
         compoundDrawablePadding = d(6)
@@ -28,7 +35,9 @@ internal fun Context.intervalChoices(
     }
 
     fun update() {
-        val favorites = store.favoriteIntervals
+        val remote = synced()
+        val useSynced = remote != null && editSynced != null
+        val favorites = if (useSynced) remote.favorites else store.favoriteIntervals
         val visible = favorites.count { it in options }
         edit.text = getString(if (editing) R.string.done else R.string.sync_favorites)
         edit.setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -37,8 +46,8 @@ internal fun Context.intervalChoices(
         for ((interval, cell) in controls) {
             val on = if (editing) interval in favorites else interval == series.interval
             cell.isSelected = on
-            cell.isEnabled = !editing || (if (on) visible > 1 else favorites.size < 8)
-            cell.alpha = if (cell.isEnabled) 1f else .55f
+            cell.isEnabled = !editing || if (useSynced) !saving else (if (on) visible > 1 else favorites.size < 8)
+            cell.alpha = if (cell.isEnabled || (useSynced && saving)) 1f else .55f
             cell.setTextColor(if (on) palette.text else palette.muted)
             val star = when {
                 !editing -> 0
@@ -76,9 +85,20 @@ internal fun Context.intervalChoices(
                 pad(0, 6)
                 action {
                     if (editing) {
-                        val current = store.favoriteIntervals
-                        store.favoriteIntervals = if (interval in current) current - interval else current + interval
-                        update()
+                        val remote = synced()
+                        if (remote != null && editSynced != null) {
+                            if (saving) return@action
+                            saving = true
+                            update()
+                            editSynced(IntervalChange(remote, interval, interval !in remote.favorites)) {
+                                saving = false
+                                update()
+                            }
+                        } else {
+                            val current = store.favoriteIntervals
+                            store.favoriteIntervals = if (interval in current) current - interval else current + interval
+                            update()
+                        }
                     } else choose(interval)
                 }
                 controls[interval] = this
@@ -101,5 +121,6 @@ internal fun Context.intervalChoices(
     group(R.string.interval_minutes, minutes, true)
     group(R.string.interval_longer, longer, false)
     update()
+    onRefresh(::update)
     return content
 }

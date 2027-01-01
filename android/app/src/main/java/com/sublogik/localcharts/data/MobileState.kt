@@ -19,6 +19,8 @@ internal data class WatchAppearance(
     val last: Boolean = true, val change: Boolean = true
 )
 
+internal data class LayoutChartRef(val layoutId: String, val chartId: String?)
+
 /** Display preferences are device local. Pairing and transport secrets never go here. */
 class MobileState(context: Context, name: String = "display") {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -41,6 +43,12 @@ class MobileState(context: Context, name: String = "display") {
         get() = ThemeMode.entries.find { it.name == prefs.getString("themeMode", null) } ?: ThemeMode.DARK
         set(value) = prefs.edit { putString("themeMode", value.name) }
 
+    internal var syncedThemeTag: String?
+        get() = prefs.getString("syncedThemeTag", null)
+        set(value) = prefs.edit {
+            if (value == null) remove("syncedThemeTag") else putString("syncedThemeTag", value)
+        }
+
     var colorBlindSafe: Boolean
         get() = prefs.getBoolean("colorBlindSafe", false)
         set(value) = prefs.edit { putBoolean("colorBlindSafe", value) }
@@ -54,6 +62,26 @@ class MobileState(context: Context, name: String = "display") {
             ?.distinct()?.sorted()?.take(8)?.takeIf { it.isNotEmpty() } ?: IntervalScrub.defaults
         set(value) = prefs.edit { putString("favoriteIntervals", value.joinToString(",") { it.label }) }
 
+    internal var magnetMode: com.sublogik.localcharts.drawing.MagnetMode
+        get() = com.sublogik.localcharts.drawing.MagnetMode.parse(prefs.getString("magnetMode", null))
+        set(value) = prefs.edit { putString("magnetMode", value.wire) }
+
+    internal var keepDrawing: Boolean
+        get() = prefs.getBoolean("keepDrawing", false)
+        set(value) = prefs.edit { putBoolean("keepDrawing", value) }
+
+    internal var favoriteTools: List<com.sublogik.localcharts.drawing.DrawingTool>
+        get() {
+            val raw = prefs.getString("favoriteTools", null)
+                ?: return com.sublogik.localcharts.drawing.DrawingTool.DEFAULT_FAVORITES
+            if (raw.isEmpty()) return emptyList()
+            return raw.split(',').mapNotNull(com.sublogik.localcharts.drawing.DrawingTool::fromDesktopId)
+                .filter { !it.isTemporary }.distinct()
+        }
+        set(value) = prefs.edit {
+            putString("favoriteTools", value.filter { !it.isTemporary }.distinct().joinToString(",") { it.desktopId })
+        }
+
     var preferred: String
         get() = prefs.getString("provider", null)?.takeIf { it == Instrument.BINANCE } ?: Instrument.YAHOO
         set(value) = prefs.edit { putString("provider", value) }
@@ -61,6 +89,15 @@ class MobileState(context: Context, name: String = "display") {
     var knownFallback: Boolean
         get() = prefs.getBoolean("knownFallback", true)
         set(value) = prefs.edit { putBoolean("knownFallback", value) }
+
+    /** Strictly opt-in (default OFF). Never checks for updates automatically while false. */
+    var updateChecksEnabled: Boolean
+        get() = prefs.getBoolean("updateChecksEnabled", false)
+        set(value) = prefs.edit { putBoolean("updateChecksEnabled", value) }
+
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong("lastUpdateCheckAt", 0L)
+        set(value) = prefs.edit { putLong("lastUpdateCheckAt", value) }
 
     var current: Series?
         get() {
@@ -76,6 +113,24 @@ class MobileState(context: Context, name: String = "display") {
                 putString("interval", value?.interval?.label)
                 putString("hours", value?.hours?.wire)
                 remove("extended")
+            }
+        }
+
+    internal var activeLayout: LayoutChartRef?
+        get() {
+            val layoutId = prefs.getString("activeLayoutId", null)?.takeIf { it.isNotBlank() } ?: return null
+            val chartId = prefs.getString("activeChartId", null)?.takeIf { it.isNotBlank() }
+            return LayoutChartRef(layoutId, chartId)
+        }
+        set(value) {
+            prefs.edit {
+                if (value == null) {
+                    remove("activeLayoutId")
+                    remove("activeChartId")
+                } else {
+                    putString("activeLayoutId", value.layoutId)
+                    putString("activeChartId", value.chartId)
+                }
             }
         }
 
@@ -120,13 +175,16 @@ class MobileState(context: Context, name: String = "display") {
 
     internal var onFavoritesChanged: (() -> Unit)? = null
     internal val workspace get() = prefs.getString("workspace", null)
+    internal val delivery get() = prefs.getString("workspaceDelivery", null)
     internal var paused: Boolean
         get() = prefs.getBoolean("syncPaused", false)
         set(value) = prefs.edit { putBoolean("syncPaused", value) }
 
     /** Called on the UI thread. Merge edits made during the network round
      * trip before committing the list and its new base together. */
-    internal fun install(reference: String?, before: List<Instrument>?, after: List<Instrument>?) {
+    internal fun install(
+        reference: String?, before: List<Instrument>?, after: List<Instrument>?, delivered: String? = null
+    ) {
         val merged = if (before == null || after == null) null else {
             val current = favorites
             if (current == before) after else {
@@ -137,12 +195,10 @@ class MobileState(context: Context, name: String = "display") {
         }
         prefs.edit {
             putString("workspace", reference)
+            putString("workspaceDelivery", delivered)
             if (merged != null) putString("stars", stars.encode(merged))
         }
     }
-
-    /** Changes the reference alone, from any thread. */
-    internal fun point(reference: String) = prefs.edit { putString("workspace", reference) }
 
     /** On the I/O worker, wait for earlier preference writes. Change the
      * generation even on a retry, since a failed Android commit can change
@@ -155,7 +211,7 @@ class MobileState(context: Context, name: String = "display") {
 
     internal fun addFavorites(items: List<Instrument>): Boolean {
         val result = (favorites + items).distinct()
-        if (result.size > com.sublogik.localcharts.sync.Watchlist.MAX_ENTRIES) return false
+        if (result.size > com.sublogik.localcharts.sync.WorkspaceList.MAX_ENTRIES) return false
         favorites = result
         return true
     }

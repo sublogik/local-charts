@@ -17,7 +17,7 @@ use tokio_tungstenite::tungstenite::{Error, Message, WebSocket};
 
 /// Accepts one certificate and no other, whatever it names.
 #[derive(Debug)]
-struct Pin([u8; 32], rustls::crypto::CryptoProvider);
+pub(super) struct Pin(pub [u8; 32], pub rustls::crypto::CryptoProvider);
 
 impl rustls::client::danger::ServerCertVerifier for Pin {
     fn verify_server_cert(

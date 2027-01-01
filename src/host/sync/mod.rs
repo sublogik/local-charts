@@ -7,6 +7,8 @@
 //! thread, where those owners live.
 
 mod device;
+pub(crate) use device::DeviceIssue;
+mod direct;
 pub mod scripts;
 
 use crate::clock::now_ms;
@@ -483,7 +485,7 @@ impl SyncHost {
     }
 
     fn start_worker(&self) {
-        let Some(factory) = self.factory.clone() else {
+        let Some(factory) = self.active_factory() else {
             return;
         };
         let mut guard = lock(&self.worker);
@@ -529,7 +531,13 @@ impl SyncHost {
     pub fn tick(&self) -> Vec<ApplyReport> {
         if self.is_device_sync() {
             self.take_device_job();
-            let shared = lock(&self.shared);
+            let mut shared = lock(&self.shared);
+            if self.device.as_ref().is_some_and(|device| device.blocked) {
+                // A superseded profile may still have its original enabled
+                // bit and outbox. Neither is consent for this transport.
+                shared.actions.clear();
+                return Vec::new();
+            }
             // A new, unpaired device has no worker or local queue. Do not open
             // the store on every chart frame simply to rediscover that fact.
             if shared.actions.is_empty()
@@ -870,16 +878,26 @@ impl SyncHost {
     }
 
     fn enable(&self) {
-        let Some(factory) = &self.factory else { return };
+        let Some(factory) = self.active_factory() else {
+            return;
+        };
         let Ok(environment) = factory.environment() else {
             return;
         };
-        let enabled = account::enable(
-            &lock(&self.store),
-            &device_name(),
-            &hardware_hash_to_store(),
-            &environment,
-        );
+        let enabled = if self.direct().is_some() {
+            account::enable_direct(
+                &lock(&self.store),
+                &device_name(),
+                &hardware_hash_to_store(),
+            )
+        } else {
+            account::enable(
+                &lock(&self.store),
+                &device_name(),
+                &hardware_hash_to_store(),
+                &environment,
+            )
+        };
         if self
             .guard(
                 |error| tr!("Could not turn iCloud Sync on: {error}", error = error),

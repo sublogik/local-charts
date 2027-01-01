@@ -3,10 +3,16 @@ package com.sublogik.localcharts.ui
 import android.content.Context
 import android.text.format.DateUtils
 import com.sublogik.localcharts.R
+import com.sublogik.localcharts.link.ConnectionStage
+import com.sublogik.localcharts.link.ConnectionStep
+import com.sublogik.localcharts.link.LinkDiagnosis
+import com.sublogik.localcharts.link.LinkView
 import com.sublogik.localcharts.link.Note
 import com.sublogik.localcharts.link.Phase
-import com.sublogik.localcharts.link.LinkView
+import com.sublogik.localcharts.link.RecoveryAction
 import com.sublogik.localcharts.link.Say
+import com.sublogik.localcharts.link.StepKind
+import com.sublogik.localcharts.link.StepState
 import com.sublogik.localcharts.model.Hours
 import java.text.DateFormat
 import java.util.Date
@@ -110,3 +116,87 @@ internal fun Context.name(hours: Hours): String = getString(when (hours) {
     Hours.EXCHANGES -> R.string.session_most_name
     Hours.EXTENDED_DAYS -> R.string.session_days
 })
+
+internal fun Context.stageHeadline(diagnosis: LinkDiagnosis, view: LinkView): String = when (diagnosis.stage) {
+    ConnectionStage.UNPAIRED -> getString(R.string.link_hint)
+    ConnectionStage.STANDBY -> getString(R.string.link_stage_headline_standby)
+    ConnectionStage.CHECKING_REACHABILITY -> getString(R.string.link_stage_headline_checking)
+    ConnectionStage.VERIFYING_IDENTITY -> getString(R.string.link_stage_headline_verifying)
+    ConnectionStage.CONNECTED_LOCAL -> getString(R.string.link_home)
+    ConnectionStage.CONNECTED_REMOTE -> getString(R.string.link_away)
+    ConnectionStage.CONNECTED_GATEWAY_ISSUE ->
+        if (view.tailscale) getString(R.string.link_away) else getString(R.string.link_home)
+    ConnectionStage.IDENTITY_MISMATCH -> getString(R.string.link_stage_headline_mismatch)
+    ConnectionStage.REVOKED -> getString(R.string.link_stage_headline_revoked)
+    ConnectionStage.OFFLINE -> view.trouble?.takeIf { it != Say.CONNECTING }?.let { words(Note(it)) }
+        ?: getString(R.string.link_lost)
+    ConnectionStage.RECOVERY_REQUIRED -> when {
+        view.phase == Phase.LOCKED -> getString(R.string.say_locked)
+        view.phase == Phase.UPDATE -> getString(R.string.say_update)
+        view.trouble != null && view.trouble != Say.CONNECTING -> words(Note(view.trouble))
+        else -> summary(view)
+    }
+}
+
+internal fun Context.stepLabel(kind: StepKind): String = getString(when (kind) {
+    StepKind.REACHABILITY -> R.string.link_stage_reachability
+    StepKind.IDENTITY -> R.string.link_stage_identity
+    StepKind.FEED -> R.string.link_stage_feed
+})
+
+internal fun Context.stepStatus(step: ConnectionStep, diagnosis: LinkDiagnosis): String = getString(when (step.kind) {
+    StepKind.REACHABILITY -> when (step.state) {
+        StepState.ACTIVE -> R.string.link_step_checking
+        StepState.DONE -> R.string.link_step_done
+        StepState.ERROR, StepState.WARN -> R.string.link_step_failed
+        StepState.IDLE -> R.string.link_step_idle
+    }
+    StepKind.IDENTITY -> when (step.state) {
+        StepState.ACTIVE -> R.string.link_step_verifying
+        StepState.DONE -> R.string.link_step_verified
+        StepState.ERROR -> when (diagnosis.stage) {
+            ConnectionStage.IDENTITY_MISMATCH -> R.string.link_step_mismatch
+            ConnectionStage.REVOKED -> R.string.link_step_revoked
+            else -> R.string.link_step_failed
+        }
+        StepState.WARN -> R.string.link_step_failed
+        StepState.IDLE -> R.string.link_step_idle
+    }
+    StepKind.FEED -> when (step.state) {
+        StepState.DONE -> if (diagnosis.stage == ConnectionStage.CONNECTED_REMOTE) {
+            R.string.link_step_connected_remote
+        } else {
+            R.string.link_step_connected_local
+        }
+        StepState.WARN -> if (diagnosis.stage == ConnectionStage.CONNECTED_GATEWAY_ISSUE) {
+            R.string.link_step_gateway_needed
+        } else {
+            R.string.link_step_offline
+        }
+        StepState.ERROR -> if (diagnosis.stage == ConnectionStage.REVOKED) {
+            R.string.link_step_revoked
+        } else {
+            R.string.link_step_offline
+        }
+        StepState.ACTIVE -> R.string.link_step_checking
+        StepState.IDLE -> R.string.link_step_idle
+    }
+})
+
+internal fun Context.recoveryHint(diagnosis: LinkDiagnosis, view: LinkView): String? = when (diagnosis.stage) {
+    ConnectionStage.IDENTITY_MISMATCH -> getString(R.string.link_recovery_mismatch)
+    ConnectionStage.REVOKED -> getString(R.string.link_recovery_revoked)
+    ConnectionStage.CONNECTED_GATEWAY_ISSUE -> getString(R.string.link_recovery_gateway)
+    ConnectionStage.OFFLINE -> when (view.trouble) {
+        Say.APP_CLOSED -> getString(R.string.link_recovery_app_closed)
+        else -> getString(R.string.link_recovery_offline)
+    }
+    ConnectionStage.RECOVERY_REQUIRED -> when (diagnosis.recovery) {
+        RecoveryAction.FIX_REMOTE_ACCOUNT -> getString(R.string.link_recovery_remote_account)
+        RecoveryAction.UNLOCK_DEVICE -> getString(R.string.link_recovery_unlock)
+        RecoveryAction.UPDATE_APPS -> getString(R.string.link_recovery_update)
+        RecoveryAction.REPAIR -> getString(R.string.link_recovery_revoked)
+        else -> getString(R.string.link_recovery_offline)
+    }
+    else -> null
+}

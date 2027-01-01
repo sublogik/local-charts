@@ -93,6 +93,7 @@ struct Ground {
 }
 
 struct Shared {
+    workspace: std::sync::OnceLock<Arc<dyn crate::link::Workspace>>,
     store: SharedStore,
     ground: Ground,
     redraw: Notify,
@@ -209,6 +210,7 @@ impl LinkHost {
         work.read_phones(&store);
         let host = Self {
             shared: Arc::new(Shared {
+                workspace: std::sync::OnceLock::new(),
                 store,
                 ground,
                 redraw,
@@ -220,6 +222,11 @@ impl LinkHost {
         };
         host.publish(&lock(&host.shared.work));
         host
+    }
+
+    /// Called during application construction, before the first server starts.
+    pub(crate) fn attach_workspace(&self, service: Arc<dyn crate::link::Workspace>) {
+        let _ = self.shared.workspace.set(service);
     }
 
     /// What to draw now. Calling it says the page is on screen.
@@ -235,6 +242,20 @@ impl LinkHost {
     pub fn has_phone(&self) -> bool {
         let page = lock(&self.shared.page);
         page.enabled && !page.view.phones.is_empty()
+    }
+
+    /// A removed phone may still have an entry in the workspace roster until
+    /// the next mount. Check the current chart pairing without starting discovery.
+    pub(crate) fn has_shared_phone(&self, approved: &[String]) -> bool {
+        let page = lock(&self.shared.page);
+        page.enabled
+            && !page.elsewhere
+            && !page.unreadable
+            && page
+                .view
+                .phones
+                .iter()
+                .any(|phone| approved.contains(&phone.id))
     }
 
     pub fn act(&self, action: LinkAction) {
@@ -500,6 +521,10 @@ impl LinkHost {
         };
         match LinkServer::start(setup) {
             Ok(server) => {
+                // A failed approval reconciliation keeps this server chart-only.
+                if let Some(workspace) = self.shared.workspace.get() {
+                    let _ = server.install_workspace(workspace.clone());
+                }
                 // Without it the networks are still looked at every few seconds.
                 work.watch = interfaces::watch(server.look_now()).ok();
                 work.server = Some(server);

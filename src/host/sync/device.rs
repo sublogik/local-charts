@@ -1,36 +1,36 @@
-//! Local control plane for encrypted workspace sync. Pairing probes remote
-//! storage on a worker. Only the app thread installs the result into this store.
+//! Approval changes run on a worker. Only the app thread installs a mount.
 
-use super::{
-    Phase, Shared, SharedStore, SyncAction, SyncHost, SyncView, account, device_name,
-    hardware_hash_to_store, lock, now_ms,
-};
+use super::{Phase, Shared, SharedStore, SyncAction, SyncHost, SyncView, account, lock};
+use crate::i18n::tr;
 use crate::store::scripts::ScriptStore;
-use crate::sync::engine::SyncError;
-use crate::sync::transport::{
-    TransportFactory,
-    portable::{self, Destination, Factory, Fault, Location},
-};
+use crate::sync::transport::TransportFactory;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use zeroize::Zeroizing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeviceIssue {
+    Unpaired,
+    Occupied,
+    Unavailable,
+    Permission,
+    Stopped,
+    Incomplete,
+}
 
 #[derive(Default)]
 pub(super) struct Device {
-    factory: Arc<Factory>,
+    pub(super) direct: Option<super::direct::Direct>,
+    /// No transport may run for this profile. This is independent of the
+    /// current UI message, which may refer to a different sync engine.
+    pub(super) blocked: bool,
     job: Mutex<Job>,
 }
 
 #[derive(Default)]
 struct Job {
     pending: bool,
-    completed: Option<Result<Completed, Fault>>,
-    error: Option<Fault>,
-}
-
-enum Completed {
-    Pair(Destination),
-    Forget,
+    completed: Option<Result<super::direct::Mounted, DeviceIssue>>,
+    error: Option<DeviceIssue>,
 }
 
 impl SyncHost {
@@ -40,59 +40,69 @@ impl SyncHost {
         store: SharedStore,
         factory: Option<Arc<dyn TransportFactory>>,
         scripts: Option<ScriptStore>,
-        backups_dir: PathBuf,
+        backups_dir: impl Into<Option<PathBuf>>,
         repaint: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
+        let backups_dir = backups_dir.into();
         if factory.is_some() || !crate::platform::has_device_sync() {
+            let backups_dir =
+                backups_dir.unwrap_or_else(|| std::env::temp_dir().join("DegenViewSyncBackups"));
             return Self::new(store, factory, scripts, backups_dir, repaint);
         }
-        let device = Arc::new(Device::default());
-        let available = {
-            let db = lock(&store);
-            let saved = db.setting::<Destination>(portable::SETTING);
-            let safe = db.sync_state().is_ok_and(|state| {
-                state.is_none_or(|s| {
-                    (!s.enabled && s.account_hash.is_none())
-                        || (s.environment.as_deref() == Some(portable::ENVIRONMENT)
-                            && saved.as_ref().is_some_and(|dest| {
-                                s.account_hash
-                                    .as_ref()
-                                    .is_none_or(|user| user == &dest.vault)
-                            }))
-                })
-            });
-            if safe {
-                device.factory.install(saved);
+        // A missing profile is not a request to persist the workspace in a
+        // shared temporary directory, or relative to the current process.
+        let path = backups_dir
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(|p| p.join("LocalCharts-Workspace.sqlite"));
+        let existing = super::direct::Direct::existing(&lock(&store));
+        // The generic constructor normally resumes whatever is enabled. On
+        // desktop an old preference must never restore the superseded transport.
+        let mut host = Self::new(store, None, None, backups_dir.unwrap_or_default(), repaint);
+        let mut device = Device::default();
+        if let Some(path) = path {
+            device.direct = Some(super::direct::Direct::new(path));
+        }
+        let reason = match (&existing, device.direct.as_ref()) {
+            (_, None) => Some(tr!("Local Charts has no data folder.")),
+            (Err(DeviceIssue::Occupied), _) => {
+                Some(tr!("This database is linked to another sync service."))
             }
-            safe
+            (Err(_), _) => Some(tr!(
+                "Cannot open sync storage. Check that it is available on this device."
+            )),
+            _ => None,
         };
-        let mut host = Self::new(
-            store,
-            available.then(|| device.factory.clone() as Arc<dyn TransportFactory>),
-            None,
-            backups_dir,
-            repaint,
-        );
-        host.device = Some(device);
+        device.blocked = reason.is_some();
+        host.device = Some(Arc::new(device));
+        *lock(&host.shared) = Shared {
+            view: Some(SyncView::initial(reason.map(str::to_string))),
+            ..Shared::default()
+        };
+        if existing == Ok(true) && reason.is_none() {
+            host.change_phone(None);
+        }
         host
     }
 
+    pub(crate) fn share_phone(&self, id: String, on: bool) {
+        self.change_phone(Some((id, on)));
+    }
+
     #[cfg(test)]
-    pub(super) fn test_device(&mut self, dest: Destination) {
-        let device = Arc::new(Device::default());
-        device.factory.install(Some(dest));
-        self.device = Some(device);
+    pub(super) fn test_device(&mut self) {
+        self.device = Some(Arc::default());
+        self.factory.get_or_insert_with(|| {
+            crate::sync::transport::portable::memory::Workspace::new().factory()
+        });
     }
 
     pub(crate) fn is_device_sync(&self) -> bool {
         self.device.is_some()
     }
 
-    pub(crate) fn destination(&self) -> Option<Destination> {
-        self.device.as_ref()?.factory.configured()
-    }
-
-    pub(crate) fn device_job(&self) -> (bool, Option<Fault>) {
+    pub(crate) fn device_job(&self) -> (bool, Option<DeviceIssue>) {
         let Some(device) = &self.device else {
             return (false, None);
         };
@@ -102,9 +112,9 @@ impl SyncHost {
 
     // Settings already holds the store while dispatching a button. Neither
     // reading it again nor joining the sync worker is safe in that callback.
-    fn device_task(&self, task: impl FnOnce(&Self) -> Result<Completed, Fault> + Send + 'static) {
+    fn change_phone(&self, change: Option<(String, bool)>) {
         let Some(device) = &self.device else { return };
-        if self.factory.is_none() {
+        if device.blocked || device.direct.is_none() {
             return;
         }
         {
@@ -124,47 +134,19 @@ impl SyncHost {
             .spawn(move || {
                 // The pending job also prevents a resume before this check
                 // and the new pairing state have been processed by tick.
-                let done = if host.store_enabled() {
-                    Err(Fault::Permission)
-                } else {
-                    task(&host)
-                };
+                let done = result
+                    .direct
+                    .as_ref()
+                    .ok_or(DeviceIssue::Unavailable)
+                    .and_then(|direct| direct.mount(host.store.clone(), change));
                 lock(&result.job).completed = Some(done);
                 (host.repaint)();
             })
             .is_err()
         {
-            lock(&device.job).completed = Some(Err(Fault::Unavailable));
+            lock(&device.job).completed = Some(Err(DeviceIssue::Unavailable));
         }
         (self.repaint)();
-    }
-
-    pub(crate) fn pair(
-        &self,
-        location: Location,
-        address: String,
-        code: Zeroizing<String>,
-        token: Zeroizing<String>,
-        create: bool,
-    ) {
-        if self.destination().is_some() {
-            return;
-        }
-        self.device_task(move |_| {
-            Destination::pair(location, &address, &code, &token, create).map(Completed::Pair)
-        });
-    }
-
-    /// Only offered after pausing. Do not remove either device's documents,
-    /// or any files at the shared destination.
-    pub(crate) fn unpair(&self) {
-        let Some(dest) = self.destination() else {
-            return;
-        };
-        self.device_task(move |host| {
-            host.shutdown();
-            dest.forget().map(|_| Completed::Forget)
-        });
     }
 
     /// Sends what is still being gathered before the app goes, and gives up after `limit`: it stays
@@ -198,21 +180,22 @@ impl SyncHost {
         let Some(device) = &self.device else { return };
         let result = lock(&device.job).completed.take();
         let Some(result) = result else { return };
-        let done = result.and_then(|job| match job {
-            Completed::Pair(dest) => self.activate_device(&device.factory, dest),
-            Completed::Forget => {
-                let store = lock(&self.store);
-                let vault = device.factory.configured().map(|dest| dest.vault);
-                account::leave_workspace(&store, vault.as_deref().unwrap_or_default())
-                    .map_err(|_| Fault::Unavailable)?;
-                device.factory.install(None);
-                drop(store);
-                *lock(&self.shared) = Shared {
-                    view: Some(SyncView::initial(None)),
-                    ..Shared::default()
-                };
-                Ok(())
+        let done = result.and_then(|mounted| {
+            device
+                .direct
+                .as_ref()
+                .ok_or(DeviceIssue::Unavailable)?
+                .install(mounted);
+            self.refresh_view();
+            if self.store_enabled() {
+                let identity = (self.hardware)();
+                let valid = account::check_device_identity(&lock(&self.store), identity.as_deref());
+                match valid {
+                    Ok(_) => self.start_worker(),
+                    Err(error) => self.refuse_to_start(&error),
+                }
             }
+            Ok(())
         });
         *lock(&device.job) = Job {
             error: done.err(),
@@ -221,35 +204,11 @@ impl SyncHost {
         (self.repaint)();
     }
 
-    fn activate_device(&self, factory: &Factory, dest: Destination) -> Result<(), Fault> {
-        // The pairing form approved this exact workspace. A separate merge
-        // preview is still required before anything is uploaded or applied.
-        if self.store_enabled() || factory.configured().is_some() {
-            return Err(Fault::Permission);
-        }
-        {
-            let store = lock(&self.store);
-            let device_name = device_name();
-            let hw = hardware_hash_to_store();
-            store
-                .in_transaction(|| -> Result<(), SyncError> {
-                    store.set_setting(portable::SETTING, &dest)?;
-                    account::enable(&store, &device_name, &hw, portable::ENVIRONMENT)?;
-                    account::bind(&store, &dest.vault, now_ms())
-                })
-                .map_err(|_| Fault::Unavailable)?;
-        }
-        factory.install(Some(dest));
-        self.refresh_view();
-        self.start_worker();
-        Ok(())
-    }
-
     pub(super) fn permitted(&self, action: &SyncAction) -> bool {
         if self.device.is_none() {
             return true;
         }
-        if self.destination().is_none() || self.device_job().0 {
+        if self.active_factory().is_none() || self.device_job().0 {
             return false;
         }
         match action {
@@ -257,7 +216,7 @@ impl SyncHost {
             | SyncAction::ResolveAccount(_)
             | SyncAction::ResolveRemoteDeletion { .. }
             | SyncAction::ChooseJoin(crate::sync::engine::initial::JoinMode::UseCloud) => false,
-            SyncAction::SetCategory(category, _) => portable::CATEGORIES.contains(category),
+            SyncAction::SetCategory(category, _) => crate::sync::hub::CATEGORIES.contains(category),
             _ => true,
         }
     }

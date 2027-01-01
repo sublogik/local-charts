@@ -661,6 +661,39 @@ fn the_phone_step_pairs_a_phone() {
     assert_eq!(scene.answer("Done"), [SetupAction::Next]);
 }
 
+/// Workspace approval uses the existing phone pairing on either entry point.
+#[test]
+fn the_sync_step_can_pair_a_phone_and_dismiss_the_pairing_sheet() {
+    if !crate::platform::has_phone_link() {
+        return;
+    }
+    let mut scene = Scene::new(Plan::new(Occasion::New, vec![StepKey::Sync]));
+    scene.fixture.sync = SyncHost::for_app(
+        Arc::new(std::sync::Mutex::new(
+            crate::store::Store::open_in_memory().unwrap(),
+        )),
+        None,
+        None,
+        std::env::temp_dir()
+            .join("local-charts-sync-form")
+            .join("Backups"),
+        Arc::new(|| {}),
+    );
+    scene.fixture.sync_view = scene.fixture.sync.view();
+    scene.fixture.link = crate::ui::settings::link::tests::on();
+    scene.settle();
+    assert_eq!(
+        scene.answer("Add phone"),
+        [SetupAction::Link(LinkAction::AddPhone)]
+    );
+    scene.fixture.link =
+        crate::ui::settings::link::tests::pairing(crate::model::link::CodeState::Expired);
+    scene.settle();
+    scene.frame(press(Key::Escape));
+    assert_eq!(scene.take(), [SetupAction::Link(LinkAction::EndCode)]);
+    assert!(scene.fixture.sync.sharing_with().is_empty());
+}
+
 /// Esc and Return belong to the pairing sheet while it lies over the assistant.
 #[test]
 fn the_pairing_sheet_over_the_assistant_takes_the_keys() {

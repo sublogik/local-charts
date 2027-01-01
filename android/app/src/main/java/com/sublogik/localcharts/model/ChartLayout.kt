@@ -8,7 +8,13 @@ internal data class LayoutSlot(
     val session: String = REGULAR,
     /** Candles of a day and longer hold the extended hours too. As on the desktop this is a choice
      * of its own, and [session] is about the shorter ones. */
-    val extendedDays: Boolean = false
+    val extendedDays: Boolean = false,
+    /** The desktop's stable id, kept as text even when beyond a signed Long. */
+    val chartId: String? = null,
+    /** Supported desktop study settings projected for phone viewing without clobbering global defaults. */
+    val ema: Int? = null,
+    val volume: Boolean? = null,
+    val scaleInverted: Boolean = false
 ) {
     val interval get() = Interval.parse(period)
     val hours: Hours? get() = when {

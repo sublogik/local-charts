@@ -56,6 +56,14 @@ internal class WatchScan {
         private set
     var checked = 0
         private set
+    var liveCount = 0
+        private set
+    var delayedCount = 0
+        private set
+    var maxDelayMinutes = 0
+        private set
+    var priorSessionCount = 0
+        private set
     private var unavailable = 0
     private var missingChange = 0
     val skipped get() = unavailable + if (filter.needsChange()) missingChange else 0
@@ -112,6 +120,10 @@ internal class WatchScan {
         stop()
         total = 0
         checked = 0
+        liveCount = 0
+        delayedCount = 0
+        maxDelayMinutes = 0
+        priorSessionCount = 0
         unavailable = 0
         missingChange = 0
         observed.clear()
@@ -170,6 +182,12 @@ internal class WatchScan {
         if (history == null || day == null) {
             unavailable++
         } else {
+            if (state.status == QuoteState.Status.STREAMING) liveCount++ else {
+                delayedCount++
+                val delay = state.note?.takeIf { it.say == Say.DELAYED }?.minutes ?: 0
+                if (delay > maxDelayMinutes) maxDelayMinutes = delay
+            }
+            if (day.earlier) priorSessionCount++
             if (change == null) missingChange++
             val kept = state.copy(history = snapshot(history, day))
             val observation = Match(kept, day.last, change)

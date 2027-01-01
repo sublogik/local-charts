@@ -68,7 +68,7 @@ internal fun Context.setupChoices(
         append(choice(feedLabel(Instrument.BINANCE), R.string.first_binance,
             R.drawable.lc_feed_binance, palette.binance) { publicFeed(Instrument.BINANCE) })
         divider()
-        append(choice(feedLabel(Instrument.IBKR), R.string.link_hint,
+        append(choice(feedLabel(Instrument.IBKR), R.string.first_ibkr_desktop,
             R.drawable.lc_feed_ibkr, palette.ibkr, computer))
     }
     return box(true).apply {

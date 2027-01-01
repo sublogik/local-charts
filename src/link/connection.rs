@@ -4,13 +4,13 @@
 //! sent is found by comparing the revision it was last sent with the series, so a slow one costs no
 //! memory and gets the newest state when it is ready.
 
-use super::Hub;
 use super::desk::series::{Feed, Key};
 use super::desk::{Answer, Interest};
 use super::roster::{Close, Seat};
 use super::wire::pc::{Code, FeedState, Limits, ToPhone};
 use super::wire::phone::{FromPhone, Have, Subscribe, Unread, read};
 use super::wire::{MAX_MESSAGE, MAX_SUBS, VERSION};
+use super::{Hub, workspace};
 use crate::http_server::TokenBucket;
 use futures_util::{SinkExt as _, StreamExt as _};
 use local_charts_market_core::lock::lock;
@@ -40,6 +40,7 @@ const NEW_CHARTS_PER_MINUTE: f64 = 12.0;
 struct Allowance {
     charts: TokenBucket,
     pages: TokenBucket,
+    workspace: TokenBucket,
 }
 
 impl Default for Allowance {
@@ -47,6 +48,7 @@ impl Default for Allowance {
         Self {
             charts: TokenBucket::new(NEW_CHARTS, NEW_CHARTS_PER_MINUTE / 60.0),
             pages: TokenBucket::new(PAGES, f64::from(PAGES) / 60.0),
+            workspace: TokenBucket::new(12, 2.0),
         }
     }
 }
@@ -56,6 +58,13 @@ impl Default for Allowance {
 pub(super) struct Allowances(Mutex<HashMap<String, Arc<Mutex<Allowance>>>>);
 
 impl Allowances {
+    #[cfg(test)]
+    pub(super) fn exhaust_workspace(&self, phone: &str, now: Instant) {
+        let allowance = self.of(phone);
+        let mut held = lock(&allowance);
+        while held.workspace.take(now).is_ok() {}
+    }
+
     fn of(&self, phone: &str) -> Arc<Mutex<Allowance>> {
         let mut held = lock(&self.0);
         let now = Instant::now();
@@ -63,7 +72,9 @@ impl Allowances {
         held.retain(|_, allowance| {
             let whole = {
                 let allowance = lock(allowance);
-                allowance.charts.is_full(now) && allowance.pages.is_full(now)
+                allowance.charts.is_full(now)
+                    && allowance.pages.is_full(now)
+                    && allowance.workspace.is_full(now)
             };
             Arc::strong_count(allowance) > 1 || !whole
         });
@@ -134,6 +145,7 @@ struct Connection<S> {
     hub: Arc<Hub>,
     socket: WebSocketStream<S>,
     seat: Seat,
+    workspace: Option<workspace::Channel>,
     /// Fires when this computer leaves the network the connection came in on.
     left: CancellationToken,
     subs: HashMap<u32, Sub>,
@@ -174,6 +186,7 @@ where
         hub,
         socket,
         seat,
+        workspace: None,
         left,
         subs: HashMap::new(),
         highest: 0,
@@ -186,7 +199,7 @@ where
         confirmed: 0,
         heard_at: now,
     };
-    let end = match connection.welcome().await {
+    let end = match connection.welcome(phone).await {
         Ok(()) => connection.talk(&mut answered).await,
         Err(end) => end,
     };
@@ -287,6 +300,15 @@ where
             Some(Ok(Message::Pong(number))) if self.confirms(&number) => return Ok(None),
             Some(Ok(message)) => message,
         };
+        if let Message::Binary(data) = &message
+            && let Some(channel) = &mut self.workspace
+        {
+            if channel.starting() && lock(&self.allowance).workspace.take(now).is_err() {
+                return Err(End::Say(Close::Foreign));
+            }
+            channel.receive(data, now.into()).map_err(End::Say)?;
+            return Ok(None);
+        }
         if self.messages.take(now).is_err() {
             return Err(End::Say(Close::Foreign));
         }
@@ -300,7 +322,7 @@ where
         }
     }
 
-    async fn welcome(&mut self) -> Result<(), End> {
+    async fn welcome(&mut self, phone: String) -> Result<(), End> {
         let until = tokio::time::Instant::now() + self.hub.times.hello;
         let versions = loop {
             let frame = tokio::select! {
@@ -318,12 +340,21 @@ where
                 Some(_) => return Err(End::Say(Close::Foreign)),
             }
         };
-        if !versions.contains(&VERSION) {
+        // Preference is explicit. Old clients advertising [1,2] still get
+        // charts only. [2,1] can use the same socket with an older PC.
+        let version = if versions.first() == Some(&workspace::VERSION)
+            && let Some(service) = self.hub.workspace.get()
+        {
+            self.workspace = Some(workspace::Channel::new(service.clone(), phone));
+            workspace::VERSION
+        } else if versions.contains(&VERSION) {
+            VERSION
+        } else {
             return Err(End::Say(Close::Version));
-        }
+        };
         let (port, routes) = self.hub.routes.borrow().clone();
         self.send(&ToPhone::Welcome {
-            v: VERSION,
+            v: version,
             now: self.hub.desk.now_ms(),
             limits: Limits::default(),
             port,
@@ -386,6 +417,10 @@ where
                     Err(end) => Err(end),
                 },
                 Some(answer) = answered.recv() => self.pass_on(answer).await,
+                reply = workspace::next(&mut self.workspace) => match reply {
+                    Ok(bytes) => self.write(Message::Binary(bytes)).await,
+                    Err(why) => Err(End::Say(why)),
+                },
                 () = changed.notified() => Ok(()),
                 _ = status.changed() => { status_at = Instant::now(); Ok(()) }
                 changed = routes.changed() => {

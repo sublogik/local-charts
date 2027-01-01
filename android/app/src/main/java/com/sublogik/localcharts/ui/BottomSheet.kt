@@ -21,7 +21,7 @@ import com.sublogik.localcharts.R
 internal class BottomSheet(
     private val host: Activity, title: String, private val fraction: Float = .62f,
     scrollHeader: Boolean = false, private val fitContent: Boolean = false,
-    toolbar: View? = null
+    toolbar: View? = null, secure: Boolean = false
 ) : DefaultLifecycleObserver {
     private val dialog = Dialog(host, host.panelTheme)
     val header = host.box(true)
@@ -134,6 +134,7 @@ internal class BottomSheet(
             backdrop.addView(holder, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
             dialog.setContentView(backdrop)
             dialog.window?.apply {
+                if (secure) addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
                 matchBars(colors)
                 if (Build.VERSION.SDK_INT >= 30) WindowCompat.setDecorFitsSystemWindows(this, false)

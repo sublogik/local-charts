@@ -16,6 +16,7 @@ import androidx.core.view.isVisible
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import com.sublogik.localcharts.R
+import com.sublogik.localcharts.data.LayoutChartRef
 import com.sublogik.localcharts.data.LayoutLibrary
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.data.QuoteState
@@ -26,13 +27,18 @@ import com.sublogik.localcharts.model.Instrument
 import com.sublogik.localcharts.model.Interval
 import com.sublogik.localcharts.model.LayoutSlot
 import com.sublogik.localcharts.model.Series
+import com.sublogik.localcharts.sync.LayoutChange
+import com.sublogik.localcharts.sync.LayoutVersion
+import com.sublogik.localcharts.sync.WorkspaceLayout
 
 internal class LayoutScreen(
     private val host: Activity, private val store: MobileState, private val library: LayoutLibrary,
     private val pc: PcCharts, private val addPc: () -> Unit,
     private val connect: () -> Unit, private val chooseWatchlist: () -> Unit,
-    private val openChart: (Series) -> Unit, private val refresh: () -> Unit
+    private val openChart: (Series, LayoutChartRef?) -> Unit, private val refresh: () -> Unit
 ) {
+    var layoutVersions: () -> Map<String, LayoutVersion> = { emptyMap() }
+    var editLayout: ((LayoutChange, () -> Unit) -> Unit)? = null
     val root = host.box(true)
     private val header = host.box(true)
     private val body = host.box(true)
@@ -59,17 +65,28 @@ internal class LayoutScreen(
     }
 
     fun syncChanged(shared: List<ChartLayout>, enabled: Boolean) {
-        if (!enabled && library.current?.id?.startsWith("layout.") == true) {
+        if (!enabled && library.synced) {
             library.open(null)
             desktop = emptyList()
             paired = false
             rebuild()
             return
         }
+        val current = library.current
         if (shared == desktop && paired == enabled) return
         desktop = shared
         paired = enabled
-        if (library.current == null) rebuild()
+        if (current == null) {
+            rebuild()
+        } else if (library.synced) {
+            val updated = shared.find { it.id == current.id }
+            if (updated == null) {
+                library.open(null)
+            } else if (updated != current) {
+                library.syncUpdate(updated)
+            }
+            rebuild()
+        }
     }
 
     fun sources() = if (library.current == null) catalog.sources() else tiles.values.mapNotNull { it.slot.series }
@@ -147,9 +164,10 @@ internal class LayoutScreen(
         rebuild()
     }
 
-    /** Open one chart without changing, saving, or deleting the desktop layout. */
+    /** Open one chart (or the layout grid) with its synced layout/chart scope when synced. */
     private fun cardMenu(layout: ChartLayout) = with(host) {
         val sheet = BottomSheet(host, layout.title)
+        val syncedLayoutId = layout.id.takeIf { it.startsWith("layout.") }?.removePrefix("layout.")
         sheet.body.append(row(getString(R.string.layout_open), image = R.drawable.lc_grid) {
             sheet.close()
             openLayout(layout)
@@ -160,7 +178,7 @@ internal class LayoutScreen(
             sheet.body.append(row(slot.instrument.ticker, getString(R.string.format_details,
                 feedLabel(slot.instrument.feed), slot.period), R.drawable.lc_forward) {
                 sheet.close()
-                openChart(series)
+                openChart(series, syncedLayoutId?.let { LayoutChartRef(it, slot.chartId) })
             })
         }
         sheet.show()
@@ -237,7 +255,12 @@ internal class LayoutScreen(
             body.line()
         }
         if (!library.selecting && !library.onPhone) {
-            body.append(description(getString(if (library.dirty) R.string.layout_preview else R.string.layout_details)))
+            val help = when {
+                library.synced -> R.string.layout_synced_details
+                library.dirty -> R.string.layout_preview
+                else -> R.string.layout_details
+            }
+            body.append(description(getString(help)))
         }
         selection()
     }
@@ -274,10 +297,12 @@ internal class LayoutScreen(
                     isEnabled = selected.isNotEmpty()
                     actionLabel(R.string.layout_edit, R.drawable.lc_sliders, if (isEnabled) palette.text else palette.muted)
                 }, if (narrowActions) 0f else 1f)
-                append(button(getString(R.string.remove)) { remove(layout) }.apply {
-                    isEnabled = selected.isNotEmpty()
-                    actionLabel(R.string.remove, R.drawable.lc_remove, if (isEnabled) palette.negative else palette.muted)
-                }, if (narrowActions) 0f else 1f)
+                if (!library.synced) {
+                    append(button(getString(R.string.remove)) { remove(layout) }.apply {
+                        isEnabled = selected.isNotEmpty()
+                        actionLabel(R.string.remove, R.drawable.lc_remove, if (isEnabled) palette.negative else palette.muted)
+                    }, if (narrowActions) 0f else 1f)
+                }
             })
         }
         if (layout.slots.size > ChartLayout.PAGE) {
@@ -306,25 +331,74 @@ internal class LayoutScreen(
             val slot = LayoutSlot.from(Series(item, (latest?.interval ?: Interval.DAY).nearest(item),
                 latest?.hours ?: Hours.REGULAR))
             if (layout == null) {
-                library.open(ChartLayout("quick", item.ticker, listOf(slot)))
-                nameLayout(false)
-            } else if (layout.slots.size < ChartLayout.MAX_CHARTS) {
+                if (onDesktop && paired && editLayout != null) {
+                    createSyncedLayout(slot)
+                } else {
+                    library.open(ChartLayout("quick", item.ticker, listOf(slot)))
+                    nameLayout(false)
+                    rebuild()
+                }
+            } else if (!library.synced && layout.slots.size < ChartLayout.MAX_CHARTS) {
                 library.change(layout.copy(slots = layout.slots + slot))
                 library.showPage(layout.slots.size / ChartLayout.PAGE)
+                rebuild()
             }
-            rebuild()
         }
+    }
+
+    private fun createSyncedLayout(slot: LayoutSlot) = with(host) {
+        val editor = editLayout ?: return@with
+        val panel = Panel(host, getString(R.string.layout_add))
+        val input = field(getString(R.string.layout_name)).apply {
+            filters = arrayOf(InputFilter.LengthFilter(96))
+            setText(slot.instrument.ticker)
+            setSelectAllOnFocus(true)
+            contentDescription = getString(R.string.layout_name)
+            imeOptions = EditorInfo.IME_ACTION_DONE
+        }
+        panel.body.pad(16, 16)
+        panel.body.append(input)
+        fun save() {
+            val name = input.text.toString().trim()
+            if (name.isBlank()) return
+            val id = WorkspaceLayout.newId()
+            panel.close()
+            editor(LayoutChange.Create(id, name, listOf(slot))) { rebuild() }
+        }
+        val save = button(getString(R.string.save), true) { save() }
+        input.changes { save.isEnabled = it.isNotBlank(); save.alpha = if (save.isEnabled) 1f else .4f }
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) { save(); true } else false
+        }
+        panel.footer.pad(16, 8)
+        panel.footer.append(save)
+        panel.show(input)
     }
 
     private fun openSlot(index: Int, slot: LayoutSlot) {
         val current = library.current ?: return
         val series = slot.series
+        val ref = current.id.takeIf { it.startsWith("layout.") }
+            ?.let { LayoutChartRef(it.removePrefix("layout."), slot.chartId) }
         when {
-            series != null -> openChart(series)
+            series != null -> openChart(series, ref)
             !slot.instrument.charted -> replaceSymbol(current, index)
             slot.interval?.offered(slot.instrument) != true -> interval(current, setOf(index))
             else -> session(current, setOf(index))
         }
+    }
+
+    private fun commitSyncedSlots(layout: ChartLayout, indices: Set<Int>, transform: (LayoutSlot) -> LayoutSlot) {
+        val version = layoutVersions()[layout.id] ?: return
+        val editor = editLayout ?: return
+        val updates = linkedMapOf<String, LayoutSlot>()
+        for (i in indices) {
+            val old = layout.slots.getOrNull(i) ?: continue
+            val chartId = old.chartId ?: continue
+            updates[chartId] = transform(old)
+        }
+        if (updates.isEmpty()) return
+        editor(LayoutChange.UpdateSlots(layout.id, version, updates)) { rebuild() }
     }
 
     private fun replaceSymbol(layout: ChartLayout, index: Int) = with(host) {
@@ -332,11 +406,18 @@ internal class LayoutScreen(
         showSearch(store, pc, initial = item.ticker,
             startFeed = item.feed.takeIf { it in feeds || it == Instrument.IBKR } ?: store.preferred,
             title = if (item.charted) R.string.layout_change else R.string.open_another, addPc = addPc) { next ->
-            library.change(layout.replacing(setOf(index)) { old ->
-                val period = old.interval?.nearest(next)?.label ?: old.period
-                old.copy(instrument = next, period = period)
-            })
-            rebuild()
+            if (library.synced && editLayout != null) {
+                commitSyncedSlots(layout, setOf(index)) { old ->
+                    val period = old.interval?.nearest(next)?.label ?: old.period
+                    old.copy(instrument = next, period = period)
+                }
+            } else {
+                library.change(layout.replacing(setOf(index)) { old ->
+                    val period = old.interval?.nearest(next)?.label ?: old.period
+                    old.copy(instrument = next, period = period)
+                })
+                rebuild()
+            }
         }
     }
 
@@ -348,11 +429,13 @@ internal class LayoutScreen(
 
     private fun menu(layout: ChartLayout) = with(host) {
         choices(layout.title, buildList {
-            if (layout.slots.size < ChartLayout.MAX_CHARTS) {
+            if (!library.synced && layout.slots.size < ChartLayout.MAX_CHARTS) {
                 add(getString(R.string.layout_add_chart) to { add(layout) })
             }
-            add(getString(if (library.onPhone) R.string.layout_copy else R.string.layout_save) to { nameLayout(false) })
-            if (library.onPhone) {
+            add(getString(if (library.onPhone || library.synced) R.string.layout_copy else R.string.layout_save) to {
+                nameLayout(false)
+            })
+            if (library.onPhone || (library.synced && editLayout != null)) {
                 add(getString(R.string.layout_rename) to { nameLayout(true) })
                 add(getString(R.string.layout_delete) to { remove(layout, all = true) })
             }
@@ -380,6 +463,13 @@ internal class LayoutScreen(
         fun save() {
             val name = input.text.toString().trim()
             if (name.isBlank()) return
+            if (rename && library.synced) {
+                val version = layoutVersions()[layout.id] ?: return
+                val editor = editLayout ?: return
+                panel.close()
+                editor(LayoutChange.Rename(layout.id, version, name)) { next() }
+                return
+            }
             if (rename) library.change(layout.copy(title = name)) else if (!library.saveCopy(name)) return
             panel.close()
             Toast.makeText(host, R.string.layout_saved, Toast.LENGTH_SHORT).show()
@@ -396,6 +486,18 @@ internal class LayoutScreen(
     }
 
     private fun remove(layout: ChartLayout, all: Boolean = false) {
+        if (library.synced && all) {
+            val version = layoutVersions()[layout.id] ?: return
+            val editor = editLayout ?: return
+            AlertDialog.Builder(host)
+                .setTitle(R.string.layout_delete)
+                .setMessage(R.string.layout_delete_synced_warning)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.remove) { _, _ ->
+                    editor(LayoutChange.Delete(layout.id, version)) { rebuild() }
+                }.show()
+            return
+        }
         val selected = if (all) layout.slots.indices.toSet() else library.selected.toSet()
         val delete = selected.size == layout.slots.size && library.onPhone
         AlertDialog.Builder(host)
@@ -428,9 +530,13 @@ internal class LayoutScreen(
         AlertDialog.Builder(host)
             .setTitle(getString(R.string.list_title_count, getString(R.string.interval), selected.size))
             .setSingleChoiceItems(offered.map { it.label }.toTypedArray(), offered.indexOf(current)) { d, i ->
-                library.change(layout.replacing(selected) { it.copy(period = offered[i].label) })
                 d.dismiss()
-                rebuild()
+                if (library.synced && editLayout != null) {
+                    commitSyncedSlots(layout, selected) { it.copy(period = offered[i].label) }
+                } else {
+                    library.change(layout.replacing(selected) { it.copy(period = offered[i].label) })
+                    rebuild()
+                }
             }
             .setNegativeButton(R.string.cancel, null).show()
     }
@@ -445,9 +551,13 @@ internal class LayoutScreen(
         AlertDialog.Builder(host)
             .setTitle(getString(R.string.layout_session_count, supported.size))
             .setSingleChoiceItems(rows, values.indexOf(current)) { d, i ->
-                library.change(layout.replacing(supported) { it.choosing(values[i]) })
                 d.dismiss()
-                rebuild()
+                if (library.synced && editLayout != null) {
+                    commitSyncedSlots(layout, supported) { it.choosing(values[i]) }
+                } else {
+                    library.change(layout.replacing(supported) { it.choosing(values[i]) })
+                    rebuild()
+                }
             }
             .setNegativeButton(R.string.cancel, null).show()
     }

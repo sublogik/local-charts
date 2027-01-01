@@ -17,6 +17,8 @@ import com.sublogik.localcharts.model.Hours
 import com.sublogik.localcharts.model.Interval
 import com.sublogik.localcharts.model.Series
 import com.sublogik.localcharts.model.TradingDay
+import com.sublogik.localcharts.sync.IntervalChange
+import com.sublogik.localcharts.sync.SyncedIntervals
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -105,16 +107,21 @@ private class SessionRuler(context: Context, private val times: SessionTimes, cl
 }
 
 internal fun Activity.intervalSheet(
-    store: MobileState, series: Series, shown: Hours, snapshot: History?, choose: (Series) -> Unit
+    store: MobileState, series: Series, shown: Hours, snapshot: History?,
+    synced: () -> SyncedIntervals? = { null },
+    editSynced: ((IntervalChange, () -> Unit) -> Unit)? = null,
+    onRefresh: ((() -> Unit)?) -> Unit = {},
+    choose: (Series) -> Unit
 ) {
     val withHours = series.supportsSession
     val sheet = BottomSheet(this, getString(if (withHours) R.string.interval_session else R.string.interval),
         fraction = .9f, fitContent = true)
+    sheet.onClose { onRefresh(null) }
     val body = sheet.body
     val scale = resources.configuration.fontScale.coerceAtLeast(1f)
     val width = minOf(520, resources.configuration.screenWidthDp)
     body.setPaddingRelative(d(18), 0, d(18), d(16))
-    body.append(intervalChoices(store, series, width - 36) { interval ->
+    body.append(intervalChoices(store, series, width - 36, synced, editSynced, onRefresh) { interval ->
         sheet.close()
         if (interval != series.interval) choose(series.copy(interval = interval))
     })

@@ -16,13 +16,17 @@ internal interface LinkSocket {
     fun listen(listener: Listener)
     /** Sends [texts] together. Ends the connection when the other side has stopped taking anything. */
     fun send(texts: List<String>)
+    /** Available only with a version 2 welcome. Consume on a worker. */
+    fun workspace(request: ByteArray): java.io.InputStream = throw IOException("Workspace unavailable")
     /** With [code] says goodbye first. [Listener.closed] is not called after it. */
     fun close(code: Int? = null)
 }
 
 /** WebSocket over [line], after the upgrade. Two threads wait for the network, so nothing else has to. */
 internal class WebSocketLink(private val line: Line, private val loop: Loop) : LinkSocket {
-    private val out = LinkedBlockingQueue<ByteArray>(QUEUE)
+    private class Write(val data: ByteArray, val workspace: Boolean = false)
+    private val out = LinkedBlockingQueue<Write>(QUEUE)
+    private val channel = WorkspaceStream()
     /** What the loop has not worked through yet. At its end the reader stops until there is room. */
     private val room = Semaphore(ROOM)
     @Volatile private var writingSince = 0L
@@ -65,7 +69,7 @@ internal class WebSocketLink(private val line: Line, private val loop: Loop) : L
                     Frames.PING -> {
                         room.acquire(ROOM / MESSAGES)
                         loop.post {
-                            if (!done) out.offer(Frames.write(Frames.PONG, frame.payload))
+                            if (!done) out.offer(Write(Frames.write(Frames.PONG, frame.payload)))
                             room.release(ROOM / MESSAGES)
                         }
                     }
@@ -73,7 +77,7 @@ internal class WebSocketLink(private val line: Line, private val loop: Loop) : L
                         code = Frames.code(frame)
                         break
                     }
-                    Frames.BINARY -> break
+                    Frames.BINARY -> channel.receive(frame.payload)
                 }
             }
         } catch (_: IOException) {
@@ -86,9 +90,15 @@ internal class WebSocketLink(private val line: Line, private val loop: Loop) : L
         try {
             while (true) {
                 val next = out.take()
-                if (next.isEmpty()) break
+                if (next.data.isEmpty()) break
                 writingSince = loop.elapsed
-                line.write(next)
+                if (next.workspace) {
+                    WorkspaceStream.pieces(next.data) {
+                        if (done) throw IOException("Link closed")
+                        line.write(Frames.write(Frames.BINARY, it))
+                        writingSince = loop.elapsed
+                    }
+                } else line.write(next.data)
                 writingSince = 0
             }
         } catch (_: IOException) {
@@ -110,8 +120,9 @@ internal class WebSocketLink(private val line: Line, private val loop: Loop) : L
     /** Off the loop: closing can wait for the network. */
     private fun end() {
         thread("pc-close") { line.close() }
+        channel.disconnect()
         out.clear()
-        out.offer(ByteArray(0))
+        out.offer(Write(ByteArray(0)))
         room.release(ROOM)
     }
 
@@ -124,7 +135,15 @@ internal class WebSocketLink(private val line: Line, private val loop: Loop) : L
             frame.copyInto(all, at)
             at += frame.size
         }
-        if (!out.offer(all)) loop.post { finish(null) }
+        if (!out.offer(Write(all))) loop.post { finish(null) }
+    }
+
+    override fun workspace(request: ByteArray): java.io.InputStream {
+        if (done) throw IOException("Link closed")
+        val reply = channel.begin(request)
+        if (out.offer(Write(request, workspace = true))) return reply
+        channel.disconnect()
+        throw IOException("Link busy")
     }
 
     override fun close(code: Int?) {
@@ -132,8 +151,9 @@ internal class WebSocketLink(private val line: Line, private val loop: Loop) : L
         done = true
         listener = null
         if (code == null) return end()
-        out.offer(Frames.closing(code))
-        out.offer(ByteArray(0))
+        channel.disconnect()
+        out.offer(Write(Frames.closing(code)))
+        out.offer(Write(ByteArray(0)))
         room.release(ROOM)
         // For a write that hangs. The writer closes the connection itself once this is out.
         loop.after(2000) { thread("pc-close") { line.close() } }

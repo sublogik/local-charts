@@ -210,6 +210,19 @@ fn form(
             link::setup(ui, &mut forms.link, view.link, view.now_ms, &mut asked);
             actions.extend(asked.into_iter().map(SetupAction::Link));
         }
+        StepKey::Sync if view.sync.is_device_sync() => {
+            let mut asked = Vec::new();
+            sync::device::page(
+                ui,
+                view.sync,
+                view.sync_view,
+                view.now_ms,
+                &mut forms.link,
+                view.link,
+                &mut asked,
+            );
+            actions.extend(asked.into_iter().map(SetupAction::Link));
+        }
         StepKey::Sync => {
             sync::setup(ui, view.sync, view.sync_view, view.now_ms);
         }

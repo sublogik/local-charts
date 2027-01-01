@@ -6,6 +6,7 @@ use crate::build_info::ICLOUD_CONTAINER;
 use crate::store::Store;
 use crate::store::sync::SyncState;
 use crate::sync::engine::SyncError;
+use crate::sync::record::policy::Category;
 use std::path::{Path, PathBuf};
 
 /// What a database keeps of an iCloud account: a hash, never the identifier itself. The Swift
@@ -34,9 +35,39 @@ pub fn enable(
     hardware_hash: &str,
     environment: &str,
 ) -> Result<SyncState, SyncError> {
+    enable_with(
+        store,
+        device_name,
+        hardware_hash,
+        environment,
+        &[Category::Watchlists, Category::Layouts, Category::Templates],
+    )
+}
+
+pub(crate) fn enable_direct(
+    store: &Store,
+    device_name: &str,
+    hardware_hash: &str,
+) -> Result<SyncState, SyncError> {
+    enable_with(
+        store,
+        device_name,
+        hardware_hash,
+        crate::sync::hub::ENVIRONMENT,
+        &crate::sync::hub::CATEGORIES,
+    )
+}
+
+fn enable_with(
+    store: &Store,
+    device_name: &str,
+    hardware_hash: &str,
+    environment: &str,
+    categories: &[crate::sync::record::policy::Category],
+) -> Result<SyncState, SyncError> {
     let mut state = store.ensure_sync_state(device_name, hardware_hash)?;
     state.enabled = true;
-    let portable = environment == crate::sync::transport::portable::ENVIRONMENT;
+    let portable = environment == crate::sync::hub::ENVIRONMENT;
     state.container_id = Some(
         if portable {
             "local-charts.device-sync"
@@ -51,7 +82,7 @@ pub fn enable(
         let mut settings: std::collections::BTreeMap<String, bool> =
             serde_json::from_str(&state.categories).unwrap_or_default();
         for category in crate::sync::record::policy::Category::ALL {
-            if !crate::sync::transport::portable::CATEGORIES.contains(&category) {
+            if !categories.contains(&category) {
                 settings.insert(category.key().to_owned(), false);
             }
         }
@@ -169,11 +200,12 @@ pub fn after_cloud_delete(store: &Store) -> Result<(), SyncError> {
 
 /// This device leaves the encrypted workspace `vault`. What was agreed on is noted first, so that
 /// joining the same one again can tell which side changed an item meanwhile.
+#[cfg(test)]
 pub fn leave_workspace(store: &Store, vault: &str) -> Result<(), SyncError> {
     store.in_transaction(|| {
         store.remember_agreed(vault)?;
         after_cloud_delete(store)?;
-        Ok(store.remove_setting(crate::sync::transport::portable::SETTING)?)
+        Ok(store.remove_setting(crate::sync::hub::LEGACY_SETTING)?)
     })
 }
 
@@ -201,9 +233,10 @@ pub fn resolve_remote_deletion(store: &Store, reupload: bool) -> Result<(), Sync
 /// A copy of the whole database, named by time, that opens as an ordinary DegenView database.
 pub fn stash(store: &Store, backups_dir: &Path, now_ms: i64) -> Result<PathBuf, SyncError> {
     std::fs::create_dir_all(backups_dir)?;
-    let prefix = if store.sync_state()?.is_some_and(|s| {
-        s.environment.as_deref() == Some(crate::sync::transport::portable::ENVIRONMENT)
-    }) {
+    let prefix = if store
+        .sync_state()?
+        .is_some_and(|s| s.environment.as_deref() == Some(crate::sync::hub::ENVIRONMENT))
+    {
         "local-charts-before-merge"
     } else {
         "degenview-before-icloud"

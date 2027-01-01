@@ -53,7 +53,7 @@ Tap the index name to switch between the S&P 500, Nasdaq Composite and Russell 2
 
 The **Sector map** compares US sector ETFs. **All sectors** expands seven funds to eleven. The counts below are for the funds with a percentage on the displayed date. **Biggest moves** ranks up to four of the eight stocks named there by the size of their move in either direction. Each change uses the previous session’s closing candle. A missing reference or a split between the two prices leaves the percentage blank.
 
-Below the map, tap one of **My lists** to open it. Scroll to **Set up** to choose Yahoo Finance or Binance, connect your PC or pair for device sync. The gear in the top corner opens Settings. The floating tray becomes a rail on wide screens.
+Below the map, tap one of **My lists** to open it. Scroll to **Set up** to choose Yahoo Finance or Binance, connect your PC or review workspace sharing. The gear in the top corner opens Settings. The floating tray becomes a rail on wide screens.
 
 Tap a tab or slide along the dock and lift on the tab you want. Slide off the dock before lifting to cancel. When you open a chart from a watchlist or layout, **Back** takes you to the list or layout you came from.
 
@@ -115,12 +115,14 @@ The app is in English, French, German, Spanish, Polish, Russian, Hindi, Simplifi
 
 ## Sync with a computer
 
-Sync is optional and off until you pair. Open **Settings → Device sync** and follow the [device sync guide](../docs/device-sync.md).
+**In development.** The released Windows 2.0.0 and earlier phone builds use a different setup. See the [device sync guide](../docs/device-sync.md) for the matching builds and current limits.
 
-- **Favorites** sync both ways. Other watchlists and desktop layouts are read-only on the phone.
-- **Layouts saved on the phone, chart settings and recent searches** stay on the phone.
-- **Storage** is a folder you choose or a [private server](../services/workspace/README.md) you run.
-- **It runs while the app is open**, about every 30 seconds and shortly after you change Favorites.
+1. On your phone, open **Settings → Device sync**. If needed, select **Add your PC** and scan the code from the PC. You can reuse a PC you already paired for charts.
+2. On the PC, go to **Settings → Device sync**, allow the phone and review which categories to share.
+3. On your phone, tap **Check workspace**. Review the counts before you choose **Merge and sync**. Cancel leaves your lists unchanged.
+4. Keep Local Charts open on both devices for changes to travel. Choose **Sync now** to check immediately. To stop transfers on the phone, choose **Pause sync**.
+
+The phone stores a local copy and can keep edits while the PC is asleep. In **Watchlist**, choose a shared list and use **+** to add a symbol. Select rows and choose **Remove** to remove them from that list, or tap the star to copy them to Favorites. To rename a shared list, open **Watchlist appearance** and choose **Rename watchlist**. Editing every type of shared item on the phone is still in development.
 
 ## Privacy and permissions
 
@@ -128,7 +130,6 @@ The app uses internet access and sees whether the phone has a network. It asks f
 
 - `query1.finance.yahoo.com` for Yahoo Finance charts
 - `data-api.binance.vision` and `data-stream.binance.vision` for Binance charts
-- your own server, if you pair with one
 - your own PC, if you add it, and Tailscale, if you sign in to it
 
 Home requests a fixed set of public symbols from Yahoo Finance as you scroll, including on first launch. Watchlist, Layouts and search request previews for visible listings. When you run the Screener, it requests each supported listing in the chosen watchlist from its feed, including rows off screen. Each public feed receives the symbol, interval and dates of its requests and your IP address. It can see which of its symbols you view or scan. List names and layout files stay out of quote requests.
@@ -137,7 +138,7 @@ The phone never sends an unrecognized search prefix to a public feed for a previ
 
 Everything the app saves is in its private storage. Pairing details are encrypted with a key held by Android Keystore. Android's cloud backup and device transfer are turned off for this app, so nothing moves to a new phone by itself.
 
-**To delete it all,** open the phone's own settings, find Local Charts under Apps and clear its storage, or uninstall the app. Shared sync files are separate. See [deleting your data](../docs/privacy.md#delete-your-data).
+**To delete it all,** open the phone's own settings, find Local Charts under Apps and clear its storage, or uninstall the app. Copies on other devices remain there. See [deleting your data](../docs/privacy.md#delete-your-data).
 
 ## Build from source
 

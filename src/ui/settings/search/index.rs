@@ -391,25 +391,24 @@ pub(super) fn find_for_build(query: &str, personal: bool) -> Vec<Hit> {
             Page::Sync => {
                 if crate::platform::has_device_sync() {
                     topic(
-                        tr!("Pair devices"),
-                        tr!("Pair devices"),
-                        "device sync join pairing code",
+                        tr!("Add phone"),
+                        page.title(),
+                        "device sync join pair phone android scan pairing code",
                     );
                     topic(
-                        tr!("Pair another device"),
-                        tr!("Pair another device"),
-                        &format!("copy pairing code {}", tr!("Copy pairing code")),
+                        tr!("Sync with"),
+                        page.title(),
+                        "approve paired phone share access permission",
                     );
-                    // The live status card is headed by the device or destination.
+                    // A first-time user will see pairing before the status.
                     topic(
                         tr!("Status"),
                         page.title(),
                         &format!(
-                            "last exchange sync now pause resume unpair pending removals review {} {} {} {}",
+                            "last exchange sync now pause resume pending removals review {} {} {}",
                             tr!("Sync now"),
                             tr!("Pause sync"),
                             tr!("Resume sync"),
-                            tr!("Remove pairing"),
                         ),
                     );
                     topic(

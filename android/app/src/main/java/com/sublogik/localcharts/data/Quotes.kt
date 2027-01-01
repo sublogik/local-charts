@@ -7,6 +7,7 @@ import com.sublogik.localcharts.model.Interval
 import com.sublogik.localcharts.model.MarketEvent
 import com.sublogik.localcharts.model.Series
 import com.sublogik.localcharts.model.TradingDay
+import com.sublogik.localcharts.options.OccParser
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
@@ -49,13 +50,22 @@ object Quotes {
         val stop = before ?: (now + 1)
         val oldest = if (series.interval.intraday) now - series.interval.yahooDays * DAY else EARLIEST
         if (stop <= oldest + 60) throw Rejected(Failure.OLDEST)
-        val days = when (series.interval) {
-            Interval.MINUTE -> 4L
-            Interval.FIVE -> 14L
-            Interval.FIFTEEN -> 30L
-            Interval.THIRTY -> 58L
-            Interval.HOUR -> 150L
-            else -> series.interval.yahooDays
+        val isOption = OccParser.parse(market.symbol) != null
+        val days = if (isOption) {
+            when (series.interval) {
+                Interval.MINUTE, Interval.FIVE, Interval.FIFTEEN, Interval.THIRTY -> series.interval.yahooDays
+                Interval.HOUR -> min(365L, series.interval.yahooDays)
+                else -> series.interval.yahooDays
+            }
+        } else {
+            when (series.interval) {
+                Interval.MINUTE -> 4L
+                Interval.FIVE -> 14L
+                Interval.FIFTEEN -> 30L
+                Interval.THIRTY -> 58L
+                Interval.HOUR -> 150L
+                else -> series.interval.yahooDays
+            }
         }
         val start = from ?: max(oldest, (stop / DAY - days) * DAY)
         return YAHOO_CHART.toHttpUrl().newBuilder()
@@ -75,7 +85,12 @@ object Quotes {
         return if (series.instrument.feed == Instrument.BINANCE) {
             url.newBuilder().setQueryParameter("limit", "576").build()
         } else {
-            val span = max(6 * DAY, series.interval.seconds * 150)
+            val isOption = OccParser.parse(series.instrument.symbol) != null
+            val span = if (isOption && series.interval.intraday) {
+                series.interval.yahooDays * DAY - 1
+            } else {
+                max(6 * DAY, series.interval.seconds * 150)
+            }
             url.newBuilder().setQueryParameter("period1", (now - min(series.interval.yahooDays * DAY - 1, span)).toString()).build()
         }
     }

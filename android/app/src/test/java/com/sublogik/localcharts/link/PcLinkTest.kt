@@ -48,6 +48,8 @@ class PcLinkTest {
         var closed: Int? = null
         var open = true
         override fun listen(listener: LinkSocket.Listener) { this.listener = listener }
+        val requests = mutableListOf<ByteArray>()
+        override fun workspace(request: ByteArray) = request.inputStream().also { requests.add(request) }
         override fun send(texts: List<String>) {
             if (texts.isEmpty()) return
             flights.add(texts.size)
@@ -145,6 +147,56 @@ class PcLinkTest {
     private fun Line.live(sub: Int, range: IntRange = 0..9, rev: Long = 1) {
         say(snapshot(sub, range, rev))
         say(feed(sub, "live"))
+    }
+
+    @Test fun workspaceNeedsACapableConnectionToTheApprovedPc() {
+        start(apple)
+        val current = dials.last().open()
+        assertEquals("[2,1]", current.sent.first().getJSONArray("v").toString())
+        val request = byteArrayOf(1, 2, 3)
+        fun send(id: String) = link.exchange(id, request).also { loop.run() }
+        assertTrue(send("wrong").isCompletedExceptionally)
+        current.say(message("welcome", "v" to 2, "now" to loop.wall, "port" to 31877,
+            "limits" to JSONObject().put("subs", 8), "routes" to JSONArray()))
+        assertTrue(view.workspaceAvailable)
+        assertTrue(send("wrong").isCompletedExceptionally)
+        val id = checkNotNull(view.peer)
+        assertArrayEquals(request, send(id).get().readBytes())
+        current.end(null)
+        assertTrue(send(id).isCompletedExceptionally)
+        assertEquals(1, current.requests.size)
+    }
+
+    @Test fun aBurstOfWorkspaceEditsDoesNotDisconnectChartsOrSurviveSocketReplacement() {
+        start(apple)
+        val line = dials.last().open()
+        line.say(message("welcome", "v" to 2, "now" to loop.wall, "port" to 31877,
+            "limits" to JSONObject().put("subs", 8), "routes" to JSONArray()))
+        val id = checkNotNull(view.peer)
+        fun next() = link.exchange(id, byteArrayOf(1)).also { loop.run() }
+        repeat(6) { assertTrue(next().isDone) }
+        val waiting = next()
+        assertFalse(waiting.isDone)
+        line.live(1)
+        assertEquals(Say.LIVE, say(apple))
+        loop.run(500L)
+        assertEquals(1, waiting.get().read())
+        val interrupted = next()
+        assertFalse(interrupted.isDone)
+        line.end(null)
+        assertTrue(interrupted.isCompletedExceptionally)
+        loop.run(1000L)
+        assertEquals(7, line.requests.size)
+    }
+
+    @Test fun chartOnlyPcCannotReceiveWorkspaceDocuments() {
+        val line = connected(apple)
+        assertFalse(view.workspaceAvailable)
+        val result = link.exchange(checkNotNull(view.peer), byteArrayOf(1))
+        loop.run()
+        assertTrue(result.isCompletedExceptionally)
+        assertTrue(line.requests.isEmpty())
+        assertTrue(line.open)
     }
 
     @Test fun asksForEverythingInOneFlightAndSaysLiveOnlyWhenThePcDoes() {
@@ -1571,5 +1623,40 @@ class PcLinkTest {
         link.retry()
         loop.run()
         assertNull(dials.last().call.secret)
+    }
+
+    @Test fun exposesReachabilityVerifyingIdentityAndCertificateMismatchStages() {
+        start()
+        // Dialing before socket opens -> checking reachability (verifying = false, identityMismatch = false).
+        assertEquals(Phase.DIALING, view.phase)
+        assertFalse(view.verifying)
+        assertFalse(view.identityMismatch)
+        assertTrue(view.hasLocalRoute)
+        assertTrue(view.hasRemoteRoute)
+
+        // All attempted routes answered with a different certificate -> identityMismatch = true.
+        dials.last().fail(home to Fault.OTHER, away to Fault.NO_TAILNET)
+        assertEquals(Phase.WAITING, view.phase)
+        assertTrue(view.identityMismatch)
+
+        // Switching networks clears stale identityMismatch while dialing on the new network.
+        link.network(true, changed = true)
+        loop.run()
+        assertEquals(Phase.DIALING, view.phase)
+        assertFalse(view.identityMismatch)
+
+        // Failing again with OTHER sets mismatch, then manual retry clears it and enters verifying until welcome.
+        dials.last().fail(home to Fault.OTHER, away to Fault.NO_TAILNET)
+        assertTrue(view.identityMismatch)
+        link.retry()
+        loop.run()
+        assertFalse(view.identityMismatch)
+        val line = dials.last().open()
+        assertEquals(Phase.DIALING, view.phase)
+        assertTrue(view.verifying)
+        line.welcome(home, away)
+        assertEquals(Phase.OPEN, view.phase)
+        assertFalse(view.verifying)
+        assertFalse(view.identityMismatch)
     }
 }

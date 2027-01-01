@@ -109,7 +109,7 @@ impl Topic {
                 "sec edgar filings 10-k 10-q 8-k earnings dividends splits financials statements ratios balance sheet cash flow income email contact markers events alpaca"
             }
             Self::DeviceSync => {
-                "phone android onedrive google drive laptop pair code sync cloudflare folder workspace server storage offline desktop"
+                "phone android windows laptop pair code sync workspace offline desktop direct qr watchlists layouts drawings"
             }
             Self::Privacy => {
                 "developer server privacy security local telemetry network data password keys credentials storage verify source code"
@@ -330,9 +330,9 @@ impl Topic {
                 Some("https://www.sec.gov/os/accessing-edgar-data"),
             ),
             Self::DeviceSync => (
-                tr!("How do I sync my laptop or Android phone?"),
+                tr!("How do I sync my Android phone with my PC?"),
                 tr!(
-                    "On one device, choose Set up here. Use a mirrored folder or your own server. Select what to share and finish the first sync.\nOn your other device, choose Join existing. Use the same storage and pairing code. Check the counts before merging. Keep the code private.\nAndroid syncs Favorites both ways and previews desktop layouts. Each device connects to its own feeds."
+                    "On Windows, open Settings → Device sync. If your phone is already paired for charts, turn on sync beside its name. Otherwise, choose Add phone and match the numbers on both screens first.\nReview what to share and confirm. Changes go both ways while the PC is awake and Local Charts is open. Offline edits wait for the next connection."
                 ),
                 Action::DeviceSync,
                 Some("https://github.com/sublogik/local-charts/blob/main/docs/device-sync.md"),
@@ -340,7 +340,7 @@ impl Topic {
             Self::Privacy => (
                 tr!("What data do the developers receive?"),
                 tr!(
-                    "We receive no keys, charts, watchlists, usage reports or crash logs. If you enable Live updates, Cloudflare sees your IP address when the app connects for public version notices.\nDevice sync sends encrypted changes to storage you choose. Your providers receive data needed for the features you use."
+                    "We receive no keys, charts, watchlists, usage reports or crash logs. If you enable Live updates, Cloudflare sees your IP address when the app connects for public version notices.\nDevice sync connects your phone directly to your PC. Your providers receive data needed for the features you use."
                 ),
                 Action::Settings(selected),
                 None,

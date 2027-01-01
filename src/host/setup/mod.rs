@@ -271,14 +271,17 @@ impl SetupAssistant {
         let done = survey::done_now(
             &from_env,
             &inputs,
-            sync_enabled,
+            survey::configured(sync_enabled, &self.sync, &self.link),
             &sync_view,
             self.link.has_phone(),
         );
-        // Asking for the page is what starts reading the networks, so only its step does.
-        let link = (session.plan.current_step() == Some(StepKey::PhoneLink))
-            .then(|| self.link.page())
-            .unwrap_or_default();
+        // Asking for the page starts network discovery. Limit it to the two
+        // steps which actually show the pairing form.
+        let step = session.plan.current_step();
+        let link = (step == Some(StepKey::PhoneLink)
+            || (step == Some(StepKey::Sync) && self.sync.is_device_sync()))
+        .then(|| self.link.page())
+        .unwrap_or_default();
         let actions = {
             let view = SetupView {
                 plan: &session.plan,

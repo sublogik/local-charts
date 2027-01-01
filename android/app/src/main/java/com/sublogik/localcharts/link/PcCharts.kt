@@ -19,7 +19,7 @@ import java.util.concurrent.RejectedExecutionException
 
 /** Everything that makes up the link to the PC, for as long as the app is open. The screens talk to this,
  * on the main thread, and are answered there. */
-internal class PcCharts(private val app: Application) : LinkedCharts {
+internal class PcCharts(private val app: Application) : LinkedCharts, com.sublogik.localcharts.sync.WorkspaceLink {
     private val main = Handler(Looper.getMainLooper())
     private val disk = Executors.newSingleThreadExecutor { Thread(it, "pc-disk").apply { isDaemon = true } }
     private val loop = LinkThread()
@@ -31,7 +31,7 @@ internal class PcCharts(private val app: Application) : LinkedCharts {
     val names = LinkNames(File(dir, "names.json"), ::store)
     private val link: PcLink = PcLink(loop, dialer, Vault(dir), cache, ::store, { main.post(it) }, version(), ::phone)
 
-    var view = LinkView()
+    override var view = LinkView()
         private set
     /** Told of every change of the link or of Tailscale. */
     private val watchers = linkedSetOf<() -> Unit>()
@@ -65,8 +65,8 @@ internal class PcCharts(private val app: Application) : LinkedCharts {
     private fun phone(): String =
         Words.phone(Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME), android.os.Build.MODEL)
 
-    fun watch(watcher: () -> Unit) { watchers.add(watcher) }
-    fun unwatch(watcher: () -> Unit) { watchers.remove(watcher) }
+    override fun watch(watcher: () -> Unit) { watchers.add(watcher) }
+    override fun unwatch(watcher: () -> Unit) { watchers.remove(watcher) }
 
     /** The screen goes off after the app was left. */
     private val dark = object : BroadcastReceiver() {
@@ -97,7 +97,8 @@ internal class PcCharts(private val app: Application) : LinkedCharts {
 
     override fun display(series: List<Series>, force: Boolean, small: Boolean) = link.display(series, force, small)
     override fun older(series: Series) = link.older(series)
-    fun hold(on: Boolean) = link.hold(on)
+    override fun hold(on: Boolean) = link.hold(on)
+    override fun exchange(peer: String, request: ByteArray) = link.exchange(peer, request)
     fun retry() = link.retry()
     fun pair(code: PairingCode) = link.pair(code)
     fun cancelPairing() = link.cancelPairing()

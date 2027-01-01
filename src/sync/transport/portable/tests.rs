@@ -5,29 +5,7 @@ use crate::sync::record::{RecordName, SCHEMA_VERSION, SyncRecord, from_wire};
 use crate::sync::transport::{ErrorKind, StagedChange, StagedOp, TransportCommand, TransportEvent};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use std::fs;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-
-struct Scratch(PathBuf);
-impl Scratch {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "lc-folder-test-{}",
-            crate::store::sync::new_device_id()
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-    fn folder(&self, key: &Key) -> folder::Folder {
-        folder::Folder::new(&self.0, &key.id()).unwrap()
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 const FAVORITES: &str = "watchlist.favorites";
 fn record(name: &str, device: &str, revision: u64, body: &Value) -> SyncRecord {
@@ -89,8 +67,8 @@ fn entries(journal: &Journal) -> Vec<String> {
 #[test]
 fn concurrent_devices_keep_additions_and_respect_shared_removals_regardless_of_delivery_order() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
+    let root = memory::Workspace::new();
+    let store = root.storage();
     let mut a = read(&key, &store);
     a.append(
         &key,
@@ -147,8 +125,8 @@ fn concurrent_devices_keep_additions_and_respect_shared_removals_regardless_of_d
 #[test]
 fn an_offline_edit_beats_a_concurrent_delete_but_not_a_later_explicit_removal() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
+    let root = memory::Workspace::new();
+    let store = root.storage();
     let mut a = read(&key, &store);
     a.append(
         &key,
@@ -178,11 +156,9 @@ fn an_offline_edit_beats_a_concurrent_delete_but_not_a_later_explicit_removal() 
 #[test]
 fn interrupted_mirrors_never_infer_deletions_or_send_incomplete_branches() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
+    let root = memory::Workspace::new();
+    let store = root.storage();
     let mut j = read(&key, &store);
-    fs::write(root.0.join("unrelated.txt"), "no access needed").unwrap();
-    fs::write(root.0.join("lc-unsent.tmp"), "partial").unwrap();
     j.append(
         &key,
         &store,
@@ -190,15 +166,14 @@ fn interrupted_mirrors_never_infer_deletions_or_send_incomplete_branches() {
     )
     .unwrap();
     let cursor = j.diff(&BTreeSet::new()).unwrap().cursor;
-    let parent = store.target(cursor.first().unwrap()).unwrap();
+    let parent = cursor.first().unwrap();
     j.append(
         &key,
         &store,
         vec![edit(&j, FAVORITES, "A", 2, Some(&watch(&["BTCUSDT"])))],
     )
     .unwrap();
-    let bytes = fs::read(&parent).unwrap();
-    fs::remove_file(&parent).unwrap();
+    let bytes = root.packets.lock().unwrap().remove(parent).unwrap();
     assert_eq!(
         j.refresh(&key, &store, &cursor, &|| true),
         Err(Fault::Incomplete)
@@ -208,102 +183,15 @@ fn interrupted_mirrors_never_infer_deletions_or_send_incomplete_branches() {
         fresh.refresh(&key, &store, &BTreeSet::new(), &|| true),
         Err(Fault::Incomplete)
     );
-    fs::write(&parent, &bytes[..bytes.len() - 2]).unwrap();
+    store.put(parent, &bytes[..bytes.len() - 2]).unwrap();
     assert_eq!(
         fresh.refresh(&key, &store, &BTreeSet::new(), &|| true),
         Err(Fault::Invalid)
     );
-    fs::write(&parent, bytes).unwrap();
+    store.put(parent, &bytes).unwrap();
     fresh.refresh(&key, &store, &cursor, &|| true).unwrap();
     assert_eq!(entries(&fresh), ["BTCUSDT"]);
-    assert!(
-        root.folder(&Key::generate().unwrap())
-            .list()
-            .unwrap()
-            .sizes
-            .is_empty()
-    );
     assert_eq!(store.list().unwrap().sizes.len(), 2);
-    assert!(store.get("../other").is_err());
-}
-
-#[test]
-fn copies_a_cloud_client_makes_are_passed_over_and_another_workspace_is_noticed() {
-    let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
-    let mut j = read(&key, &store);
-    let change = edit(&j, FAVORITES, "A", 1, Some(&watch(&["AMD"])));
-    j.append(&key, &store, vec![change]).unwrap();
-    let id = store.list().unwrap().sizes.into_keys().next().unwrap();
-    let packet = store.target(&id).unwrap();
-    let stem = format!("lc-{}-{id}", key.id());
-    for copy in [
-        format!("{stem} (1).lcj"),
-        format!("{stem}-LAPTOP.lcj"),
-        format!("{stem} - Copy.lcj"),
-        format!("lc-{}-{}.lcj", key.id(), id.to_uppercase()),
-    ] {
-        // The last is the same file where names ignore case.
-        if !root.0.join(&copy).exists() {
-            fs::copy(&packet, root.0.join(copy)).unwrap();
-        }
-    }
-    let listed = store.list().unwrap();
-    assert_eq!(listed.sizes.into_keys().collect::<Vec<_>>(), [id]);
-    assert!(!listed.shared);
-    assert_eq!(entries(&read(&key, &store)), ["AMD"]);
-    let other = root.folder(&Key::generate().unwrap()).list().unwrap();
-    assert!(other.sizes.is_empty() && other.shared);
-    // A file the mirror has only begun is waited for.
-    fs::write(&packet, b"LCJ1").unwrap();
-    assert_eq!(store.list().err(), Some(Fault::Incomplete));
-}
-
-#[test]
-fn a_servers_packets_are_downloaded_once_and_checked_when_read_again() {
-    struct Counted(folder::Folder, Arc<Mutex<usize>>);
-    impl Exchange for Counted {
-        fn list(&self) -> Result<Listing> {
-            self.0.list()
-        }
-        fn get(&self, id: &str) -> Result<Vec<u8>> {
-            *self.1.lock().unwrap() += 1;
-            self.0.get(id)
-        }
-        fn put(&self, id: &str, bytes: &[u8]) -> Result<()> {
-            self.0.put(id, bytes)
-        }
-    }
-    let key = Key::generate().unwrap();
-    let (server, kept) = (Scratch::new(), Scratch::new());
-    let plain = server.folder(&key);
-    let mut j = Journal::default();
-    for (revision, symbol) in [(1, "AMD"), (2, "NVDA"), (3, "TSLA")] {
-        let change = edit(&j, FAVORITES, "A", revision, Some(&watch(&[symbol])));
-        j.append(&key, &plain, vec![change]).unwrap();
-    }
-    let downloads = Arc::new(Mutex::new(0));
-    let start = || {
-        cache::Cached::new(
-            kept.0.clone(),
-            Box::new(Counted(server.folder(&key), downloads.clone())),
-        )
-    };
-    assert_eq!(entries(&read(&key, &start())), ["TSLA"]);
-    assert_eq!(*downloads.lock().unwrap(), 3);
-    // The next start of the app, and one after it uploaded something itself.
-    let mut again = read(&key, &start());
-    let change = edit(&again, FAVORITES, "A", 4, Some(&watch(&["META"])));
-    again.append(&key, &start(), vec![change]).unwrap();
-    assert_eq!(entries(&read(&key, &start())), ["META"]);
-    assert_eq!(*downloads.lock().unwrap(), 3);
-    // Only ciphertext is kept, and a damaged file is fetched again.
-    let file = fs::read_dir(&kept.0).unwrap().next().unwrap().unwrap();
-    assert!(fs::read(file.path()).unwrap().starts_with(b"LCJ1"));
-    fs::write(file.path(), b"damaged").unwrap();
-    assert_eq!(entries(&read(&key, &start())), ["META"]);
-    assert_eq!(*downloads.lock().unwrap(), 4);
 }
 
 #[test]
@@ -317,8 +205,8 @@ fn every_fault_survives_its_trip_through_the_status_text() {
 #[test]
 fn two_layout_branches_preserve_a_stable_copy_even_for_a_later_joiner() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
+    let root = memory::Workspace::new();
+    let store = root.storage();
     let mut a = read(&key, &store);
     let mut b = read(&key, &store);
     let layout = |n| json!({"id":1,"name":"Desk","charts":[{"id":n,"symbol":format!("S{n}")}]});
@@ -356,12 +244,12 @@ fn two_layout_branches_preserve_a_stable_copy_even_for_a_later_joiner() {
 #[test]
 fn a_large_initial_upload_acknowledges_every_record_across_size_and_count_boundaries() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
+    let root = memory::Workspace::new();
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
     let mut session = Session::new(
         Key::parse(&key.code()).unwrap(),
-        Box::new(root.folder(&key)),
+        Box::new(root.storage()),
         Arc::new(move |e| sink.lock().unwrap().push(e)),
     );
     let total = 1_027;
@@ -410,7 +298,7 @@ fn a_large_initial_upload_acknowledges_every_record_across_size_and_count_bounda
             .collect::<BTreeSet<_>>(),
         (1..=total as i64).collect()
     );
-    let store = root.folder(&key);
+    let store = root.storage();
     let files = store.list().unwrap();
     assert!(files.sizes.len() >= 2);
     assert!(files.sizes.values().all(|&bytes| bytes <= MAX_PACKET));
@@ -422,8 +310,8 @@ fn a_large_initial_upload_acknowledges_every_record_across_size_and_count_bounda
 #[test]
 fn journal_rejects_other_sync_categories_and_an_unpaired_stage() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
+    let root = memory::Workspace::new();
+    let store = root.storage();
     let mut j = read(&key, &store);
     for name in [
         "setting.secret",
@@ -468,124 +356,14 @@ fn journal_rejects_other_sync_categories_and_an_unpaired_stage() {
             ..
         })
     ));
-    assert!(root.folder(&key).list().unwrap().sizes.is_empty());
+    assert!(root.storage().list().unwrap().sizes.is_empty());
 }
 
-pub(crate) fn folder_factory(
-    path: PathBuf,
-    key: &Key,
-) -> Arc<dyn crate::sync::transport::TransportFactory> {
-    use crate::sync::transport::{EventSink, SyncTransport, TransportFactory};
-    use zeroize::Zeroizing;
-    struct Fixture(PathBuf, Zeroizing<String>);
-    impl TransportFactory for Fixture {
-        fn environment(&self) -> std::result::Result<String, String> {
-            Ok(ENVIRONMENT.to_owned())
-        }
-        fn create(&self, sink: EventSink) -> Box<dyn SyncTransport + Send> {
-            let code = self.1.clone();
-            let path = self.0.clone();
-            worker::spawn(Key::parse(&code).unwrap().id(), sink, move || {
-                let key = Key::parse(&code)?;
-                let store = folder::Folder::new(&path, &key.id())?;
-                Ok((key, Box::new(store)))
-            })
-        }
-    }
-    Arc::new(Fixture(path, key.code()))
-}
-
-/// Only synthetic symbols and a fresh throwaway key. The same sealed files
-/// pass through Android instrumentation and back into the desktop decoder.
-#[test]
-#[ignore = "manual cross-device interoperability with the Android instrumentation test"]
-fn android_workspace_fixture() {
-    let Some(base) = std::env::var_os("LC_TEST_WORKSPACE").map(PathBuf::from) else {
-        return;
-    };
-    assert!(base.is_absolute());
-    if !base.exists() {
-        fs::create_dir(&base).unwrap();
-        let key = Key::generate().unwrap();
-        let db = folder::Folder::new(&base, &key.id()).unwrap();
-        let mut journal = Journal::default();
-        let mut list = watch(&["AMD", "SPY"]);
-        list["entries"][0]["Instrument"]["id"] = json!(1_820_012_345_678_901_023u64);
-        list["entries"][1]["Instrument"]["instrument"]["source"] = json!("ibkr");
-        list["created_at_ms"] = json!(1);
-        list["updated_at_ms"] = json!(2);
-        list["display"] = json!({});
-        let mut second = watch(&["TSLA"]);
-        second["id"] = json!(82);
-        second["is_favorites"] = json!(false);
-        second["name"] = json!("Research");
-        second["created_at_ms"] = json!(1);
-        second["updated_at_ms"] = json!(2);
-        second["display"] = json!({});
-        use local_charts_market_core::{DataSource, Timeframe, market::session::SessionMode};
-        let layout = json!({
-            "id": 71, "name": "Desk", "timeframe": Timeframe::DAY_1, "created_at_ms": 1,
-            "charts": [
-                {"id": 12, "symbol": "SPY", "source": DataSource::Ibkr},
-                {"id": 13, "symbol": "AMD", "source": DataSource::Yahoo,
-                 "timeframe": Timeframe::HOUR_1, "session": SessionMode::Extended},
-                {"id": 14, "symbol": "ETHUSDT", "source": DataSource::Binance,
-                 "timeframe": "15m"}
-            ]
-        });
-        let changes = vec![
-            edit(&journal, "layout.71", "desktop", 1, Some(&layout)),
-            edit(&journal, FAVORITES, "desktop", 1, Some(&list)),
-            edit(&journal, "watchlist.82", "desktop", 1, Some(&second)),
-        ];
-        journal.append(&key, &db, changes).unwrap();
-        fs::write(base.join("test.code"), key.code().as_bytes()).unwrap();
-        return;
-    }
-    let key = Key::parse(&fs::read_to_string(base.join("test.code")).unwrap()).unwrap();
-    let db = folder::Folder::new(&base, &key.id()).unwrap();
-    let journal = read(&key, &db);
-    let names = entries(&journal);
-    assert_eq!(names, vec!["AMD", "ETHUSDT", "SPY"]);
-    let layout = journal
-        .current(&RecordName::parse("layout.71").unwrap())
-        .unwrap()
-        .unwrap();
-    let layout: Value = serde_json::from_slice(&from_wire(layout.payload).unwrap()).unwrap();
-    assert_eq!(layout["charts"][1]["session"], "Extended");
-    assert_eq!(layout["charts"][0]["source"], "ibkr");
-    let list = journal
-        .current(&RecordName::parse(FAVORITES).unwrap())
-        .unwrap()
-        .unwrap();
-    let data = from_wire(list.payload).unwrap();
-    assert!(crate::store::sync::row_decodes(
-        "watchlist",
-        std::str::from_utf8(&data).unwrap()
-    ));
-    let parsed: Value = serde_json::from_slice(&data).unwrap();
-    assert_eq!(
-        parsed["entries"][0]["Instrument"]["id"],
-        json!(1_820_012_345_678_901_023u64)
-    );
-    assert_eq!(
-        parsed["entries"][1]["Instrument"]["instrument"]["source"],
-        "ibkr"
-    );
-    assert_eq!(
-        parsed["entries"][2]["Instrument"]["instrument"]["source"],
-        "binance"
-    );
-    assert_eq!(journal.parents("watchlist.82").len(), 1);
-}
-
-/// A layout deleted here while it was edited there comes back with the drawings that went with
-/// it, on every device and in any order of arrival, and not with one deleted on purpose.
 #[test]
 fn a_layout_that_outlives_its_deletion_keeps_its_drawings() {
     let key = Key::generate().unwrap();
-    let root = Scratch::new();
-    let store = root.folder(&key);
+    let root = memory::Workspace::new();
+    let store = root.storage();
     let layout = |symbol: &str| json!({"id":1,"name":"Desk","charts":[{"id":2,"symbol":symbol}]});
     let line = |price: f64| json!({"TrendLine": {"id": 7, "a": {"time_ms": 1, "price": price}, "b": {"time_ms": 2, "price": price}}});
     let (kept, erased) = ("layoutdrawing.1.2.7", "layoutdrawing.1.2.8");

@@ -2,7 +2,9 @@
 
 use super::session::Session;
 use super::{Exchange, Fault, Key, Listing, Result};
-use crate::sync::transport::{TransportCommand, TransportEvent};
+use crate::sync::transport::{
+    EventSink, SyncTransport, TransportCommand, TransportEvent, TransportFactory,
+};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -10,10 +12,41 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub(crate) struct Workspace {
     code: String,
-    packets: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
+    pub(super) packets: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
 }
 
 impl Workspace {
+    pub(crate) fn replica(&self) -> Self {
+        Self {
+            code: self.code.clone(),
+            packets: Arc::default(),
+        }
+    }
+
+    pub(crate) fn copy_to(&self, peer: &Self) {
+        let packets = self.packets.lock().unwrap().clone();
+        peer.packets.lock().unwrap().extend(packets);
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.packets.lock().unwrap().len()
+    }
+
+    pub(crate) fn contents(&self) -> Vec<Vec<u8>> {
+        self.packets.lock().unwrap().values().cloned().collect()
+    }
+
+    pub(crate) fn factory(&self) -> Arc<dyn TransportFactory> {
+        Arc::new(self.clone())
+    }
+
+    pub(super) fn storage(&self) -> impl Exchange + use<> {
+        Storage {
+            packets: self.packets.clone(),
+            trouble: Arc::default(),
+        }
+    }
+
     /// Both mirrors start with the same packets. Each accepts uploads before
     /// either learns of the other's edits, then both see the union.
     pub(crate) fn separate_mirrors(&self, first: impl FnOnce(), second: impl FnOnce()) {
@@ -29,6 +62,20 @@ impl Workspace {
             code: Key::generate().unwrap().code().to_string(),
             packets: Arc::default(),
         }
+    }
+}
+
+impl TransportFactory for Workspace {
+    fn environment(&self) -> std::result::Result<String, String> {
+        Ok(crate::sync::hub::ENVIRONMENT.to_owned())
+    }
+
+    fn create(&self, events: EventSink) -> Box<dyn SyncTransport + Send> {
+        let replica = self.clone();
+        let id = Key::parse(&self.code).unwrap().id();
+        super::worker::spawn(id, events, move || {
+            Ok((Key::parse(&replica.code)?, Box::new(replica.storage())))
+        })
     }
 }
 

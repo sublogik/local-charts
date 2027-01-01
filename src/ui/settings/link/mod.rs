@@ -110,7 +110,7 @@ pub(in crate::ui) fn setup(
             Icon::Phone,
             tr!("Let my phone read charts here"),
             Some(tr!(
-                "Prices, history and symbol search only. Your phone gets no access to orders, accounts, files or settings."
+                "Share prices, history and symbol search. Device sync needs separate approval. Orders and accounts stay on this computer."
             )),
             |ui| {
                 if card::switch_enabled(ui, &mut on, ready) {
@@ -167,12 +167,23 @@ pub(in crate::ui) fn setup(
     }
     networks::show(ui, page, actions);
     phones::show(ui, state, page, now_ms, actions);
+    pairing_sheet(ui, state, page, actions);
+    confirm(ui.ctx(), state, actions);
+}
+
+/// The QR, number comparison and consent sheet shared with Device sync.
+pub(in crate::ui) fn pairing_sheet(
+    ui: &mut Ui,
+    state: &mut LinkState,
+    page: &LinkPage,
+    actions: &mut Vec<LinkAction>,
+) {
     if page.adding {
+        ui.ctx().request_repaint_after(REFRESH);
         pair_sheet::show(ui.ctx(), &mut state.sheet, page, actions);
     } else {
         state.sheet = Default::default();
     }
-    confirm(ui.ctx(), state, actions);
 }
 
 fn gateway(status: GatewayStatus) -> (&'static str, Tone) {

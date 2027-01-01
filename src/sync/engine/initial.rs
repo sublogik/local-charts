@@ -165,9 +165,9 @@ pub fn finish_join(
     }
 
     let mut backup = None;
-    let portable = store.sync_state()?.is_some_and(|s| {
-        s.environment.as_deref() == Some(crate::sync::transport::portable::ENVIRONMENT)
-    });
+    let portable = store
+        .sync_state()?
+        .is_some_and(|s| s.environment.as_deref() == Some(crate::sync::hub::ENVIRONMENT));
     let waiting = store.inbox_count(&[PENDING, DELETE_PENDING])? > 0;
     if mode == JoinMode::UseCloud || (portable && waiting) {
         // The copy is a file and stays whatever happens next; that is what it is for.

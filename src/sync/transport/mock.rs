@@ -7,6 +7,8 @@ use super::{
     AccountChange, AccountStatus, ErrorKind, RawRecord, SendFailure, SentDeleted, SentSaved,
     StagedChange, StagedOp, SyncTransport, TransportCommand, TransportEvent, ZoneEvent,
 };
+use crate::store::SharedStore;
+use crate::sync::hub::{Device, Hub};
 use crate::sync::record::RecordName;
 use crate::sync::record::policy::EntityKind;
 use std::collections::{BTreeMap, VecDeque};
@@ -62,6 +64,7 @@ pub struct MockCloud {
     inner: Arc<Mutex<Inner>>,
     /// The devices use the real session and journal, and this holds their packets.
     workspace: Option<Workspace>,
+    hub: Option<Hub>,
 }
 
 impl MockCloud {
@@ -86,6 +89,37 @@ impl MockCloud {
             .as_ref()
             .expect("journal")
             .separate_mirrors(first, second);
+    }
+
+    pub fn direct(hub: Hub) -> Self {
+        Self {
+            hub: Some(hub),
+            ..Self::new()
+        }
+    }
+
+    pub fn dataset(&self) -> &str {
+        self.hub.as_ref().map_or("test-dataset", Hub::workspace)
+    }
+
+    pub fn records(&self) -> Vec<RawRecord> {
+        if let Some(hub) = &self.hub {
+            return hub.records();
+        }
+        self.inner
+            .lock()
+            .unwrap()
+            .records
+            .values()
+            .filter(|r| r.raw.name != "setting.sync.dataset")
+            .map(|r| r.raw.clone())
+            .collect()
+    }
+
+    pub fn remove_device(&self, device: &str) {
+        if let Some(hub) = &self.hub {
+            hub.remove(device).unwrap();
+        }
     }
 
     pub fn is_journal(&self) -> bool {
@@ -150,6 +184,9 @@ impl MockCloud {
 
     /// The items in the cloud. The marker that names the data is not one; see `record`.
     pub fn names(&self) -> Vec<String> {
+        if let Some(hub) = &self.hub {
+            return hub.records().into_iter().map(|r| r.name).collect();
+        }
         self.inner
             .lock()
             .unwrap()
@@ -161,6 +198,9 @@ impl MockCloud {
     }
 
     pub fn record(&self, name: &str) -> Option<RawRecord> {
+        if let Some(hub) = &self.hub {
+            return hub.records().into_iter().find(|r| r.name == name);
+        }
         self.inner
             .lock()
             .unwrap()
@@ -229,6 +269,7 @@ pub struct MockTransport {
     /// shared workspace. iCloud carries it out.
     pub checks_deletes: bool,
     line: Option<Line>,
+    direct: Option<super::hub::Session>,
     queued: VecDeque<TransportCommand>,
 }
 
@@ -248,9 +289,19 @@ impl MockTransport {
             offline: false,
             upload_interval_ms: 0,
             checks_deletes: false,
+            direct: None,
             line: cloud.workspace.as_ref().map(Line::new),
             queued: VecDeque::new(),
         }
+    }
+
+    pub fn for_store(cloud: &MockCloud, device: &str, user_hash: &str, store: SharedStore) -> Self {
+        let mut transport = Self::new(cloud, device, user_hash);
+        if let Some(hub) = &cloud.hub {
+            let client = hub.pair(device, Device::Computer).unwrap();
+            transport.direct = Some(super::hub::Session::new(client, store));
+        }
+        transport
     }
 
     /// Carries out the oldest waiting command; `false` when none waits.
@@ -268,12 +319,23 @@ impl MockTransport {
         !self.queued.is_empty()
     }
 
+    // The real worker can wait while the host saves the first listing.
+    // In the single-threaded rig that means letting the host take its
+    // outstanding events before running the next queued command.
+    fn resume(&mut self) {
+        if self.direct.is_some() && !self.manual {
+            while self.events.is_empty() && self.run_command() {}
+        }
+    }
+
     /// The oldest event not yet delivered.
     pub fn take_event(&mut self) -> Option<TransportEvent> {
+        self.resume();
         self.events.pop_front()
     }
 
     pub fn take_events(&mut self) -> Vec<TransportEvent> {
+        self.resume();
         self.events.drain(..).collect()
     }
 
@@ -540,7 +602,7 @@ impl MockTransport {
 
 impl SyncTransport for MockTransport {
     fn explicit_deletions_only(&self) -> bool {
-        self.line.is_some()
+        self.line.is_some() || self.direct.is_some()
     }
 
     fn upload_interval_ms(&self) -> i64 {
@@ -551,13 +613,27 @@ impl SyncTransport for MockTransport {
         self.commands.push(command.clone());
         if self.manual {
             self.queued.push_back(command);
-        } else {
-            self.execute(command);
+            return;
         }
+        if let Some(session) = &self.direct {
+            if matches!(
+                command,
+                TransportCommand::Start { .. } | TransportCommand::Stop
+            ) {
+                self.queued.clear();
+            } else if !self.queued.is_empty() || session.waiting_for_first_save(&command) {
+                self.queued.push_back(command);
+                return;
+            }
+        }
+        self.execute(command);
     }
 
     /// The mock's tag is its server time.
     fn server_modified(&self, system_fields: &[u8]) -> Option<i64> {
+        if self.direct.is_some() {
+            return crate::sync::hub::Tag::read(system_fields).map(|t| t.seq);
+        }
         if self.line.is_some() {
             return super::portable::generation(system_fields);
         }
@@ -584,6 +660,13 @@ impl MockTransport {
     }
 
     fn execute(&mut self, command: TransportCommand) {
+        if self.direct.is_some() {
+            let trouble = self.trouble(&command);
+            if let Some(line) = &mut self.direct {
+                self.events.extend(line.simulate(command, trouble));
+            }
+            return;
+        }
         if !matches!(command, TransportCommand::AccountCheck) && self.line.is_some() {
             let trouble = self.trouble(&command);
             if let Some(line) = &mut self.line {

@@ -10,6 +10,8 @@ import com.sublogik.localcharts.R
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.model.*
 import com.sublogik.localcharts.model.ChartChord.Action
+import com.sublogik.localcharts.sync.IntervalChange
+import com.sublogik.localcharts.sync.SyncedIntervals
 import kotlin.math.abs
 
 /** Swipes preview locally. Only a release can change the requested series. */
@@ -20,8 +22,20 @@ internal class ChartControlBar(
     private val indicators: () -> Unit, headerSettings: Boolean, navigate: (Page) -> Unit
 ) {
     val root = ChartToolbar(host, navigate)
+    var syncedIntervals: () -> SyncedIntervals? = { null }
+    var editIntervals: ((IntervalChange, () -> Unit) -> Unit)? = null
+    private var refreshSheet: (() -> Unit)? = null
     private var series: Series? = null
     private var pending: Pair<Action, Series>? = null
+
+    fun refreshIntervals() {
+        refreshSheet?.invoke()
+    }
+
+    private fun favoriteIntervals(instrument: Instrument): List<Interval> =
+        (syncedIntervals()?.favorites ?: store.favoriteIntervals)
+            .filter { it.offered(instrument) }
+            .ifEmpty { IntervalScrub.defaults }
 
     fun previewShortcut(action: Action) {
         pending = null
@@ -34,8 +48,7 @@ internal class ChartControlBar(
                 current.copy(instrument = instrument, interval = current.interval.nearest(instrument))
             }
             Action.LONGER, Action.SHORTER -> {
-                val choices = store.favoriteIntervals.filter { it.offered(current.instrument) }
-                    .ifEmpty { IntervalScrub.defaults }
+                val choices = favoriteIntervals(current.instrument)
                 val target = IntervalScrub.step(choices, current.interval,
                     if (action == Action.LONGER) 1 else -1) ?: return
                 current.copy(interval = target)
@@ -57,6 +70,26 @@ internal class ChartControlBar(
     private var hours = Hours.REGULAR
     var snapshot: History? = null
     private val type = host.icon(R.drawable.lc_trend, host.getString(R.string.line_chart), switchType)
+    private var drawButton: android.widget.ImageView? = null
+
+    /** Attaches a 48×48 dp Draw trigger when the toolbar has width headroom without squeezing the ticker. */
+    fun attachDrawAction(headerSettings: Boolean, click: () -> Unit, longClick: () -> Unit) {
+        if (drawButton != null) return
+        val available = if (host.screenClass.combined) 280 else host.resources.configuration.screenWidthDp - host.screenClass.rail
+        if (!headerSettings && available < 368) return
+        if (host.screenClass.combined) return
+        val btn = host.icon(R.drawable.lc_draw, host.getString(R.string.draw_tools), click).apply {
+            setOnLongClickListener { longClick(); true }
+        }
+        drawButton = btn
+        root.addView(btn, LinearLayout.LayoutParams(host.d(48), host.d(48)))
+    }
+
+    fun setDrawingActive(active: Boolean) {
+        drawButton?.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (active) host.palette.amber else host.palette.text
+        )
+    }
     val preview = host.label(size = 16, strong = true).apply {
         pad(14, 8)
         background = host.surface(host.palette.floating, 8)
@@ -66,7 +99,10 @@ internal class ChartControlBar(
     }
     private val symbol = Selector(host, host.palette.muted, search)
     private val interval = Selector(host, host.palette.orchid) {
-        series?.let { host.intervalSheet(store, it, hours, snapshot, change) }
+        series?.let {
+            host.intervalSheet(store, it, hours, snapshot, syncedIntervals, editIntervals,
+                onRefresh = { refresh -> refreshSheet = refresh }, choose = change)
+        }
     }
 
     /** One focus and gesture target. The small chevron stays beside the label,
@@ -227,8 +263,7 @@ internal class ChartControlBar(
                     if (isSymbol) {
                         list = symbols()
                         view.postDelayed(hold, 350)
-                    } else choices = store.favoriteIntervals.filter { it.offered(current.instrument) }
-                        .ifEmpty { IntervalScrub.defaults }
+                    } else choices = favoriteIntervals(current.instrument)
                 }
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     if (cancelled) return@setOnTouchListener true

@@ -30,11 +30,19 @@ internal class LayoutLibrary(context: Context, name: String = "phoneLayouts") {
     var selecting = false
         private set
     val onPhone get() = current?.id?.startsWith("phone.") == true
+    val synced get() = current?.id?.startsWith("layout.") == true
 
     fun open(next: ChartLayout?) {
         current = next
         page = 0
         dirty = false
+        selectMode(false)
+    }
+
+    fun syncUpdate(next: ChartLayout) {
+        current = next
+        dirty = false
+        showPage(page)
         selectMode(false)
     }
 

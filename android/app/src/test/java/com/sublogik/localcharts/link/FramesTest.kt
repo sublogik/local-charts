@@ -88,6 +88,23 @@ class FramesTest {
         val pong = written.poll(5, seconds)!!
         assertEquals(0x8a, pong[0].toInt() and 0xff)
         assertEquals(7, pong.last().toInt() xor pong[2].toInt())
+        // A workspace transfer shares this very socket and preserves chart messages.
+        val reply = socket.workspace(byteArrayOf(42))
+        val frame = written.poll(5, seconds)!!
+        assertEquals(0x82, frame[0].toInt() and 0xff)
+        assertEquals(0x86, frame[1].toInt() and 0xff)
+        val raw = ByteArray(6) { (frame[6 + it].toInt() xor frame[2 + it % 4].toInt()).toByte() }
+        assertArrayEquals(byteArrayOf(0, 0, 0, 0, 1, 42), raw)
+        from.write(server(0x82, ByteArray(4096)) + server(0x81, "b".toByteArray()))
+        from.flush()
+        waiting.poll(5, seconds)!!()
+        assertEquals(listOf("a", "b"), heard)
+        from.write(server(0x82, byteArrayOf(0, 0, 15, -5, 1, 99)))
+        from.flush()
+        assertArrayEquals(ByteArray(4091) + 99.toByte(), reply.use { it.readBytes() })
+        val interrupted = socket.workspace(byteArrayOf(43))
         socket.close()
+        assertThrows(IOException::class.java) { interrupted.read() }
+        from.close()
     }
 }

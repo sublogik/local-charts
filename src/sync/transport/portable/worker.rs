@@ -1,47 +1,14 @@
-//! Keep OS credential lookups, mirror placeholder downloads, HTTP and history
-//! reconstruction off the GUI and the sync core. Commands execute in order and
-//! each stop invalidates the previous generation, including queued sends.
+//! Exercise the ordering of real background commands on a simulated replica.
 
-use super::{Destination, ENVIRONMENT, Exchange, Fault, Key, Result, generation, session::Session};
+use super::{Exchange, Fault, Key, Result, generation, session::Session};
 use crate::sync::transport::{
-    AccountStatus, EventSink, SyncTransport, TransportCommand, TransportEvent, TransportFactory,
+    AccountStatus, EventSink, SyncTransport, TransportCommand, TransportEvent,
 };
 use std::sync::{
-    Arc, Mutex,
+    Arc,
     atomic::{AtomicU64, Ordering},
     mpsc,
 };
-
-#[derive(Default)]
-pub(crate) struct Factory {
-    destination: Mutex<Option<Destination>>,
-}
-
-impl Factory {
-    pub(crate) fn install(&self, destination: Option<Destination>) {
-        *self.destination.lock().unwrap_or_else(|e| e.into_inner()) = destination;
-    }
-    pub(crate) fn configured(&self) -> Option<Destination> {
-        self.destination
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-}
-
-impl TransportFactory for Factory {
-    fn environment(&self) -> std::result::Result<String, String> {
-        Ok(ENVIRONMENT.to_string())
-    }
-
-    fn create(&self, events: EventSink) -> Box<dyn SyncTransport + Send> {
-        let dest = self.configured();
-        let id = dest.as_ref().map(|d| d.vault.clone()).unwrap_or_default();
-        spawn(id, events, move || {
-            dest.as_ref().ok_or(Fault::Unpaired)?.open()
-        })
-    }
-}
 
 struct Worker {
     tx: mpsc::Sender<(u64, TransportCommand)>,

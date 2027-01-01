@@ -3,6 +3,7 @@
 //! Apple credentials. See docs/icloud-sync.md.
 
 pub mod engine;
+pub(crate) mod hub;
 pub mod record;
 pub mod transport;
 

@@ -2,9 +2,11 @@
 //! reacts to `TransportEvent`s; nothing else about CloudKit is visible to it. The real transport
 //! is the Swift `CKSyncEngine` bridge; tests use `MockCloud`.
 
+pub(crate) mod hub;
 #[cfg(test)]
 pub mod mock;
 pub mod native;
+#[cfg(test)]
 pub(crate) mod portable;
 
 use super::record::{RecordName, SyncRecord};

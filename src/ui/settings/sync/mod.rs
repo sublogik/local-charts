@@ -4,7 +4,7 @@
 //! iCloud or the store itself. Anything that moves data between Apple Accounts or discards a
 //! copy of this Mac's data is a button the user presses, with the consequence written next to it.
 
-mod device;
+pub(in crate::ui) mod device;
 
 use crate::host::sync::{SyncAction, SyncHost, SyncNotice, SyncPrompt, SyncView};
 use crate::i18n::{tr, tr_n};
@@ -209,10 +209,10 @@ pub(in crate::ui) fn setup(
     view: &SyncView,
     now_ms: i64,
 ) -> bool {
-    if sync.is_device_sync() {
-        device::page(ui, sync, view, now_ms);
-        return false;
-    }
+    debug_assert!(
+        !sync.is_device_sync(),
+        "direct sync uses the shared phone form"
+    );
     if let Some(reason) = &view.unavailable {
         kit::notice_card(
             ui,

@@ -5,10 +5,14 @@ import android.app.Application
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.core.app.ActivityScenario
+import com.sublogik.localcharts.MainActivity
+import com.sublogik.localcharts.sync.ListChange
 import com.sublogik.localcharts.R
 import com.sublogik.localcharts.sync.NamedList
 import com.sublogik.localcharts.data.MobileState
@@ -35,6 +39,94 @@ class WatchlistTest {
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun sharedListActionsStayBoundToTheListThatOpenedThem() {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val context = runner.targetContext
+        org.junit.Assume.assumeTrue(context.applicationContext is com.sublogik.localcharts.OfflineApp)
+        val key = "qa-shared-" + UUID.randomUUID()
+        val store = MobileState(context, key)
+        val spy = Instrument("YAHOO", "SPY")
+        val qqq = Instrument("YAHOO", "QQQ")
+        val amd = Instrument("YAHOO", "AMD")
+        val source = NamedList("watchlist.92", "Research", listOf(spy, qqq), tag = mapOf("seq" to 1L))
+        val edits = mutableListOf<ListChange>()
+        var pc: PcCharts? = null
+        lateinit var watch: WatchlistView
+        fun dialog() = WindowInspector.getGlobalWindowViews().asReversed()
+            .asSequence().flatMap { descendants(it) }.filter { it.isShown }
+        fun View.labelled(title: Int) = contentDescription == context.getString(title) ||
+            this is TextView && text.toString().equals(context.getString(title), true)
+        fun action(title: Int) = descendants(watch.root).first { it.labelled(title) && it.isClickable }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { host ->
+                    pc = PcCharts(context.applicationContext as Application)
+                    watch = WatchlistView(host, store, checkNotNull(pc), {}) { error("Did not request a chart") }
+                    watch.editList = { edits.add(it) }
+                    watch.showLists(listOf(source))
+                    watch.choose(source.id)
+                    val add = action(R.string.add_symbol)
+                    assertEquals(View.VISIBLE, add.visibility)
+                    assertTrue(add.performClick())
+                    // The PC can remove a list while the picker is open.
+                    watch.showLists(emptyList())
+                }
+                runner.waitForIdleSync()
+                scenario.onActivity {
+                    val query = dialog().filterIsInstance<EditText>().first()
+                    query.setText("AMD")
+                    query.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+                    assertEquals(ListChange(source, add = listOf(amd)), edits.single())
+                    assertTrue(store.favorites.isEmpty())
+                    watch.showLists(listOf(source))
+                    watch.choose(source.id)
+                    watch.beginSelection()
+                    val filter = descendants(watch.root).filterIsInstance<EditText>().single()
+                    filter.setText("SPY")
+                    action(R.string.select_all).performClick()
+                    action(R.string.remove).performClick()
+                    watch.choose(null)
+                    store.favorites = listOf(spy)
+                }
+                runner.waitForIdleSync()
+                scenario.onActivity {
+                    assertTrue(dialog().first { it.id == android.R.id.button1 }.performClick())
+                }
+                // AlertDialog posts its positive action to the main looper.
+                runner.waitForIdleSync()
+                scenario.onActivity {
+                    assertEquals(ListChange(source, remove = setOf(spy)), edits.last())
+                    assertEquals(listOf(spy), store.favorites)
+                    watch.choose(source.id)
+                    watch.beginSelection()
+                    action(R.string.select_all).performClick()
+                    action(R.string.sync_add).performClick()
+                    assertEquals(listOf(spy, qqq), store.favorites)
+                    assertEquals(2, edits.size)
+                    watch.choose(source.id)
+                    action(R.string.watch_appearance).performClick()
+                }
+                runner.waitForIdleSync()
+                scenario.onActivity {
+                    val label = dialog().first { it.labelled(R.string.watch_rename) }
+                    generateSequence(label) { it.parent as? View }.first { it.isClickable }.performClick()
+                }
+                runner.waitForIdleSync()
+                scenario.onActivity {
+                    val input = dialog().filterIsInstance<EditText>().first { it.labelled(R.string.watch_name) }
+                    assertEquals("Research", input.text.toString())
+                    input.setText("Ideas")
+                    dialog().first { it.labelled(R.string.save) && it.isClickable }.performClick()
+                    assertEquals(ListChange(source, rename = "Ideas"), edits.last())
+                }
+            }
+        } finally {
+            runner.runOnMainSync { pc?.close() }
+            context.deleteSharedPreferences(key)
+        }
     }
 
     @Test fun watchlistColumnsAreRememberedIndependentlyWhenReopened() {
@@ -234,7 +326,7 @@ class WatchlistTest {
                 assertTrue(watch.cancelSelection())
                 assertFalse(watch.cancelSelection())
                 assertEquals(5000, store.favorites.size)
-                store.point("test-workspace")
+                store.install("test-workspace", null, null)
                 val synced = NamedList("example", "Desk", listOf(Instrument("YAHOO", "EXAMPLE")))
                 val pending = android.os.Bundle().apply {
                     putString("list", synced.id)

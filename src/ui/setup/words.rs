@@ -126,7 +126,7 @@ pub fn chips(step: StepKey) -> Vec<&'static str> {
         StepKey::SecEdgar => vec![tr!("Free, no account")],
         StepKey::PhoneLink => vec![tr!("Free, no account"), tr!("Optional")],
         StepKey::Sync if crate::platform::has_device_sync() => {
-            vec![tr!("Optional"), tr!("Use your own storage")]
+            vec![tr!("Free, no account"), tr!("Optional")]
         }
         StepKey::Sync => vec![tr!("Free with your Apple Account")],
         StepKey::TradingView => vec![tr!("Preview first")],
@@ -167,9 +167,9 @@ pub fn why(step: StepKey) -> &'static str {
         StepKey::PhoneLink => tr!(
             "Your phone reads these charts from this computer and never signs in to Interactive Brokers. Keep Local Charts and IB Gateway open here while you use it."
         ),
-        StepKey::Sync if crate::platform::has_device_sync() => tr!(
-            "Sync is free in Local Charts. Your storage or hosting provider may charge for usage."
-        ),
+        StepKey::Sync if crate::platform::has_device_sync() => {
+            tr!("Works while Local Charts is open and this computer is awake.")
+        }
         StepKey::Sync => tr!(
             "iCloud Sync uses your Apple Account and your own iCloud storage, so there is nothing else to sign up for."
         ),
@@ -235,8 +235,10 @@ pub fn benefits(step: StepKey) -> Vec<&'static str> {
             tr!("Prices only: no orders, accounts, files or settings"),
         ],
         StepKey::Sync if crate::platform::has_device_sync() => vec![
-            tr!("Share watchlists and saved chart layouts across computers"),
-            tr!("Open watchlists on Android"),
+            tr!("Watchlists"),
+            tr!("Layouts and drawings"),
+            tr!("Templates"),
+            tr!("Settings"),
             tr!("API keys are never synced"),
         ],
         StepKey::Sync => vec![

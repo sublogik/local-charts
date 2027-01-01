@@ -18,14 +18,15 @@ import kotlin.math.abs
 
 internal val navigationEase = PathInterpolator(.2f, .72f, .25f, 1f)
 
-internal enum class Page { HOME, CHART, WATCHLIST, LAYOUTS, SETTINGS, SCREENER }
+internal enum class Page { HOME, CHART, WATCHLIST, LAYOUTS, OPTIONS, CALENDAR, BENCHMARKS, SETTINGS, SCREENER }
 
 /** The screen class decides whether the same destinations form a rail or a floating tray. */
 internal class Navigation(
-    private val host: Context, private val go: (Page) -> Unit, search: () -> Unit
+    private val host: Context, private val go: (Page) -> Unit, search: () -> Unit,
+    private val more: () -> Unit = {}
 ) {
     private val side = host.useRail
-    private val compact = host.screenClass == ScreenClass.COMPACT
+    private val compact = host.screenClass == ScreenClass.COMPACT || host.screenClass == ScreenClass.COVER
     private val diameter = if (side) host.screenClass.rail - 4 else if (compact) 48 else 52
     private val inset = (diameter - 48) / 2
     private val tray = DockTrack(host, side)
@@ -36,7 +37,7 @@ internal class Navigation(
     var onCover: (Boolean) -> Unit = {}
     val height get() = host.d(diameter)
     val root: View
-    private class Tab(val page: Page, val row: LinearLayout, val glyph: ImageView)
+    private class Tab(val page: Page?, val row: LinearLayout, val glyph: ImageView)
     private val items = mutableListOf<Tab>()
 
     init {
@@ -46,7 +47,7 @@ internal class Navigation(
                 background = plate(palette.tray, 34, if (side) palette.edge else palette.dockEdge)
                 pad(if (side) 0 else inset, if (side) inset else 0)
             }
-            fun tab(page: Page, title: Int, image: Int) {
+            fun tab(page: Page?, title: Int, image: Int, click: (() -> Unit)? = null) {
                 val name = getString(title)
                 val glyph = ImageView(host).apply {
                     setImageResource(image)
@@ -54,7 +55,13 @@ internal class Navigation(
                 }
                 val row = box().apply {
                     gravity = Gravity.CENTER
-                    action(name) { if (page != selected) go(page) else dismiss() }
+                    action(name) {
+                        when {
+                            click != null -> { dismiss(); click() }
+                            page != null && page != selected -> go(page)
+                            else -> dismiss()
+                        }
+                    }
                     addView(glyph, LinearLayout.LayoutParams(d(22), d(22)))
                     background = RippleDrawable(ColorStateList.valueOf(palette.ripple), null, surface(-1, 30))
                 }
@@ -65,6 +72,13 @@ internal class Navigation(
             tab(Page.CHART, R.string.chart, R.drawable.lc_nav_candles)
             tab(Page.WATCHLIST, R.string.watchlist, R.drawable.lc_nav_bookmark)
             tab(Page.LAYOUTS, R.string.layouts, R.drawable.lc_nav_layouts)
+            if (side) {
+                tab(Page.OPTIONS, R.string.options_chain, R.drawable.lc_nav_options)
+                tab(Page.CALENDAR, R.string.calendar_title, R.drawable.lc_nav_calendar)
+                tab(Page.BENCHMARKS, R.string.bench_title, R.drawable.lc_trend)
+            } else {
+                tab(null, R.string.nav_more, R.drawable.lc_options, more)
+            }
             val finder = icon(R.drawable.lc_search, getString(R.string.search)) {
                 dismiss()
                 search()
@@ -142,9 +156,10 @@ internal class Navigation(
     }
 
     fun select(page: Page) = with(host) {
-        val next = when (page) {
+        val next: Page? = when (page) {
             Page.SETTINGS -> Page.HOME
             Page.SCREENER -> Page.WATCHLIST
+            Page.OPTIONS, Page.CALENDAR, Page.BENCHMARKS -> if (side) page else null
             else -> page
         }
         if (page == selected) return@with

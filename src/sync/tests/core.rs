@@ -1,5 +1,5 @@
 //! Core behavior against the in-memory cloud: upload, acknowledgement, retry, conflicts, account
-//! gating and the status invariant. Each `Mac` is a real in-memory store plus a real `SyncCore`.
+//! gating and the status invariant. Each `Mac` uses a real store and a real `SyncCore`.
 
 use crate::model::encoding::sha256_hex;
 use crate::store::sync::{OutboxOp, OutboxState};
@@ -206,8 +206,12 @@ pub(in crate::sync) fn mac_with(
     state.initial_sync_done = initial_done;
     // Joined long ago, so no Mac of an ordinary test has a marker to upload. The tests of the
     // marker clear this.
-    state.dataset_id = Some("test-dataset".into());
+    state.dataset_id = Some(cloud.dataset().into());
     store.save_sync_state(&state).unwrap();
+    on_store(cloud, name, user, store)
+}
+
+pub(in crate::sync) fn on_store(cloud: &MockCloud, name: &str, user: &str, store: Store) -> Mac {
     let store: SharedStore = Arc::new(Mutex::new(store));
     // The store stamps rows with the wall clock, so the core's clock starts there too.
     let now = Arc::new(AtomicI64::new(wall_clock()));
@@ -215,7 +219,11 @@ pub(in crate::sync) fn mac_with(
         let now = now.clone();
         Box::new(move || now.load(Ordering::Relaxed))
     };
-    let mut core = SyncCore::new(store.clone(), MockTransport::new(cloud, name, user), clock);
+    let mut core = SyncCore::new(
+        store.clone(),
+        MockTransport::for_store(cloud, name, user, store.clone()),
+        clock,
+    );
     let script_cache = crate::sync::record::scripts::ScriptCache::default();
     core.set_script_cache(script_cache.clone());
     let seed = name.bytes().fold(7u128, |acc, b| {
@@ -266,7 +274,7 @@ impl Mac {
         let now = self.now.clone();
         let mut core = SyncCore::new(
             self.store.clone(),
-            MockTransport::new(cloud, name, "acct"),
+            MockTransport::for_store(cloud, name, "acct", self.store.clone()),
             Box::new(move || now.load(Ordering::Relaxed)),
         );
         core.set_script_cache(self.script_cache.clone());

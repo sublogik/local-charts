@@ -26,6 +26,9 @@ internal object ExactJson {
             fields
         }
 
+    /** One value in a larger stream, without materializing the rest of it. */
+    fun element(reader: JsonReader): Any? = reader.readValue(0)
+
     private fun JsonReader.readValue(depth: Int): Any? {
         require(depth <= 60)
         return when (peek()) {

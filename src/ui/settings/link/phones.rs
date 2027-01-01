@@ -40,23 +40,27 @@ pub(super) fn show(
             });
             ui.add_space(10.0);
         }
-        let full = phones.len() >= MAX_PHONES;
-        let ready = page.enabled && page.view.is_listening() && !full;
-        if kit::push_button(ui, Some(Icon::Plus), tr!("Add phone"), ready).clicked() {
-            actions.push(LinkAction::AddPhone);
-        }
-        let why = if full {
-            Some(tr!("Remove a phone before you add another."))
-        } else if !page.enabled && !page.unreadable {
-            Some(tr!("Turn the link on to add a phone."))
-        } else {
-            None
-        };
-        if let Some(why) = why {
-            ui.add_space(6.0);
-            note(ui, why);
-        }
+        add(ui, page, actions);
     });
+}
+
+pub(super) fn add(ui: &mut Ui, page: &LinkPage, actions: &mut Vec<LinkAction>) {
+    let full = page.view.phones.len() >= MAX_PHONES;
+    let ready = page.enabled && page.view.is_listening() && !full;
+    if kit::push_button(ui, Some(Icon::Plus), tr!("Add phone"), ready).clicked() {
+        actions.push(LinkAction::AddPhone);
+    }
+    let why = if full {
+        Some(tr!("Remove a phone before you add another."))
+    } else if !page.enabled && !page.unreadable {
+        Some(tr!("Turn the link on to add a phone."))
+    } else {
+        None
+    };
+    if let Some(why) = why {
+        ui.add_space(6.0);
+        note(ui, why);
+    }
 }
 
 fn one(ui: &mut Ui, state: &mut LinkState, phone: &PhoneView, now_ms: i64) {

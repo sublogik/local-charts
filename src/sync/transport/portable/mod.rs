@@ -1,30 +1,20 @@
-//! Optional, end-to-end encrypted workspace sync. A transport worker exchanges
-//! immutable changes. The existing sync host owns backups, merging, validation,
-//! local database writes and reloading. No GUI thread waits for storage or HTTP.
+//! In-memory journal fixture for replay, divergence and merge tests.
+//! No production adapters, credentials or filesystem access.
 
-mod cache;
-mod config;
-mod folder;
-mod http;
 mod journal;
 mod key;
-#[cfg(test)]
-pub(super) mod memory;
+pub(crate) mod memory;
 mod session;
+mod tests;
 mod worker;
-pub(crate) use worker::Factory;
-#[cfg(test)]
-pub(crate) mod tests;
 
-pub(crate) use config::{Destination, Location, SETTING};
-pub(crate) use key::Key;
+use key::Key;
 
 use crate::sync::record::policy::Category;
 use std::collections::BTreeMap;
 
 pub(crate) const CATEGORIES: [Category; 3] =
     [Category::Watchlists, Category::Layouts, Category::Templates];
-pub(crate) const ENVIRONMENT: &str = "DeviceSync";
 const MAX_PACKET: usize = 1_500_000;
 const MAX_COUNT: usize = 10_000;
 const MAX_BYTES: usize = 128 * 1024 * 1024;
@@ -92,31 +82,10 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn valid_vault(id: &str) -> bool {
-    id.len() == 32
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-/// The workspace and packet a file belongs to, or `None` for a file that is not a packet. Cloud
-/// clients add copies of their own, such as "… (1).lcj" or one named after a computer. The
-/// original stays under its exact name, and a missing one is still noticed through the packets
-/// that refer to it.
-fn packet_file(name: &str) -> Option<(&str, &str)> {
-    let (vault, id) = name
-        .strip_prefix("lc-")?
-        .strip_suffix(".lcj")?
-        .split_once('-')?;
-    (valid_vault(vault) && valid_id(id)).then_some((vault, id))
-}
-
 #[derive(Default)]
 struct Listing {
     sizes: BTreeMap<String, usize>,
     bytes: usize,
-    /// Whether the packets of another workspace are here too.
-    shared: bool,
 }
 
 impl Listing {

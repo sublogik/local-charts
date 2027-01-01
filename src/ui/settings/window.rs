@@ -1051,13 +1051,32 @@ fn draw_page(
                 page,
                 section,
                 if input.sync.is_device_sync() {
-                    tr!("Keep a local copy on each device. Your main PC can be off.")
+                    tr!(
+                        "Changes sync directly while this computer is awake and Local Charts is open. You can keep working offline."
+                    )
                 } else {
                     tr!(
                         "Keep your watchlists, layouts, drawings, templates, scripts, portfolios and paper trading the same on every Mac."
                     )
                 },
-                |ui| crate::ui::settings::sync::body(ui, input.sync, input.now_ms),
+                |ui| {
+                    if input.sync.is_device_sync() {
+                        let shown = input.link.page();
+                        let mut asked = Vec::new();
+                        crate::ui::settings::sync::device::page(
+                            ui,
+                            input.sync,
+                            &input.sync.view(),
+                            input.now_ms,
+                            &mut forms.link,
+                            &shown,
+                            &mut asked,
+                        );
+                        asked.into_iter().for_each(|action| input.link.act(action));
+                    } else {
+                        crate::ui::settings::sync::body(ui, input.sync, input.now_ms);
+                    }
+                },
             );
         }
         SettingsSection::Webhooks => {

@@ -18,12 +18,16 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.net.toUri
 import com.sublogik.localcharts.R
+import com.sublogik.localcharts.link.ConnectionStage
+import com.sublogik.localcharts.link.LinkDiagnosis
+import com.sublogik.localcharts.link.LinkDiagnostics
 import com.sublogik.localcharts.link.Note
 import com.sublogik.localcharts.link.Pairing
 import com.sublogik.localcharts.link.PairingCode
 import com.sublogik.localcharts.link.PcCharts
 import com.sublogik.localcharts.link.Phase
 import com.sublogik.localcharts.link.Say
+import com.sublogik.localcharts.link.StepState
 import com.sublogik.localcharts.link.tailnet.TailnetNode
 
 /** Adds the PC, says how it is reached, and holds the Tailscale sign-in. */
@@ -130,6 +134,7 @@ internal class LinkPanel(
         val view = pc.view
         // Moving to another state redraws the page. A field in use or a running camera is left alone.
         val now: Any = if (page == Page.HOME) listOf(view.phase, view.paired, view.trouble, view.tailscale,
+            view.verifying, view.identityMismatch, view.hasLocalRoute, view.hasRemoteRoute,
             view.pairing?.check, view.pairing?.sent, view.pairing?.result, view.otherAccount, pc.tailnet.current) else page
         if (now == drawn) return
         drawn = now
@@ -217,7 +222,8 @@ internal class LinkPanel(
     }
 
     private fun start() = with(host) {
-        panel.body.append(description(getString(R.string.link_intro)))
+        panel.body.append(description(getString(R.string.link_local_primary)))
+        panel.body.append(description(getString(R.string.link_ibkr_desktop_req)))
         panel.body.append(description(getString(R.string.link_steps)))
         ways()
     }
@@ -269,29 +275,56 @@ internal class LinkPanel(
         panel.body.addView(button, LinearLayout.LayoutParams(-1, -2).apply { setMargins(d(16), 0, d(16), d(16)) })
     }
 
+    private fun stages(diagnosis: LinkDiagnosis) = with(host) {
+        panel.body.append(section(getString(R.string.link_stages_title)))
+        val card = box(true).apply {
+            background = plate(palette.panel, 13)
+            pad(12, 8)
+        }
+        for ((index, step) in diagnosis.steps.withIndex()) {
+            if (index > 0) card.line()
+            val statusColor = when (step.state) {
+                StepState.DONE -> palette.success
+                StepState.ACTIVE -> palette.text
+                StepState.WARN, StepState.ERROR -> palette.amber
+                StepState.IDLE -> palette.muted
+            }
+            card.append(box().apply {
+                pad(4, 8)
+                append(label(stepLabel(step.kind), 14, palette.text, strong = step.state == StepState.ACTIVE), 1f)
+                append(label(stepStatus(step, diagnosis), 13, statusColor, strong = step.state != StepState.IDLE).apply {
+                    gravity = Gravity.END
+                })
+            })
+        }
+        panel.body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(d(16), 0, d(16), d(8)) })
+    }
+
     private fun paired() = with(host) {
         val view = pc.view
+        val diagnosis = LinkDiagnostics.evaluate(view, pc.tailnet.current)
         val trouble = view.trouble
-        val text = when {
-            view.phase == Phase.REFUSED -> getString(R.string.say_refused)
-            trouble != null && trouble != Say.CONNECTING && view.phase != Phase.OPEN -> words(Note(trouble))
-            else -> summary(view)
-        }
-        panel.body.append(label(text, 17, when (view.phase) {
-            Phase.OPEN -> host.palette.success
-            Phase.ASLEEP -> host.palette.muted
+        val headline = stageHeadline(diagnosis, view)
+        panel.body.append(label(headline, 17, when (diagnosis.stage) {
+            ConnectionStage.CONNECTED_LOCAL, ConnectionStage.CONNECTED_REMOTE -> host.palette.success
+            ConnectionStage.STANDBY, ConnectionStage.CHECKING_REACHABILITY, ConnectionStage.VERIFYING_IDENTITY -> host.palette.muted
             else -> host.palette.amber
         }, true).apply {
             setLineSpacing(3f * dp, 1f)
             pad(16, 14)
         })
+        stages(diagnosis)
         if (view.phase == Phase.OPEN && trouble != null) {
             // The route to the PC is fine. Show what needs attention on the PC itself.
             panel.body.append(description(words(Note(trouble))).apply { setTextColor(host.palette.amber) })
-        } else {
-            panel.body.append(description(getString(R.string.link_intro)))
         }
-        if (view.phase == Phase.WAITING || view.phase == Phase.LOCKED || view.phase == Phase.UPDATE) {
+        recoveryHint(diagnosis, view)?.let { hint ->
+            panel.body.append(section(getString(R.string.link_recovery_title)))
+            panel.body.append(description(hint).apply { setTextColor(host.palette.amber) })
+        }
+        panel.body.append(description(getString(R.string.link_ibkr_desktop_req)))
+        if (view.phase == Phase.WAITING || view.phase == Phase.LOCKED || view.phase == Phase.UPDATE ||
+            diagnosis.stage == ConnectionStage.IDENTITY_MISMATCH || diagnosis.stage == ConnectionStage.OFFLINE) {
             panel.body.append(button(getString(R.string.retry)) { pc.retry() })
         }
         panel.body.line()
@@ -309,7 +342,7 @@ internal class LinkPanel(
     private fun tailscale() = with(host) {
         val body = panel.body
         val node = pc.tailnet
-        body.append(section(getString(R.string.tailscale)))
+        body.append(section(getString(R.string.link_remote_optional_title)))
         fun say(id: Int, color: Int = host.palette.muted) = body.append(description(getString(id)).apply { setTextColor(color) })
         fun act(id: Int, click: () -> Unit) = body.append(button(getString(id), click = click))
         val out = { act(R.string.ts_sign_out) { node.signOut() } }

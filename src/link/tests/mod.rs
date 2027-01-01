@@ -2,6 +2,7 @@
 //! only in memory, and a client that pins the certificate. Loopback is only ever served here; what is
 //! served for real is decided in `listen`, tested in [`places`].
 
+pub(super) mod direct;
 mod gate;
 mod lab;
 mod phone;

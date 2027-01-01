@@ -7,13 +7,18 @@ mod crash;
 mod delete;
 mod devices;
 mod fuzz;
+mod hub;
 mod identity;
 mod initial;
 mod paper;
 mod perf;
 mod portfolio;
 mod replay;
+mod replicas;
 mod reupload;
 mod script;
 mod synced;
 mod theme;
+
+pub(super) use apply::settle;
+pub(super) use core::{FakeLibrary, on_store};

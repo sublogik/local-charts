@@ -111,7 +111,7 @@ fn the_gateway_meter_and_paste_help_are_accessible_in_a_short_window() {
         #[cfg(any(windows, target_os = "linux"))]
         (
             Topic::DeviceSync,
-            "How do I sync my laptop or Android phone?",
+            "How do I sync my Android phone with my PC?",
             "device-help",
         ),
         (Topic::Shortcuts, "Vertical line", "drawing-keys"),

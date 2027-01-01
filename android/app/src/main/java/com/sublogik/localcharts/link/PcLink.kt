@@ -26,7 +26,16 @@ internal class LinkView(
     /** The way that is in use. */
     val tailscale: Boolean = false, val pairing: Pairing? = null,
     /** Tailscale is signed in to an account that does not have the PC. */
-    val otherAccount: Boolean = false
+    val otherAccount: Boolean = false,
+    /** Public identity for binding an approved workspace. Never a pairing key. */
+    val peer: String? = null,
+    val workspaceAvailable: Boolean = false,
+    /** True while verifying the pinned PC identity or waiting for its greeting / approval. */
+    val verifying: Boolean = false,
+    /** True when every reachable route presented a different certificate than the paired PC. */
+    val identityMismatch: Boolean = false,
+    val hasLocalRoute: Boolean = false,
+    val hasRemoteRoute: Boolean = false
 )
 
 /** The connection to the user's PC and every IBKR chart that comes through it.
@@ -94,6 +103,49 @@ internal class PcLink(
     private var socket: LinkSocket? = null
     private var route: Address? = null
     private var greeted = false
+    private var workspaceVersion = 0
+    // The PC allows a burst of twelve and two requests per second per paired
+    // phone, across reconnects. Reserve half the burst for network jitter and
+    // a restarted app. Only defer the workspace request, never chart traffic.
+    private var workspaceNext = -2_500L
+    private var cancelWorkspaceWait: (() -> Unit)? = null
+
+    private fun peer() = pc?.let { java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it.pin) }
+
+    /** Check identity and capability on the same loop as pairing and socket
+     * replacement. A queued edit for one desktop must never go to another. */
+    fun exchange(expectedPeer: String, request: ByteArray): java.util.concurrent.CompletableFuture<java.io.InputStream> {
+        val answer = java.util.concurrent.CompletableFuture<java.io.InputStream>()
+        fun send() {
+            if (answer.isDone) return
+            try {
+                val line = socket
+                if (line == null || !greeted || silent || begun != null || workspaceVersion != 2 ||
+                    expectedPeer != peer()) throw IOException("No matching workspace connection")
+                if (cancelWorkspaceWait != null) throw IOException("Workspace busy")
+                val now = loop.elapsed
+                val due = maxOf(workspaceNext, now - 2_500L)
+                if (due > now) {
+                    val wait = loop.after(due - now) {
+                        cancelWorkspaceWait = null
+                        send()
+                    }
+                    cancelWorkspaceWait = {
+                        wait.cancel()
+                        answer.completeExceptionally(IOException("Workspace disconnected"))
+                    }
+                    return
+                }
+                workspaceNext = due + 500L
+                val reply = line.workspace(request)
+                if (!answer.complete(reply)) reply.close()
+            } catch (failed: IOException) {
+                answer.completeExceptionally(failed)
+            }
+        }
+        loop.post(::send)
+        return answer
+    }
     private var heardAt = 0L
     private var heardWall = 0L
     /** The PC has not been heard for too long or the network was lost. Only an answer to a new
@@ -102,6 +154,7 @@ internal class PcLink(
     /** What to add to the PC's time to get this phone's. */
     private var offset = 0L
     private var stranger = false
+    private var mismatch = false
     private var gateway = Gateway.UNKNOWN
     private var highest = 0
     private var ids = 0
@@ -192,6 +245,7 @@ internal class PcLink(
         online = up
         if (!changed && was == up) return@post
         strangers.clear()
+        mismatch = false
         if (!up) {
             // What is open may outlive a moment without a network. It is asked once there is one again.
             cancelHome()
@@ -234,6 +288,7 @@ internal class PcLink(
     private fun again() {
         stopped = null
         refusals = 0
+        mismatch = false
         if (phase == Phase.LOCKED) return reload()
         val held = pairing
         if (begun != null && held?.result == Pairing.Result.UNREACHABLE) {
@@ -295,6 +350,7 @@ internal class PcLink(
         pairingSaved = saved
         stopped = null
         trouble = null
+        mismatch = false
         pairingTries = 0
         forgive()
         val left = (next.until - loop.wall).coerceIn(0, PATIENCE)
@@ -345,6 +401,7 @@ internal class PcLink(
         refusals = 0
         strangers.clear()
         stranger = false
+        mismatch = false
         left = null
         recent.clear()
         failedSearch = null
@@ -594,6 +651,7 @@ internal class PcLink(
         }
         val away = faults.filterKeys { it.tailscale }.values
         val near = faults.filterKeys { !it.tailscale }.values
+        mismatch = Fault.OTHER in faults.values && faults.values.all { it == Fault.OTHER || it == Fault.NO_TAILNET }
         backOff(when {
             Fault.DROPPED in faults.values || Fault.REFUSED in away -> Say.APP_CLOSED
             Fault.OFFLINE in away -> Say.PC_OFFLINE
@@ -647,6 +705,7 @@ internal class PcLink(
         greeted = false
         silent = false
         refusals = 0
+        mismatch = false
         highest = 0
         gateway = Gateway.UNKNOWN
         outbox.clear()
@@ -658,7 +717,7 @@ internal class PcLink(
             override fun closed(code: Int?) { if (socket === next) ended(code) }
         })
         // One flight: the PC reads these in order, and nothing in its welcome changes what is asked.
-        say(listOf(ToPc.hello(app)) + subscriptions())
+        say(listOf(ToPc.hello(app, workspace = true)) + subscriptions())
         steadyTimer = loop.after(STEADY) { tries = 0 }
         // A pairing may have been the last reason to keep the connection.
         if (going != null && !needed) need()
@@ -673,6 +732,9 @@ internal class PcLink(
         socket = null
         route = null
         greeted = false
+        workspaceVersion = 0
+        cancelWorkspaceWait?.invoke()
+        cancelWorkspaceWait = null
         listOf(steadyTimer, quietTimer, probeTimer, outTimer).forEach { it?.cancel() }
         outTimer = null
         outbox.clear()
@@ -862,7 +924,12 @@ internal class PcLink(
         }
         when (message) {
             is FromPc.Welcome -> {
+                if (greeted || message.version !in 1..2) {
+                    drop()
+                    return backOff(Say.CONNECTING)
+                }
                 clock(message.now)
+                workspaceVersion = message.version
                 greeted = true
                 trouble = null
                 learn(message.port, message.routes)
@@ -1277,8 +1344,15 @@ internal class PcLink(
             gateway == Gateway.SIGNED_OUT -> Say.GATEWAY_SIGNED_OUT
             else -> null
         }
+        val target = begun?.pc ?: pc
+        val verifying = (socket != null && (!greeted || silent)) || (pairing?.sent == true && pairing?.result == null)
+        val identityMismatch = (mismatch && !greeted) || pairing?.result == Pairing.Result.OTHER
+        val hasLocal = target?.routes?.any { !it.address.tailscale } == true
+        val hasRemote = target?.routes?.any { it.address.tailscale } == true
         val view = LinkView(shown, pc != null || phase == Phase.LOCKED, reason, route?.tailscale == true, pairing,
-            stranger && !greeted)
+            stranger && !greeted, peer(), greeted && workspaceVersion == 2 && !silent,
+            verifying = verifying, identityMismatch = identityMismatch,
+            hasLocalRoute = hasLocal, hasRemoteRoute = hasRemote)
         if (latest.getAndSet(view) == null) ui { latest.getAndSet(null)?.let(watcher) }
         for (chart in charts.values) publish(chart)
         search?.let { held ->

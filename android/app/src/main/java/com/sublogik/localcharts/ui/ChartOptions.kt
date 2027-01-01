@@ -11,6 +11,8 @@ import com.sublogik.localcharts.model.ChartOptions
 import com.sublogik.localcharts.model.History
 import com.sublogik.localcharts.model.Hours
 import com.sublogik.localcharts.model.MarketEvent
+import com.sublogik.localcharts.sync.IndicatorFavoriteChange
+import com.sublogik.localcharts.sync.SyncedFavoriteIndicators
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,7 +20,8 @@ import java.util.TimeZone
 
 internal fun Activity.showChartOptions(
     store: com.sublogik.localcharts.data.MobileState, actions: (BottomSheet) -> Unit,
-    changed: (ChartOptions) -> Unit
+    changed: (ChartOptions) -> Unit,
+    onThemeChanged: (ThemeMode) -> Unit = {}
 ) {
     val panel = BottomSheet(this, getString(R.string.quick_settings))
     val body = panel.body
@@ -34,7 +37,9 @@ internal fun Activity.showChartOptions(
         val sequence = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.OUTDOOR)
         val index = if (store.themeMode == ThemeMode.SYSTEM) (if (palette.dark) 0 else 1)
             else sequence.indexOf(store.themeMode)
-        store.themeMode = sequence[(index + 1) % sequence.size]
+        val next = sequence[(index + 1) % sequence.size]
+        store.themeMode = next
+        onThemeChanged(next)
         panel.close()
         recreate()
     })
@@ -56,14 +61,45 @@ internal fun Activity.showChartOptions(
 }
 
 /** The toolbar and the named row use the same controls, including on a compact chart. */
-internal fun Activity.showStudies(store: com.sublogik.localcharts.data.MobileState, changed: (ChartOptions) -> Unit) {
+internal fun Activity.showStudies(
+    store: com.sublogik.localcharts.data.MobileState,
+    changed: (ChartOptions) -> Unit,
+    favoriteIndicators: () -> SyncedFavoriteIndicators? = { null },
+    onToggleIndicatorFavorite: ((IndicatorFavoriteChange, () -> Unit) -> Unit)? = null
+) {
     val panel = BottomSheet(this, getString(R.string.indicators), fitContent = true)
     val body = panel.body
     fun update(value: ChartOptions) {
         store.options = value
         changed(value)
     }
-    fun movingAverage(id: Int, color: Int, period: Int?, default: Int, set: (Int?) -> Unit) {
+    fun starButton(key: String, title: String): android.widget.ImageView? {
+        val initial = favoriteIndicators() ?: return null
+        val toggleFav = onToggleIndicatorFavorite ?: return null
+        var starred = key in initial
+        lateinit var star: android.widget.ImageView
+        fun sync() {
+            star.setImageResource(if (starred) R.drawable.lc_star_on else R.drawable.lc_star)
+            val desc = getString(if (starred) R.string.favorite_indicator_remove else R.string.favorite_indicator_add, title)
+            star.contentDescription = desc
+            star.tooltipText = desc
+            star.isSelected = starred
+        }
+        star = icon(R.drawable.lc_star, "") {
+            val latest = favoriteIndicators() ?: return@icon
+            val next = key !in latest
+            star.isEnabled = false
+            toggleFav(IndicatorFavoriteChange(latest, key, next)) {
+                val updated = favoriteIndicators()
+                starred = updated?.let { key in it } ?: next
+                sync()
+                star.isEnabled = true
+            }
+        }
+        sync()
+        return star
+    }
+    fun movingAverage(id: Int, color: Int, period: Int?, default: Int, favKey: String?, set: (Int?) -> Unit) {
         val count = field(getString(R.string.period), true).apply {
             gravity = Gravity.CENTER
             typeface = context.inter(strong = true)
@@ -92,12 +128,17 @@ internal fun Activity.showStudies(store: com.sublogik.localcharts.data.MobileSta
             pad(16, 8)
             append(show, 1f)
             addView(count, LinearLayout.LayoutParams(d(if (narrowActions) 84 else 94), -2))
+            if (favKey != null) starButton(favKey, getString(id))?.let { append(it) }
         })
         body.line()
     }
-    movingAverage(R.string.ema, palette.amber, store.options.ema, 20) { update(store.options.copy(ema = it)) }
-    movingAverage(R.string.sma, palette.orchid, store.options.sma, 50) { update(store.options.copy(sma = it)) }
-    body.append(box(true).apply {
+    movingAverage(R.string.ema, palette.amber, store.options.ema, 20, SyncedFavoriteIndicators.KEY_EMA) {
+        update(store.options.copy(ema = it))
+    }
+    movingAverage(R.string.sma, palette.orchid, store.options.sma, 50, null) {
+        update(store.options.copy(sma = it))
+    }
+    body.append(box().apply {
         pad(16, 6)
         append(toggle(getString(R.string.volume), store.options.volume) {
             update(store.options.copy(volume = it))
@@ -105,8 +146,16 @@ internal fun Activity.showStudies(store: com.sublogik.localcharts.data.MobileSta
             typeface = context.inter()
             buttonTintList = ColorStateList.valueOf(palette.text)
             setPaddingRelative(d(4), d(8), d(8), d(8))
-        })
+        }, 1f)
+        starButton(SyncedFavoriteIndicators.KEY_VOLUME, getString(R.string.volume))?.let { append(it) }
     })
+    val desktopOnly = favoriteIndicators()?.desktopOnly.orEmpty()
+    if (desktopOnly.isNotEmpty()) {
+        body.line()
+        body.append(section(getString(R.string.favorites_desktop_indicators)))
+        body.append(description(desktopOnly.joinToString(" · ", transform = SyncedFavoriteIndicators::displayName)))
+        body.append(description(getString(R.string.favorites_desktop_note)))
+    }
     panel.show()
 }
 

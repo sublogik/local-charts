@@ -3,15 +3,21 @@ package com.sublogik.localcharts.ui
 import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.text.format.Formatter
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.net.toUri
 import com.sublogik.localcharts.R
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.link.PcCharts
 import com.sublogik.localcharts.model.HandPreference
+import com.sublogik.localcharts.update.InstallLaunchOutcome
+import com.sublogik.localcharts.update.UpdateManager
+import com.sublogik.localcharts.update.UpdateProblem
+import com.sublogik.localcharts.update.UpdateUiState
 
 internal fun Activity.themeName(mode: ThemeMode) = getString(when (mode) {
     ThemeMode.SYSTEM -> R.string.theme_system
@@ -22,21 +28,28 @@ internal fun Activity.themeName(mode: ThemeMode) = getString(when (mode) {
 
 internal class SettingsView(
     private val host: Activity, private val store: MobileState, private val pc: PcCharts,
+    private val updater: UpdateManager,
     private val chartSettings: () -> Unit, private val showPairing: () -> Unit,
     private val showLink: () -> Unit, private val syncStatus: () -> String,
-    guideExpanded: Boolean = false
+    guideExpanded: Boolean = false,
+    private val onThemeChanged: (ThemeMode) -> Unit = {}
 ) {
     private lateinit var clear: View
+    private lateinit var themeSummary: TextView
     private lateinit var syncSummary: TextView
     private lateinit var linkSummary: TextView
     private lateinit var providers: LinearLayout
+    private lateinit var updateBox: LinearLayout
     private var preferred = store.preferred
+    private var lastUpdateState: UpdateUiState? = null
     private val guide = host.gestureGuide(guideExpanded)
     val guideOpen get() = guide.isSelected
     val root = build()
 
     fun refresh() {
         clear.visibility = if (store.recent.isEmpty()) View.GONE else View.VISIBLE
+        val theme = host.themeName(store.themeMode)
+        if (themeSummary.text != theme) themeSummary.text = theme
         val sync = syncStatus()
         if (syncSummary.text != sync) syncSummary.text = sync
         val link = host.summary(pc.view)
@@ -46,6 +59,7 @@ internal class SettingsView(
             providers.removeAllViews()
             addProviders()
         }
+        renderUpdates()
     }
 
     private fun addProviders() = with(host) {
@@ -53,6 +67,70 @@ internal class SettingsView(
             preferred = feeds[it]
             store.preferred = preferred
         })
+    }
+
+    private fun renderUpdates() = with(host) {
+        val state = updater.state
+        if (state == lastUpdateState) return@with
+        lastUpdateState = state
+        updateBox.removeAllViews()
+        when (state) {
+            UpdateUiState.Idle -> {
+                updateBox.append(row(getString(R.string.updates_check_now), image = R.drawable.lc_forward) {
+                    updater.checkNow()
+                })
+            }
+            UpdateUiState.Checking -> {
+                updateBox.append(description(getString(R.string.updates_checking)))
+            }
+            UpdateUiState.UpToDate -> {
+                updateBox.append(row(getString(R.string.updates_check_now), getString(R.string.updates_up_to_date), R.drawable.lc_forward) {
+                    updater.checkNow()
+                })
+            }
+            is UpdateUiState.Available -> {
+                val size = Formatter.formatShortFileSize(this, state.release.apk.size)
+                updateBox.append(label(getString(R.string.updates_available, state.release.version.toString(), size),
+                    15, palette.success, true).apply { pad(16, 10) })
+                updateBox.append(button(getString(R.string.updates_download_verify), true) {
+                    updater.downloadAndVerify(state.release)
+                }.apply { pad(16, 8) })
+            }
+            is UpdateUiState.Downloading -> {
+                val pct = if (state.totalBytes > 0) ((state.downloadedBytes * 100L) / state.totalBytes).toInt().coerceIn(0, 100) else 0
+                updateBox.append(description(getString(R.string.updates_downloading, pct)))
+            }
+            is UpdateUiState.ReadyToInstall -> {
+                updateBox.append(label(getString(R.string.updates_ready_title, state.release.version.toString()),
+                    15, palette.success, true).apply { pad(16, 10) })
+                updateBox.append(description(getString(R.string.updates_ready_detail)))
+                updateBox.append(button(getString(R.string.updates_install_confirm), true) {
+                    updater.launchUserConfirmedInstall(this, state) { outcome ->
+                        if (outcome == InstallLaunchOutcome.PERMISSION_REQUIRED) {
+                            Toast.makeText(this, R.string.updates_permission_needed, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.apply { pad(16, 8) })
+            }
+            is UpdateUiState.Error -> {
+                val textId = when (state.problem) {
+                    UpdateProblem.OFFLINE -> R.string.updates_err_offline
+                    UpdateProblem.NO_ANDROID_ASSET -> R.string.updates_err_no_apk
+                    UpdateProblem.CHECKSUM_MISMATCH, UpdateProblem.MISSING_CHECKSUM, UpdateProblem.OVERSIZED -> R.string.updates_err_checksum
+                    UpdateProblem.SIGNATURE_MISMATCH, UpdateProblem.UNSIGNED_APK, UpdateProblem.INSTALLED_SIGNATURE_UNAVAILABLE ->
+                        R.string.updates_err_signature
+                    UpdateProblem.DOWNGRADE_REFUSED -> R.string.updates_err_downgrade
+                    UpdateProblem.PACKAGE_MISMATCH -> R.string.updates_err_package
+                    UpdateProblem.DISK_ERROR -> R.string.updates_err_disk
+                    UpdateProblem.INVALID_RELEASE, UpdateProblem.UNEXPECTED_URL, UpdateProblem.TOO_MANY_REDIRECTS ->
+                        R.string.updates_err_invalid
+                }
+                updateBox.append(description(getString(textId)).apply { setTextColor(palette.amber) })
+                updateBox.append(row(getString(R.string.updates_check_now), image = R.drawable.lc_forward) {
+                    updater.checkNow()
+                })
+            }
+        }
     }
 
     private fun build() = with(host) {
@@ -67,11 +145,14 @@ internal class SettingsView(
                     sheet.close()
                     if (store.themeMode != mode) {
                         store.themeMode = mode
+                        onThemeChanged(mode)
                         recreate()
                     }
                 })
             }
             sheet.show()
+        }.also {
+            themeSummary = (it.getChildAt(0) as LinearLayout).getChildAt(1) as TextView
         })
         contents.append(toggle(getString(R.string.safe_colors), store.colorBlindSafe) {
             store.colorBlindSafe = it
@@ -127,6 +208,15 @@ internal class SettingsView(
         }
         contents.append(clear)
         contents.line()
+        contents.append(section(getString(R.string.updates_section)))
+        contents.append(toggle(getString(R.string.updates_opt_in), store.updateChecksEnabled) {
+            store.updateChecksEnabled = it
+        }.apply { pad(12) })
+        contents.append(description(getString(R.string.updates_opt_in_detail)))
+        updateBox = box(true)
+        contents.append(updateBox)
+        renderUpdates()
+        contents.line()
         contents.append(section(getString(R.string.about)))
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         contents.append(row(getString(R.string.app_name), getString(R.string.version, version)))
@@ -134,7 +224,7 @@ internal class SettingsView(
             val url = "https://github.com/sublogik/local-charts/releases".toUri()
             val intent = Intent(Intent.ACTION_VIEW, url)
             try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
-                android.widget.Toast.makeText(this, url.toString(), android.widget.Toast.LENGTH_LONG).show()
+                Toast.makeText(this, url.toString(), Toast.LENGTH_LONG).show()
             }
         })
         contents.append(row(getString(R.string.licences), image = R.drawable.lc_forward) { showLicences() })

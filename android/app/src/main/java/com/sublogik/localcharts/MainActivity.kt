@@ -21,8 +21,15 @@ import com.sublogik.localcharts.model.ChartLayout
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.isNotEmpty
+import com.sublogik.localcharts.benchmarks.BenchmarkSession
+import com.sublogik.localcharts.benchmarks.BenchmarksScreen
+import com.sublogik.localcharts.calendar.CalendarScreen
+import com.sublogik.localcharts.calendar.CalendarSession
 import com.sublogik.localcharts.data.ChartSession
+import com.sublogik.localcharts.data.LayoutChartRef
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.data.PreviewCache
 import com.sublogik.localcharts.link.PcCharts
@@ -31,8 +38,13 @@ import com.sublogik.localcharts.model.Instrument
 import com.sublogik.localcharts.model.Interval
 import com.sublogik.localcharts.model.Series
 import com.sublogik.localcharts.model.Viewport
+import com.sublogik.localcharts.options.OptionsScreen
+import com.sublogik.localcharts.options.OptionsSession
 import com.sublogik.localcharts.ui.*
 import com.sublogik.localcharts.sync.DeviceSync
+import com.sublogik.localcharts.sync.PreferenceChange
+import com.sublogik.localcharts.sync.WorkspaceSetting
+import com.sublogik.localcharts.update.UpdateManager
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -61,16 +73,21 @@ class MainActivity : ComponentActivity() {
         private val previews = PreviewCache(File(app.cacheDir, "candles"))
         val pc = PcCharts(app)
         private val previewsClock = Timing()
-        private val client by lazy { (app as? MarketClient)?.http ?: sharedMarketClient }
+        val client by lazy { (app as? MarketClient)?.http ?: sharedMarketClient }
         val feed = SeriesPool(pc, { ChartSession(previews, client, previewsClock) }) { ChartSession(previews, client) }
         val library = LayoutLibrary(app)
-        val sync = DeviceSync(app, MobileState(app), named = { item ->
-            if (item.linked) pc.names[item.symbol]?.name else null
-        })
+        val sync = DeviceSync(app, MobileState(app), pc)
+        val updater = UpdateManager(app, sync.state)
         val view = SavedView()
         val scans = ScanSession()
+        val calendar = CalendarSession(app, client)
+        val options = OptionsSession()
+        val benchmarks = BenchmarkSession(app, client)
         var selection: WatchlistView.Selection? = null
         override fun onCleared() {
+            calendar.close()
+            benchmarks.close()
+            updater.close()
             sync.close()
             feed.close()
             previewsClock.worker.shutdown()
@@ -84,6 +101,7 @@ class MainActivity : ComponentActivity() {
             if (page == Page.SCREENER) return showPage(workspace.scans.origin)
             if (page == Page.WATCHLIST && watchlist.cancelSelection()) return
             if (page == Page.LAYOUTS && layouts.back()) return
+            if (page == Page.CALENDAR && calendarScreen.back()) return
             if (page == Page.CHART && screen.chart.back()) return
             if (page == Page.CHART && screen.fullscreen) return screen.fullscreen(false)
             showPage(if (page == Page.CHART) chartOrigin else Page.HOME)
@@ -92,6 +110,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var deviceSync: DeviceSync
     private lateinit var pc: PcCharts
     private var pairing: DevicePanel? = null
+    private var appliedThemeMode = ThemeMode.DARK
     internal lateinit var colors: Palette
         private set
     private lateinit var content: FrameLayout
@@ -117,21 +136,50 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var active: Series? = null
+    private var activeLayout: LayoutChartRef? = null
+    private var loadedArtworkKey: Triple<String, LayoutChartRef?, Long>? = null
+    private var loadingArtworkKey: Triple<String, LayoutChartRef?, Long>? = null
     private var bound: Series? = null
     private var viewed: Series? = null
     private var recordAfterLoad: Instrument? = null
     private val home: HomeScreen by lazy {
-        HomeScreen(this, ::openSeries, { showPage(Page.SETTINGS) }, { id ->
+        HomeScreen(this, { openSeries(it, null) }, { showPage(Page.SETTINGS) }, { id ->
             watchlist.choose(id)
             showPage(Page.WATCHLIST)
         }, ::setup) { if (page == Page.HOME) refresh(it) }.apply {
             screenList = { showScreener(Page.HOME, null) }
+            openOptions = { showPage(Page.OPTIONS) }
+            openCalendar = { showPage(Page.CALENDAR) }
+            openBenchmarks = { showPage(Page.BENCHMARKS) }
             if (!restoring.isEmpty) restore(restoring)
         }
     }
 
+    private fun showSyncError(problem: DeviceSync.Problem) {
+        val text = when (problem) {
+            DeviceSync.Problem.FULL -> R.string.sync_space
+            DeviceSync.Problem.STORAGE -> R.string.sync_store
+            DeviceSync.Problem.REVIEW -> R.string.sync_conflict
+            else -> R.string.sync_blocked
+        }
+        android.widget.Toast.makeText(applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun syncAppTheme(mode: ThemeMode) {
+        val desktopName = WorkspaceSetting.desktopThemeName(mode) ?: return
+        val prefs = deviceSync.preferences ?: return
+        if (!deviceSync.paired || !prefs.sharingPreferences) return
+        deviceSync.editPreference(
+            PreferenceChange.SetAppTheme(prefs.appTheme, desktopName),
+            failed = ::showSyncError
+        )
+    }
+
     private val screen: ChartScreen by lazy {
-        ChartScreen(this, store, ::openSeries, { refresh(force = true) },
+        ChartScreen(this, store, { next ->
+            val keepScope = activeLayout?.takeIf { next.instrument == active?.instrument }
+            openSeries(next, keepScope)
+        }, { refresh(force = true) },
             { active?.let { feed.older(it) } }, ::search, ::showLink,
             {
                 if (chartOrigin == Page.SCREENER) workspace.scans.carousel()
@@ -144,6 +192,31 @@ class MainActivity : ComponentActivity() {
             val exchange = if (item.linked) pc.names[item.symbol]?.exchange ?: item.contract?.exchange else null
             listOfNotNull(name ?: feedLabel(item.feed), exchange).joinToString(" · ")
         }.apply {
+            syncedIntervals = { deviceSync.intervals }
+            editIntervals = { edit, done -> deviceSync.editIntervals(edit, done, ::showSyncError) }
+            canEditDrawings = {
+                deviceSync.paired && deviceSync.issue != DeviceSync.Problem.REVIEW &&
+                    deviceSync.issue != DeviceSync.Problem.CHANGED
+            }
+            editDrawing = { change, done -> deviceSync.editDrawing(change, done, ::showSyncError) }
+            editDrawingResult = { change, settled ->
+                deviceSync.editDrawing(change, { settled(true) }) { problem ->
+                    showSyncError(problem)
+                    settled(false)
+                }
+            }
+            stageDrawingPicture = { bytes ->
+                deviceSync.addDrawingPicture(bytes) { problem -> showSyncError(problem) }
+            }
+            syncedTemplates = { deviceSync.templates }
+            syncedPreferences = { deviceSync.preferences }
+            syncedFavoriteTools = { deviceSync.favoriteTools }
+            syncedFavoriteIndicators = { deviceSync.favoriteIndicators }
+            editTemplate = { change, done -> deviceSync.editTemplate(change, done, ::showSyncError) }
+            editPreference = { change, done -> deviceSync.editPreference(change, done, ::showSyncError) }
+            editToolFavorite = { change, done -> deviceSync.editToolFavorite(change, done, ::showSyncError) }
+            editIndicatorFavorite = { change, done -> deviceSync.editIndicatorFavorite(change, done, ::showSyncError) }
+            onThemeChanged = ::syncAppTheme
             onFullscreen = nav::fullscreen
             if (!useRail) {
                 val slide = ChartPageSlide(root, nav.root, ::mount) { selectPage(it, animate = false) }
@@ -165,6 +238,18 @@ class MainActivity : ComponentActivity() {
     private val watchlist: WatchlistView by lazy {
         WatchlistView(this, store, pc, ::showLink, ::openInstrument).apply {
             screenList = { showScreener(Page.WATCHLIST, it) }
+            val app = applicationContext
+            editList = { edit ->
+                deviceSync.editList(edit) { problem ->
+                    val text = when (problem) {
+                        DeviceSync.Problem.FULL -> R.string.watch_full
+                        DeviceSync.Problem.STORAGE -> R.string.sync_store
+                        DeviceSync.Problem.REVIEW -> R.string.sync_conflict
+                        else -> R.string.watch_changed
+                    }
+                    android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             restore(restoring, deviceSync.lists, deviceSync.names, workspace.selection)
             workspace.selection = null
             demand = { if (page == Page.WATCHLIST) this@MainActivity.refresh() }
@@ -193,19 +278,39 @@ class MainActivity : ComponentActivity() {
                     if (fresh) feed.rest()
                     refresh(fresh)
                 }
-            })
+            },
+            pc = pc, online = { connected }, openLink = ::showLink,
+            benchmarks = workspace.benchmarks)
+    }
+
+    private val optionsScreen: OptionsScreen by lazy {
+        OptionsScreen(this, workspace.options, workspace.client, { store.favorites }, ::openInstrument)
+    }
+
+    private val calendarScreen: CalendarScreen by lazy {
+        CalendarScreen(this, workspace.calendar) { connected }.apply {
+            if (!restoring.isEmpty) restore(restoring)
+        }
+    }
+
+    private val benchmarksScreen: BenchmarksScreen by lazy {
+        BenchmarksScreen(this, workspace.benchmarks, workspace.benchmarks.mainUi,
+            commoditiesOnly = false, onBack = { showPage(Page.HOME) }, onOpenChart = ::openInstrument)
     }
 
     private val layouts: LayoutScreen by lazy {
         LayoutScreen(this, store, workspace.library, pc, ::showLink, { showPairing() }, {
             showPage(Page.WATCHLIST)
             watchlist.beginSelection()
-        }, ::openSeries, { if (page == Page.LAYOUTS) refresh() })
+        }, ::openSeries, { if (page == Page.LAYOUTS) refresh() }).apply {
+            layoutVersions = { deviceSync.layoutVersions }
+            editLayout = { change, done -> deviceSync.editLayout(change, done, ::showSyncError) }
+        }
     }
 
     private val settings: SettingsView by lazy {
-        SettingsView(this, store, pc, { screen.settings() }, { showPairing() }, ::showLink, ::syncStatus,
-            restoring.getBoolean("gestureGuide"))
+        SettingsView(this, store, pc, workspace.updater, { screen.settings() }, { showPairing() }, ::showLink, ::syncStatus,
+            restoring.getBoolean("gestureGuide"), ::syncAppTheme)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -215,7 +320,8 @@ class MainActivity : ComponentActivity() {
         store = deviceSync.state
         val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        colors = Palette(store.themeMode, night, store.colorBlindSafe)
+        appliedThemeMode = store.themeMode
+        colors = Palette(appliedThemeMode, night, store.colorBlindSafe)
         setTheme(panelTheme)
         val systemBars = if (colors.dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, colors.base)
         enableEdgeToEdge(statusBarStyle = systemBars, navigationBarStyle = systemBars)
@@ -228,17 +334,20 @@ class MainActivity : ComponentActivity() {
             fitSystemBars()
         }
         content = FrameLayout(this).apply { isMotionEventSplittingEnabled = false }
-        nav = Navigation(this, ::showPage, ::search)
+        nav = Navigation(this, ::showPage, ::search, ::showMoreSheet)
         feed = workspace.feed
         restoring = savedInstanceState?.getBundle("pages") ?: Bundle()
         chartOrigin = when (savedInstanceState?.getString("chartOrigin")) {
             Page.WATCHLIST.name -> Page.WATCHLIST
             Page.SCREENER.name -> Page.SCREENER
             Page.LAYOUTS.name -> Page.LAYOUTS
+            Page.OPTIONS.name -> Page.OPTIONS
+            Page.BENCHMARKS.name -> Page.BENCHMARKS
             else -> if (savedInstanceState?.getBoolean("fromLayout") == true && workspace.library.current != null)
                 Page.LAYOUTS else Page.HOME
         }
         active = store.current ?: benchmark(savedInstanceState?.getString("benchmark"))?.intraday()
+        activeLayout = store.activeLayout
         viewed = active
         if (side) {
             shell.addView(nav.root, LinearLayout.LayoutParams(d(screenClass.rail), -1))
@@ -257,7 +366,7 @@ class MainActivity : ComponentActivity() {
         setContentView(shell)
         val destination = savedInstanceState?.getString("destination")
         showPage(Page.entries.firstOrNull { it.name == destination } ?: Page.HOME)
-        savedInstanceState?.getBundle("syncPanel")?.let { showPairing(it) }
+        if (savedInstanceState?.getBoolean("syncPanelOpen") == true) showPairing()
         if (savedInstanceState?.getBoolean("linkPanel") == true) showLink()
     }
 
@@ -269,12 +378,13 @@ class MainActivity : ComponentActivity() {
             workspace.selection = watchlist.selection
         }
         if (mounted.containsKey(Page.HOME)) home.save(pages)
+        if (mounted.containsKey(Page.CALENDAR)) calendarScreen.save(pages)
         if (mounted.containsKey(Page.SETTINGS)) pages.putBoolean("gestureGuide", settings.guideOpen)
         outState.putBundle("pages", pages)
         if (store.current == null) outState.putString("benchmark", active?.instrument?.symbol)
         outState.putString("destination", page.name)
         outState.putString("chartOrigin", chartOrigin.name)
-        pairing?.let { outState.putBundle("syncPanel", it.options()) }
+        outState.putBoolean("syncPanelOpen", pairing != null)
         outState.putBoolean("linkPanel", linkPanel != null)
         super.onSaveInstanceState(outState)
     }
@@ -286,17 +396,30 @@ class MainActivity : ComponentActivity() {
             connected = networks.activeNetwork != null
             networks.registerDefaultNetworkCallback(connectivity, Handler(Looper.getMainLooper()))
         }
-        deviceSync.start {
+        deviceSync.start(onStatus = {
             pairing?.render()
+            if (page == Page.SETTINGS) settings.refresh()
+        }) {
             if (page == Page.HOME) home.lists(store.favorites, deviceSync.lists)
             if (page == Page.WATCHLIST) watchlist.showLists(deviceSync.lists, deviceSync.names)
             if (page == Page.SCREENER) screener.show(deviceSync.lists, deviceSync.names)
-            if (page == Page.CHART) screen.refreshStar()
+            if (page == Page.CHART) {
+                applyActiveLayoutScope()
+                loadChartDrawings()
+                screen.refreshStar()
+                screen.refreshIntervals()
+            }
             if (page == Page.LAYOUTS) layouts.syncChanged(deviceSync.layouts, deviceSync.paired)
             if (page == Page.SETTINGS) settings.refresh()
+            if (store.themeMode != appliedThemeMode && pairing == null && linkPanel == null &&
+                !isFinishing && !isDestroyed) {
+                recreate()
+            }
         }
         pc.watch(linkChanged)
+        workspace.updater.watch(updateChanged)
         pc.show()
+        if (application !is MarketClient) workspace.updater.maybeAutoCheck(connected)
         refresh()
     }
 
@@ -321,6 +444,7 @@ class MainActivity : ComponentActivity() {
         deviceSync.stop(leaving = !isChangingConfigurations)
         feed.detach()
         pc.unwatch(linkChanged)
+        workspace.updater.unwatch(updateChanged)
         if (!isChangingConfigurations) {
             feed.rest()
             pc.hide()
@@ -329,6 +453,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (mounted.containsKey(Page.OPTIONS)) optionsScreen.close()
+        moreSheet?.close()
+        moreSheet = null
         pairing?.close()
         linkPanel?.close()
         super.onDestroy()
@@ -353,7 +480,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         val wanted = active?.takeIf { page == Page.CHART }
-        if (wanted != null && (wanted != bound || force)) screen.bind(wanted)
+        if (wanted != null && (wanted != bound || force)) {
+            applyActiveLayoutScope()
+            screen.bind(wanted)
+            loadChartDrawings()
+        }
         if (wanted != null && wanted != viewed) {
             // The chart replaces the view of candles it has drawn, but not one
             // restored for a series whose candles never arrived.
@@ -367,6 +498,18 @@ class MainActivity : ComponentActivity() {
             Page.SCREENER -> screener.sources()
             Page.LAYOUTS -> layouts.sources()
             Page.CHART -> listOfNotNull(wanted)
+            Page.OPTIONS -> {
+                optionsScreen.active()
+                emptyList()
+            }
+            Page.CALENDAR -> {
+                calendarScreen.onVisible(connected)
+                emptyList()
+            }
+            Page.BENCHMARKS -> {
+                benchmarksScreen.start()
+                emptyList()
+            }
             Page.SETTINGS -> emptyList()
         }
         val small = page == Page.HOME || page == Page.WATCHLIST || page == Page.SCREENER ||
@@ -400,7 +543,12 @@ class MainActivity : ComponentActivity() {
             if (page == Page.HOME) home.lists(store.favorites, deviceSync.lists)
             if (page == Page.WATCHLIST) watchlist.refresh()
             if (page == Page.SCREENER) screener.show(deviceSync.lists, deviceSync.names)
-            if (page == Page.CHART) screen.refreshStar()
+            if (page == Page.CHART) {
+                applyActiveLayoutScope()
+                loadChartDrawings()
+                screen.refreshStar()
+                screen.refreshIntervals()
+            }
         }
         refresh()
     }
@@ -412,6 +560,9 @@ class MainActivity : ComponentActivity() {
             Page.SCREENER -> screener.pause()
             Page.CHART -> screen.pause()
             Page.LAYOUTS -> layouts.pause()
+            Page.OPTIONS -> optionsScreen.pause()
+            Page.CALENDAR -> calendarScreen.pause()
+            Page.BENCHMARKS -> benchmarksScreen.pause()
             Page.SETTINGS -> Unit
         }
     }
@@ -429,6 +580,9 @@ class MainActivity : ComponentActivity() {
             Page.WATCHLIST -> watchlist.root
             Page.SCREENER -> screener.root
             Page.LAYOUTS -> layouts.root
+            Page.OPTIONS -> optionsScreen.root
+            Page.CALENDAR -> calendarScreen.root
+            Page.BENCHMARKS -> benchmarksScreen.root
             Page.SETTINGS -> settings.root
         }
         // Each page owns its dock space. Revealing a neighbour must never resize the chart.
@@ -480,6 +634,8 @@ class MainActivity : ComponentActivity() {
                 layouts.syncChanged(deviceSync.layouts, deviceSync.paired)
                 layouts.ensureRendered()
             }
+            Page.OPTIONS -> optionsScreen.seedFromChart(active?.instrument)
+            Page.CALENDAR, Page.BENCHMARKS -> Unit
             Page.SETTINGS -> settings.refresh()
         }
         if (!foreground) return
@@ -496,13 +652,64 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openSeries(next: Series) {
+    private fun applyActiveLayoutScope() {
+        val ref = activeLayout
+        if (ref == null || !deviceSync.paired) {
+            if (!deviceSync.paired && ref != null) {
+                activeLayout = null
+                store.activeLayout = null
+            }
+            screen.activeLayoutId = null
+            screen.applyLayoutSlot(null)
+            return
+        }
+        val layout = deviceSync.layouts.find { it.id == "layout.${ref.layoutId}" }
+        if (layout == null) {
+            if (deviceSync.layouts.isNotEmpty() || deviceSync.lastSync > 0L) {
+                activeLayout = null
+                store.activeLayout = null
+                screen.activeLayoutId = null
+                screen.applyLayoutSlot(null)
+            } else {
+                screen.activeLayoutId = ref.layoutId
+            }
+            return
+        }
+        screen.activeLayoutId = ref.layoutId
+        val series = active
+        val slot = layout.slots.firstOrNull { ref.chartId != null && it.chartId == ref.chartId }
+            ?: series?.let { s -> layout.slots.firstOrNull { it.instrument == s.instrument } }
+        screen.applyLayoutSlot(slot?.takeIf { series == null || it.instrument == series.instrument })
+    }
+
+    private fun loadChartDrawings() {
+        if (page != Page.CHART) return
+        val series = active ?: return
+        val scope = activeLayout
+        val version = deviceSync.artworkVersion
+        val key = Triple(series.instrument.key, scope, version)
+        if (key == loadedArtworkKey || key == loadingArtworkKey) return
+        loadingArtworkKey = key
+        deviceSync.loadDrawings(series.instrument.key, scope?.layoutId, scope?.chartId) { loaded ->
+            if (loadingArtworkKey == key) loadingArtworkKey = null
+            if (page == Page.CHART && active?.instrument?.key == loaded.market &&
+                activeLayout?.layoutId == loaded.layout && activeLayout?.chartId == loaded.chart &&
+                deviceSync.artworkVersion == version) {
+                loadedArtworkKey = key
+                screen.setDrawings(loaded)
+            }
+        }
+    }
+
+    private fun openSeries(next: Series, layoutRef: LayoutChartRef? = null) {
         // Replacing the symbol or interval within Chart keeps the original route.
         if (page != Page.CHART) chartOrigin = when (page) {
-            Page.LAYOUTS, Page.WATCHLIST, Page.SCREENER -> page
+            Page.LAYOUTS, Page.WATCHLIST, Page.SCREENER, Page.OPTIONS, Page.BENCHMARKS -> page
             else -> Page.HOME
         }
         store.current = next
+        activeLayout = layoutRef
+        store.activeLayout = layoutRef
         recordAfterLoad = next.instrument.takeIf { it.charted }
         val wasEmpty = active == null
         active = next
@@ -532,10 +739,78 @@ class MainActivity : ComponentActivity() {
         sync = { showPairing() }
     )
 
+    private var moreSheet: BottomSheet? = null
     private var linkPanel: LinkPanel? = null
+
+    private fun showMoreSheet() {
+        if (moreSheet != null || isFinishing || isDestroyed) return
+        val sheet = BottomSheet(this, getString(R.string.nav_more), fitContent = true)
+        val group = box(true).apply { background = plate(palette.panel, 17) }
+        fun item(iconRes: Int, title: String, detail: String?, target: Page, click: () -> Unit) {
+            if (group.isNotEmpty()) group.append(box(true).apply {
+                setPaddingRelative(d(50), 0, d(14), 0)
+                line()
+            })
+            val selected = page == target
+            group.append(box().apply {
+                minimumHeight = d(58)
+                setPaddingRelative(d(14), d(10), d(10), d(10))
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(iconRes)
+                    setColorFilter(palette.text)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(d(22), d(22)))
+                append(box(true).apply {
+                    pad(12)
+                    append(label(title, 16, strong = true))
+                    if (!detail.isNullOrEmpty()) append(label(detail, 13, palette.muted).apply {
+                        setPadding(0, d(2), 0, 0)
+                        single()
+                    })
+                }, 1f)
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(if (selected) R.drawable.lc_check else R.drawable.lc_forward)
+                    setColorFilter(if (selected) palette.text else palette.muted)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(d(20), d(20)))
+                action(if (detail.isNullOrEmpty()) title else getString(R.string.format_details, title, detail)) {
+                    sheet.close()
+                    if (!selected) click()
+                }
+            })
+        }
+        val screenerDetail = getString(R.string.screener_tab_stocks) + " · " + getString(R.string.bench_commodities)
+        item(R.drawable.lc_nav_options, getString(R.string.options_chain), getString(R.string.options_builder_title), Page.OPTIONS) {
+            showPage(Page.OPTIONS)
+        }
+        item(R.drawable.lc_nav_calendar, getString(R.string.calendar_title), getString(R.string.calendar_bls_badge), Page.CALENDAR) {
+            showPage(Page.CALENDAR)
+        }
+        item(R.drawable.lc_trend, getString(R.string.bench_home_title), getString(R.string.bench_home_subtitle), Page.BENCHMARKS) {
+            showPage(Page.BENCHMARKS)
+        }
+        item(R.drawable.lc_screener, getString(R.string.screener_title), screenerDetail, Page.SCREENER) {
+            if (page != Page.SCREENER) workspace.scans.origin = page
+            showPage(Page.SCREENER)
+        }
+        item(R.drawable.lc_settings, getString(R.string.settings), null, Page.SETTINGS) {
+            showPage(Page.SETTINGS)
+        }
+        sheet.body.append(box(true).apply {
+            setPadding(d(14), d(6), d(14), d(18))
+            append(group)
+        })
+        sheet.onClose { moreSheet = null }
+        moreSheet = sheet
+        sheet.show()
+    }
     private val linkChanged: () -> Unit = {
         if (page == Page.SETTINGS) settings.refresh()
         if (page == Page.WATCHLIST) watchlist.refresh()
+        if (page == Page.SCREENER) screener.linkUpdated()
+    }
+    private val updateChanged: () -> Unit = {
+        if (page == Page.SETTINGS) settings.refresh()
     }
 
     private var cameraAsked: ((Boolean) -> Unit)? = null
@@ -560,23 +835,16 @@ class MainActivity : ComponentActivity() {
 
     private fun syncStatus() = getString(when {
         deviceSync.busy -> R.string.sync_progress
+        deviceSync.paired && deviceSync.paused -> R.string.sync_paused
+        deviceSync.issue != null -> R.string.sync_problem
         !deviceSync.paired -> R.string.sync_detail
-        deviceSync.paused -> R.string.sync_paused
-        deviceSync.problem != null -> R.string.sync_problem
         deviceSync.lastSync == 0L -> R.string.sync_wait
         else -> R.string.sync_ready
     })
 
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            showPairing()
-            pairing?.chosen(uri)
-        }
-    }
-
-    private fun showPairing(options: Bundle? = null) {
+    private fun showPairing() {
         if (pairing != null) return
-        pairing = DevicePanel(this, deviceSync, options, { pickFolder.launch(it) }) { pairing = null }
+        pairing = DevicePanel(this, deviceSync, ::showLink) { pairing = null }
         pairing?.show()
     }
 

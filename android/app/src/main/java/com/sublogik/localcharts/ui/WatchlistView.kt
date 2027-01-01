@@ -20,6 +20,7 @@ import com.sublogik.localcharts.link.Say
 import com.sublogik.localcharts.link.PcCharts
 import com.sublogik.localcharts.link.Phase
 import com.sublogik.localcharts.model.Instrument
+import com.sublogik.localcharts.sync.ListChange
 import com.sublogik.localcharts.sync.NamedList
 
 /** The filtered list and the selection are independent so multi-editing survives
@@ -31,6 +32,7 @@ internal class WatchlistView(
 ) {
     private val titleBar = activity.box()
     var screenList: (String?) -> Unit = {}
+    var editList: ((ListChange) -> Unit)? = null
     private val scan = activity.icon(R.drawable.lc_screener, activity.getString(R.string.screener_title)) {
         screenList(listId)
     }
@@ -43,7 +45,7 @@ internal class WatchlistView(
             val editing = filterBar.isVisible && available < activity.d(278)
             titleBar.isVisible = !editing
             controls.isVisible = selecting && (!editing || available >= activity.d(204))
-            note.isVisible = !editing && selectedList != null && !selecting
+            note.isVisible = !editing && selectedList?.let { it.tag == null } == true && !selecting
             columns.isVisible = !editing && !selecting && visible.isNotEmpty() && !activity.compactHeight &&
                 resources.configuration.screenWidthDp - activity.screenClass.rail >= 370 &&
                 resources.configuration.fontScale <= 1.14f
@@ -62,7 +64,7 @@ internal class WatchlistView(
         lists.firstOrNull { it.id == listId }?.symbols ?: store.favorites
 
     private val heading = activity.pageTitle(activity.getString(R.string.watchlist))
-    private val note = activity.description(activity.getString(R.string.sync_readonly))
+    private val note = activity.description(activity.getString(R.string.sync_blocked))
     private val tabBar = activity.box().apply { pad(12) }
     private val columns = activity.box()
     private var appearance = store.watchAppearance
@@ -87,25 +89,27 @@ internal class WatchlistView(
         if (visible.all { it in marked }) marked.removeAll(visible.toSet()) else marked.addAll(visible)
         update()
     }
+    private val favorite = activity.icon(R.drawable.lc_star, activity.getString(R.string.sync_add)) {
+        if (marked.isNotEmpty() && selectedList != null) {
+            if (store.addFavorites(rows.filter { it in marked })) choose(null) else showFull()
+        }
+    }
     private val remove: android.widget.TextView = activity.button(activity.getString(R.string.remove)) {
         if (marked.isEmpty()) return@button
         val victims = marked.toSet()
-        if (selectedList != null) {
-            if (store.addFavorites(rows.filter { it in victims })) {
-                listId = null
-                marked.clear()
-                selecting = false
-                filter.text.clear()
-                refresh()
-            } else showFull()
-            return@button
-        }
+        val source = selectedList
+        if (listId != null && source == null) return@button
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.list_title_count, activity.getString(R.string.remove), victims.size))
             .setMessage(R.string.remove_selected)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.remove) { _, _ ->
-                store.favorites = store.favorites.filterNot { it in victims }
+                if (source != null) {
+                    editList?.invoke(ListChange(source, remove = victims))
+                } else {
+                    store.favorites = store.favorites.filterNot { it in victims }
+                }
+                if (listId != source?.id) return@setPositiveButton
                 marked.clear()
                 selecting = false
                 refresh()
@@ -137,7 +141,15 @@ internal class WatchlistView(
                 append(select)
                 append(filterAction)
                 addButton = icon(R.drawable.lc_plus, getString(R.string.add_symbol)) {
-                    showSearch(store, pc, title = R.string.add_symbol, addPc = addPc) {
+                    val destination = selectedList
+                    if (listId != null && destination == null) return@icon
+                    val title = if (destination == null) R.string.add_symbol else R.string.add_watch
+                    showSearch(store, pc, title = title, addPc = addPc) {
+                        if (destination != null) {
+                            editList?.invoke(ListChange(destination, add = listOf(it)))
+                            if (listId == destination.id) filter.text.clear()
+                            return@showSearch
+                        }
                         if (!store.addFavorites(listOf(it))) {
                             showFull()
                             return@showSearch
@@ -156,6 +168,7 @@ internal class WatchlistView(
             controls.append(all, 1f)
             val weight = if (narrowActions) 0f else 1f
             controls.append(charts, weight)
+            controls.append(favorite)
             controls.append(remove, weight)
             root.append(controls)
             root.append(columns.apply {
@@ -224,7 +237,7 @@ internal class WatchlistView(
         saved: android.os.Bundle?, lists: List<NamedList>, labels: Map<String, String>, previous: Selection? = null
     ) {
         val id = saved?.getString("list")
-        // On process recreation the encrypted workspace loads asynchronously.
+        // On process recreation the saved workspace loads asynchronously.
         // A filter for a desktop list must never be applied to Favorites.
         if (id != null && lists.isEmpty() && store.workspace != null) {
             pending = saved
@@ -310,8 +323,44 @@ internal class WatchlistView(
         columns.getChildAt(3).isVisible = appearance.change
     }
 
+    private fun rename(source: NamedList) = with(activity) {
+        val panel = Panel(activity, getString(R.string.watch_rename))
+        val input = field(getString(R.string.watch_name)).apply {
+            setText(source.title)
+            setSelectAllOnFocus(true)
+            contentDescription = getString(R.string.watch_name)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        panel.body.pad(16, 16)
+        panel.body.append(input)
+        val save = button(getString(R.string.save), true) {
+            val title = input.text.toString().trim()
+            if (title != source.title) editList?.invoke(ListChange(source, rename = title))
+            panel.close()
+        }
+        input.changes {
+            val title = it.trim()
+            save.isEnabled = title.isNotEmpty() && title.codePointCount(0, title.length) <= 200 &&
+                title.none(Char::isISOControl)
+            save.alpha = if (save.isEnabled) 1f else .4f
+        }
+        input.setOnEditorActionListener { _, action, _ ->
+            action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && save.isEnabled && save.performClick()
+        }
+        panel.footer.pad(16, 8)
+        panel.footer.append(save)
+        panel.show(input)
+    }
+
     private fun editAppearance() = with(activity) {
         val sheet = BottomSheet(activity, getString(R.string.watch_appearance), .83f, fitContent = true)
+        selectedList?.takeIf { it.tag != null && editList != null }?.let { source ->
+            sheet.body.append(row(getString(R.string.watch_rename), source.title) {
+                sheet.close()
+                rename(source)
+            })
+            sheet.body.line()
+        }
         val example = visible.getOrNull(list.firstVisiblePosition) ?: visible.firstOrNull()
         val preview = example?.let { item ->
             MarketRow(activity).also { row ->
@@ -397,7 +446,8 @@ internal class WatchlistView(
         tabBar.isVisible = !selecting && !filterBar.isVisible
         filterAction.isVisible = selecting && !filterBar.isVisible
         scan.isVisible = !selecting
-        addButton.visibility = if (remote || selecting) View.GONE else View.VISIBLE
+        val editable = listId == null || (selectedList?.tag != null && editList != null)
+        addButton.isVisible = editable && !selecting
         heading.text = if (selecting) getString(R.string.edit_counts, marked.size) else getString(R.string.watchlist)
         select.setImageResource(if (selecting) R.drawable.lc_check else R.drawable.lc_select)
         select.contentDescription = getString(if (selecting) R.string.done else R.string.select)
@@ -413,13 +463,13 @@ internal class WatchlistView(
         all.isEnabled = visible.isNotEmpty()
         charts.isEnabled = marked.isNotEmpty()
         charts.actionLabel(R.string.layout_open, R.drawable.lc_grid, if (charts.isEnabled) palette.text else palette.muted)
-        remove.isEnabled = marked.isNotEmpty()
-        remove.actionLabel(if (remote) R.string.sync_add else R.string.remove,
-            if (remote) R.drawable.lc_plus else R.drawable.lc_remove, when {
-                marked.isEmpty() -> palette.muted
-                remote -> palette.text
-                else -> palette.negative
-            })
+        favorite.isVisible = remote
+        favorite.isEnabled = marked.isNotEmpty()
+        favorite.alpha = if (favorite.isEnabled) 1f else .4f
+        remove.isVisible = editable
+        remove.isEnabled = marked.isNotEmpty() && editable
+        remove.actionLabel(R.string.remove, R.drawable.lc_remove,
+            if (remove.isEnabled) palette.negative else palette.muted)
         root.requestLayout()
         adapter.notifyDataSetChanged()
         list.schedule()

@@ -16,6 +16,7 @@ import com.sublogik.localcharts.R
 import com.sublogik.localcharts.data.MobileState
 import com.sublogik.localcharts.data.QuoteState
 import com.sublogik.localcharts.data.Quotes
+import com.sublogik.localcharts.drawing.*
 import com.sublogik.localcharts.link.Note
 import com.sublogik.localcharts.link.Say
 import com.sublogik.localcharts.model.History
@@ -24,7 +25,23 @@ import com.sublogik.localcharts.model.MarketEvent
 import com.sublogik.localcharts.model.changeReference
 import com.sublogik.localcharts.model.changeSpan
 import com.sublogik.localcharts.model.Instrument
+import com.sublogik.localcharts.model.LayoutSlot
 import com.sublogik.localcharts.model.Series
+import com.sublogik.localcharts.sync.DrawingAnchor
+import com.sublogik.localcharts.sync.DrawingChange
+import com.sublogik.localcharts.sync.IndicatorFavoriteChange
+import com.sublogik.localcharts.sync.IntervalChange
+import com.sublogik.localcharts.sync.PhoneDrawingTool
+import com.sublogik.localcharts.sync.PreferenceChange
+import com.sublogik.localcharts.sync.SyncedFavoriteIndicators
+import com.sublogik.localcharts.sync.SyncedFavoriteTools
+import com.sublogik.localcharts.sync.SyncedIntervals
+import com.sublogik.localcharts.sync.SyncedPreferences
+import com.sublogik.localcharts.sync.TemplateChange
+import com.sublogik.localcharts.sync.ToolFavoriteChange
+import com.sublogik.localcharts.sync.WorkspaceArtwork
+import com.sublogik.localcharts.sync.WorkspaceDrawing
+import com.sublogik.localcharts.sync.WorkspaceTemplate
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -51,6 +68,186 @@ internal class ChartScreen(
     var onPageDrag: (Float?) -> Unit
         get() = controls.root.onDrag
         set(value) { controls.root.onDrag = value }
+    var syncedIntervals: () -> SyncedIntervals?
+        get() = controls.syncedIntervals
+        set(value) { controls.syncedIntervals = value }
+    var editIntervals: ((IntervalChange, () -> Unit) -> Unit)?
+        get() = controls.editIntervals
+        set(value) { controls.editIntervals = value }
+    var canEditDrawings: () -> Boolean = { false }
+    var editDrawing: ((DrawingChange, () -> Unit) -> Unit)? = null
+    var editDrawingResult: ((DrawingChange, (Boolean) -> Unit) -> Unit)? = null
+    var stageDrawingPicture: ((ByteArray) -> Unit)? = null
+    var syncedTemplates: () -> List<WorkspaceTemplate> = { emptyList() }
+    var syncedPreferences: () -> SyncedPreferences? = { null }
+    var syncedFavoriteTools: () -> SyncedFavoriteTools? = { null }
+    var syncedFavoriteIndicators: () -> SyncedFavoriteIndicators? = { null }
+    var editTemplate: ((TemplateChange, () -> Unit) -> Unit)? = null
+    var editPreference: ((PreferenceChange, () -> Unit) -> Unit)? = null
+    var editToolFavorite: ((ToolFavoriteChange, () -> Unit) -> Unit)? = null
+    var editIndicatorFavorite: ((IndicatorFavoriteChange, () -> Unit) -> Unit)? = null
+    var onThemeChanged: (ThemeMode) -> Unit = {}
+    var activeLayoutId: String? = null
+    private var layoutSlot: LayoutSlot? = null
+    private var artwork = WorkspaceArtwork.ChartArtwork("", null, null, emptyList(), emptyMap())
+    private var placementTool: PhoneDrawingTool? = null
+    private var placementLayoutOnly = false
+    private var placementFirst: DrawingAnchor? = null
+    private var selectedDrawing: WorkspaceArtwork.Item? = null
+
+    private val effectiveOptions: ChartOptions
+        get() {
+            val base = store.options
+            val slot = layoutSlot ?: return base
+            return base.copy(
+                ema = slot.ema ?: base.ema,
+                volume = slot.volume ?: base.volume,
+                inverted = if (slot.scaleInverted) true else base.inverted
+            )
+        }
+
+    fun applyLayoutSlot(slot: LayoutSlot?) {
+        if (layoutSlot == slot) return
+        layoutSlot = slot
+        val options = effectiveOptions
+        controls.style(options.candles)
+        chart.setData(history, options)
+        history?.let { updateStudies(selectedBar ?: it.bars.lastIndex) }
+        updateCountdown()
+    }
+
+    fun setDrawings(next: WorkspaceArtwork.ChartArtwork) {
+        artwork = next
+        val activeSync = canEditDrawings() || next.items.isNotEmpty()
+        syncedMode = activeSync
+        syncReadOnlyState()
+        if (!activeSync) {
+            syncedPictures = emptyMap()
+            syncedCoordinator.reset()
+            drawingCanvas.setSyncedPictures(emptyMap())
+            chart.setDrawings(emptyList(), emptyMap())
+            series?.instrument?.key?.let { loadLocalDrawingsFor(it, force = true) }
+            return
+        }
+        syncedPictures = next.pictures
+        drawingCanvas.setSyncedPictures(next.pictures)
+        val targetMarket = next.market.ifBlank { series?.instrument?.key.orEmpty() }
+        val fallbackItems = if (targetMarket.isNotBlank()) {
+            loadedDrawingMarket = targetMarket
+            syncedCoordinator.onArtworkLoaded(targetMarket, next.items)
+        } else {
+            SyncedDrawingBridge.partition(next.items).fallbackItems
+        }
+        chart.setDrawings(fallbackItems, next.pictures)
+    }
+
+    fun openDrawings() {
+        val prefs = syncedPreferences()
+        val canSave = prefs?.sharingTemplates == true && editTemplate != null
+        host.showDrawingsSheet(
+            items = artwork.items,
+            layoutId = activeLayoutId,
+            canEdit = canEditDrawings(),
+            place = ::beginPlacement,
+            select = { item ->
+                val syncId = item.drawing.name.removePrefix("syncdrawing.").toLongOrNull()
+                    ?.takeIf { item.drawing.name.startsWith("syncdrawing.") && it in syncedCoordinator.itemsById }
+                if (syncId != null) {
+                    chart.selectDrawing(null)
+                    drawingEngine.select(syncId)
+                } else {
+                    drawingEngine.clearSelection()
+                    chart.selectDrawing(item.drawing.name)
+                }
+            },
+            edit = ::commitDrawing,
+            defaultGlobalScope = prefs?.defaultDrawingScopeGlobal == true,
+            favoriteTools = syncedFavoriteTools,
+            onToggleToolFavorite = editToolFavorite,
+            drawingTemplates = syncedTemplates(),
+            canSaveTemplate = canSave,
+            onSaveTemplate = if (canSave) { tpl -> editTemplate?.invoke(TemplateChange.Create(tpl)) {} } else null
+        )
+    }
+
+    fun openTemplates() {
+        host.showTemplatesSheet(
+            store = store,
+            templates = syncedTemplates(),
+            preferences = syncedPreferences(),
+            applyOptions = ::optionsChanged,
+            editTemplate = editTemplate,
+            editPreference = editPreference,
+            onThemeChanged = onThemeChanged
+        )
+    }
+
+    fun beginPlacement(tool: PhoneDrawingTool, layoutOnly: Boolean) {
+        drawingEngine.cancelDraft()
+        drawingEngine.clearSelection()
+        placementTool = tool
+        placementLayoutOnly = layoutOnly
+        placementFirst = null
+        chart.setPlacement(tool, null)
+        updatePlacementBar()
+    }
+
+    fun cancelPlacement() {
+        placementTool = null
+        placementFirst = null
+        chart.setPlacement(null, null)
+        updatePlacementBar()
+    }
+
+    private fun commitDrawing(change: DrawingChange) {
+        val withResult = editDrawingResult
+        if (withResult != null) {
+            withResult(change) {}
+            return
+        }
+        val editor = editDrawing ?: return
+        editor(change) {}
+    }
+
+    private fun finishPlacement(tool: PhoneDrawingTool, anchors: List<DrawingAnchor>) {
+        val market = series?.instrument?.key ?: return
+        val layoutScope = if (placementLayoutOnly) {
+            activeLayoutId?.takeIf { it.toULongOrNull() != null }
+        } else null
+        if (placementLayoutOnly && layoutScope == null) {
+            cancelPlacement()
+            return
+        }
+        val z = (artwork.items.maxOfOrNull { it.drawing.z } ?: 0L) + 10L
+        cancelPlacement()
+        if (tool.needsText) {
+            host.showDrawingTextPanel(host.toolLabel(tool), "", 2_000) { text ->
+                val drawing = WorkspaceDrawing.create(tool, market, layoutScope, z, anchors, text)
+                commitDrawing(DrawingChange.Add(drawing))
+            }
+        } else {
+            val drawing = WorkspaceDrawing.create(tool, market, layoutScope, z, anchors)
+            commitDrawing(DrawingChange.Add(drawing))
+        }
+    }
+
+    private fun onPlacementAnchor(anchor: DrawingAnchor) {
+        val tool = placementTool ?: return
+        if (tool.points == 1) {
+            finishPlacement(tool, listOf(anchor))
+            return
+        }
+        val first = placementFirst
+        if (first == null) {
+            placementFirst = anchor
+            chart.setPlacement(tool, anchor)
+            updatePlacementBar()
+        } else {
+            finishPlacement(tool, listOf(first, anchor))
+        }
+    }
+
+    fun refreshIntervals() = controls.refreshIntervals()
     private val left = store.handPreference == HandPreference.LEFT
     private val badge = host.mark("", 38)
     private val ticker = host.label(size = 18, strong = true).single()
@@ -132,8 +329,121 @@ internal class ChartScreen(
     }
     private val auto = host.button(host.getString(R.string.auto)) { chart.setAuto(true) }
     private val go = host.icon(R.drawable.lc_latest, host.getString(R.string.latest)) { chart.reset() }
+    private val placementText = host.label(size = 13, strong = true).single()
+    private val placementBar = host.box().apply {
+        visibility = View.GONE
+        background = host.surface(host.palette.floating, 8)
+        setPaddingRelative(host.d(12), 0, host.d(4), 0)
+        append(placementText, 1f)
+        append(host.button(host.getString(R.string.cancel)) { cancelPlacement() })
+    }
+    private val fallbackDrawingBar = host.box().apply {
+        visibility = View.GONE
+        background = host.surface(host.palette.floating, 8)
+        setPaddingRelative(host.d(10), 0, host.d(4), 0)
+    }
     private val format = QuoteText()
     private val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+    private val drawingStore = DrawingStore(host.noBackupFilesDir)
+    internal val drawingEngine = DrawingEngine(
+        initialMagnet = store.magnetMode,
+        initialKeepDrawing = store.keepDrawing,
+        initialFavorites = store.favoriteTools
+    )
+    private val drawingCanvas = DrawingCanvas(host, host.palette, drawingStore)
+    private val drawingController = DrawingTouchController(drawingEngine, drawingCanvas)
+    private val drawingOverlayBar = DrawingOverlayBar(
+        host = host,
+        engine = drawingEngine,
+        onOpenToolbox = ::openDrawingToolbox,
+        onOpenEditor = { d ->
+            if (!isDrawingReadOnly) {
+                host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved)
+            }
+        },
+        onOpenList = {
+            if (!isDrawingReadOnly) {
+                host.showDrawingList(drawingEngine) { d ->
+                    host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved)
+                }
+            }
+        },
+        onFinishDraft = { close -> drawingEngine.finishDraft(chart.drawingCoords, close = close) },
+        onPrefsChanged = ::persistDrawingPrefs,
+        isReadOnly = { isDrawingReadOnly }
+    )
+    private var loadedDrawingMarket: String? = null
+    private var syncedMode = false
+    private var syncedPictures: Map<String, ByteArray> = emptyMap()
+    private val isDrawingReadOnly: Boolean get() = syncedMode && !canEditDrawings()
+    private val syncedCoordinator = SyncedDrawingCoordinator(
+        engine = drawingEngine,
+        defaultLayoutScope = {
+            if (syncedPreferences()?.defaultDrawingScopeGlobal == true) null
+            else activeLayoutId?.takeIf { it.toULongOrNull() != null }
+        },
+        commit = { change, onSettled ->
+            if (!canEditDrawings()) {
+                onSettled(false)
+            } else {
+                val withResult = editDrawingResult
+                val editor = editDrawing
+                when {
+                    withResult != null -> withResult(change, onSettled)
+                    editor != null -> editor(change) { onSettled(true) }
+                    else -> onSettled(false)
+                }
+            }
+        }
+    )
+
+    private fun syncReadOnlyState() {
+        val ro = isDrawingReadOnly
+        drawingController.readOnly = ro
+        if (ro && drawingEngine.activeTool != null && drawingEngine.activeTool?.isTemporary != true) {
+            drawingEngine.cancelDraft()
+        }
+        drawingOverlayBar.refresh()
+    }
+
+    private fun onDrawingImageSaved(hash: String, bytes: ByteArray) {
+        drawingController.invalidateAsset(hash)
+        if (syncedMode && canEditDrawings()) {
+            syncedPictures = syncedPictures + (hash to bytes)
+            drawingCanvas.setSyncedPictures(syncedPictures)
+            stageDrawingPicture?.invoke(bytes)
+        }
+    }
+
+    private fun persistDrawingPrefs() {
+        store.magnetMode = drawingEngine.magnetMode
+        store.keepDrawing = drawingEngine.keepDrawing
+        store.favoriteTools = drawingEngine.favoriteTools
+    }
+
+    private fun openDrawingToolbox() {
+        cancelPlacement()
+        syncReadOnlyState()
+        host.showDrawingToolbox(drawingEngine, ::persistDrawingPrefs, {
+            host.showDrawingList(drawingEngine) { d ->
+                host.showDrawingEditor(d.id, drawingEngine, drawingStore, ::onDrawingImageSaved)
+            }
+        }, readOnly = isDrawingReadOnly)
+    }
+
+    private fun loadLocalDrawingsFor(market: String, force: Boolean = false) {
+        if (!force && loadedDrawingMarket == market) return
+        loadedDrawingMarket = market
+        if (syncedMode || canEditDrawings()) {
+            if (drawingEngine.market != market) {
+                syncedCoordinator.reset(market)
+                drawingEngine.loadMarket(market, emptyList())
+            }
+            return
+        }
+        val loaded = drawingStore.load(market).getOrDefault(emptyList())
+        drawingEngine.loadMarket(market, loaded)
+    }
 
     init {
         with(host) {
@@ -190,6 +500,14 @@ internal class ChartScreen(
             if (combined) {
                 root.addView(header.apply {
                     addView(controls.root, LinearLayout.LayoutParams(d(280), -1))
+                    append(icon(R.drawable.lc_draw, getString(R.string.draw_tools), ::openDrawingToolbox).apply {
+                        setOnLongClickListener {
+                            cancelPlacement()
+                            syncReadOnlyState()
+                            drawingEngine.selectTool(if (isDrawingReadOnly) DrawingTool.RULER else drawingEngine.lastUsedTool)
+                            true
+                        }
+                    })
                     append(quote, 1f, fill = true)
                 }, LinearLayout.LayoutParams(-1, d(48)))
             }
@@ -235,14 +553,101 @@ internal class ChartScreen(
             pane.addView(controls.preview, FrameLayout.LayoutParams(-2, -2, edge or side).apply {
                 setMargins(d(16), d(12), d(16), d(48))
             })
-            if (!combined) root.addView(controls.root, LinearLayout.LayoutParams(-1, d(48)))
+            pane.addView(placementBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
+                topMargin = inset + d(6)
+                leftMargin = d(8)
+                rightMargin = d(8)
+            })
+            pane.addView(fallbackDrawingBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+                bottomMargin = d(36)
+                leftMargin = d(8)
+                rightMargin = d(8)
+            })
+            if (!combined) {
+                root.addView(drawingOverlayBar.root, LinearLayout.LayoutParams(-1, -2))
+                root.addView(controls.root, LinearLayout.LayoutParams(-1, d(48)))
+            } else {
+                root.addView(drawingOverlayBar.root, LinearLayout.LayoutParams(-1, -2))
+            }
+            controls.attachDrawAction(rich, ::openDrawingToolbox) {
+                cancelPlacement()
+                syncReadOnlyState()
+                drawingEngine.selectTool(if (isDrawingReadOnly) DrawingTool.RULER else drawingEngine.lastUsedTool)
+            }
+            chart.drawingController = drawingController
+            drawingEngine.onChanged = {
+                drawingController.readOnly = isDrawingReadOnly
+                drawingOverlayBar.refresh()
+                controls.setDrawingActive(drawingEngine.activeTool != null || drawingEngine.selectedId != null || drawingEngine.ruler != null)
+                chart.postInvalidateOnAnimation()
+            }
+            drawingEngine.onPersistNeeded = { market, items ->
+                if (syncedMode) {
+                    if (canEditDrawings() && (editDrawingResult != null || editDrawing != null)) {
+                        syncedCoordinator.onLocalMutation(market, items)
+                    }
+                } else if (drawingStore.save(market, items).isFailure) {
+                    android.widget.Toast.makeText(host, R.string.draw_save_failed, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             chart.scaleMenu = ::scale
             chart.readout = ::showBar
             chart.navigation = ::updateNavigation
             chart.requestHistory = older
             chart.eventTapped = ::details
+            chart.onPlacementAnchor = ::onPlacementAnchor
+            chart.onPlacementCancelled = ::cancelPlacement
+            chart.onDrawingSelected = ::updateDrawingBar
+            chart.onDrawingMoved = { seen, moved ->
+                if (canEditDrawings()) commitDrawing(DrawingChange.Replace(seen, moved))
+            }
             updateNavigation(true, false)
         }
+    }
+
+    private fun updatePlacementBar() {
+        val tool = placementTool
+        if (tool == null) {
+            placementBar.visibility = View.GONE
+            return
+        }
+        val name = host.toolLabel(tool)
+        placementText.text = host.getString(
+            if (placementFirst == null) R.string.drawing_tap_place else R.string.drawing_tap_second,
+            name
+        )
+        placementBar.visibility = View.VISIBLE
+    }
+
+    private fun updateDrawingBar(item: WorkspaceArtwork.Item?) = with(host) {
+        selectedDrawing = item
+        fallbackDrawingBar.removeAllViews()
+        if (item == null || !canEditDrawings()) {
+            fallbackDrawingBar.visibility = View.GONE
+            return@with
+        }
+        val d = item.drawing
+        fallbackDrawingBar.append(label(drawingTitle(d), 13, strong = true).single(), 1f)
+        if (d.supportsText) {
+            fallbackDrawingBar.append(button(getString(R.string.drawing_edit_text)) {
+                showDrawingTextPanel(getString(R.string.drawing_edit_text), d.text, d.textLimit) { text ->
+                    commitDrawing(DrawingChange.Replace(item, d.withText(text)))
+                }
+            })
+        }
+        fallbackDrawingBar.append(button(getString(if (d.locked) R.string.drawing_unlock else R.string.drawing_lock)) {
+            commitDrawing(DrawingChange.Replace(item, d.withLocked(!d.locked)))
+        })
+        fallbackDrawingBar.append(button(getString(R.string.drawing_hide)) {
+            commitDrawing(DrawingChange.Replace(item, d.withHidden(true)))
+        })
+        fallbackDrawingBar.append(icon(R.drawable.lc_remove, getString(R.string.drawing_delete)) {
+            commitDrawing(DrawingChange.Replace(item, null))
+        })
+        fallbackDrawingBar.append(icon(R.drawable.lc_close, getString(R.string.done)) {
+            chart.selectDrawing(null)
+        })
+        fallbackDrawingBar.visibility = View.VISIBLE
     }
 
     private fun details(events: List<MarketEvent>? = null) {
@@ -252,13 +657,16 @@ internal class ChartScreen(
     private fun scale() = host.scaleSheet(store, chart, ::optionsChanged)
 
     private fun optionsChanged(options: ChartOptions) {
+        layoutSlot = null
         controls.style(options.candles)
         chart.setData(history, options)
         updateCountdown()
     }
 
     fun settings(showStudies: Boolean = false) {
-        if (showStudies) return host.showStudies(store, ::optionsChanged)
+        if (showStudies) return host.showStudies(
+            store, ::optionsChanged, syncedFavoriteIndicators, editIndicatorFavorite
+        )
         host.showChartOptions(store, { sheet ->
             val item = series
             if (item != null && root.isShown) {
@@ -289,15 +697,35 @@ internal class ChartScreen(
                 })
                 sheet.body.line()
             }
+            sheet.body.append(host.row(host.getString(R.string.draw_tools), image = R.drawable.lc_forward) {
+                sheet.close()
+                openDrawingToolbox()
+            })
             sheet.body.append(host.row(host.getString(R.string.indicators), image = R.drawable.lc_forward) {
                 sheet.close()
-                host.showStudies(store, ::optionsChanged)
+                host.showStudies(store, ::optionsChanged, syncedFavoriteIndicators, editIndicatorFavorite)
             })
+            if (canEditDrawings() || artwork.items.isNotEmpty()) {
+                val countDetail = artwork.items.size.takeIf { it > 0 }?.toString()
+                sheet.body.append(host.row(host.getString(R.string.sync_drawings), countDetail, R.drawable.lc_forward) {
+                    sheet.close()
+                    openDrawings()
+                })
+            }
+            val currentTemplates = syncedTemplates()
+            val prefs = syncedPreferences()
+            if (prefs?.sharingTemplates == true || currentTemplates.isNotEmpty()) {
+                val countDetail = currentTemplates.size.takeIf { it > 0 }?.toString()
+                sheet.body.append(host.row(host.getString(R.string.sync_templates), countDetail, R.drawable.lc_forward) {
+                    sheet.close()
+                    openTemplates()
+                })
+            }
             sheet.body.append(host.row(host.getString(R.string.price_scale), image = R.drawable.lc_forward) {
                 sheet.close()
                 scale()
             })
-        }, ::optionsChanged)
+        }, ::optionsChanged, onThemeChanged)
     }
 
     fun refreshStar() {
@@ -310,7 +738,7 @@ internal class ChartScreen(
     }
 
     private fun updateStudies(index: Int) = with(host) {
-        val options = store.options
+        val options = effectiveOptions
         fun display(field: android.widget.TextView, name: String, length: Int?, value: Double?) {
             field.isGone = length == null
             if (length == null) return
@@ -324,6 +752,10 @@ internal class ChartScreen(
 
     fun bind(next: Series, keep: Boolean = false) = with(host) {
         val preserve = (keep || series == next) && history?.series == next
+        if (series?.instrument != next.instrument) {
+            cancelPlacement()
+            chart.selectDrawing(null)
+        }
         series = next
         if (rich) {
             badge.setMark(next.instrument.ticker)
@@ -331,11 +763,13 @@ internal class ChartScreen(
             if (!preserve) company.text = names(next.instrument) ?: feedLabel(next.instrument.feed)
         }
         if (!preserve) shown = next.shown
+        loadLocalDrawingsFor(next.instrument.key)
+        val options = effectiveOptions
         controls.bind(next, shown)
-        controls.style(store.options.candles)
+        controls.style(options.candles)
         refreshStar()
         if (!preserve) {
-            chart.setData(null, store.options)
+            chart.setData(null, options)
             history = null
         }
         render(QuoteState(next, history, if (preserve) QuoteState.Status.SAVED else QuoteState.Status.LOADING,
@@ -419,7 +853,7 @@ internal class ChartScreen(
         controls.bind(state.series, shown)
         if (snapshot == null) {
             pause()
-            if (history != null) chart.setData(null, store.options)
+            if (history != null) chart.setData(null, effectiveOptions)
             history = null
             selectedBar = null
             if (fullscreen && (failed != null || note != null || state.status != QuoteState.Status.LOADING))
@@ -481,7 +915,7 @@ internal class ChartScreen(
         }
         if (snapshot !== history) {
             history = snapshot
-            chart.setData(snapshot, store.options)
+            chart.setData(snapshot, effectiveOptions)
         } else if (lastHours != shown) {
             showBar(snapshot, selectedBar)
         }
@@ -546,7 +980,7 @@ internal class ChartScreen(
         updateStudies(i)
         quote.contentDescription = listOf(last.text, currency.text, fullDelta, status.text).filter { it.isNotBlank() }.joinToString(", ")
         selectedBar = selected
-        facts.update(bar, store.options.volume, data.decimals)
+        facts.update(bar, effectiveOptions.volume, data.decimals)
     }
 }
 

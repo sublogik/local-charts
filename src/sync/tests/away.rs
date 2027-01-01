@@ -52,7 +52,7 @@ pub(super) fn pair_again(mac: &mut Mac, cloud: &MockCloud, name: &str) {
         let store = mac.store.lock().unwrap();
         let mut state = store.sync_state().unwrap().unwrap();
         state.enabled = true;
-        state.dataset_id = Some("test-dataset".into());
+        state.dataset_id = Some(cloud.dataset().into());
         store.save_sync_state(&state).unwrap();
         bind(&store, "acct", 1).unwrap();
     }
@@ -386,9 +386,13 @@ fn what_is_queued_waits_while_its_category_is_off_and_goes_when_it_returns() {
     }
 }
 
-/// Both transports: the cloud of the tests, and the real session and journal.
-fn clouds() -> [MockCloud; 2] {
-    [MockCloud::new(), MockCloud::journal()]
+/// Run the same rejoin, loss and recovery cases over all three transports.
+fn clouds() -> [MockCloud; 3] {
+    [
+        MockCloud::new(),
+        MockCloud::journal(),
+        MockCloud::direct(crate::sync::hub::Hub::memory(crate::clock::now_ms)),
+    ]
 }
 
 #[test]

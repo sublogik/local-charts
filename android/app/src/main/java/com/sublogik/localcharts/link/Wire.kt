@@ -156,7 +156,8 @@ internal sealed interface FromPc {
 }
 
 internal object ToPc {
-    fun hello(app: String) = JSONObject().put("type", "hello").put("v", JSONArray().put(1)).put("app", app.take(32))
+    fun hello(app: String, workspace: Boolean = false) = JSONObject().put("type", "hello")
+        .put("v", JSONArray().apply { if (workspace) put(2) }.put(1)).put("app", app.take(32))
         .toString()
 
     fun subscribe(sub: Int, symbol: String, interval: String, session: String, have: Have?): String =

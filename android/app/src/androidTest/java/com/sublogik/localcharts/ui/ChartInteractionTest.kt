@@ -18,6 +18,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sublogik.localcharts.R
 import com.sublogik.localcharts.model.*
+import com.sublogik.localcharts.sync.IntervalChange
+import com.sublogik.localcharts.sync.SyncedIntervals
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -61,6 +63,75 @@ class ChartInteractionTest {
                 assertFalse(other.isSelected)
                 other.performClick()
                 assertEquals(Interval.THIRTY, chosen)
+            }
+        } finally {
+            context.deleteSharedPreferences(file)
+        }
+    }
+
+    @Test fun syncedIntervalChoicesBindVersionAllowOverEightAndLeaveLocalDefaultsUntouched() {
+        val file = "qa-synced-interval-" + java.util.UUID.randomUUID()
+        val context = runner.targetContext
+        try {
+            runner.runOnMainSync {
+                val store = MobileState(context, file)
+                val initialLocal = store.favoriteIntervals
+                val linkedSeries = Series(Instrument("IBKR", "SPY"), Interval.MINUTE)
+                // Nine desktop favorites (> 8) including IBKR-only intervals.
+                var state = SyncedIntervals(
+                    favorites = listOf(
+                        Interval.MINUTE, Interval.TWO, Interval.THREE, Interval.FIVE,
+                        Interval.TEN, Interval.FIFTEEN, Interval.THIRTY, Interval.HOUR, Interval.DAY
+                    ),
+                    favoritesTag = mapOf("seq" to 7L),
+                    hiddenTag = mapOf("seq" to 8L),
+                    draft = null
+                )
+                val edits = mutableListOf<IntervalChange>()
+                var refresh: (() -> Unit)? = null
+                val picker = context.intervalChoices(
+                    store, linkedSeries, 360,
+                    synced = { state },
+                    editSynced = { change, done ->
+                        edits += change
+                        val next = if (change.favorite) (state.favorites + change.interval).distinct().sorted()
+                        else state.favorites - change.interval
+                        state = state.copy(favorites = next, draft = "draft-${edits.size}")
+                        done()
+                    },
+                    onRefresh = { refresh = it }
+                ) {} as ViewGroup
+                fun text(name: String) = picker.descendants.filterIsInstance<TextView>().single { it.text == name }
+                text(context.getString(R.string.sync_favorites)).performClick()
+                // All nine favorites are selected and unstarred intervals remain enabled past 8.
+                assertTrue(text("1D").isSelected)
+                assertTrue(text("1W").isEnabled)
+                assertFalse(text("1W").isSelected)
+                // Star 1W -> bound to the exact seen SyncedIntervals snapshot.
+                assertTrue(text("1W").performClick())
+                assertEquals(IntervalChange(
+                    SyncedIntervals(
+                        listOf(
+                            Interval.MINUTE, Interval.TWO, Interval.THREE, Interval.FIVE,
+                            Interval.TEN, Interval.FIFTEEN, Interval.THIRTY, Interval.HOUR, Interval.DAY
+                        ),
+                        mapOf("seq" to 7L), mapOf("seq" to 8L), null
+                    ),
+                    Interval.WEEK, true
+                ), edits.single())
+                assertTrue(text("1W").isSelected)
+                // External PC update refreshes the open picker immediately.
+                state = state.copy(favorites = listOf(Interval.HOUR), favoritesTag = mapOf("seq" to 9L), draft = null)
+                refresh?.invoke()
+                assertTrue(text("1h").isSelected)
+                assertFalse(text("1W").isSelected)
+                // Even the last synced favorite can be unstarred cleanly.
+                assertTrue(text("1h").isEnabled)
+                assertTrue(text("1h").performClick())
+                assertFalse(text("1h").isSelected)
+                assertTrue(state.favorites.isEmpty())
+                // Local phone preferences were never touched.
+                assertEquals(initialLocal, MobileState(context, file).favoriteIntervals)
             }
         } finally {
             context.deleteSharedPreferences(file)

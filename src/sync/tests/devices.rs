@@ -1,6 +1,6 @@
 //! Three devices that draw, edit lists and templates, delete, switch the layouts category, leave the
 //! workspace and join it again, go offline, lose answers, restart and are killed half way, at random,
-//! over the cloud of the tests and over the real session and journal. Whatever way it goes:
+//! over the test cloud, the real journal and the PC hub. Whatever way it goes:
 //!
 //! * What somebody made is there at the end unless someone who had seen it deleted it. A layout that
 //!   survives its deletion has its drawings.
@@ -68,6 +68,13 @@ struct Fallen {
     what: Item,
     by: usize,
     seen: Seen,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Transport {
+    Cloud,
+    Journal,
+    Hub,
 }
 
 struct World {
@@ -214,11 +221,13 @@ fn copied_from(name: &str) -> Option<&str> {
 }
 
 impl World {
-    fn new(journal: bool, dice: &mut Dice) -> Self {
-        let cloud = if journal {
-            MockCloud::journal()
-        } else {
-            MockCloud::new()
+    fn new(transport: Transport, dice: &mut Dice) -> Self {
+        let cloud = match transport {
+            Transport::Cloud => MockCloud::new(),
+            Transport::Journal => MockCloud::journal(),
+            Transport::Hub => {
+                MockCloud::direct(crate::sync::hub::Hub::memory(crate::clock::now_ms))
+            }
         };
         let devices = NAMES
             .iter()
@@ -623,6 +632,7 @@ impl World {
         let next = match device.pairing {
             Pairing::Joined => {
                 unpair(&mut device.mac);
+                self.cloud.remove_device(NAMES[who]);
                 Pairing::Removed
             }
             Pairing::Removed => {
@@ -634,6 +644,7 @@ impl World {
             }
             Pairing::Reviewing if dice.roll(4) == 0 => {
                 unpair(&mut device.mac);
+                self.cloud.remove_device(NAMES[who]);
                 Pairing::Removed
             }
             Pairing::Reviewing if device.mac.phase() == Phase::AwaitingJoin => {
@@ -768,10 +779,9 @@ impl World {
         }
         // Before the copies are judged: one can be made of what has just arrived.
         let mut again = Seen::new();
-        for name in self.cloud.names() {
-            if let Some((kind, id)) = name.split_once('.')
+        for record in self.cloud.records() {
+            if let Some((kind, id)) = record.name.split_once('.')
                 && let Some(item) = EntityKind::from_prefix(kind).and_then(|k| item_of(k, id))
-                && let Some(record) = self.cloud.record(&name)
                 && self.versions.insert(record.system_fields)
             {
                 let it = (item, version_in(&record.payload));
@@ -858,7 +868,11 @@ impl World {
         for (who, device) in self.devices.iter().enumerate() {
             let queued = device.mac.outbox();
             if !queued.is_empty() {
-                return Err(format!("{} still queues {queued:?}", NAMES[who]));
+                let status = device.mac.core.status();
+                return Err(format!(
+                    "{} still queues: {status:?} {queued:?}",
+                    NAMES[who]
+                ));
             }
             let theirs = holds(&device.mac);
             if theirs != first {
@@ -1083,7 +1097,9 @@ fn went_as_copy(fallen: &[Fallen], item: Item, version: &str) -> bool {
 
 /// The name or price in a record.
 fn version_in(payload: &[u8]) -> Version {
-    let value: Value = serde_json::from_slice(payload).unwrap();
+    // Inspect the same unwrapped document the receiving engine validates.
+    let bytes = crate::sync::record::from_wire(payload.to_vec()).unwrap();
+    let value: Value = serde_json::from_slice(&bytes).unwrap();
     let price = value.pointer("/drawing/TrendLine/a/price");
     match (price.and_then(Value::as_f64), &value["z"], &value["name"]) {
         (Some(price), ..) => price.to_string(),
@@ -1123,9 +1139,9 @@ impl Failure {
     }
 }
 
-fn play(seed: u64, steps: Vec<Step>, journal: bool) -> Result<(), Failure> {
+fn play(seed: u64, steps: Vec<Step>, transport: Transport) -> Result<(), Failure> {
     let mut dice = Dice(seed.wrapping_mul(7919) + 1);
-    let mut world = World::new(journal, &mut dice);
+    let mut world = World::new(transport, &mut dice);
     let mut result = Ok(());
     let mut taken = Vec::new();
     for step in steps {
@@ -1154,7 +1170,7 @@ fn play(seed: u64, steps: Vec<Step>, journal: bool) -> Result<(), Failure> {
 }
 
 /// Leaves out every step that the failure happens without.
-fn shrink(seed: u64, journal: bool, mut failure: Failure) -> Failure {
+fn shrink(seed: u64, transport: Transport, mut failure: Failure) -> Failure {
     let kind = failure.kind();
     let mut size = failure.steps.len().div_ceil(2);
     while size > 0 {
@@ -1162,7 +1178,7 @@ fn shrink(seed: u64, journal: bool, mut failure: Failure) -> Failure {
         while at < failure.steps.len() {
             let mut steps = failure.steps.clone();
             steps.drain(at..(at + size).min(steps.len()));
-            match play(seed, steps, journal) {
+            match play(seed, steps, transport) {
                 Err(still) if still.kind() == kind => (failure, fewer) = (still, true),
                 _ => at += size,
             }
@@ -1174,31 +1190,37 @@ fn shrink(seed: u64, journal: bool, mut failure: Failure) -> Failure {
     failure
 }
 
-fn run(seed: u64, steps: usize, journal: bool) -> Result<(), Failure> {
+fn run(seed: u64, steps: usize, transport: Transport) -> Result<(), Failure> {
     let steps = (0..steps as u64).map(|n| Step {
         dice: None,
         // More than one step uses, and as many digits for each.
         numbers: 100_000 + n * 200,
     });
-    play(seed, steps.collect(), journal)
+    play(seed, steps.collect(), transport)
 }
 
-fn seeds(range: std::ops::Range<u64>, steps: usize, journal: bool) {
+fn seeds(range: std::ops::Range<u64>, steps: usize, transport: Transport) {
     let count = range.end - range.start;
     let mut summary = Vec::new();
     let mut shortest = None;
     for seed in range {
-        let result = std::panic::catch_unwind(|| run(seed, steps, journal));
+        let result = std::panic::catch_unwind(|| run(seed, steps, transport));
         let why = match result {
             Ok(Ok(())) => continue,
             Ok(Err(failure)) => {
                 let why = failure.why.clone();
-                shortest.get_or_insert_with(|| shrink(seed, journal, failure));
+                shortest.get_or_insert_with(|| {
+                    // A long run can spend several minutes reducing this case.
+                    // Give its seed while it is still possible to replay it.
+                    let reason: String = why.chars().take(400).collect();
+                    eprintln!("Shrinking {transport:?} case {seed}: {reason}");
+                    shrink(seed, transport, failure)
+                });
                 why
             }
             Err(_) => "panicked".into(),
         };
-        summary.push(format!("seed {seed} journal {journal}: {why}"));
+        summary.push(format!("seed {seed} {transport:?}: {why}"));
     }
     assert!(
         summary.is_empty(),
@@ -1211,16 +1233,21 @@ fn seeds(range: std::ops::Range<u64>, steps: usize, journal: bool) {
 
 #[test]
 fn no_change_is_lost_and_devices_agree_whatever_they_do() {
-    seeds(0..4, 120, false);
+    seeds(0..4, 120, Transport::Cloud);
 }
 
 #[test]
 fn the_same_holds_over_the_real_session_and_journal() {
-    seeds(0..4, 120, true);
+    seeds(0..4, 120, Transport::Journal);
+}
+
+#[test]
+fn the_same_holds_over_the_pc_hub() {
+    seeds(0..4, 120, Transport::Hub);
 }
 
 /// Far more, by hand: `SYNC_FUZZ_FROM` and `SYNC_FUZZ_SEEDS` choose which seeds, `SYNC_FUZZ_STEPS`
-/// how much happens in each, `SYNC_FUZZ_JOURNAL` the real session.
+/// how much happens in each, `SYNC_FUZZ_JOURNAL` the real session, `SYNC_FUZZ_HUB` the PC hub.
 /// `cargo test -p local-charts --lib many_devices_at_random -- --ignored`
 #[test]
 #[ignore]
@@ -1231,6 +1258,16 @@ fn many_devices_at_random() {
     };
     let from = number("SYNC_FUZZ_FROM", 0);
     let steps = number("SYNC_FUZZ_STEPS", 200) as usize;
-    let journal = std::env::var_os("SYNC_FUZZ_JOURNAL").is_some();
-    seeds(from..from + number("SYNC_FUZZ_SEEDS", 1000), steps, journal);
+    let transport = if std::env::var_os("SYNC_FUZZ_HUB").is_some() {
+        Transport::Hub
+    } else if std::env::var_os("SYNC_FUZZ_JOURNAL").is_some() {
+        Transport::Journal
+    } else {
+        Transport::Cloud
+    };
+    seeds(
+        from..from + number("SYNC_FUZZ_SEEDS", 1000),
+        steps,
+        transport,
+    );
 }

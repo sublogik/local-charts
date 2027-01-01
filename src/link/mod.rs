@@ -2,7 +2,8 @@
 //!
 //! The phone opens one WebSocket, over TLS with a certificate this computer made and the pairing code
 //! carried the fingerprint of. It carries candles, their history, symbol search and the state of the
-//! feed, and there is no message for anything else. docs/phone-link.md is the design and its rules,
+//! feed. Only an explicitly installed workspace can add the v2 channel.
+//! docs/phone-link.md describes the design and rules of the current link, and
 //! docs/phone-link-protocol.md what the two say to each other.
 //!
 //! - [`listen`]: which addresses are served, and keeping the listeners to them.
@@ -22,10 +23,12 @@ mod listen;
 mod pairing;
 mod roster;
 mod wire;
+mod workspace;
 
 pub(crate) use desk::source::{Desktop, Source};
 pub(crate) use listen::{Scan, choices, places};
 pub(crate) use roster::Keep;
+pub(crate) use workspace::Workspace;
 
 use crate::model::link::{LinkView, Phone, PickedNetwork, ServerState};
 use crate::service::notify::Notify;
@@ -59,6 +62,7 @@ struct Hub {
     /// What the page shows of the listeners.
     shown: Mutex<LinkView>,
     fingerprint: OnceLock<[u8; 32]>,
+    workspace: OnceLock<Arc<dyn Workspace>>,
     /// Asks for a frame when something the page shows has changed.
     redraw: Notify,
     times: Times,
@@ -117,6 +121,7 @@ impl LinkServer {
                 ..LinkView::default()
             }),
             fingerprint: OnceLock::new(),
+            workspace: OnceLock::new(),
             redraw: setup.redraw,
             times: pace.times,
         });
@@ -233,9 +238,35 @@ impl LinkServer {
         self.hub.roster.deny();
     }
 
+    /// The host opts in once, after opening this owner's workspace. The
+    /// existing link has no workspace by default.
+    pub(crate) fn install_workspace(&self, service: Arc<dyn Workspace>) -> std::io::Result<()> {
+        if self.hub.workspace.get().is_some() {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        service.retain_phones(&self.phone_ids())?;
+        self.hub
+            .workspace
+            .set(service)
+            .map_err(|_| std::io::ErrorKind::AlreadyExists.into())
+    }
+
+    fn phone_ids(&self) -> Vec<String> {
+        self.paired().into_iter().map(|p| p.id).collect()
+    }
+
+    fn retain_phones(&self) -> std::io::Result<()> {
+        if let Some(service) = self.hub.workspace.get() {
+            service.retain_phones(&self.phone_ids())?;
+        }
+        Ok(())
+    }
+
     /// Writes the phones again, after a [`Self::remove`] that could not be saved.
     pub(crate) fn save(&self) -> Result<(), String> {
-        self.hub.roster.save()
+        let saved = self.hub.roster.save();
+        self.retain_phones().map_err(|e| e.to_string())?;
+        saved
     }
 
     /// The phones as they are now.
@@ -245,7 +276,9 @@ impl LinkServer {
 
     /// Forgets a phone and ends its connection. That holds while this runs even if it cannot be saved.
     pub(crate) fn remove(&self, phone: &str) -> Result<(), String> {
-        self.hub.roster.remove(phone)
+        let saved = self.hub.roster.remove(phone);
+        self.retain_phones().map_err(|e| e.to_string())?;
+        saved
     }
 
     pub(crate) fn view(&self) -> LinkView {
@@ -290,3 +323,6 @@ impl Hub {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) use tests::direct::TestConnection;

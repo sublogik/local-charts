@@ -165,7 +165,12 @@ fn phone_controls_can_be_found_on_builds_with_phone_link() {
 fn search_returns_only_the_sync_controls_for_this_platform() {
     if crate::platform::has_device_sync() {
         check_target("sync now", Page::Sync, Page::Sync.title());
-        check_target("copy pairing code", Page::Sync, tr!("Pair another device"));
+        check_target("approve paired phone", Page::Sync, Page::Sync.title());
+        assert!(
+            index::find("copy pairing code")
+                .iter()
+                .all(|hit| hit.page != Page::Sync)
+        );
         assert!(
             index::find(tr!("Delete iCloud data"))
                 .iter()

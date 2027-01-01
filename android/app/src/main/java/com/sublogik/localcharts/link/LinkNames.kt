@@ -27,6 +27,8 @@ internal class LinkNames(private val file: File, private val disk: (() -> Unit) 
 
     operator fun get(symbol: String): Found? = known[symbol]
 
+    fun all(): Collection<Found> = known.values
+
     fun keep(item: Found) {
         val now = synchronized(this) {
             if (known[item.symbol] == item) return
