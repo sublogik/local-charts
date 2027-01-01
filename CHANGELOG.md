@@ -4,6 +4,12 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.3.1 (2026-12-31)
+
+### Fixed
+
+- Option Chain now shows Last prices and estimated IV, Greeks, Expected Move, Max Pain, and Strategy Builder payoffs when markets are closed, speeds up rendering, expiry switching, and IBKR option chains and after-hours contract charts, and prefetches adjacent expiries.
+
 ## 2.3.0 (2026-12-31)
 
 ### New
